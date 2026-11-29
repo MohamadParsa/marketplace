@@ -1,4 +1,5 @@
 import { SalesPrices } from "./sales-prices";
+import { attributeLabel } from "./display-numbers";
 import { warrantyDisplay, cancellationNotice, type CancellationSnapshot } from "../../../packages/commerce-client/cancellation";
 import { useRecordRecentlyViewed } from "./recently-viewed";
 import { WishlistButton } from "./wishlist";
@@ -555,7 +556,7 @@ export function ProductPage({ url }: { url: string }) {
                         {selected.values
                           .map(
                             (v) =>
-                              `${data.axes.find((a) => a.id === v.attribute_id)?.name ?? ""}: ${warrantyDisplay(v.value)}`,
+                              `${data.axes.find((a) => a.id === v.attribute_id)?.name ?? ""}: ${attributeLabel(data.axes.find(a=>a.id===v.attribute_id)?.name??"",v.value)}`,
                           )
                           .join(" · ")}
                       </p>
@@ -568,7 +569,7 @@ export function ProductPage({ url }: { url: string }) {
                           <div key={f.attribute_id}>
                             <dt>{f.name}</dt>
                             <dd dir="auto">
-                              {warrantyDisplay(f.value)} {f.unit}
+                              {attributeLabel(f.name,f.value)} {f.unit}
                             </dd>
                           </div>
                         ))}
@@ -738,7 +739,7 @@ export function ProductPage({ url }: { url: string }) {
                         <div key={f.attribute_id}>
                           <dt>{f.name}</dt>
                           <dd dir="auto">
-                            {warrantyDisplay(f.value)} {f.unit}
+                            {attributeLabel(f.name,f.value)} {f.unit}
                           </dd>
                         </div>
                       ))}

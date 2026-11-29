@@ -12,6 +12,17 @@ import (
 func recipientInput() backoffice.AddressInput {
 	return backoffice.AddressInput{RecipientSelf: new(bool), Recipient: "گیرنده ساختگی", RecipientNationalID: "۰۰۱۳۵۴۷۸۹۵", Phone: "۰۹۰۰۰۰۰۰۱۱۱", Province: "تهران", City: "تهران", Street: "خیابان ساختگی", HouseNumber: "۱۲", Unit: "۴", PostalCode: "۱۲۳۴۵۶۷۸۹۰", Title: "خانه", FullAddress: "نشانی نهایی اصلاح‌شده"}
 }
+
+func TestStructuredAddressDoesNotDuplicateFieldsIntoFreeText(t *testing.T) {
+	h := newCommerceHarness(t)
+	in := recipientInput()
+	in.FullAddress = ""
+	b, e := h.s.SaveAddress(context.Background(), h.buyer, in, h.key())
+	a := decodeCommerce[commerce.Address](t, b, e)
+	if a.FullAddress != "" || a.Street != in.Street || a.HouseNumber != in.HouseNumber || a.Unit != in.Unit {
+		t.Fatal("structured fields duplicated or dropped", a)
+	}
+}
 func TestAddressRecipientRequiredFieldsOwnershipAndConcurrency(t *testing.T) {
 	h := newCommerceHarness(t)
 	ctx := context.Background()

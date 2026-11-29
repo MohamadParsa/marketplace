@@ -5,4 +5,5 @@ export const cancellationNotice = "انصراف اختیاری از این کا�
 export const warrantyDisplay = (value:string) => value
   .replace(/\s*[-–—]?[\s]*عدم امکان کنسلی پس از ثبت سفارش/g, "")
   .replace(/\s*[-–—]?[\s]*عدم امکان مرجوعی با دلیل «انصراف از خرید»/g, "")
+  .replace(/[0-9٠-٩]+(?=\s*ماه)/g, digits=>digits.replace(/[0-9٠-٩]/g,d=>"۰۱۲۳۴۵۶۷۸۹"[d>="٠"?d.charCodeAt(0)-1632:Number(d)]))
   .trim();

@@ -1,4 +1,5 @@
 import { CustomerRequests } from "./order-requests";
+import { addressText } from "../../../packages/commerce-client/presentation";
 import { cancellationNotice, warrantyDisplay } from "../../../packages/commerce-client/cancellation";
 import { PersianDateField } from "../../../packages/date-controls/persian-date-field";
 import { tehranCapacityDate, persianCapacityDate, persianDigits } from "../../../packages/date-controls/calendar";
@@ -792,12 +793,10 @@ export function AddressBook({
                 </h3>
               )}
               <p id={"address-details-" + a.id}>
-                {a.full_address || `${a.province}، ${a.street}`}{" "}
-                {a.house_number && ` · پلاک ${a.house_number}`}{" "}
-                {a.unit && ` · واحد ${a.unit}`}
+                {addressText(a)}
               </p>
               <p>
-                {a.phone} · کد پستی {a.postal_code}
+                <bdi dir="ltr">{a.phone}</bdi> · کد پستی <bdi dir="ltr">{a.postal_code}</bdi>
               </p>
               <div className="buy-row">
                 <button className="buy-link" onClick={() => setDraft(a)}>
@@ -1171,9 +1170,7 @@ function CheckoutForm() {
                         </button>
                       </div>
                       <p>
-                        {preview.quote.address.recipient} ·{" "}
-                        {preview.quote.address.city}،{" "}
-                        {preview.quote.address.street}
+                          {preview.quote.address.recipient} · {addressText(preview.quote.address)}
                       </p>
                       {preview.quote.shipments.map((s) => (
                         <div className="buy-shipment" key={s.store_id}>
@@ -1632,13 +1629,10 @@ function OrderContent({ id }: { id?: string }) {
                       <CustomerOrderHistory id={p.id} version={p.version}/>
                       <h3>گیرنده و آدرس</h3>
                       <p>
-                        {p.quote.address.recipient} · {p.quote.address.phone}
+                        {p.quote.address.recipient} · <bdi dir="ltr">{p.quote.address.phone}</bdi>
                       </p>
                       <p>
-                        {p.quote.address.province}، {p.quote.address.city}،{" "}
-                        {p.quote.address.full_address || p.quote.address.street}{" "}
-                        · پلاک {p.quote.address.house_number || "—"} ·{" "}
-                        {p.quote.address.postal_code}
+                        {addressText(p.quote.address)} · کد پستی <bdi dir="ltr">{p.quote.address.postal_code}</bdi>
                       </p>
                       <h3>اعلام واریزها</h3>
                       <Deposits

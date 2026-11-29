@@ -103,7 +103,7 @@
       "issue": 193,
       "title": "تکمیل شناسهٔ حمل و اصلاح نمایش نسخهٔ مؤثر در انتظار تأیید",
       "file": "tasks/shipping-identifiers-and-effective-review-state.md",
-      "state": "open",
+      "state": "closed",
       "assignee": "eliassarband",
       "execution_authorized": true,
       "findings": [
@@ -111,7 +111,9 @@
         "F05"
       ],
       "dependencies": [],
-      "implementation_status": "implemented"
+      "implementation_status": "done",
+      "pull_request": 203,
+      "merge_commit": "f908e60db534eccfbce823d3add5eee09cc10598"
     },
     {
       "id": "CV-SREV-07",
@@ -128,7 +130,8 @@
         "F11",
         "F12"
       ],
-      "dependencies": []
+      "dependencies": [],
+      "implementation_status": "implemented"
     },
     {
       "id": "CV-SREV-08",

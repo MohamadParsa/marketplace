@@ -75,7 +75,7 @@ const defaults: Filter = {
   sort: "name",
 };
 export const baseRoles = [
-  { id: "", name: "فقط مشتری" },
+  { id: "", name: "بدون نقش پایهٔ بک‌آفیس" },
   { id: "super-admin", name: "ادمین" },
   { id: "operations", name: "عملیات" },
   { id: "support", name: "پشتیبانی" },

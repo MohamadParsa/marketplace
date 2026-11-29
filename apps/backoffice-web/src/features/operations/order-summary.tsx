@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { addressText, snapshotImageURL, persianText } from "../../../../../packages/commerce-client/presentation";
+import { warrantyDisplay } from "../../../../../packages/commerce-client/cancellation";
 import ReceiptLongOutlined from "@mui/icons-material/ReceiptLongOutlined";
 import PersonOutline from "@mui/icons-material/PersonOutline";
 import LocalShippingOutlined from "@mui/icons-material/LocalShippingOutlined";
@@ -28,8 +30,7 @@ export function OrderSummary({ purchase: p }: { purchase: SummaryPurchase }) {
   const shipments = p.quote.shipments ?? [];
   const address = p.quote.address;
   const registeredAt = p.created_at && Number.isFinite(Date.parse(p.created_at)) ? dateTime(p.created_at) : "ثبت نشده";
-  const location = [address?.province, address?.city].filter(Boolean).join("، ");
-  const street = address?.full_address || [address?.street, address?.house_number && `پلاک ${address.house_number}`, address?.unit && `واحد ${address.unit}`].filter(Boolean).join("، ");
+  const street = addressText(address);
   const base = import.meta.env.VITE_API_BASE_URL ?? "";
 
   return <div className="order-summary" aria-label="خلاصه سفارش و اقلام">
@@ -37,10 +38,10 @@ export function OrderSummary({ purchase: p }: { purchase: SummaryPurchase }) {
       <section className="order-summary-card" aria-labelledby="order-summary-information">
         <h2 id="order-summary-information"><ReceiptLongOutlined aria-hidden="true" />اطلاعات سفارش</h2>
         <dl className="order-summary-facts">
-          <Fact label="شماره سفارش"><bdi>{text(p.number)}</bdi></Fact>
+          <Fact label="شماره سفارش"><bdi>{persianText(text(p.number))}</bdi></Fact>
           <Fact label="تاریخ ثبت">{registeredAt}</Fact>
           <Fact label="مشتری">{text(p.customer_name)}</Fact>
-          <Fact label="موبایل مشتری"><bdi dir="ltr">{text(p.customer_phone)}</bdi></Fact>
+          <Fact label="موبایل مشتری"><bdi dir="ltr">{p.customer_phone?.trim()||"ثبت نشده"}</bdi></Fact>
           <Fact label="تعداد کالا">{number(lines.reduce((count, line) => count + line.quantity, 0))} عدد</Fact>
           <Fact label="تعداد مرسوله">{number(shipments.length)} مرسوله</Fact>
         </dl>
@@ -49,9 +50,8 @@ export function OrderSummary({ purchase: p }: { purchase: SummaryPurchase }) {
         <h2 id="order-summary-recipient"><PersonOutline aria-hidden="true" />اطلاعات گیرنده</h2>
         <dl className="order-summary-facts">
           <Fact label="نام گیرنده">{text(address?.recipient)}</Fact>
-          <Fact label="تلفن گیرنده"><bdi dir="ltr">{text(address?.phone)}</bdi></Fact>
-          <Fact label="استان و شهر">{text(location)}</Fact>
-          <Fact label="کد پستی"><bdi dir="ltr">{text(address?.postal_code)}</bdi></Fact>
+          <Fact label="تلفن گیرنده"><bdi dir="ltr">{address?.phone?.trim()||"ثبت نشده"}</bdi></Fact>
+          <Fact label="کد پستی"><bdi dir="ltr">{address?.postal_code?.trim()||"ثبت نشده"}</bdi></Fact>
           <Fact label="نشانی تحویل" wide>{text(street)}</Fact>
         </dl>
       </section>
@@ -61,10 +61,10 @@ export function OrderSummary({ purchase: p }: { purchase: SummaryPurchase }) {
       <div className="order-summary-section-heading"><h2 id="order-summary-items">اقلام سفارش</h2><span>{number(lines.length)} ردیف</span></div>
       {lines.length ? <div className="order-summary-lines">{lines.map(line => {
         const store = shipments.find(shipment => shipment.store_id === line.store_id);
-        const image = line.image_url ? (/^https?:\/\//.test(line.image_url) ? line.image_url : base + line.image_url) : "";
+        const image = snapshotImageURL(line.image_url,base)??"";
         return <article key={line.offer_id} className="order-summary-line">
           <ProductImage key={image} src={image} name={line.name} />
-          <div className="order-summary-product"><h3>{text(line.name)}</h3>{line.variant_label && <p>{text(line.variant_label)}</p>}{store?.store_name && <span>فروشگاه: {text(store.store_name)}</span>}</div>
+          <div className="order-summary-product"><h3>{text(line.name)}</h3>{line.variant_label && <p>{persianText(warrantyDisplay(text(line.variant_label)))}</p>}{store?.store_name && <span>فروشگاه: {text(store.store_name)}</span>}</div>
           <dl className="order-summary-line-totals">
             <Fact label="تعداد">{number(line.quantity)} عدد</Fact>
             <Fact label="قیمت واحد">{amount(line.unit_price_toman)}</Fact>

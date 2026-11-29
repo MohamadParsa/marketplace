@@ -429,7 +429,7 @@ export function money(value: string) {
   if (!value) return "—";
   const negative = value.startsWith("-");
   const [whole, fraction] = value.replace(/^-/, "").split(".");
-  return `${negative ? "−" : ""}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, "٬")}${fraction ? "٫" + fraction : ""} تومان`;
+  return `${negative ? "−" : ""}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, "٬")}${fraction ? "٫" + fraction : ""} تومان`.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
 }
 
 export interface PaymentAttempt {

@@ -424,6 +424,7 @@ export interface Session {
   token: string;
   expires_at: string;
   user: {
+    Name?: string;
     ID: string;
     PasswordChangeRequired?: boolean;
     Role: Role;

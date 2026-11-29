@@ -150,6 +150,7 @@ export function AddressEditor({
           }
         />
         {field("full_address", "نشانی کامل قابل ویرایش", false, 1500)}
+        <p className="buy-note address-field-wide">نشانی کامل اختیاری است؛ اگر خالی باشد از استان، شهر، خیابان، پلاک و واحد ساخته می‌شود. پلاک و واحد را در کنترل‌های جدا وارد کنید و در متن خیابان تکرار نکنید.</p>
 
         <label className="buy-field">
           استان *
