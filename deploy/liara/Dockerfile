@@ -8,25 +8,36 @@ COPY apps/storefront-web/ apps/storefront-web/
 COPY packages/commerce-client/ packages/commerce-client/
 COPY packages/date-controls/ packages/date-controls/
 COPY packages/identity-client/ packages/identity-client/
-RUN npm --prefix apps/backoffice-web run build && npm --prefix apps/storefront-web run build
+# مقدارهای انتشار صریح‌اند و هیچ .env محلی در context وارد نمی‌شود.
+RUN npm --prefix apps/backoffice-web run build && VITE_CATALOG_ONLY=false VITE_PDP_ADD_TO_CART=true npm --prefix apps/storefront-web run build
 
 FROM golang:1.25-alpine AS api
 WORKDIR /api
 COPY apps/api/go.mod apps/api/go.sum ./
 RUN go mod download
 COPY apps/api/ ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /server ./cmd/api && CGO_ENABLED=0 go build -trimpath -o /migrate ./cmd/migrate && CGO_ENABLED=0 go build -trimpath -o /bootstrap-admin ./cmd/bootstrap-admin && CGO_ENABLED=0 go build -trimpath -o /catalog-import ./cmd/catalog-import
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /server ./cmd/api && CGO_ENABLED=0 go build -trimpath -o /migrate ./cmd/migrate && CGO_ENABLED=0 go build -trimpath -o /bootstrap-admin ./cmd/bootstrap-admin && CGO_ENABLED=0 go build -trimpath -o /catalog-import ./cmd/catalog-import && CGO_ENABLED=0 go build -trimpath -o /geography-import ./cmd/geography-import
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata && addgroup -S app && adduser -S -G app app
+ARG WEB_SURFACE=backoffice
+ARG RELEASE_COMMIT=unknown
+RUN case "$WEB_SURFACE" in storefront|backoffice) ;; *) exit 1 ;; esac \
+    && mkdir -p /var/lib/cherriva/operation-logs && chown -R app:app /var/lib/cherriva
 COPY --from=api /server /usr/local/bin/server
 COPY --from=api /migrate /usr/local/bin/migrate
 COPY --from=api /bootstrap-admin /usr/local/bin/bootstrap-admin
 COPY --from=api /catalog-import /usr/local/bin/catalog-import
+COPY --from=api /geography-import /usr/local/bin/geography-import
 COPY --from=web /repo/apps/backoffice-web/build /app/backoffice
 COPY --from=web /repo/apps/storefront-web/build /app/storefront
 COPY db/migrations/ /app/migrations/
+COPY data/iran-geography/iran-provinces-cities.json /app/data/iran-provinces-cities.json
+# فقط شناسه عمومی نسخه؛ هیچ تنظیم یا secret در manifest قرار نمی‌گیرد.
+RUN for surface in storefront backoffice; do \
+      printf '{"commit":"%s","surface":"%s","mode":"full"}\n' "$RELEASE_COMMIT" "$surface" > "/app/$surface/release.json"; \
+    done
 USER app
-ENV PORT=8080 WEB_ROOT=/app/backoffice WEB_SURFACE=backoffice APP_ENV=production
+ENV PORT=8080 WEB_ROOT=/app/${WEB_SURFACE} WEB_SURFACE=${WEB_SURFACE} APP_ENV=production OPERATION_LOG_DIR=/var/lib/cherriva/operation-logs
 EXPOSE 8080
 CMD ["server"]

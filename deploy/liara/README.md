@@ -1,58 +1,93 @@
-# وضعیت بسته استقرار
+# انتشار کامل چریوا روی لیارا
 
-برای به‌روزرسانی [فروشگاه فعلی چریوا](https://www.cherriva.ir/) در حالت فقط کاتالوگ، از ریشه مخزن اجرا کنید:
+مسیر جاری انتشار، image مشترک [Dockerfile](Dockerfile) از **ریشه مخزن** و آخرین `origin/main` است. [تحویل عملیاتی](../../docs/delivery/initial-launch/production-handoff.md) مرجع آماده‌سازی داده است. انتشار واقعی در بررسی۲۰۲۶-۱۱-۲۹ انجام نشده؛ نشست Liara این دستگاه فعال نبود.
+
+## علت اختلاف سایت و لوکال
+
+اسکریپت قبلی در `6950154`، storefront را با `VITE_CATALOG_ONLY=true` و `catalog-preview` منتشر می‌کرد و به overlay محلی `0d28fe0` وابسته بود که در `main` نیست. برای بک‌آفیس هم `APP_ENV=test` در image می‌گذاشت. بنابراین انتشار آخرین main با آن فرمان، نسخه کامل محصول را منتشر نمی‌کرد؛ سلامت صفحه اصلی و health برای کشف اختلاف کافی نبود.
+
+اسکریپت جدید overlay ندارد؛ snapshot پاک گیت را با `git archive` می‌گیرد، دو رابط و `cmd/api` واقعی را می‌سازد و production را پیش‌فرض می‌کند. `/release.json` شامل کامیت، سطح و `mode=full` است. تنظیمات runtime لیارا بر image مقدم‌اند؛ preflight پیش از انتشار test/review و سطح اشتباه را رد می‌کند. این کنترل حضور/قالب است؛ اتصال DB، تحویل SMS یا کفایت داده کسب‌وکار را تأیید نمی‌کند.
+
+## مقصد و پیش‌نیازها
+
+| سطح | برنامه موجود | دامنه | تنظیم سطح و ریشه |
+| --- | --- | --- | --- |
+| سایت | `cherriva-store-review` | `https://www.cherriva.ir` | `WEB_SURFACE=storefront`، `WEB_ROOT=/app/storefront` |
+| بک‌آفیس و پنل فروشنده | `marketplace-bo-review` | `https://backoffice.cherriva.ir` | `WEB_SURFACE=backoffice`، `WEB_ROOT=/app/backoffice` |
+
+نام تاریخی review در شناسه برنامه مجوز test روی دامنه فروش نیست. مقصدها از اسکریپت قبلی گرفته شده‌اند؛ تنظیمات فعلی secret، دیسک، replica و منشأ DB به دسترسی Console نیاز دارند و تأیید نشده‌اند.
+
+ابزارهای لازم: Bash (Linux/macOS یا Git Bash ویندوز)، Git، Node.js22+، npm و نشست معتبر لیارا. `--build-only` به Docker فعال هم نیاز دارد. CLI روی `9.7.0` ثابت است. [مستندات رسمی deploy](https://docs.liara.ir/references/cli/deploy-app/) مرجع `--path`، `--dockerfile` و `--build-arg` است.
+
+تنظیمات خصوصی هر دو برنامه را در Console کنترل کنید؛ مقادیر محرمانه را در Git/Issue/پیام عمومی نگذارید:
+
+| تنظیم | مقدار موردنیاز |
+| --- | --- |
+| `APP_ENV` | `production`؛ override قدیمی test/local حذف شود |
+| `DATABASE_URL` | یک PostgreSQL پایدار live مشترک دو سطح؛ DB بررسی را به live تغییر نام ندهید |
+| `REVIEW_DATABASE_URL` | حذف شود |
+| `KAVENEGAR_API_KEY` و `KAVENEGAR_TEMPLATE` | مقادیر معتبر OTP؛ نبود هرکدام startup عمومی را متوقف می‌کند |
+| `WEB_SURFACE` و `WEB_ROOT` | مطابق جدول؛ یا حذف override قدیمی و استفاده از پیش‌فرض image همان سطح |
+| `PORT` و `BIND_HOST` | پورت۸۰۸۰؛ bind خالی یا `0.0.0.0` |
+| `PAYMENT_GATEWAY_ENCRYPTION_KEY` | کلید پایدار base64 از۳۲بایت تصادفی، برای credentialهای درگاه؛ در دو سطح یکسان و همراه backup محفوظ باشد؛ با هر deploy عوض نشود |
+| `PAYMENT_PUBLIC_BASE_URL` | `https://www.cherriva.ir` در هر دو سطح؛ مسیر callback متعلق به کد است؛ اتصال درگاه معوق است |
+| `OPERATION_LOG_DIR` | پیش‌فرض image: `/var/lib/cherriva/operation-logs`، خصوصی و قابل نوشتن؛ دیسک خصوصی `operation-logs` در **هر دو app** پیش از انتشار ساخته شود |
+| منابع/replica | فعلاً یک instance برای هر سطح به‌دلیل نشست حافظه‌ای؛ حافظه نسخه کامل در staging اندازه‌گیری شود؛ محدودیت۲۹۰MiB نسخه کاتالوگ منتقل نشده است |
+
+دیسک لاگ برای هر سطح جدا و با دسترسی کاربر `app` باشد؛ mount ممکن است مالکیت پوشه image را بپوشاند. مسیر بیرون web-root باشد. سیاست۷روز فنی،۳۰روز رفتاری و سقف۵۰۰MB در [راهنمای لاگ](../../docs/delivery/logging-gateway-plan-2026-11-28/local-logging-guide.md) است. اتصال‌ها در [storefront.json](storefront.json) و [backoffice.json](backoffice.json) صریح‌اند؛ اتصال قبلی `catalog-import-cache:/catalog-cache` بک‌آفیس حفظ شده است. اگر Console دیسک دیگری دارد، پیش از انتشار mapping آن در فایل سطح مربوط بررسی/اضافه شود. اسکریپت دیسک ایجاد نمی‌کند؛ دیسک لاگ هر app یک‌بار با فضای کافی برای سقف۵۰۰MB و حاشیه rotation ساخته شود. داده سفارش/تصویر/رسید در PostgreSQL است؛ cache جای backup DB نیست.
+
+طبق [مستندات Docker لیارا](https://docs.liara.ir/paas/docker/how-tos/use-disk/)، فایل‌سیستم Docker معمولاً قابل نوشتن اما موقت است؛ بدون mount، لاگ پس از restart پایدار نیست. پس از اولین انتشار، قابل‌نوشتن‌بودن مسیر با کاربر سرویس و حفظ لاگ پس از restart را در staging کنترل کنید. ساخت/مالکیت دیسک‌های واقعی در این بررسی انجام نشده است.
+
+`REDIS_URL` و `PUBLIC_CACHE_ENABLED=true` فقط با Redis واقعی فعال شوند؛ برای کارکرد نسخه کامل الزامی نیستند. کلیدهای نقشه و سایر سرویس‌ها طبق [نمونه محیط API](../../apps/api/.env.example) تکمیل شوند.
+
+## ترتیب آماده‌سازی داده
+
+1. backup کامل DB موجود و آزمون restore ایزوله ثبت شود. منشأ واقعی کاتالوگ فعلی مشخص شود؛ کپی workspace ساختگی یا تغییر دستی `data_origin` راه انتقال به live نیست.
+2. migrationهای **همین کامیت انتشار** اجرا شوند. ابزار `migrate -dir /app/migrations` در image هست و فایل‌های up را با checksum و قفل تراکنشی اعمال می‌کند. اولین بار که server هنوز بالا نمی‌آید، از محیط اجرایی مدیریتی همان شبکه با همین image استفاده کنید؛ shell نسخه قدیمی ممکن است ابزار/فایل‌ها را نداشته باشد. راه دیگر، `go run ./cmd/migrate -dir ../../db/migrations` از `apps/api` روی ماشین مدیریتی با دسترسی امن به DB و `DATABASE_URL` خصوصی است. **release.sh migration را خودکار اجرا نمی‌کند.**
+3. برای DB بدون مدیر، `bootstrap-admin -phone <MOBILE>` با secret موقت `CHERRIVA_BOOTSTRAP_PASSWORD` اجرا و سپس secret حذف شود. رمز نمونه مخزن برای live نیست.
+4. بعد از راه‌اندازی workspace live، ابتدا `geography-import -file /app/data/iran-provinces-cities.json -mode live` برای پیش‌نمایش، سپس با `-apply -backup <NEW_PRIVATE_FILE>` ادغام شود. مسیر backup جدید، خصوصی و قابل نوشتن باشد. ابزار و داده در image هستند؛ [شرح حفظ داده‌ها](../../data/iran-geography/README.md).
+5. کاتالوگ/تصاویر واقعی، عرضه/موجودی، تقویم/حمل، متن‌های کسب‌وکار و روش‌های پرداخت مجاز کنترل شوند. روشن‌بودن صفحه به معنی انتشار پیش‌نویس تنظیمات نیست. درگاه آنلاین هنوز پیاده‌سازی نشده و با این اصلاح فعال نمی‌شود.
+
+## ساخت و انتشار
+
+تغییرات ابتدا در `main` ادغام شوند. اسکریپت همیشه آخرین `origin/main` را fetch می‌کند؛ تغییرهای محلی یا برنچ دیگر منتشر نمی‌شوند. از ریشه مخزن:
 
 ```sh
-bash deploy/liara/release.sh
+# فقط ساخت image؛ بدون لیارا، migration یا تغییر داده
+bash deploy/liara/release.sh all --build-only
+
+# ورود در دستگاه مسئول انتشار؛ توکن داخل مخزن نباشد
+npx --yes --package @liara/cli@9.7.0 liara login
+
+# پس از آماده‌سازی محیط و داده بالا
+bash deploy/liara/release.sh all
 ```
 
-این فرمان آخرین `main` گیت‌هاب را در یک پوشهٔ کاری موقت می‌سازد و پس از انتشار، فایل رابط جدید و مسیر سلامت دامنه را بررسی می‌کند. تا وقتی اصلاح کاتالوگ وارد `main` نشده، به کامیت محلی `0d28fe0` در همین checkout نیاز دارد. اجرای فرمان به Git، Go، Node.js و نشست فعال Liara CLI نیاز دارد؛ در صورت نیاز با `npx --yes --package @liara/cli@9.7.0 liara login` وارد شوید.
+مقصد پیش‌فرض storefront است؛ `storefront` و `backoffice` جدا هم قابل استفاده‌اند. هر دو سطح در `all` از یک SHA ساخته می‌شوند. env برنامه مستقیم به validator می‌رود؛ credential چاپ/ذخیره نمی‌شود. انتشار `all` اتمیک نیست: اگر دومی شکست خورد، SHA دو دامنه کنترل و سطح ناموفق جدا منتشر شود.
 
-آرگومان `all` فروشگاه و [بک‌آفیس آزمایشی](https://backoffice.cherriva.ir/) را پشت سر هم منتشر می‌کند. آرگومان `backoffice` فقط بک‌آفیس را منتشر می‌کند؛ افزودن `--build-only` بعد از نام مقصد فقط بیلد و تست محلی را اجرا می‌کند. مسیر انتشار فعلی migration اجرا نمی‌کند و سرویس، پلن یا دیسک جدید نمی‌سازد.
-
-Dockerfile جاری هر دو سطح را build می‌کند و به‌صورت پیش‌فرض حالت production پایدار می‌خواهد. [راهنمای جاری استقرار و گیت انتشار #30](../../docs/delivery/initial-launch/production-handoff.md) را برای تنظیم DATABASE_URL، مهاجرت و SMS بخوانید. استقرار این تغییر توسط agent انجام نشده است.
-
-## دریافت سورس و کنترل build برای انتشار
-
-نسخه یکپارچه در [PR #106](https://github.com/MohamadParsa/marketplace/pull/106) برای ادغام در `main` تجمیع شده است؛ پس از ادغام، مبنای انتشار `origin/main` است. در checkout بدون تغییر محلی، سورس انتشار را دریافت کنید:
-
-```powershell
-git fetch origin
-git switch main
-git pull --ff-only origin main
-```
-
-context ساخت image باید **ریشه مخزن** باشد؛ `apps/api` یا `apps/backoffice-web` به‌تنهایی بسته‌های مشترک رابط‌ها را ندارند. Dockerfile بسته‌های `commerce-client`، `date-controls` و `identity-client` را کنار سورس دو رابط کپی می‌کند. فرمان کنترل build از ریشه:
+ساخت مستقیم سورس checkout (تغییرهای محلی را هم می‌بیند):
 
 ```sh
-docker build --file deploy/liara/Dockerfile --tag cherriva:local .
+docker build --file deploy/liara/Dockerfile --build-arg WEB_SURFACE=storefront --build-arg RELEASE_COMMIT="$(git rev-parse HEAD)" --tag cherriva:local .
 ```
 
-job مستقل `container-build` در [CI](../../.github/workflows/ci.yml) همین image را می‌سازد؛ نتیجه آن صرفاً تأیید build است و migration، تنظیم محیط، دامنه یا انتشار واقعی را تأیید نمی‌کند. workflowهای قدیمی `deploy-api` و `deploy-backoffice` با context مستقل app، جای این مسیر image مشترک نیستند. متغیرهای `LIARA_API_APP`/`LIARA_BACKOFFICE_APP` و secret انتشار در بررسی ۲۰۲۶-۱۱-۲۹ در GitHub تنظیم نبودند؛ ادغام `main` به‌تنهایی استقرار Liara را انجام نمی‌دهد.
+فقط نام سطح و کامیت عمومی build-arg هستند؛ DB/SMS/کلید هرگز build-arg یا `VITE_*` نباشند. workflowهای تاریخی `deploy-api.yml` و `deploy-backoffice.yml` با context مستقل app جای image مشترک نیستند؛ در بررسی قبلی secret/متغیر مقصد GitHub نداشتند و push به main به‌تنهایی انتشار فعلی لیارا را انجام نمی‌دهد. پیش از فعال‌کردن CI/CD جدید، آن مسیرها تعیین‌تکلیف شوند تا روی مقصد مشترک بازنویسی نکنند.
 
-مطالب پایین **سابقه استقرار نسخه بررسی** هستند؛ ادعاهای حافظه‌ای/APP_ENV=test آن‌ها دستور انتشار عملیاتی جاری نیستند.
+## کنترل نتیجه و بازیابی
 
-# استقرار نسخه بررسی بک‌آفیس
-
-این بسته فقط برای داده ساختگی است؛ ورود آزمون، notifier حافظه و آداپتر مالی آزمون دارد. پس از restart داده‌ها از fixture بازسازی می‌شوند و اتصال واقعی پرداخت/پیامک/حمل وجود ندارد. این نسخه مجوز استفاده عملیاتی با داده واقعی ندارد.
-
-یک برنامه Docker در Liara، API و خروجی مستقل build بک‌آفیس را از یک origin ارائه می‌کند. این بسته‌بندی برای بررسی صفحات است و مرز کد frontend و backend را ادغام نمی‌کند.
-
-از ریشه مخزن:
+اسکریپت با GET کنترل می‌کند: کامیت/سطح/حالت `release.json`، readiness، فایل JS لاگین، تنظیمات commerce و مسیرهای خصوصی حساب/علاقه‌مندی/سفارش/ارسال با۴۰۱ برای مهمان. HTML به‌جای API و نسخه قدیمی مردودند. کنترل مستقل:
 
 ```sh
-npx @liara/cli@9 login
-npx @liara/cli@9 network:create --name marketplace-review
-npx @liara/cli@9 create --app marketplace-bo-review --platform docker --plan small-g2 --feature-plan basic --network marketplace-review
-npx @liara/cli@9 deploy --app marketplace-bo-review --path . --platform docker --dockerfile deploy/liara/Dockerfile --liara-json deploy/liara/liara.json --port 8080 --no-app-logs
+node deploy/liara/verify-release.mjs https://www.cherriva.ir storefront <FULL_COMMIT_SHA>
+node deploy/liara/verify-release.mjs https://backoffice.cherriva.ir backoffice <FULL_COMMIT_SHA>
 ```
 
-برنامه و شبکه بالا در ۲۰۲۶-۱۱-۱۴ ایجاد شدند؛ برای استقرار بعدی فقط فرمان deploy اجرا شود. رمز/توکن در repository یا دستور ثبت‌شده قرار نمی‌گیرد.
+این کنترل جای ورود و خرید واقعی نیست. ابتدا در staging هم‌ارز production، ورود، پروفایل/علاقه‌مندی، سبد/خرید، کیف پول و مدیریت سفارش طبق سناریوهای مصوب آزمایش شوند؛ OTP آزمون و fixture در پاسخ عمومی نباشد. پایداری داده پس از restart، دسترسی فروشگاه و ماندگاری لاگ هم کنترل و شاهد release ثبت شود.
 
-## نتیجه استقرار
+CI ساخت دو سطح و smoke کانتینر ایزوله با `APP_ENV=test` را انجام می‌دهد؛ این override فقط داخل CI است. خطای build/smoke مانع انتشار است. برای بازیابی، release قبلی لیارا با تنظیمات متناظر برگردد؛ برگشت image جای rollback DB نیست و migration مالی کورکورانه down نشود.
 
-[نسخه عمومی بک‌آفیس](https://marketplace-bo-review.liara.run) با release `aaknbxkd912k` منتشر شده است. build کانتینر، health check و smoke test مرورگر روی ۱۵ نما موفق بودند. گزارش کامل در [پیشرفت مرحله ۱](../../docs/delivery/stage-1-progress.md) آمده است.
+سابقه نسخه بررسی۱۴نوامبر و حساب‌های ساختگی در [گزارش مرحله۱](../../docs/delivery/stage-1-progress.md) است و دستور production جاری نیست.
 
-ورود مدیر آزمون با `09000000001` انجام می‌شود؛ کد آزمون در خود فرم نمایش داده می‌شود. برای بررسی نقش‌های دیگر از دکمه حساب‌های آزمون استفاده کنید.
+## شاهد بررسی مسیر انتشار — ۲۰۲۶-۱۱-۲۹
 
-طبق اعلام Liara، زیردامنه پیش‌فرض تا یک هفته بعد از اولین deploy معتبر است. برای دسترسی پایدار باید دامنه اختصاصی به برنامه اضافه شود؛ هنوز چنین دامنه‌ای تنظیم نشده است.
+در [PR #184](https://github.com/MohamadParsa/marketplace/pull/184)، ۱۱آزمون validator/تشخیص نسخه و syntax Bash محلی موفق شدند. بسته‌بندی واقعی CLI9.7.0 روی snapshot گیت نیز حضور API، دو رابط، بسته‌های مشترک، migration و داده جغرافیا و نبود `.env`/node_modules را تأیید کرد. ساخت محلی Docker به403 دریافت image پایه برخورد کرد؛ [job ساخت CI](https://github.com/MohamadParsa/marketplace/actions/runs/46288364790/job/141426061938) ساخت **هر دو image**، اجرای server کامل در کانتینر ایزوله، کنترل مسیرها و اعتبارسنجی۳۱استان/۱۴۸۱شهر را موفق انجام داد. این شاهد build/smoke است؛ DB/SMS/دامنه و انتشار production را تأیید نمی‌کند.

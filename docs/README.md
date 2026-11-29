@@ -1,8 +1,10 @@
 # نقشه مستندات
 
+[انتشار کامل لیارا از main؛ علت catalog-only، محیط خصوصی، migration و آزمون نسخه](../deploy/liara/README.md)
+
 [کد رسمی اینماد در فوتر مشترک همه صفحات سایت؛ بررسی موبایل/دسکتاپ و مرز پذیرش روی دامنه](delivery/storefront-enamad-2026-11-29.md)
 
-[دریافت سورس main و ساخت image انتشار از ریشه مخزن؛ PR #106 و کنترل container-build](../deploy/liara/README.md#دریافت-سورس-و-کنترل-build-برای-انتشار)
+[ساخت image انتشار از ریشه مخزن و کنترل container-build](../deploy/liara/README.md#ساخت-و-انتشار)
 
 [استرداد کل سفارش #164 در صف؛ اجرای چیدمان خلاصه/گیرنده بالای اقلام بک‌آفیس #165](delivery/order-experience-followup-2026-11-28/README.md)
 
