@@ -9,6 +9,7 @@
     "lint": "tsc --noEmit",
     "test:display-numbers": "node --test scripts/test-display-numbers.cjs ../../packages/commerce-client/presentation.test.cjs",
     "test:order-progress": "node --test scripts/test-order-progress.cjs",
+    "test:cart-consistency": "node --test ../../packages/commerce-client/cart-consistency.test.cjs",
     "test:shipping-presentation": "node --test scripts/test-shipping-presentation.cjs",
     "test:persian-dates": "node --test ../../packages/date-controls/calendar.test.cjs",
     "preview": "vite preview"

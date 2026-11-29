@@ -1,5 +1,6 @@
 import { CustomerRequests } from "./order-requests";
 import { addressText } from "../../../packages/commerce-client/presentation";
+import { checkoutMatchesCart, sameCart } from "../../../packages/commerce-client/cart-consistency";
 import { cancellationNotice, warrantyDisplay } from "../../../packages/commerce-client/cancellation";
 import { PersianDateField } from "../../../packages/date-controls/persian-date-field";
 import { tehranCapacityDate, persianCapacityDate, persianDigits } from "../../../packages/date-controls/calendar";
@@ -871,7 +872,7 @@ export function CheckoutPage() {
   );
 }
 function CheckoutForm() {
-  const { token, refreshCart, config } = useCommerce(),
+  const { token, cart, cartBusy, cartError, refreshCart, prepareCheckout, currentCart, config } = useCommerce(),
     action = useAction();
   const [prepare, setPrepare] = useState<Prepare | null>(null),
     [address, setAddress] = useState<Address | null>(null),
@@ -890,6 +891,7 @@ function CheckoutForm() {
     [couponCode, setCouponCode] = useState(""),
     [walletDraft, setWalletDraft] = useState("0"),
     [walletToman, setWalletToman] = useState("0");
+  const [consistencyNotice, setConsistencyNotice] = useState("");
   const [adjustmentFeedback, setAdjustmentFeedback] = useState<
     Partial<Record<"coupon" | "wallet", AdjustmentFeedback>>
   >({});
@@ -899,7 +901,7 @@ function CheckoutForm() {
   const [oldPurchase, setOldPurchase] = useState<Purchase | null>(null);
   useEffect(() => {
     void action.run(async () => {
-      const p = await call<Prepare>("/storefront/checkout", token);
+      const p = await prepareCheckout();
       setPrepare(p);
       if (purchaseID) {
         const old = await call<Purchase>(
@@ -915,7 +917,16 @@ function CheckoutForm() {
         );
       }
     });
-  }, [token, purchaseID]);
+  }, [token, purchaseID, prepareCheckout]);
+  // Checkout and the header share one monotonic cart. Keep editable choices,
+  // but invalidate consent and any response computed from a previous version.
+  useEffect(() => {
+    if (purchaseID || !prepare || !cart || sameCart(prepare.cart, cart)) return;
+    setPrepare(old => old ? { ...old, cart } : old);
+    setPreview(null); setQuote(null); setConsent(false); setStep(1);
+    setShippingChoices(null);
+    setConsistencyNotice("سبد خرید تغییر کرد؛ اقلام تازه را بررسی و روش ارسال را دوباره تأیید کنید. اطلاعات واردشده حفظ شده است.");
+  }, [cart, prepare, purchaseID]);
   useEffect(() => {
     heading.current?.focus();
   }, [step]);
@@ -939,13 +950,16 @@ function CheckoutForm() {
     const params=new URLSearchParams({address_id:address.id,...(oldPurchase?{purchase_id:oldPurchase.id}:{})});
     void call<ShippingAvailability[]>("/storefront/checkout/shipping-options?"+params, token).then(rows=>{
       if (!active) return;
+      if (!purchaseID && !sameCart(currentCart(), prepare.cart)) return;
       setShippingChoices(rows);
       setShipping(old=>Object.fromEntries(Object.entries(old).filter(([store,id])=>rows.some(r=>r.store_id===store && r.methods.some(m=>m.method.id===id)))));
       setShippingSelections(old=>Object.fromEntries(Object.entries(old).filter(([store,selected])=>rows.some(r=>r.store_id===store && r.methods.some(m=>m.days.some(d=>d.date===selected.date && d.slots.some(s=>s.plan.slot?.window_id===selected.window_id)))))));
     }).catch((e:Error)=>{if(active)setShippingError(e instanceof CommerceError ? e.message : "دریافت موعدهای تحویل انجام نشد؛ ارتباط را بررسی و دوباره تلاش کنید.");}).finally(()=>{if(active)setShippingLoading(false);});
     return ()=>{active=false;};
   },[token,address?.id,address?.version,oldPurchase?.id,prepare?.cart.version,shippingReload]);
-  const shippingReady = !!shippingChoices?.length && shippingChoices.every(row=>{
+  const cartReady = !!prepare && (purchaseID ? !!oldPurchase : sameCart(cart, prepare.cart)) && !cartBusy && !cartError;
+  const shippingGroupsMatch = !!prepare && (purchaseID || JSON.stringify([...new Set(prepare.cart.items.map(i=>i.store_id))].sort()) === JSON.stringify((shippingChoices??[]).map(s=>s.store_id).sort()));
+  const shippingReady = cartReady && shippingGroupsMatch && !!shippingChoices?.length && shippingChoices.every(row=>{
     const chosen=row.methods.find(m=>m.method.id===shipping[row.store_id]);
     if (!chosen) return false;
     if (chosen.range) return true;
@@ -953,11 +967,26 @@ function CheckoutForm() {
     return chosen.days.some(d=>d.open && d.date===selection?.date && d.slots.some(s=>s.plan.slot?.window_id===selection?.window_id));
   });
   const shippingFailure = (error:unknown) => {
+    if (error instanceof CommerceError && error.code === "checkout_changed") {
+      setPreview(null); setQuote(null); setConsent(false); setStep(1); setShippingChoices(null);
+      void refreshCart().catch(() => {}); setShippingReload(n=>n+1);
+      throw error;
+    }
     if (error instanceof CommerceError && ["shipping_unavailable","slot_full","slot_expired","checkout_changed","invalid_request","address_unavailable","address_incomplete"].includes(error.code)) {
       change(); setShipping({}); setShippingSelections({}); setShippingReload(n=>n+1);
     }
     throw error;
   };
+  const checkedPreview = (result: Preview) => {
+    if (!purchaseID && !checkoutMatchesCart(currentCart(), result.quote)) throw new CommerceError(409, "checkout_changed");
+    return result;
+  };
+  const checkedQuote = (result: Quote) => {
+    if (!purchaseID && !checkoutMatchesCart(currentCart(), result)) throw new CommerceError(409, "checkout_changed");
+    return result;
+  };
+  const previewReady = !!preview && (purchaseID || checkoutMatchesCart(cart, preview.quote));
+  const quoteReady = !!quote && (purchaseID || checkoutMatchesCart(cart, quote));
   const input: QuoteInput = {
     contract_version: 2,
     coupon_code: couponCode,
@@ -1007,7 +1036,7 @@ function CheckoutForm() {
       const wallet =
         scope === "wallet" ? (removing ? "0" : normalizedMoney) : walletToman;
       try {
-        const result = await call<Preview>(
+        const result = checkedPreview(await call<Preview>(
           "/storefront/checkout/preview",
           token,
           {
@@ -1016,7 +1045,7 @@ function CheckoutForm() {
             wallet_toman: wallet,
             payment_method_id: method,
           },
-        );
+        ));
         setPreview(result);
         setCouponCode(result.quote.coupon_code ?? "");
         setCouponDraft(result.quote.coupon_code ?? "");
@@ -1041,6 +1070,8 @@ function CheckoutForm() {
   return (
     <BusyRegion busy={action.busy}>
       <>
+        {cartError && <p role="alert">{cartError} <button onClick={()=>void refreshCart().catch(()=>{})}>دریافت دوباره سبد</button></p>}
+        {consistencyNotice && <p className="buy-note" role="status">{consistencyNotice}</p>}
         <nav aria-label="مراحل تکمیل خرید">
           <ol className="buy-steps">
             <li
@@ -1135,7 +1166,7 @@ function CheckoutForm() {
                             "/storefront/checkout/preview",
                             token,
                             { ...input, payment_method_id: "" },
-                          ).catch(shippingFailure);
+                          ).then(checkedPreview).catch(shippingFailure);
                           setPreview(result);
                           setMethod("");
                           setQuote(null);
@@ -1149,7 +1180,7 @@ function CheckoutForm() {
                   </section>
                 </>
               ) : (
-                preview && (
+                previewReady && preview && (
                   <>
                     <button
                       className="buy-link buy-wizard-back"
@@ -1310,7 +1341,7 @@ function CheckoutForm() {
                                     "/storefront/checkout/preview",
                                     token,
                                     { ...input, payment_method_id: m.id },
-                                  ).catch(shippingFailure);
+                                  ).then(checkedPreview).catch(shippingFailure);
                                   setPreview(updated);
                                   setMethod(m.id);
                                   setQuote(null);
@@ -1345,6 +1376,7 @@ function CheckoutForm() {
                         className="buy-primary"
                         disabled={
                           action.busy ||
+                          !cartReady || !previewReady ||
                           (!method && preview.quote.funding_toman !== "0")
                         }
                         onClick={() =>
@@ -1356,7 +1388,7 @@ function CheckoutForm() {
                                 input,
                                 undefined,
                                 key,
-                              ).catch(shippingFailure),
+                              ).then(checkedQuote).catch(shippingFailure),
                             );
                             setConsent(false);
                           }, JSON.stringify(input))
@@ -1365,7 +1397,7 @@ function CheckoutForm() {
                         بررسی نهایی سفارش
                       </button>
                     </section>
-                    {quote && (
+                    {quoteReady && quote && (
                       <section className="buy-panel">
                         <h2>بازبینی و تأیید مبلغ</h2>
                         <OrderSummary quote={quote} />
@@ -1381,9 +1413,10 @@ function CheckoutForm() {
                         </label>
                         <button
                           className="buy-primary"
-                          disabled={action.busy || !consent}
+                          disabled={action.busy || !consent || !cartReady || !quoteReady}
                           onClick={() =>
                             void action.run(async (key) => {
+                              checkedQuote(quote);
                               const result = await call<Purchase>(
                                 "/storefront/checkout/purchases",
                                 token,
@@ -1419,13 +1452,13 @@ function CheckoutForm() {
             </section>
             <aside className="buy-panel buy-summary">
               <h2>خلاصه خرید</h2>
-              {preview ? (
-                <OrderSummary quote={quote ?? preview.quote} />
+              {previewReady && preview ? (
+                <OrderSummary quote={quoteReady && quote ? quote : preview.quote} />
               ) : (
                 <>
-                  <OrderItems lines={prepare.cart.items} />
-                  <p>{prepare.cart.item_count} کالا</p>
-                  <strong>{money(prepare.cart.subtotal_toman)}</strong>
+                  <OrderItems lines={(!purchaseID && cart ? cart : prepare.cart).items} />
+                  <p>{persianDigits(String((!purchaseID && cart ? cart : prepare.cart).item_count))} کالا</p>
+                  <strong>{money((!purchaseID && cart ? cart : prepare.cart).subtotal_toman)}</strong>
                   <p>
                     هزینه ارسال پس از انتخاب آدرس و روش ارسال محاسبه می‌شود.
                   </p>

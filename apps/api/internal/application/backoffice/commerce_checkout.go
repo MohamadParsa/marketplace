@@ -68,6 +68,8 @@ type ShipmentView struct {
 	DeliveryTo        string                 `json:"delivery_to"`
 }
 type QuoteView struct {
+	CartID                 string                `json:"cart_id,omitempty"`
+	CartVersion            int                   `json:"cart_version,omitempty"`
 	CouponScopeNote        string                `json:"coupon_scope_note,omitempty"`
 	ReferenceSubtotalToman string                `json:"reference_subtotal_toman,omitempty"`
 	SalesMethod            *commerce.SalesMethod `json:"sales_method,omitempty"`
@@ -138,6 +140,7 @@ type PrepareView struct {
 
 func quoteView(q commerce.Quote) QuoteView {
 	v := QuoteView{SalesMethod: q.SalesMethod, MarkupToman: commerce.Toman(q.MarkupTotal), CashSubtotalToman: commerce.Toman(q.CashSubtotal), Destination: q.Destination, ID: q.ID, Status: q.Status, Address: q.Address, Lines: []QuoteLineView{}, Shipments: []ShipmentView{}, PaymentMethod: methodInput(q.PaymentMethod), SubtotalToman: commerce.Toman(q.Subtotal), ShippingToman: commerce.Toman(q.ShippingTotal), TotalToman: commerce.Toman(q.Total), ExpiresAt: q.ExpiresAt, ReservedUntil: q.ReservedUntil, Currency: "toman"}
+	v.CartID, v.CartVersion = q.CartID, q.CartVersion
 	if q.ContractVersion == 2 {
 		v.TermsDigest = hashToken(qComparable(q))
 	}
