@@ -83,9 +83,6 @@ func addressFromInput(a identity.User, in AddressInput, id string) (commerce.Add
 		}
 	}
 	full := strings.TrimSpace(in.FullAddress)
-	if full == "" {
-		full = strings.Join([]string{strings.TrimSpace(in.Province), strings.TrimSpace(in.City), strings.TrimSpace(in.Street), "پلاک " + strings.TrimSpace(in.HouseNumber)}, "، ")
-	}
 	return commerce.Address{ID: id, UserID: a.ID, Version: in.Version + 1, DetailVersion: 2, Recipient: strings.TrimSpace(in.Recipient), Phone: phone, RecipientNationalID: nid, RecipientSelf: in.RecipientSelf, Province: strings.TrimSpace(in.Province), City: strings.TrimSpace(in.City), Street: strings.TrimSpace(in.Street), PostalCode: postal, Title: strings.TrimSpace(in.Title), FullAddress: full, HouseNumber: strings.TrimSpace(in.HouseNumber), Unit: strings.TrimSpace(in.Unit), Latitude: in.Latitude, Longitude: in.Longitude}, nil
 }
 

@@ -1,5 +1,6 @@
 import { VariantRequestPanel } from "./variant-request-panel";
 import { warrantyDisplay } from "../../../../../packages/commerce-client/cancellation";
+import { persianText } from "../../../../../packages/commerce-client/presentation";
 import { CancellationPolicyDialog, type PolicyTarget } from "./cancellation-policy";
 import { SellerOfferReviewPanel } from "./seller-offer-review-panel";
 import { CreateButton } from "../../shared/create-button";
@@ -40,7 +41,7 @@ const errorMessage = (e: unknown) =>
     ? e.message
     : "ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید.";
 const variantName = (v?: Variant) =>
-  (v?.values ?? []).map((x) => warrantyDisplay(x.value)).join(" / ") || "بدون محور";
+  (v?.values ?? []).map((x) => /گارانتی|ضمانت|ماه/.test(x.value)?persianText(warrantyDisplay(x.value)):warrantyDisplay(x.value)).join(" / ") || "بدون محور";
 const tomanToRial = (input: string) => {
   if (!/^\d+(\.\d)?$/.test(input)) return undefined;
   const [whole, fraction = "0"] = input.split(".");

@@ -226,6 +226,9 @@ func orderOperationsView(w Workspace, a identity.User, o orders.Order, p commerc
 			v.StoreName = s.Name
 		}
 	}
+	if v.PurchaseNumber == "" && p.Number > 0 {
+		v.PurchaseNumber = strconv.FormatInt(p.Number, 10)
+	}
 	if p.ConfirmedAt == nil {
 		v.AllowedActions = []string{}
 	}

@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
+import { addressText, persianText } from "../../../../../packages/commerce-client/presentation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Checkbox, FormControlLabel, Stack, TextField } from "@mui/material";
 import { api, ApiError } from "../../shared/api";
@@ -57,7 +58,7 @@ export function OrderOperationsPanel({ id, onChanged }: { id: string; onChanged?
   }
 
   return <section className="panel order-operations-panel" aria-label="عملیات مرسوله">
-    <h2>عملیات مرسوله</h2>
+    <h2>{data?`سفارش ${persianText(data.purchase_number)} · ${data.store_name}`:"عملیات مرسوله"}</h2>
     {query.isPending && <p role="status">دریافت وضعیت مرسوله…</p>}
     {query.error && <Alert severity="error" action={<Button onClick={() => void query.refetch()}>تلاش مجدد</Button>}>{query.error.message}</Alert>}
     {data && <Stack spacing={2}>
@@ -65,7 +66,7 @@ export function OrderOperationsPanel({ id, onChanged }: { id: string; onChanged?
       <div className="order-stage-summary"><span>سفارش: <strong>{label(data.order_status)}</strong></span><span>پرداخت: <strong>{label(data.payment_status)}</strong></span><span>عملیات: <strong>{label(data.status)}</strong></span></div>
       {orderStageHelp[data.status] && <p className="order-stage-help">{orderStageHelp[data.status]}</p>}
       {!!data.identifiers?.length && <p>{data.dispatch_identifier === "delivery" ? "کد تحویل" : "کد رهگیری"}: <span dir="ltr">{data.identifiers.join("، ")}</span></p>}
-      {data.address ? <section><h3>اطلاعات لازم برای تحویل</h3><p>{data.address.recipient} · {data.address.phone}</p><p>{data.address.province}، {data.address.city}، {data.address.street} · پلاک {data.address.house_number} · {data.address.postal_code}</p></section> : surface === "seller" && <Alert severity="info">اطلاعات گیرنده پس از تأیید تأمین تمام اقلام این مرسوله نمایش داده می‌شود.</Alert>}
+      {data.address ? <section><h3>اطلاعات لازم برای تحویل</h3><p>{data.address.recipient} · <bdi dir="ltr">{data.address.phone}</bdi></p><p>{addressText(data.address)} · کد پستی <bdi dir="ltr">{data.address.postal_code}</bdi></p></section> : surface === "seller" && <Alert severity="info">اطلاعات گیرنده پس از تأیید تأمین تمام اقلام این مرسوله نمایش داده می‌شود.</Alert>}
       {!data.dispatch_identifier && data.payment_status === "paid" && <Alert severity="info">نوع شناسه ارسال در snapshot این مرسوله ثبت نشده است؛ ادمین باید پیش از ارسال، آن را با دلیل مشخص کند. نام روش حمل تعیین‌کننده نوع کد نیست.</Alert>}
       {action ? <form onSubmit={submit} className="order-operation-form">
         <ChoiceField label="اقدام عملیاتی" value={action} disabled={busy} options={data.allowed_actions.map(id => ({ id,name:actions[id] ?? id }))} onChange={value => { setChosen(value);setAllItems(false); }} />

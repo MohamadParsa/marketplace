@@ -1,4 +1,5 @@
 import { CreateButton } from "../../shared/create-button";
+import { persianText } from "../../../../../packages/commerce-client/presentation";
 import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
 import { FilterPanel } from "../../shared/filter-panel";
 import { OptionSelect } from "../../shared/option-select";
@@ -322,14 +323,14 @@ export function ShippingMethodsPage() {
                     ? "پس‌کرایه؛ پرداخت به حمل‌کننده"
                     : row.fee_toman === "0"
                       ? "پیش‌کرایه رایگان"
-                      : `${row.fee_toman} تومان پیش‌کرایه`,
+                      : `${persianText(row.fee_toman)} تومان پیش‌کرایه`,
               },
               {
                 title: "زمان تحویل",
                 render: (row) =>
                   row.delivery_mode === "slots"
                     ? "بازه‌های ساعت قابل تعریف"
-                    : `${row.min_days} تا ${row.max_days} روز ${row.day_basis === "calendar" ? "تقویمی" : "کاری"} پس از تأمین`,
+                    : `${row.min_days.toLocaleString("fa-IR")} تا ${row.max_days.toLocaleString("fa-IR")} روز ${row.day_basis === "calendar" ? "تقویمی" : "کاری"} پس از تأمین`,
               },
               {
                 title: "ظرفیت روزانه",

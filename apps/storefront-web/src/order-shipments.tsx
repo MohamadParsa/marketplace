@@ -37,7 +37,7 @@ function Shipment({row,lines,snapshot,token,parent,onChanged}:{row:OrderOperatio
  const running=useRef(false),pending=useRef<{version:number;key:string}>();
  async function receive(){if(running.current||!checked)return;if(pending.current?.version!==row.version)pending.current={version:row.version,key:crypto.randomUUID()};running.current=true;setBusy(true);setError("");try{await call(`/storefront/account/orders/${encodeURIComponent(parent)}/shipments/${encodeURIComponent(row.id)}/receive`,token,{version:row.version,all_items:true},undefined,pending.current.key);pending.current=undefined;setChecked(false);await onChanged()}catch(e){setError(e instanceof Error?e.message:"ثبت دریافت انجام نشد.")}finally{running.current=false;setBusy(false)}}
  const fa=(value:number)=>value.toLocaleString("fa-IR");
- return <article className="order-request-card customer-shipment"><h4>{row.store_name} · {row.shipping_name}</h4>
+ return <article className="order-request-card customer-shipment"><h4>سفارش {row.purchase_number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)])} · {row.store_name}<small>روش ارسال: {row.shipping_name}</small></h4>
   {snapshot&&<section className="buy-shipment customer-shipment-promise" aria-label="وعده ارسال این مرسوله">
    <p>{shippingCharge(snapshot.collection_mode,snapshot.fee_toman)}</p>
    <p>{deliveryPromise(snapshot.delivery,snapshot.delivery_from,snapshot.delivery_to)}</p>

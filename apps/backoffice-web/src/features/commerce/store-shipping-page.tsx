@@ -1,4 +1,5 @@
 import { ChoiceField } from "../../shared/option-select";
+import { persianText } from "../../../../../packages/commerce-client/presentation";
 import { FilterPanel } from "../../shared/filter-panel";
 import { useEffect, useState } from "react";
 import {
@@ -368,9 +369,9 @@ export function StoreShippingPanel({
                     <>
                       {row.effective.collection_mode === "collect"
                         ? "پس‌کرایه؛ پرداخت به حمل‌کننده"
-                        : row.effective.fee_toman + " تومان پیش‌کرایه"}
+                        : persianText(row.effective.fee_toman) + " تومان پیش‌کرایه"}
                       <small>
-                        {row.effective.delivery_mode==="slots"?"بازه‌های تحویل طبق برنامهٔ مؤثر":<>{row.effective.min_days} تا {row.effective.max_days} روز{" "}
+                        {row.effective.delivery_mode==="slots"?"بازه‌های تحویل طبق برنامهٔ مؤثر":<>{row.effective.min_days.toLocaleString("fa-IR")} تا {row.effective.max_days.toLocaleString("fa-IR")} روز{" "}
                         {row.effective.day_basis === "calendar"
                           ? "تقویمی"
                           : "کاری"}</>}

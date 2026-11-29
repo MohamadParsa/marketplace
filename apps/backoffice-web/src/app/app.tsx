@@ -1,5 +1,6 @@
 import { StoresPage } from "../features/management/stores-page";
 import { ShippingMethodsPage } from "../features/commerce/shipping-methods-page";
+import { accountDisplayName } from "../../../../packages/commerce-client/presentation";
 import { SellerStoresPage, LegacyStoreShippingRoute } from "../features/management/seller-stores-page";
 import { StorePreparationPage } from "../features/management/store-preparation-page";
 import { PageErrorBoundary } from "../shared/page-error-boundary";
@@ -258,6 +259,8 @@ function Workspace({
     () => api.profile(session.token, session.user.Surface),
     [session.token],
   );
+  const account = useQuery({queryKey:["account-profile",session.token],queryFn:loadProfile});
+  const accountName=accountDisplayName(account.data?.name,session.user.Name);
   const query = useQuery({
     queryKey: ["workspace", session.token],
     queryFn: () => api.workspace(session.token, session.user.Surface),
@@ -384,11 +387,11 @@ function Workspace({
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="avatar">{role === "super-admin" ? "م" : "ک"}</div>
+          <div className="avatar">{accountName.slice(0,1)}</div>
           <div>
-            <b>کاربر آزمایشی</b>
+            <b>{accountName}</b>
             <small>
-              {role === "super-admin" ? "ادمین" : role || "نقش سفارشی"}
+              {session.user.Surface==="seller"?"کاربر فروشگاه":({"super-admin":"ادمین",operations:"عملیات",support:"پشتیبانی",finance:"مالی",viewer:"مشاهده‌گر"} as Record<string,string>)[role]||"نقش سفارشی بک‌آفیس"}
             </small>
           </div>
           <button aria-label="خروج از حساب" onClick={logout}>
@@ -437,7 +440,7 @@ function Workspace({
               className="avatar small-avatar"
               aria-label="پروفایل و تنظیم رمز"
             >
-              ک
+              {accountName.slice(0,1)}
             </Link>
           </div>
         </header>
@@ -480,8 +483,10 @@ function Workspace({
                 role,
                 surface: session.user.Surface,
                 loadProfile,
-                updateProfile: (input) =>
-                  api.updateProfile(session.token, input, session.user.Surface),
+                updateProfile: async (input) => {
+                  await api.updateProfile(session.token, input, session.user.Surface);
+                  await cache.invalidateQueries({queryKey:["account-profile",session.token]});
+                },
                 loadCatalogMedia,
                 loadBanners: () => api.banners(session.token),
                 loadBannerAsset: (id) => api.bannerAsset(session.token, id),
