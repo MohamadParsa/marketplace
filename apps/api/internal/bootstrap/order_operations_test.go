@@ -97,7 +97,27 @@ func TestOrderOperationsHTTPPostgresScopedDeliveryAndRestart(t *testing.T) {
 	receive := fmt.Sprintf("/storefront/account/orders/%s/shipments/%s/receive", p.ID, id)
 	commerceHTTP(t, h, buyer, "", "POST", receive, backoffice.OrderOperationInput{Version: v.Version, Action: "correct", AllItems: true}, "ops-spoof", 400)
 	commerceHTTP(t, h, buyer, "", "POST", fmt.Sprintf("/storefront/account/orders/wrong/shipments/%s/receive", id), backoffice.OrderOperationInput{Version: v.Version, AllItems: true}, "ops-wrong-parent", 404)
-	v = readJSON[backoffice.OrderOperationsView](t, commerceHTTP(t, h, buyer, "", "POST", receive, backoffice.OrderOperationInput{Version: v.Version, AllItems: true}, "ops-receive", 200))
+	input := backoffice.OrderOperationInput{Version: v.Version, Action: "deliver", AllItems: true, Reason: "دریافت تمام اقلام توسط مشتری تأیید شد"}
+	commerceHTTP(t, h, seller, "", "POST", path, input, "seller-receive", 403)
+	if e := repo.Update(ctx, func(w *backoffice.Workspace) error {
+		w.Access.Roles = append(w.Access.Roles, identity.RoleDefinition{ID: "receive-only", Name: "دریافت مستقل آزمون", Version: 1, Scope: identity.ScopeStore, Permissions: []string{backoffice.OrdersReceive}})
+		w.Access.Grants = append(w.Access.Grants, identity.RoleGrant{UserID: "ops", StoreID: "s1", RoleID: "receive-only"})
+		return nil
+	}); e != nil {
+		t.Fatal(e)
+	}
+	badReceipt := input
+	badReceipt.Reason = " "
+	commerceHTTP(t, h, seller, "", "POST", path, badReceipt, "seller-empty-reason", 400)
+	v = readJSON[backoffice.OrderOperationsView](t, commerceHTTP(t, h, seller, "", "POST", path, input, "seller-receive", 200))
+	commerceHTTP(t, h, seller, "", "POST", path, input, "seller-receive", 200)
+	if e := repo.Update(ctx, func(w *backoffice.Workspace) error {
+		w.Access.Grants = slices.DeleteFunc(w.Access.Grants, func(g identity.RoleGrant) bool { return g.RoleID == "receive-only" })
+		return nil
+	}); e != nil {
+		t.Fatal(e)
+	}
+	commerceHTTP(t, h, seller, "", "POST", path, input, "seller-receive", 403)
 	if v.Status != "delivered" || v.OrderStatus != "completed" {
 		t.Fatal(v)
 	}
@@ -108,7 +128,7 @@ func TestOrderOperationsHTTPPostgresScopedDeliveryAndRestart(t *testing.T) {
 	h = bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, reopened)
 	buyer = loginAt(t, h, "storefront", "09000000005")["token"].(string)
 	v = get(buyer, fmt.Sprintf("/storefront/account/orders/%s/shipments/%s", p.ID, id))
-	if v.Status != "delivered" || len(v.Events) != 5 || v.Events[len(v.Events)-1].ActorKind != "customer" || v.DispatchIdentifier != "delivery" {
+	if v.Status != "delivered" || len(v.Events) != 5 || v.Events[len(v.Events)-1].ActorKind != "seller" || v.DispatchIdentifier != "delivery" {
 		t.Fatal("lost transition history/snapshot after restart", v)
 	}
 	for _, event := range v.Events {

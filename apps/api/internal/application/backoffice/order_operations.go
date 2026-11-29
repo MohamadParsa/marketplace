@@ -116,6 +116,13 @@ func canOrderOperate(w Workspace, a identity.User, store string) bool {
 	return a.Surface == identity.SurfaceBackoffice && allowsAction(a, OrdersOperate)
 }
 
+func canOrderReceive(w Workspace, a identity.User, store string) bool {
+	if a.Surface == identity.SurfaceSeller {
+		return w.Access != nil && identity.AllowsStore(w.StoreMemberships, w.Access.Roles, w.Access.Grants, a.ID, store, OrdersReceive)
+	}
+	return a.Surface == identity.SurfaceCustomer || a.Surface == identity.SurfaceBackoffice && allowsAction(a, OrdersReceive)
+}
+
 func requireOrderAction(w Workspace, a identity.User, o orders.Order, action string) error {
 	switch action {
 	case "start", "supply", "pack", "ship":
@@ -123,7 +130,7 @@ func requireOrderAction(w Workspace, a identity.User, o orders.Order, action str
 			return nil
 		}
 	case "deliver":
-		if a.Surface == identity.SurfaceCustomer || a.Surface == identity.SurfaceBackoffice && allowsAction(a, OrdersReceive) {
+		if canOrderReceive(w, a, o.StoreID) {
 			return nil
 		}
 	case "configure-dispatch", "correct":
@@ -198,7 +205,7 @@ func operationActions(w Workspace, a identity.User, o orders.Order) []string {
 			}
 		}
 	}
-	if o.Status == "shipped" && (a.Surface == identity.SurfaceCustomer || a.Surface == identity.SurfaceBackoffice && allowsAction(a, OrdersReceive)) {
+	if o.Status == "shipped" && canOrderReceive(w, a, o.StoreID) {
 		result = append(result, "deliver")
 	}
 	if a.Surface == identity.SurfaceBackoffice && allowsAction(a, OrdersCorrect) {
@@ -363,7 +370,7 @@ func (s *Service) TransitionOrder(ctx context.Context, a identity.User, in Order
 				}
 			}
 		case "deliver":
-			if !in.AllItems || a.Surface == identity.SurfaceBackoffice && strings.TrimSpace(in.Reason) == "" {
+			if !in.AllItems || a.Surface != identity.SurfaceCustomer && strings.TrimSpace(in.Reason) == "" {
 				return nil, ErrInvalid
 			}
 			o.Status = "delivered"
@@ -396,6 +403,11 @@ func (s *Service) TransitionOrder(ctx context.Context, a identity.User, in Order
 		refreshPurchaseOrderState(w, p)
 		recordOrderOperation(p, *o, a, op, in.Action, from, in.Reason, now)
 		commerceAudit(w, op, a, "order."+in.Action, o.ID, in.Reason, now)
+		audit := &w.Audit[len(w.Audit)-1]
+		audit.StoreID = o.StoreID
+		audit.Before = map[string]string{"status": from}
+		audit.After = map[string]string{"status": o.Status, "actor_kind": p.Events[len(p.Events)-1].ActorKind, "all_items": strconv.FormatBool(in.AllItems)}
+		p.Events[len(p.Events)-1].AllItems = in.AllItems
 		p.Events[len(p.Events)-1].PreviousIdentifiers = previousIdentifiers
 		p.Events[len(p.Events)-1].Identifiers = slices.Clone(o.DispatchIdentifiers)
 		return orderOperationsView(*w, a, *o, *p), nil

@@ -44,7 +44,7 @@ const names: Record<string, string> = {
   "orders.operate": "پردازش، تأمین و ارسال سفارش",
   "orders.requests.write": "ثبت درخواست کنسلی یا مرجوعی از طرف مشتری",
   "orders.requests.review": "رسیدگی کنسلی، دریافت و بازرسی مرجوعی",
-  "orders.receive": "ثبت دریافت توسط پشتیبانی",
+  "orders.receive": "تأیید دریافت مشتری؛ مستقل از پردازش و ارسال",
   "orders.correct": "اصلاح مشخصات ارسال با دلیل مدیریتی",
   "products.content.write": "ویرایش محتوای فروشگاه",
 };

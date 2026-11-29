@@ -296,6 +296,7 @@ type Operation struct {
 }
 
 type OrderEvent struct {
+	AllItems            bool      `json:"all_items,omitempty"`
 	CustomerDescription string    `json:"customer_description,omitempty"`
 	Version             int       `json:"version,omitempty"`
 	RequestID           string    `json:"request_id,omitempty"`

@@ -23,7 +23,7 @@ func permissionRegistry() map[identity.RoleScope][]string {
 			"case.start", "case.close", "case.refund", "case.assign", "order.deliver", "transfer.resolve",
 			"rule.toggle", "notification.retry",
 		},
-		identity.ScopeStore: {OrdersOperate, StoresShippingRead, StoresShippingWrite, StoresPreparationRead, StoresPreparationWrite, GridExport, "products.content.write", "orders.read", string(identity.StoreOffersRead), string(identity.StoreStockWrite), "offers.create", "offers.price.write"},
+		identity.ScopeStore: {OrdersOperate, OrdersReceive, StoresShippingRead, StoresShippingWrite, StoresPreparationRead, StoresPreparationWrite, GridExport, "products.content.write", "orders.read", string(identity.StoreOffersRead), string(identity.StoreStockWrite), "offers.create", "offers.price.write"},
 	}
 }
 
