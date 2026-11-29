@@ -1,0 +1,153 @@
+{
+  "id": "DEL-SREV-001",
+  "date": "2026-11-29",
+  "parent_issue": 187,
+  "planning_status": "registered",
+  "implementation_status": "todo",
+  "execution_authorized": false,
+  "tasks": [
+    {
+      "id": "CV-SREV-01",
+      "feature_id": "FEAT-SREV-01",
+      "issue": 188,
+      "title": "محصول و تنوع پیشنهادی فروشنده، بررسی ادمین و دو تب کاتالوگ مجاز",
+      "file": "tasks/seller-catalog-requests-and-workspace.md",
+      "state": "open",
+      "assignee": "eliassarband",
+      "execution_authorized": false,
+      "findings": [
+        "F01",
+        "F02",
+        "F06",
+        "F07",
+        "F13"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "CV-SREV-02",
+      "feature_id": "FEAT-SREV-02",
+      "issue": 189,
+      "title": "تلورانس عمومی قیمت و تخفیف فروشنده با گردش تأیید ادمین",
+      "file": "tasks/seller-price-discount-tolerances.md",
+      "state": "open",
+      "assignee": "eliassarband",
+      "execution_authorized": false,
+      "findings": [
+        "F03"
+      ],
+      "dependencies": [
+        188
+      ]
+    },
+    {
+      "id": "CV-SREV-03",
+      "feature_id": "FEAT-SREV-03",
+      "issue": 190,
+      "title": "محدودیت کوپن ادمین بر روش فروش، روش پرداخت/درگاه و فروشگاه",
+      "file": "tasks/admin-coupon-sales-payment-store-restrictions.md",
+      "state": "open",
+      "assignee": "eliassarband",
+      "execution_authorized": false,
+      "findings": [],
+      "dependencies": [
+        189
+      ]
+    },
+    {
+      "id": "CV-SREV-04",
+      "feature_id": "FEAT-SREV-04",
+      "issue": 191,
+      "title": "مجوز قابل اعطا و سلب برای تأیید تحویل توسط فروشنده",
+      "file": "tasks/scoped-seller-delivery-confirmation.md",
+      "state": "open",
+      "assignee": "eliassarband",
+      "execution_authorized": false,
+      "findings": [
+        "F08"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "CV-SREV-05",
+      "feature_id": "FEAT-SREV-05",
+      "issue": 192,
+      "title": "سیاست اختیاری کنسلی طلا با پیش‌فرض دسته و تغییر محصول/تنوع",
+      "file": "tasks/admin-configurable-gold-cancellation-policy.md",
+      "state": "open",
+      "assignee": "eliassarband",
+      "execution_authorized": false,
+      "findings": [
+        "F13"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "CV-SREV-06",
+      "feature_id": "FEAT-SREV-06",
+      "issue": 193,
+      "title": "تکمیل شناسهٔ حمل و اصلاح نمایش نسخهٔ مؤثر در انتظار تأیید",
+      "file": "tasks/shipping-identifiers-and-effective-review-state.md",
+      "state": "open",
+      "assignee": "eliassarband",
+      "execution_authorized": false,
+      "findings": [
+        "F04",
+        "F05"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "CV-SREV-07",
+      "feature_id": "FEAT-SREV-07",
+      "issue": 194,
+      "title": "یکدست‌سازی نمایش سفارش، هویت کاربر، تصاویر، ارقام و آدرس",
+      "file": "tasks/seller-order-profile-and-display-polish.md",
+      "state": "open",
+      "assignee": "eliassarband",
+      "execution_authorized": false,
+      "findings": [
+        "F09",
+        "F10",
+        "F11",
+        "F12"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "CV-SREV-08",
+      "feature_id": "FEAT-SREV-08",
+      "issue": 195,
+      "title": "بازتولید و رفع ناهماهنگی گذرای سبد و خلاصهٔ checkout",
+      "file": "tasks/cart-checkout-consistency-investigation.md",
+      "state": "open",
+      "assignee": "eliassarband",
+      "execution_authorized": false,
+      "findings": [
+        "F14"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "CV-SREV-09",
+      "feature_id": "FEAT-SREV-09",
+      "issue": 196,
+      "title": "پذیرش نهایی و راهنمای کامل تصویری فروشنده و ادمین",
+      "file": "tasks/final-end-user-acceptance-and-illustrated-guides.md",
+      "state": "open",
+      "assignee": "eliassarband",
+      "execution_authorized": false,
+      "findings": [],
+      "dependencies": [
+        188,
+        189,
+        190,
+        191,
+        192,
+        193,
+        194,
+        195
+      ]
+    }
+  ]
+}
