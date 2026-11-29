@@ -48,3 +48,5 @@ approved_by: []
 ## اجرای کنترل عرضه
 
 [شواهد #189](../../delivery/seller-review-2026-11-29/issue-189-verification.md) مدل اجرایی، مرز درصد، snapshot مرجع و گردش بررسی را ثبت می‌کند. مقدار اولیهٔ هر دو کنترل صفر است؛ اعمال مستقیم نیز سابقه دارد. محدودیت کوپن مستقل در #190 پیگیری می‌شود.
+
+[شواهد اجرای محدودیت کوپن #190](../../delivery/seller-review-2026-11-29/issue-190-verification.md) و [قرارداد نوع‌دار و منبع واقعی پرداخت](../../architecture/contracts/checkout-adjustments.md#seller-review-coupon-restrictions) مبنای رفتار اجرایی‌اند؛ صرف انتخاب درگاه فاقد adapter، پرداخت واقعی نمی‌سازد.

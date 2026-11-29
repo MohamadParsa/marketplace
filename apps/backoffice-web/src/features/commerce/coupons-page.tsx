@@ -18,8 +18,12 @@ import {
 import { useWorkspace } from "../../shared/workspace";
 import { DataTable, PageHeader } from "../../shared/components";
 import { money } from "../../../../../packages/commerce-client/types";
+import { recordNumber } from "../../shared/format";
 
 type Coupon = {
+  sale_method_ids?: string[];
+  payment_targets?: { kind: "method" | "gateway"; id: string }[];
+  store_ids?: string[];
   id: string;
   version: number;
   code: string;
@@ -43,13 +47,29 @@ type Coupon = {
   reserved?: number;
   consumed?: number;
 };
-type Directory = { items: Coupon[]; permissions: Record<string, boolean> };
+type RestrictionChoice = {
+  id: string;
+  name: string;
+  kind?: "method" | "gateway";
+};
+type Directory = {
+  items: Coupon[];
+  permissions: Record<string, boolean>;
+  choices: {
+    sales: RestrictionChoice[];
+    payments: RestrictionChoice[];
+    stores: RestrictionChoice[];
+  };
+};
 const targets = {
   items: "کالاهای واجد شرایط",
   order: "کالاها و ارسال واجد شرایط",
   shipping: "فقط ارسال واجد شرایط",
 };
 const empty = (): Coupon => ({
+  sale_method_ids: [],
+  payment_targets: [],
+  store_ids: [],
   id: "",
   version: 0,
   code: "",
@@ -98,6 +118,12 @@ async function api<T>(
             "نسخه یا کد تکراری است؛ فهرست را تازه کنید. ورودی شما حفظ شد.",
           coupon_not_eligible:
             "شرایط دسته، تاریخ، مبلغ یا سهمیه این کوپن برقرار نیست.",
+          coupon_payment_mismatch:
+            "این کد به استفادهٔ واقعی از روش پرداخت یا درگاه مجاز نیاز دارد؛ پرداخت کامل از کیف پول یا ماندهٔ صفر معتبر نیست.",
+          coupon_sale_mismatch:
+            "روش فروش انتخاب‌شده با این کد تخفیف سازگار نیست.",
+          coupon_store_mismatch:
+            "هیچ کالایی از فروشگاه‌های مشمول این کد در خرید وجود ندارد.",
           invalid_request:
             "اطلاعات کوپن معتبر نیست؛ مبلغ، بازه، سهم هزینه و سهمیه‌ها را بررسی کنید.",
           session_required: "نشست معتبر نیست؛ دوباره وارد شوید.",
@@ -118,6 +144,9 @@ export function CouponsPage({ token }: { token: string }) {
   const [preview, setPreview] = useState(""),
     [offer, setOffer] = useState(""),
     [shipping, setShipping] = useState("0");
+  const [previewMethod, setPreviewMethod] = useState("");
+  const [previewWallet, setPreviewWallet] = useState("0");
+  const [previewError, setPreviewError] = useState("");
   const load = useCallback(async () => {
     setBusy(true);
     setError("");
@@ -132,6 +161,9 @@ export function CouponsPage({ token }: { token: string }) {
   useEffect(() => {
     if (surface !== "seller") void load();
   }, [load, surface]);
+  useEffect(() => {
+    setPreviewError("");
+  }, [draft?.id]);
   if (surface === "seller")
     return <Alert severity="error">مدیریت کوپن مختص بک‌آفیس است.</Alert>;
   const permitted = (action: string) =>
@@ -144,7 +176,16 @@ export function CouponsPage({ token }: { token: string }) {
   const editable = !!draft && permitted(draft.id ? "edit" : "create");
   const save = async () => {
     if (!draft || busy || !editable) return;
-    if([draft.starts_at,draft.ends_at].some(value=>!!value&&!validISOInstant(value))){setError("تاریخ و ساعت شروع یا پایان معتبر نیست؛ ورودی شمسی را اصلاح کنید.");return;}
+    if (
+      [draft.starts_at, draft.ends_at].some(
+        (value) => !!value && !validISOInstant(value),
+      )
+    ) {
+      setError(
+        "تاریخ و ساعت شروع یا پایان معتبر نیست؛ ورودی شمسی را اصلاح کنید.",
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -390,6 +431,57 @@ export function CouponsPage({ token }: { token: string }) {
                 </p>
               </fieldset>
               <fieldset disabled={!editable || busy} className="coupon-scope">
+                <legend>محدودیت روش فروش، پرداخت و فروشگاه</legend>
+                <p>
+                  انتخاب خالی یعنی بدون محدودیت همان بخش. انتخاب‌های داخل هر بخش
+                  «یا» و میان بخش‌ها «و» هستند. کوپن وابسته به روش پرداخت/درگاه
+                  به سهم واقعی مثبت از همان روش در همین خرید نیاز دارد؛ کیف پول
+                  کامل واجد شرایط نیست.
+                </p>
+                <MultiChoiceField
+                  label="روش‌های فروش مجاز"
+                  value={draft.sale_method_ids ?? []}
+                  options={data?.choices.sales ?? []}
+                  disabled={!editable || busy}
+                  onChange={(ids) => change("sale_method_ids", ids)}
+                />
+                <MultiChoiceField
+                  label="روش‌های پرداخت یا درگاه‌های مجاز"
+                  value={(draft.payment_targets ?? []).map(
+                    (p) => p.kind + ":" + p.id,
+                  )}
+                  options={(data?.choices.payments ?? []).map((p) => ({
+                    id: p.kind + ":" + p.id,
+                    name: p.name,
+                  }))}
+                  disabled={!editable || busy}
+                  onChange={(ids) =>
+                    change(
+                      "payment_targets",
+                      ids.map((value) => {
+                        const pos = value.indexOf(":");
+                        return {
+                          kind: value.slice(0, pos) as "method" | "gateway",
+                          id: value.slice(pos + 1),
+                        };
+                      }),
+                    )
+                  }
+                />
+                <MultiChoiceField
+                  label="فروشگاه‌های مشمول"
+                  value={draft.store_ids ?? []}
+                  options={data?.choices.stores ?? []}
+                  disabled={!editable || busy}
+                  onChange={(ids) => change("store_ids", ids)}
+                />
+                <p>
+                  در سبد مشترک فقط کالاها و/یا ارسال فروشگاه‌های مشمول مطابق هدف
+                  کوپن تخفیف می‌گیرند. درگاه‌های با اتصال آماده‌نشده صرفاً قابل
+                  پیکربندی‌اند و پرداخت واقعی با آن‌ها هنوز فعال نیست.
+                </p>
+              </fieldset>
+              <fieldset disabled={!editable || busy} className="coupon-scope">
                 <legend>دسته‌ها و زیرشاخه‌ها</legend>
                 <label>
                   <Checkbox
@@ -423,13 +515,11 @@ export function CouponsPage({ token }: { token: string }) {
                   <PersianDateField
                     key={field}
                     label={
-                      field === "starts_at"
-                        ? "شروع اعتبار"
-                        : "پایان اعتبار"
+                      field === "starts_at" ? "شروع اعتبار" : "پایان اعتبار"
                     }
                     dateTime
                     value={draft[field] ?? ""}
-                    onChange={value=>change(field,value||null)}
+                    onChange={(value) => change(field, value || null)}
                   />
                 ))}
                 <label>
@@ -479,9 +569,28 @@ export function CouponsPage({ token }: { token: string }) {
                 <legend>تأمین هزینه</legend>
                 <ChoiceField
                   label="تأمین‌کننده هزینه"
-                  value={draft.platform_bps === 10000 ? "platform" : draft.platform_bps === 0 ? "seller" : "shared"}
-                  options={[{ id: "platform", name: "چریوا" }, { id: "seller", name: "فروشنده" }, { id: "shared", name: "ترکیبی" }]}
-                  onChange={(value) => change("platform_bps", value === "platform" ? 10000 : value === "seller" ? 0 : 5000)}
+                  value={
+                    draft.platform_bps === 10000
+                      ? "platform"
+                      : draft.platform_bps === 0
+                        ? "seller"
+                        : "shared"
+                  }
+                  options={[
+                    { id: "platform", name: "چریوا" },
+                    { id: "seller", name: "فروشنده" },
+                    { id: "shared", name: "ترکیبی" },
+                  ]}
+                  onChange={(value) =>
+                    change(
+                      "platform_bps",
+                      value === "platform"
+                        ? 10000
+                        : value === "seller"
+                          ? 0
+                          : 5000,
+                    )
+                  }
                 />
                 <TextField
                   label="سهم چریوا (درصد)"
@@ -514,21 +623,67 @@ export function CouponsPage({ token }: { token: string }) {
                     تغییرات فرم ابتدا ذخیره شوند. این محاسبه سهمیه رزرو نمی‌کند
                     و فعال بودن را نادیده می‌گیرد.
                   </p>
-                  <TextField
-                    label="شناسه عرضه برای آزمون"
+                  <ChoiceField
+                    label="عرضه برای آزمون"
                     value={offer}
-                    onChange={(e) => setOffer(e.target.value)}
+                    options={(state.offers ?? [])
+                      .filter((o) => o.price > 0)
+                      .map((o) => ({
+                        id: o.id,
+                        name:
+                          (state.products?.find((p) => p.id === o.product_id)
+                            ?.name ?? "محصول") +
+                          " · " +
+                          (state.variants
+                            ?.find((v) => v.id === o.variant_id)
+                            ?.values.map((v) => v.value)
+                            .join(" / ") || "بدون محور") +
+                          " · " +
+                          (state.stores?.find((s) => s.id === o.store_id)
+                            ?.name ?? "فروشگاه") +
+                          " · عرضه " +
+                          recordNumber(state, "offer", o.id),
+                      }))}
+                    onChange={(value) => {
+                      setOffer(value);
+                      setPreview("");
+                    }}
+                  />
+                  <ChoiceField
+                    label="روش پرداخت آزمون"
+                    value={previewMethod}
+                    clearLabel="بدون تأمین وجه بیرونی"
+                    options={(data?.choices.payments ?? []).filter(
+                      (p) => p.kind === "method",
+                    )}
+                    onChange={(value) => {
+                      setPreviewMethod(value);
+                      setPreview("");
+                    }}
+                  />
+                  <TextField
+                    label="اعتبار قبلی کیف پول در آزمون (تومان)"
+                    value={previewWallet}
+                    onChange={(e) => {
+                      setPreviewWallet(e.target.value);
+                      setPreview("");
+                    }}
                   />
                   <TextField
                     label="هزینه ارسال آزمون (تومان)"
                     value={shipping}
-                    onChange={(e) => setShipping(e.target.value)}
+                    onChange={(e) => {
+                      setShipping(e.target.value);
+                      setPreview("");
+                    }}
                   />
                   <Button
                     disabled={!offer}
                     onClick={async () => {
                       setBusy(true);
                       setError("");
+                      setPreview("");
+                      setPreviewError("");
                       try {
                         const v = await api<Record<string, string>>(
                           token,
@@ -538,13 +693,15 @@ export function CouponsPage({ token }: { token: string }) {
                             offer_id: offer,
                             quantity: 1,
                             shipping_toman: shipping,
+                            payment_method_id: previewMethod,
+                            wallet_toman: previewWallet,
                           },
                         );
                         setPreview(
                           `تخفیف ${money(v.discount_toman)}؛ نهایی ${money(v.total_toman)}`,
                         );
                       } catch (e) {
-                        setError((e as Error).message);
+                        setPreviewError((e as Error).message);
                       } finally {
                         setBusy(false);
                       }
@@ -553,6 +710,9 @@ export function CouponsPage({ token }: { token: string }) {
                     محاسبه پیش‌نمایش
                   </Button>
                   {preview && <Alert severity="success">{preview}</Alert>}
+                  {previewError && (
+                    <Alert severity="error">{previewError}</Alert>
+                  )}
                 </fieldset>
               )}
             </DialogContent>

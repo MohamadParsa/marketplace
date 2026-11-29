@@ -73,24 +73,39 @@ func Allocate(total Amount, weights []WeightedAmount) (map[string]Amount, error)
 }
 
 type Coupon struct {
-	ID            string     `json:"id"`
-	Code          string     `json:"code"`
-	Name          string     `json:"name"`
-	Version       int        `json:"version"`
-	Active        bool       `json:"active"`
-	Kind          string     `json:"kind"`
-	Value         Amount     `json:"value"` // fixed: minor units; percent: basis points
-	Target        string     `json:"target"`
-	AllCategories bool       `json:"all_categories"`
-	Categories    []string   `json:"categories"`
-	Min           Amount     `json:"min"`
-	Max           Amount     `json:"max"`
-	Cap           Amount     `json:"cap"`
-	StartsAt      *time.Time `json:"starts_at,omitempty"`
-	EndsAt        *time.Time `json:"ends_at,omitempty"`
-	GlobalLimit   int        `json:"global_limit"` // 0 explicitly means unlimited
-	UserLimit     int        `json:"user_limit"`
-	PlatformBPS   int        `json:"platform_bps"`
+	SaleMethodIDs  []string              `json:"sale_method_ids,omitempty"`
+	PaymentTargets []CouponPaymentTarget `json:"payment_targets,omitempty"`
+	StoreIDs       []string              `json:"store_ids,omitempty"`
+	ID             string                `json:"id"`
+	Code           string                `json:"code"`
+	Name           string                `json:"name"`
+	Version        int                   `json:"version"`
+	Active         bool                  `json:"active"`
+	Kind           string                `json:"kind"`
+	Value          Amount                `json:"value"` // fixed: minor units; percent: basis points
+	Target         string                `json:"target"`
+	AllCategories  bool                  `json:"all_categories"`
+	Categories     []string              `json:"categories"`
+	Min            Amount                `json:"min"`
+	Max            Amount                `json:"max"`
+	Cap            Amount                `json:"cap"`
+	StartsAt       *time.Time            `json:"starts_at,omitempty"`
+	EndsAt         *time.Time            `json:"ends_at,omitempty"`
+	GlobalLimit    int                   `json:"global_limit"` // 0 explicitly means unlimited
+	UserLimit      int                   `json:"user_limit"`
+	PlatformBPS    int                   `json:"platform_bps"`
+}
+
+type CouponPaymentTarget struct {
+	Kind string `json:"kind"` // method or gateway (provider registry ID)
+	ID   string `json:"id"`
+}
+
+type CouponPaymentEvidence struct {
+	DepositID       string `json:"deposit_id"`
+	MethodID        string `json:"method_id"`
+	GatewayProvider string `json:"gateway_provider,omitempty"`
+	Amount          Amount `json:"amount"`
 }
 
 // Unit allocations are immutable purchase snapshots, suitable for later partial returns.
@@ -102,9 +117,10 @@ type DiscountAllocation struct {
 	Seller   Amount `json:"seller"`
 }
 type DiscountUsage struct {
-	Coupon      Coupon               `json:"coupon"`
-	Amount      Amount               `json:"amount"`
-	Allocations []DiscountAllocation `json:"allocations"`
+	PaymentEvidence []CouponPaymentEvidence `json:"payment_evidence,omitempty"`
+	Coupon          Coupon                  `json:"coupon"`
+	Amount          Amount                  `json:"amount"`
+	Allocations     []DiscountAllocation    `json:"allocations"`
 }
 
 type CreditLot struct {

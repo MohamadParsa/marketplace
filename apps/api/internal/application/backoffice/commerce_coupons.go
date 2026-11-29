@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,26 +25,29 @@ var ErrCoupon = errors.New("coupon_not_eligible")
 var couponCodePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9-]{2,63}$`)
 
 type CouponInput struct {
-	ID              string     `json:"id"`
-	Version         int        `json:"version"`
-	Code            string     `json:"code"`
-	Name            string     `json:"name"`
-	Active          bool       `json:"active"`
-	Kind            string     `json:"kind"`
-	Value           string     `json:"value"`
-	Target          string     `json:"target"`
-	AllCategories   bool       `json:"all_categories"`
-	Categories      []string   `json:"categories"`
-	MinToman        string     `json:"min_toman"`
-	MaxToman        string     `json:"max_toman"`
-	CapToman        string     `json:"cap_toman"`
-	StartsAt        *time.Time `json:"starts_at"`
-	EndsAt          *time.Time `json:"ends_at"`
-	GlobalLimit     int        `json:"global_limit"`
-	UserLimit       int        `json:"user_limit"`
-	GlobalUnlimited bool       `json:"global_unlimited"`
-	UserUnlimited   bool       `json:"user_unlimited"`
-	PlatformBPS     int        `json:"platform_bps"`
+	SaleMethodIDs   []string                       `json:"sale_method_ids,omitempty"`
+	PaymentTargets  []commerce.CouponPaymentTarget `json:"payment_targets,omitempty"`
+	StoreIDs        []string                       `json:"store_ids,omitempty"`
+	ID              string                         `json:"id"`
+	Version         int                            `json:"version"`
+	Code            string                         `json:"code"`
+	Name            string                         `json:"name"`
+	Active          bool                           `json:"active"`
+	Kind            string                         `json:"kind"`
+	Value           string                         `json:"value"`
+	Target          string                         `json:"target"`
+	AllCategories   bool                           `json:"all_categories"`
+	Categories      []string                       `json:"categories"`
+	MinToman        string                         `json:"min_toman"`
+	MaxToman        string                         `json:"max_toman"`
+	CapToman        string                         `json:"cap_toman"`
+	StartsAt        *time.Time                     `json:"starts_at"`
+	EndsAt          *time.Time                     `json:"ends_at"`
+	GlobalLimit     int                            `json:"global_limit"`
+	UserLimit       int                            `json:"user_limit"`
+	GlobalUnlimited bool                           `json:"global_unlimited"`
+	UserUnlimited   bool                           `json:"user_unlimited"`
+	PlatformBPS     int                            `json:"platform_bps"`
 }
 type CouponView struct {
 	CouponInput
@@ -88,7 +92,7 @@ func couponInput(c commerce.Coupon) CouponInput {
 	if c.Kind == "percent" {
 		value = fmt.Sprintf("%d.%02d", c.Value/100, c.Value%100)
 	}
-	return CouponInput{ID: c.ID, Version: c.Version, Code: c.Code, Name: c.Name, Active: c.Active, Kind: c.Kind, Value: value, Target: c.Target, AllCategories: c.AllCategories, Categories: append([]string{}, c.Categories...), MinToman: commerce.Toman(c.Min), MaxToman: commerce.Toman(c.Max), CapToman: commerce.Toman(c.Cap), StartsAt: c.StartsAt, EndsAt: c.EndsAt, GlobalLimit: c.GlobalLimit, UserLimit: c.UserLimit, GlobalUnlimited: c.GlobalLimit == 0, UserUnlimited: c.UserLimit == 0, PlatformBPS: c.PlatformBPS}
+	return CouponInput{SaleMethodIDs: slices.Clone(c.SaleMethodIDs), PaymentTargets: slices.Clone(c.PaymentTargets), StoreIDs: slices.Clone(c.StoreIDs), ID: c.ID, Version: c.Version, Code: c.Code, Name: c.Name, Active: c.Active, Kind: c.Kind, Value: value, Target: c.Target, AllCategories: c.AllCategories, Categories: append([]string{}, c.Categories...), MinToman: commerce.Toman(c.Min), MaxToman: commerce.Toman(c.Max), CapToman: commerce.Toman(c.Cap), StartsAt: c.StartsAt, EndsAt: c.EndsAt, GlobalLimit: c.GlobalLimit, UserLimit: c.UserLimit, GlobalUnlimited: c.GlobalLimit == 0, UserUnlimited: c.UserLimit == 0, PlatformBPS: c.PlatformBPS}
 }
 func couponCounts(c *commerce.State, id, user, except string) (held, consumed int) {
 	for _, q := range c.Quotes {
@@ -109,6 +113,7 @@ func couponView(c *commerce.State, coupon commerce.Coupon) CouponView {
 }
 
 type CouponDirectory struct {
+	Choices     CouponChoices   `json:"choices"`
 	Items       []CouponView    `json:"items"`
 	Permissions map[string]bool `json:"permissions"`
 }
@@ -132,16 +137,16 @@ func (s *Service) ReadCoupons(ctx context.Context, a identity.User) (*CouponDire
 	actor, _ := currentActor(w, a)
 	permissions := map[string]bool{}
 	for _, p := range []string{CouponsCreate, CouponsEdit, CouponsActivate} {
-		permissions[p] = allowsAction(actor, p)
+		permissions[p] = actor.Role == identity.RoleSuperAdmin && allowsAction(actor, p)
 	}
-	return &CouponDirectory{Items: result, Permissions: permissions}, nil
+	return &CouponDirectory{Items: result, Permissions: permissions, Choices: couponChoices(w)}, nil
 }
 func (s *Service) SaveCoupon(ctx context.Context, a identity.User, in CouponInput, key string) (json.RawMessage, error) {
 	permission := CouponsEdit
 	if in.ID == "" {
 		permission = CouponsCreate
 	}
-	return s.mutateCommerce(ctx, "coupon-save:"+a.ID, key, in, func(w Workspace) error { return requireCommerceAdmin(w, a, permission) }, func(w *Workspace, id string, now time.Time) (any, error) {
+	return s.mutateCommerce(ctx, "coupon-save:"+a.ID, key, in, func(w Workspace) error { return requireCouponAdmin(w, a, permission) }, func(w *Workspace, id string, now time.Time) (any, error) {
 		c := commerceState(w)
 		index := -1
 		for i, v := range c.Coupons {
@@ -165,6 +170,10 @@ func (s *Service) SaveCoupon(ctx context.Context, a identity.User, in CouponInpu
 			}
 		}
 		v := commerce.Coupon{ID: id, Version: 1, Code: strings.ToUpper(strings.TrimSpace(in.Code)), Name: strings.TrimSpace(in.Name), Active: in.Active, Kind: in.Kind, Target: in.Target, AllCategories: in.AllCategories, Categories: append([]string{}, in.Categories...), StartsAt: in.StartsAt, EndsAt: in.EndsAt, GlobalLimit: in.GlobalLimit, UserLimit: in.UserLimit, PlatformBPS: in.PlatformBPS}
+		v.SaleMethodIDs, v.PaymentTargets, v.StoreIDs = slices.Clone(in.SaleMethodIDs), slices.Clone(in.PaymentTargets), slices.Clone(in.StoreIDs)
+		if e := validateCouponRestrictions(*w, v); e != nil {
+			return nil, e
+		}
 		if !couponCodePattern.MatchString(v.Code) || v.Name == "" || !textBound(v.Name, 120) || v.PlatformBPS < 0 || v.PlatformBPS > 10000 || (v.Target != "items" && v.Target != "order" && v.Target != "shipping") || !categoryIDsValid(*w, v.Categories) || (!v.AllCategories && len(v.Categories) == 0) || (v.AllCategories && len(v.Categories) != 0) {
 			return nil, ErrInvalid
 		}
@@ -235,6 +244,9 @@ func couponWeights(w Workspace, q commerce.Quote, rule commerce.Coupon) ([]comme
 	stores := map[string]bool{}
 	owners := map[string]string{}
 	for _, l := range q.Lines {
+		if len(rule.StoreIDs) > 0 && !slices.Contains(rule.StoreIDs, l.StoreID) {
+			continue
+		}
 		eligible := rule.AllCategories
 		for _, p := range w.Products {
 			if p.ID == l.ProductID {
@@ -283,6 +295,12 @@ func evaluateCoupon(w Workspace, q commerce.Quote, code, except string, now time
 	}
 	if rule == nil || !rule.Active {
 		return nil, fmt.Errorf("%w: %w", ErrCoupon, ErrCouponUnknown)
+	}
+	if e := couponContextEligible(*rule, q); e != nil {
+		return nil, e
+	}
+	if len(rule.StoreIDs) > 0 && !slices.ContainsFunc(q.Lines, func(l commerce.LineSnapshot) bool { return slices.Contains(rule.StoreIDs, l.StoreID) }) {
+		return nil, errors.Join(ErrCoupon, ErrCouponStore)
 	}
 	if rule.StartsAt != nil && now.Before(*rule.StartsAt) {
 		return nil, fmt.Errorf("%w: %w", ErrCoupon, ErrCouponNotStarted)
@@ -345,10 +363,12 @@ func evaluateCoupon(w Workspace, q commerce.Quote, code, except string, now time
 }
 
 type CouponPreviewInput struct {
-	CouponID      string `json:"coupon_id"`
-	OfferID       string `json:"offer_id"`
-	Quantity      int    `json:"quantity"`
-	ShippingToman string `json:"shipping_toman"`
+	PaymentMethodID string `json:"payment_method_id,omitempty"`
+	WalletToman     string `json:"wallet_toman,omitempty"`
+	CouponID        string `json:"coupon_id"`
+	OfferID         string `json:"offer_id"`
+	Quantity        int    `json:"quantity"`
+	ShippingToman   string `json:"shipping_toman"`
 }
 
 func (s *Service) PreviewCoupon(ctx context.Context, a identity.User, in CouponPreviewInput) (map[string]string, error) {
@@ -391,11 +411,38 @@ func (s *Service) PreviewCoupon(ctx context.Context, a identity.User, in CouponP
 		return nil, ErrInvalid
 	}
 	q := commerce.Quote{UserID: a.ID, Subtotal: subtotal, ShippingTotal: shipping, Total: total, Lines: []commerce.LineSnapshot{{OfferID: o.ID, ProductID: o.ProductID, StoreID: o.StoreID, UnitPrice: commerce.Amount(o.Price), Quantity: in.Quantity}}, Shipments: []commerce.ShipmentSnapshot{{StoreID: o.StoreID, Method: commerce.ShippingMethod{Fee: shipping}}}}
+	if e := applySales(w, &q, in.PaymentMethodID); e != nil {
+		return nil, e
+	}
+	q.Total, e = commerce.Add(q.Subtotal, shipping)
+	if e != nil {
+		return nil, ErrInvalid
+	}
+	for _, method := range c.Settings.Methods {
+		if method.ID == in.PaymentMethodID {
+			q.PaymentMethod = method
+			break
+		}
+	}
 	usage, e := evaluateCoupon(w, q, code, "", s.clock.Now())
 	if e != nil {
 		return nil, e
 	}
-	return map[string]string{"subtotal_toman": commerce.Toman(subtotal), "shipping_toman": commerce.Toman(shipping), "discount_toman": commerce.Toman(usage.Amount), "total_toman": commerce.Toman(total - usage.Amount), "note": "پیش‌نمایش قانون ذخیره‌شده؛ غیرفعال بودن نادیده گرفته شد، تاریخ و محدودیت‌ها برقرارند؛ بدون مصرف سهمیه"}, nil
+	q.Discount = usage
+	q.Total -= usage.Amount
+	wallet := in.WalletToman
+	if wallet == "" {
+		wallet = "0"
+	}
+	selected, e := commerce.ParseToman(normalizeDigits(wallet))
+	if e != nil {
+		return nil, ErrInvalid
+	}
+	q.Credit = &commerce.CreditUsage{Requested: min(selected, q.Total)}
+	if e := couponFundingIntent(q); e != nil {
+		return nil, e
+	}
+	return map[string]string{"subtotal_toman": commerce.Toman(q.Subtotal), "shipping_toman": commerce.Toman(shipping), "discount_toman": commerce.Toman(usage.Amount), "total_toman": commerce.Toman(q.Total), "note": "پیش‌نمایش قانون ذخیره‌شده پس از مارکاپ؛ بدون مصرف سهمیه و بدون پرداخت واقعی. برای کوپن وابسته به پرداخت، استفادهٔ واقعی هنگام قطعی‌شدن سفارش بررسی می‌شود."}, nil
 }
 
 type CouponActivationInput struct {
@@ -405,7 +452,7 @@ type CouponActivationInput struct {
 }
 
 func (s *Service) ActivateCoupon(ctx context.Context, a identity.User, in CouponActivationInput, key string) (json.RawMessage, error) {
-	return s.mutateCommerce(ctx, "coupon-activate:"+a.ID, key, in, func(w Workspace) error { return requireCommerceAdmin(w, a, CouponsActivate) }, func(w *Workspace, id string, now time.Time) (any, error) {
+	return s.mutateCommerce(ctx, "coupon-activate:"+a.ID, key, in, func(w Workspace) error { return requireCouponAdmin(w, a, CouponsActivate) }, func(w *Workspace, id string, now time.Time) (any, error) {
 		c := commerceState(w)
 		for i := range c.Coupons {
 			v := &c.Coupons[i]

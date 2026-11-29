@@ -6,7 +6,7 @@ owner: eliassarband
 updated: 2026-11-29
 related: [DEL-SREV-001, DOM-SELLER-OFFER-CONTROLS-001]
 approved_by: []
-implementation_status: implemented
+implementation_status: done
 execution_authorized: true
 ---
 
@@ -50,4 +50,4 @@ Issue: [#189](https://github.com/MohamadParsa/marketplace/issues/189) · مسئ�
 
 ## اجرای #189 — ۲۰۲۶-۱۱-۳۰
 
-[پیاده‌سازی و شواهد](../issue-189-verification.md). پایان ادغام و بستن با کامنت شاهد GitHub ثبت می‌شود.
+[پیاده‌سازی و شواهد](../issue-189-verification.md). هر شش job CI موفق شد؛ [PR #199](https://github.com/MohamadParsa/marketplace/pull/199) با merge `7555ef247cc5b10b285702fff9410e495008ee8f` وارد main شد و #189 با کامنت شواهد بسته شد.

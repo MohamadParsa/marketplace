@@ -297,6 +297,9 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 			return purchaseView(c, *p), nil
 		}
 	}
+	if e := finalizeCouponFunding(c, q); e != nil {
+		return nil, e
+	}
 	finalized := *q
 	finalized.Shipments = append([]commerce.ShipmentSnapshot{}, q.Shipments...)
 	shippingError := finalizeShipmentCalendars(&finalized, now)
