@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"github.com/cherriva/marketplace/apps/api/internal/application/operationlog"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"slices"
 	"strings"
@@ -84,6 +85,10 @@ func (s *Service) Read(ctx context.Context, actor identity.User) (Workspace, err
 		commerceState(&state)
 	}
 	if actor.Surface == identity.SurfaceSeller {
+		actor, err = catalogActor(state, actor)
+		if err != nil {
+			return Workspace{}, err
+		}
 		return sellerWorkspace(state, actor), nil
 	}
 	actor, err = currentActor(state, actor)
@@ -126,6 +131,10 @@ func (s *Service) Read(ctx context.Context, actor identity.User) (Workspace, err
 	}
 	state.Commerce = nil
 	state.ProductReviews = nil
+	if !allowsAction(actor, "product.content.review") {
+		state.VariantRequests = nil
+		state.Products = slices.DeleteFunc(state.Products, func(p catalog.Product) bool { return p.RequestStoreID != "" && p.Status != "published" })
+	}
 	state.Audit = slices.DeleteFunc(state.Audit, func(a Audit) bool {
 		return strings.HasPrefix(a.Action, "commerce.") || strings.HasPrefix(a.Action, "stores.shipping.")
 	})
@@ -153,7 +162,7 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 	ctx = s.observeContext(ctx)
 	started := time.Now()
 	defer func() { s.operationFinish(ctx, "backoffice.command", started, resultErr, false) }()
-	if command.Action != "product.content.submit" && command.Action != "product.content.approve" && command.Action != "product.content.reject" && !isProductAction(command.Action) && !allowsAction(actor, command.Action) {
+	if command.Action != "product.content.submit" && command.Action != "product.content.approve" && command.Action != "product.content.reject" && !isCatalogRequestAction(command.Action) && !isProductAction(command.Action) && !allowsAction(actor, command.Action) {
 		return ErrForbidden
 	}
 	if strings.TrimSpace(command.IdempotencyKey) == "" || len(command.IdempotencyKey) > 128 || len(command.Name) > 160 || len(command.Reason) > 2000 {
@@ -190,7 +199,11 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 			if command.Action == "store.content-policy.set" && current.Surface != identity.SurfaceBackoffice {
 				return ErrForbidden
 			}
-			if command.Action == "product.content.submit" {
+			if isCatalogRequestAction(command.Action) {
+				if err := authorizeCatalogRequest(*state, current, command); err != nil {
+					return err
+				}
+			} else if command.Action == "product.content.submit" {
 				if err := authorizeContentSubmission(*state, current, command.Target); err != nil {
 					return err
 				}
@@ -254,6 +267,9 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 	return execute(true)
 }
 func (s *Service) apply(state *Workspace, c Command, id string, confirmed bool, event *Audit) error {
+	if isCatalogRequestAction(c.Action) {
+		return applyCatalogRequest(state, identity.User{ID: event.Actor}, c, id, s.clock.Now())
+	}
 	switch c.Action {
 	case "store.content-policy.set":
 		return setStoreContentPolicy(state, c)

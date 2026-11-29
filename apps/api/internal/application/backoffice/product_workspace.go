@@ -25,6 +25,7 @@ type OfferInput struct {
 	Stock        *int   `json:"stock,omitempty"`
 }
 type ProductPermissions struct {
+	RequestStores     []string `json:"request_stores"`
 	EditContent       bool     `json:"edit_content"`
 	ReviewContent     bool     `json:"review_content"`
 	CreateVariant     bool     `json:"create_variant"`
@@ -41,13 +42,14 @@ type OfferView struct {
 	StoreActive  bool   `json:"store_active"`
 }
 type ProductWorkspace struct {
-	RecordNumbers map[string]int64              `json:"record_numbers,omitempty"`
-	Product       catalog.Product               `json:"product"`
-	Axes          []catalog.AttributeDefinition `json:"axes"`
-	Variants      []catalog.Variant             `json:"variants"`
-	Offers        []OfferView                   `json:"offers"`
-	Stores        []store.Store                 `json:"stores"`
-	Permissions   ProductPermissions            `json:"permissions"`
+	VariantRequests []VariantRequest              `json:"variant_requests,omitempty"`
+	RecordNumbers   map[string]int64              `json:"record_numbers,omitempty"`
+	Product         catalog.Product               `json:"product"`
+	Axes            []catalog.AttributeDefinition `json:"axes"`
+	Variants        []catalog.Variant             `json:"variants"`
+	Offers          []OfferView                   `json:"offers"`
+	Stores          []store.Store                 `json:"stores"`
+	Permissions     ProductPermissions            `json:"permissions"`
 }
 type VariantResolution struct {
 	Variant catalog.Variant `json:"variant"`
@@ -83,7 +85,26 @@ func canStore(state Workspace, actor identity.User, storeID, permission string) 
 }
 
 func visibleProduct(state Workspace, actor identity.User, p catalog.Product) bool {
-	return actor.Surface != identity.SurfaceSeller || p.Model == "shared" || (p.OwnerStoreID != "" && (canStore(state, actor, p.OwnerStoreID, "read") || sellerCanEditContent(state, actor, p)))
+	if actor.Surface != identity.SurfaceSeller {
+		if p.RequestStoreID != "" && p.Status != "published" {
+			return allowsAction(actor, "product.content.review")
+		}
+		return true
+	}
+	if !sellerCatalogCategory(state, actor, p.CategoryID) {
+		return false
+	}
+	if p.RequestStoreID != "" && p.Status != "published" {
+		return canRequestCatalog(state, actor, p.RequestStoreID, p.CategoryID)
+	}
+	ownOffer := false
+	for _, o := range state.Offers {
+		if o.ProductID == p.ID && canStore(state, actor, o.StoreID, "read") {
+			ownOffer = true
+			break
+		}
+	}
+	return p.Model == "shared" && (p.Status == "published" || ownOffer) || p.OwnerStoreID != "" && (canStore(state, actor, p.OwnerStoreID, "read") || sellerCanEditContent(state, actor, p))
 }
 
 func findProduct(state *Workspace, id string) (*catalog.Product, error) {
@@ -138,6 +159,15 @@ func (s *Service) ReadProductWorkspace(ctx context.Context, actor identity.User,
 		return ProductWorkspace{}, ErrForbidden
 	}
 	result := ProductWorkspace{Product: *p, Axes: productAxes(state, *p), Variants: []catalog.Variant{}, Offers: []OfferView{}, Stores: []store.Store{}, Permissions: ProductPermissions{EditContent: actor.Surface == identity.SurfaceSeller && sellerCanEditContent(state, actor, *p), ReviewContent: actor.Surface != identity.SurfaceSeller && allowsAction(actor, "product.content.review"), CreateVariant: actor.Surface != identity.SurfaceSeller && allowsAction(actor, "variant.create"), CreateOfferStores: []string{}, PriceStores: []string{}, StockStores: []string{}}}
+	if actor.Surface == identity.SurfaceSeller && p.RequestStoreID != "" && !canRequestCatalog(state, actor, p.RequestStoreID, p.CategoryID) {
+		result.Product.ContentRevision = nil
+		result.Product.RequestStoreID = ""
+	}
+	for _, r := range state.VariantRequests {
+		if r.ProductID == id && (actor.Surface != identity.SurfaceSeller && allowsAction(actor, "product.content.review") || actor.Surface == identity.SurfaceSeller && canRequestCatalog(state, actor, r.StoreID, p.CategoryID)) {
+			result.VariantRequests = append(result.VariantRequests, r)
+		}
+	}
 	for _, v := range state.Variants {
 		if v.ProductID == id {
 			result.Variants = append(result.Variants, v)
@@ -148,11 +178,14 @@ func (s *Service) ReadProductWorkspace(ctx context.Context, actor identity.User,
 			continue
 		}
 		st.Profile = nil
+		if canRequestCatalog(state, actor, st.ID, p.CategoryID) {
+			result.Permissions.RequestStores = append(result.Permissions.RequestStores, st.ID)
+		}
 		result.Stores = append(result.Stores, st)
 		if !storeHasSale(st, state, p.CategoryID) || (p.Model == "independent" && p.OwnerStoreID != st.ID) {
 			continue
 		}
-		if canStore(state, actor, st.ID, "create") {
+		if (p.RequestStoreID == "" || p.Status == "published") && canStore(state, actor, st.ID, "create") {
 			result.Permissions.CreateOfferStores = append(result.Permissions.CreateOfferStores, st.ID)
 		}
 		if canStore(state, actor, st.ID, "price") {
@@ -225,6 +258,10 @@ func sellerWorkspace(state Workspace, actor identity.User) Workspace {
 	visible := map[string]bool{}
 	for _, p := range state.Products {
 		if visibleProduct(state, actor, p) {
+			if p.RequestStoreID != "" && !canRequestCatalog(state, actor, p.RequestStoreID, p.CategoryID) {
+				p.ContentRevision = nil
+				p.RequestStoreID = ""
+			}
 			result.Products = append(result.Products, p)
 			visible[p.ID] = true
 		}
@@ -243,6 +280,42 @@ func sellerWorkspace(state Workspace, actor identity.User) Workspace {
 	for _, v := range state.Variants {
 		if visible[v.ProductID] {
 			result.Variants = append(result.Variants, v)
+		}
+	}
+	for _, r := range state.VariantRequests {
+		if visible[r.ProductID] && canRequestCatalog(state, actor, r.StoreID, categoryOf(state, r.ProductID)) {
+			result.VariantRequests = append(result.VariantRequests, r)
+		}
+	}
+	allowed := map[string]bool{}
+	for _, c := range state.Categories {
+		if sellerCatalogCategory(state, actor, c.ID) {
+			current := c.ID
+			for current != "" && !allowed[current] {
+				allowed[current] = true
+				next := ""
+				for _, parent := range state.Categories {
+					if parent.ID == current {
+						next = parent.ParentID
+						break
+					}
+				}
+				current = next
+			}
+		}
+	}
+	result.Categories = nil
+	for _, c := range state.Categories {
+		if allowed[c.ID] {
+			result.Categories = append(result.Categories, c)
+		}
+	}
+	result.CatalogRequestCategories = map[string][]string{}
+	for _, st := range state.Stores {
+		for _, c := range state.Categories {
+			if !c.Archived && canRequestCatalog(state, actor, st.ID, c.ID) {
+				result.CatalogRequestCategories[st.ID] = append(result.CatalogRequestCategories[st.ID], c.ID)
+			}
 		}
 	}
 	result.CardPreviews = BuildCardPreviews(result)
@@ -305,6 +378,10 @@ func authorizeProductCommand(state Workspace, actor identity.User, c Command) er
 			return ErrInvalid
 		}
 		storeID = c.Offer.StoreID
+		p, e := findProduct(&state, c.Offer.ProductID)
+		if e != nil || !visibleProduct(state, current, *p) || p.RequestStoreID != "" && p.Status != "published" {
+			return ErrForbidden
+		}
 	} else {
 		for _, o := range state.Offers {
 			if o.ID == c.Target {

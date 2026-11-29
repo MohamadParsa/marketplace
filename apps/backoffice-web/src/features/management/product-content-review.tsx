@@ -8,6 +8,7 @@ import {
   DialogContent,
   DialogTitle,
   TextField,
+  MenuItem,
 } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
 import type { CatalogInput, ProductWorkspace } from "../../shared/types";
@@ -16,6 +17,8 @@ import {
   emptyProductContent,
 } from "./product-content-fields";
 const states: Record<string, string> = {
+  draft: "پیش‌نویس",
+  linked: "متصل به محصول موجود",
   pending: "در انتظار بررسی",
   rejected: "نیازمند اصلاح",
   approved: "تأیید شده",
@@ -31,6 +34,7 @@ export function ProductContentReview({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [reason, setReason] = useState("");
+  const [linkedProduct, setLinkedProduct] = useState("");
   const revision = w.product.content_revision;
   const owner = state.stores?.find((s) => s.id === w.product.owner_store_id);
   const run = async (action: string) => {
@@ -41,6 +45,7 @@ export function ProductContentReview({
         target: w.product.id,
         version: w.product.version,
         reason,
+        value: action === "product.request.link" ? linkedProduct : undefined,
         idempotency_key: crypto.randomUUID(),
       });
       setNotice("نتیجه بررسی ذخیره شد.");
@@ -77,8 +82,10 @@ export function ProductContentReview({
           <h3>ویرایش فروشنده: {states[revision.state] ?? revision.state}</h3>
           {revision.state === "pending" && (
             <Alert severity="info">
-              نسخه تأییدشده قبلی در سایت نمایش داده می‌شود. این ویرایش قیمت،
-              موجودی و رزرو عرضه‌ها را تغییر نمی‌دهد.
+              {w.product.status === "published"
+                ? "نسخه تأییدشده قبلی در سایت نمایش داده می‌شود."
+                : "محصول جدید تا تأیید ادمین در سایت نمایش داده نمی‌شود."}
+              {" "}این ویرایش قیمت، موجودی و رزرو عرضه‌ها را تغییر نمی‌دهد.
             </Alert>
           )}
           {revision.reason && <p>نتیجه بررسی: {revision.reason}</p>}
@@ -174,6 +181,37 @@ export function ProductContentReview({
                     رد ویرایش با دلیل
                   </Button>
                 </div>
+                {w.product.request_store_id && (
+                  <div className="product-workspace-toolbar">
+                    <TextField
+                      select
+                      label="اتصال درخواست تکراری به محصول موجود"
+                      value={linkedProduct}
+                      onChange={(e) => setLinkedProduct(e.target.value)}
+                    >
+                      <MenuItem value="">انتخاب محصول مرجع</MenuItem>
+                      {state.products
+                        ?.filter(
+                          (p) =>
+                            p.id !== w.product.id &&
+                            p.category_id === w.product.category_id &&
+                            p.model === "shared" &&
+                            p.status === "published",
+                        )
+                        .map((p) => (
+                          <MenuItem key={p.id} value={p.id}>
+                            {p.name}
+                          </MenuItem>
+                        ))}
+                    </TextField>
+                    <Button
+                      disabled={busy || !reason.trim() || !linkedProduct}
+                      onClick={() => void run("product.request.link")}
+                    >
+                      اتصال به محصول موجود با دلیل
+                    </Button>
+                  </div>
+                )}
                 <small>
                   اگر محتوای مرجع پس از ارسال تغییر کرده باشد، تأیید نسخه قدیمی
                   رد می‌شود و فروشنده باید دوباره بررسی و ارسال کند.
@@ -221,11 +259,11 @@ function ContentEditDialog({
         if (!busy) close();
       }}
     >
-      <DialogTitle>محتوای محصول مستقل فروشگاه</DialogTitle>
+      <DialogTitle>محتوای محصول فروشگاه</DialogTitle>
       <DialogContent>
         <Alert severity="info">
-          فقط محتوای محصول مستقل خودتان قابل ارسال است. تغییر قیمت و موجودی از
-          فرم عرضه انجام می‌شود. سیاست بررسی فروشگاه را بک‌آفیس تعیین می‌کند.
+          محتوای مجاز فروشگاه را تکمیل و ارسال کنید. محصول پیشنهادی جدید پس از
+          تأیید ادمین وارد کاتالوگ مشترک می‌شود. قیمت و موجودی در فرم عرضه ثبت می‌شوند.
         </Alert>
         <form
           id="seller-content-edit"

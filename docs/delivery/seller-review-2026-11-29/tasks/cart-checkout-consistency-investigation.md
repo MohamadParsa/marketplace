@@ -7,12 +7,12 @@ updated: 2026-11-29
 related: [DEL-SREV-001, DOM-SELLER-OFFER-CONTROLS-001]
 approved_by: []
 implementation_status: todo
-execution_authorized: false
+execution_authorized: true
 ---
 
 # CV-SREV-08 — بازتولید و رفع ناهماهنگی گذرای سبد و خلاصهٔ checkout
 
-Issue: [#195](https://github.com/MohamadParsa/marketplace/issues/195) · مسئول: eliassarband · وضعیت: برنامه‌ریزی؛ اجرای کد انتخاب نشده. این سند با قالب [قابلیت](../../../templates/feature.md) متناسب شده است.
+Issue: [#195](https://github.com/MohamadParsa/marketplace/issues/195) · مسئول: eliassarband · وضعیت: اجرای ترتیبی به دستور صریح مالک مجاز شده است؛ پایان هر کار نیازمند شواهد آزمون و ادغام است. این سند با قالب [قابلیت](../../../templates/feature.md) متناسب شده است.
 
 ## مسئله، دامنه و مسیر
 

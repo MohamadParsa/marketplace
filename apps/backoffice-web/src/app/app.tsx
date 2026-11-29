@@ -251,7 +251,7 @@ function Workspace({
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const loadCatalogMedia = useCallback(
-    (id: string) => api.catalogMedia(session.token, id),
+    (id: string) => api.catalogMedia(session.token, id, session.user.Surface),
     [session.token],
   );
   const loadProfile = useCallback(
@@ -511,8 +511,9 @@ function Workspace({
                   ),
                 uploadIcon: async (input) => {
                   try {
-                    await api.uploadIcon(session.token, input);
+                    await api.uploadIcon(session.token, {...input, surface:session.user.Surface});
                     await cache.invalidateQueries({ queryKey: ["workspace"] });
+                    await cache.invalidateQueries({ queryKey: ["product"] });
                     setNotice("آیکن با موفقیت ثبت شد.");
                   } catch (error) {
                     if (error instanceof ApiError && error.status === 401)

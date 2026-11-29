@@ -132,9 +132,9 @@ export const api = {
       headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify(input),
     }),
-  catalogMedia: async (token: string, id: string) => {
+  catalogMedia: async (token: string, id: string, surface = "backoffice") => {
     const response = await fetch(
-      base + `/backoffice/catalog/media/${encodeURIComponent(id)}`,
+      base + `/${surface}/catalog/media/${encodeURIComponent(id)}`,
       { headers: { Authorization: `Bearer ${token}` } },
     );
     if (!response.ok) throw new ApiError(response.status);
@@ -162,6 +162,7 @@ export const api = {
       version: number;
       key: string;
       file: File;
+      surface?: string;
     },
   ) => {
     const body = new FormData();
@@ -236,6 +237,7 @@ export const api = {
       version: number;
       key: string;
       file: File;
+      surface?: string;
     },
   ) => {
     const body = new FormData();
@@ -243,7 +245,7 @@ export const api = {
     body.set("version", String(input.version));
     body.set("idempotency_key", input.key);
     return request<void>(
-      `/backoffice/catalog/${input.kind}/${encodeURIComponent(input.target)}/icon`,
+      `/${input.surface ?? "backoffice"}/catalog/${input.kind}/${encodeURIComponent(input.target)}/icon`,
       {
         method: "POST",
         body,

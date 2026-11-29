@@ -169,6 +169,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	if cfg.CatalogIcons != nil {
 		mux.HandleFunc("GET /catalog/icons/{id}", publicCatalogHandler("m", cfg.CatalogIcons.Read))
 		mux.HandleFunc("GET /backoffice/catalog/media/{id}", cfg.CatalogIcons.Preview)
+		mux.HandleFunc("GET /seller/catalog/media/{id}", cfg.CatalogIcons.Preview)
+		mux.HandleFunc("POST /seller/catalog/{kind}/{target}/icon", cfg.CatalogIcons.Upload)
 		mux.HandleFunc("POST /backoffice/catalog/{kind}/{target}/icon", cfg.CatalogIcons.Upload)
 	}
 	if cfg.SellerOffers != nil {
