@@ -1,5 +1,7 @@
 # مستندات BDD بازارگاه
 
+[۵سناریوی انتخاب محیط ورود پنل #185](features/experiences/staff-login-routing.feature) به [معیارها و شواهد آزمون Go/مرورگر](../delivery/staff-login-2026-11-29/README.md) متصل‌اند؛ اجرای مستقل runner Gherkin ادعا نمی‌شود.
+
 [۹سناریوی طراحی لاگ و درگاه](features/experiences/logging-gateway-plan.feature) به [۳۶معیار پذیرش تسک‌های آینده](../delivery/logging-gateway-plan-2026-11-28/README.md) وصل‌اند؛ تست اجرایی نیستند.
 
 [۴سناریوی سوییچ و ضریب تبدیل #154](features/experiences/gateway-currency-and-switches.feature) به [معیارهای پذیرش](../delivery/gateway-currency-and-switches-2026-11-28.md) متصل‌اند؛ اجرای بانکی ندارند.

@@ -395,6 +395,35 @@ textarea:focus-visible {
   margin-top: 28px !important;
   font-size: 10px !important;
 }
+.login-surface-picker {
+  margin-top: 24px;
+  padding: 16px 12px;
+  border: 1px solid #ecd3dd;
+  background: #fff4f8;
+  border-radius: 12px;
+}
+.login-surface-picker > span {
+  display: block;
+  margin-bottom: 12px;
+  color: #392330;
+  font-size: 13px;
+  font-weight: 700;
+}
+.login-surface-picker > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.design-a-login .login-surface-picker .MuiButton-root {
+  min-height: 52px;
+  padding: 8px;
+  font-size: 12px;
+  line-height: 1.8;
+  border-radius: 9px;
+}
+.design-a-login .login-surface-picker .MuiButton-startIcon {
+  margin-inline: 0 6px;
+}
 .home-admin-tabs {
   margin: 22px 0;
 }

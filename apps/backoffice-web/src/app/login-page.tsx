@@ -1,4 +1,3 @@
-import {Link} from "react-router-dom";
 import { useState } from "react";
 import { Alert, Button, TextField } from "@mui/material";
 import {
@@ -8,12 +7,13 @@ import {
 } from "@mui/icons-material";
 import { api } from "../shared/api";
 import type { Session } from "../shared/types";
+import type { StaffLoginSurface } from "../shared/staff-login-surface";
 const normalize = (value: string) =>
   value
     .trim()
     .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
     .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632));
-export function LoginPage({ onLogin, surface="backoffice" }: { onLogin: (s: Session) => void; surface?:"backoffice"|"seller" }) {
+export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { onLogin: (s: Session) => void; surface?: StaffLoginSurface; onSurfaceChange: (s: StaffLoginSurface) => void }) {
   const [identifier, setIdentifier] = useState("");
   const [stage, setStage] = useState<
     "identifier" | "password" | "otp"
@@ -23,6 +23,7 @@ export function LoginPage({ onLogin, surface="backoffice" }: { onLogin: (s: Sess
   const [challenge, setChallenge] = useState("");
   const [testCode, setTestCode] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const isEmail = identifier.includes("@");
   async function run(fn: () => Promise<void>) {
@@ -44,6 +45,7 @@ export function LoginPage({ onLogin, surface="backoffice" }: { onLogin: (s: Sess
     setChallenge("");
     setError("");
     setTestCode("");
+    setNotice("");
   }
   function choose(method: "password" | "otp") {
     if (busy) return;
@@ -64,12 +66,22 @@ export function LoginPage({ onLogin, surface="backoffice" }: { onLogin: (s: Sess
     setCode("");
     setChallenge("");
     setTestCode("");
-    if (method === "password") setStage("password");
-    else void run(async () => {
-      const result = await api.requestCode(normalized, surface);
-      setChallenge(result.request_id);
-      setTestCode(result.test_code ?? "");
-      setStage("otp");
+    setNotice("");
+    void run(async () => {
+      const target = email ? surface : (await api.resolveStaffLogin(normalized, surface)).surface;
+      if (target !== surface) {
+        setNotice(target === "seller"
+          ? "دسترسی این شماره مربوط به اعضای فروشگاه است؛ به مسیر ورود فروشگاه منتقل شدید."
+          : "دسترسی این شماره مربوط به کارکنان بک‌آفیس است؛ به مسیر ورود بک‌آفیس منتقل شدید.");
+        onSurfaceChange(target);
+      }
+      if (method === "password") setStage("password");
+      else {
+        const result = await api.requestCode(normalized, target);
+        setChallenge(result.request_id);
+        setTestCode(result.test_code ?? "");
+        setStage("otp");
+      }
     });
   }
   return (
@@ -142,6 +154,20 @@ export function LoginPage({ onLogin, surface="backoffice" }: { onLogin: (s: Sess
                 ? "ورود با ایمیل، با رمز عبور حساب انجام می‌شود."
                 : "ورود با رمز عبور یا دریافت کد روی شماره موبایل."}
           </p>
+          <div className="login-surface-picker" role="group" aria-label="انتخاب محیط ورود">
+            <span>می‌خواهید وارد کدام بخش شوید؟</span>
+            <div>
+              <Button variant={surface === "backoffice" ? "contained" : "outlined"} aria-pressed={surface === "backoffice"}
+                disabled={busy} startIcon={<PersonOutline />} onClick={() => { reset(); onSurfaceChange("backoffice"); }}>
+                کارکنان بک‌آفیس
+              </Button>
+              <Button variant={surface === "seller" ? "contained" : "outlined"} aria-pressed={surface === "seller"}
+                disabled={busy} startIcon={<StorefrontOutlined />} onClick={() => { reset(); onSurfaceChange("seller"); }}>
+                اعضای فروشگاه
+              </Button>
+            </div>
+          </div>
+          {notice && <Alert severity="info" role="status" sx={{ mt: 2 }}>{notice}</Alert>}
           {stage !== "identifier" && (
             <div className="login-identifier">
               <b dir="ltr">{identifier}</b>
@@ -283,7 +309,7 @@ export function LoginPage({ onLogin, surface="backoffice" }: { onLogin: (s: Sess
             </form>
           )}
           <p className="login-security-note">
-            ورود به این بخش فقط برای کاربران دارای دسترسی مجاز است.<br/><Link to={surface==="seller"?"/":"/seller-login"}>{surface==="seller"?"ورود کارکنان بک‌آفیس":"ورود اعضای فروشگاه"}</Link>
+            ورود به این بخش فقط برای کاربران دارای دسترسی مجاز است.
           </p>
         </div>
       </section>

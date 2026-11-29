@@ -77,6 +77,7 @@ import { ShipmentWorkspace, ShipmentWorkspaceDetail } from "../features/operatio
 import { FinancePage } from "../features/finance/finance-page";
 import { LoginPage } from "./login-page";
 import { readStaffSession, saveStaffSession } from "../shared/staff-session";
+import { initialStaffLoginSurface, saveStaffLoginSurface, type StaffLoginSurface } from "../shared/staff-login-surface";
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
@@ -747,8 +748,7 @@ function Workspace({
 function SessionApp() {
   const location = useLocation(),
     navigate = useNavigate();
-  const loginSurface =
-    location.pathname === "/seller-login" || location.pathname === "/my-stores" ? "seller" : "backoffice";
+  const [loginSurface, setLoginSurface] = useState(() => initialStaffLoginSurface(location.pathname));
   const [session, setSession] = useState<Session | null>(null);
   const [candidate, setCandidate] = useState(() => {
     const saved = readStaffSession();
@@ -756,6 +756,20 @@ function SessionApp() {
   });
   const [restoreError, setRestoreError] = useState("");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
+  useEffect(() => {
+    if (session || candidate) return;
+    if (location.pathname === "/seller-login") {
+      setLoginSurface("seller");
+      saveStaffLoginSurface("seller");
+    } else if (location.pathname === "/" && loginSurface === "seller") {
+      navigate("/seller-login", { replace: true });
+    }
+  }, [location.pathname, loginSurface, session, candidate, navigate]);
+  const changeLoginSurface = (surface: StaffLoginSurface) => {
+    setLoginSurface(surface);
+    saveStaffLoginSurface(surface);
+    navigate(surface === "seller" ? "/seller-login" : "/", { replace: true });
+  };
   useEffect(() => {
     if (!candidate || session) return;
     let active = true;
@@ -778,6 +792,7 @@ function SessionApp() {
   const acceptSession = (next: Session) => {
     queryClient.clear();
     saveStaffSession(next);
+    saveStaffLoginSurface(next.user.Surface);
     setSession(next);
   };
   const logout = () => {
@@ -808,8 +823,8 @@ function SessionApp() {
     <Workspace session={session} logout={logout} />
   ) : (
     <LoginPage
-      key={loginSurface}
       surface={loginSurface}
+      onSurfaceChange={changeLoginSurface}
       onLogin={(s) => {
         acceptSession(s);
         if (s.user.Surface === "seller" && location.pathname === "/seller-login")

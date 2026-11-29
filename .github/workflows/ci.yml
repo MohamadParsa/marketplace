@@ -80,6 +80,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
       - run: npm run test:shipping-dates
+      - run: npm run test:staff-login
       - run: npm run test:transfer-reference
       - run: npm run test:persian-dates
       - run: npm run build
