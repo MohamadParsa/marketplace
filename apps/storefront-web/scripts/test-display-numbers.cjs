@@ -15,7 +15,14 @@ const output = ts.transpileModule(source, {
   },
 }).outputText;
 const helpers = {};
-vm.runInNewContext(output, { exports: helpers });
+const cancellation = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,"../../../packages/commerce-client/cancellation.ts"),"utf8"), {
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020},
+}).outputText, {exports:cancellation});
+vm.runInNewContext(output, { exports: helpers, require: id => {
+  assert.equal(id,"../../../packages/commerce-client/cancellation");
+  return cancellation;
+} });
 test("Toman prices accept Persian, Arabic and ASCII digits with grouping", () => {
   for (const value of ["۳٬۱۴۹٬۰۰۰", "٣,١٤٩,٠٠٠", "3,149,000"])
     assert.equal(helpers.tomanInputMinor(value), 31490000);
@@ -47,4 +54,11 @@ test("Display preserves decimal precision and warranty raw values remain separat
   assert.equal(helpers.attributeLabel("گارانتی", "12 ماه"), "۱۲ ماه");
   assert.equal(helpers.attributeLabel("warranty", "٦ ماه"), "۶ ماه");
   assert.equal(helpers.attributeLabel("مدل", "T13 ANC 2"), "T13 ANC 2");
+});
+
+test("Legacy warranty claims are display text, never the effective cancellation policy", () => {
+  const raw="گارانتی اصالت و سلامت فیزیکی کالا - عدم امکان کنسلی پس از ثبت سفارش";
+  assert.equal(helpers.attributeLabel("گارانتی",raw),"گارانتی اصالت و سلامت فیزیکی کالا");
+  assert.ok(raw.includes("عدم امکان کنسلی"));
+  assert.equal(cancellation.warrantyDisplay("گارانتی 12 ماهه"),"گارانتی 12 ماهه");
 });
