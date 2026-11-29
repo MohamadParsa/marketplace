@@ -22,6 +22,7 @@ export function CustomerOrderFinance({purchase:p}:{purchase:Purchase}) {
   <div><dt>مبلغ نهایی سفارش</dt><dd>{money(p.quote.total_toman)}</dd></div>
   <div><dt>پرداخت از کیف پول</dt><dd>{money(p.wallet_consumed_toman??"0")}</dd></div>
  </dl>
+ {p.quote.coupon_scope_note&&<p className="buy-note">{p.quote.coupon_scope_note}</p>}
  {!p.confirmed_at&&<p>تا پیش از قطعی‌شدن پرداخت، اعتبار انتخاب‌شده مصرف قطعی محسوب نمی‌شود.</p>}
  {p.payment_status==="returned-to-wallet"&&<p>وجه سفارش به کیف پول بازگردانده شده است؛ جزئیات رسیدگی را در درخواست‌ها ببینید.</p>}
  <h4>سابقه پرداخت و تأمین اعتبار</h4>

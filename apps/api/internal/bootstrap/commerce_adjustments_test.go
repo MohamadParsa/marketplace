@@ -31,6 +31,8 @@ func TestCouponCreditHTTPAccessIdempotencyAndPostgresRestart(t *testing.T) {
 		return commerceHTTP(t, h, token, "", method, path, input, key, status)
 	}
 	in := backoffice.CouponInput{Code: "PG-CREDIT", Name: "کوپن آزمون پایدار", Active: true, Kind: "percent", Value: "10", Target: "order", AllCategories: true, MinToman: "0", MaxToman: "0", CapToman: "0", GlobalUnlimited: true, UserUnlimited: true, PlatformBPS: 10000}
+	in.StoreIDs = []string{"s1"}
+	in.SaleMethodIDs = []string{"cash"}
 	call("", "GET", "/backoffice/commerce/coupons", nil, "", 401)
 	call(viewer, "POST", "/backoffice/commerce/coupons", in, "no-save", 403)
 	call(buyer, "GET", "/backoffice/commerce/coupons", nil, "", 401)

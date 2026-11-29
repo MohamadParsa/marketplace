@@ -61,6 +61,7 @@ type Settings struct {
 	Business           Business               `json:"business"`
 }
 type PaymentMethod struct {
+	GatewayProvider    string   `json:"gateway_provider,omitempty"`
 	ID                 string   `json:"id"`
 	Name               string   `json:"name"`
 	Kind               string   `json:"kind"`

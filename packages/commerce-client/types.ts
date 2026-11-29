@@ -194,6 +194,7 @@ export interface Quote {
   contract_version?: number;
   terms_digest?: string;
   coupon_code?: string;
+  coupon_scope_note?: string;
   discount_toman?: string;
   wallet_selected_toman?: string;
   funding_toman?: string;

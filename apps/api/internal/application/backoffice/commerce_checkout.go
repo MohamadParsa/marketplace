@@ -67,6 +67,7 @@ type ShipmentView struct {
 	DeliveryTo        string                 `json:"delivery_to"`
 }
 type QuoteView struct {
+	CouponScopeNote string `json:"coupon_scope_note,omitempty"`
 	ReferenceSubtotalToman string                `json:"reference_subtotal_toman,omitempty"`
 	SalesMethod            *commerce.SalesMethod `json:"sales_method,omitempty"`
 	MarkupToman            string                `json:"markup_toman"`
@@ -149,6 +150,7 @@ func quoteView(q commerce.Quote) QuoteView {
 	v.FundingToman = commerce.Toman(q.Total)
 	if q.Discount != nil {
 		v.DiscountToman = commerce.Toman(q.Discount.Amount)
+		if len(q.Discount.Coupon.StoreIDs)>0 {v.CouponScopeNote="تخفیف این کد فقط بر کالاها و/یا ارسال فروشگاه‌های مشمول، مطابق هدف کوپن، اعمال شده است."}
 	}
 	if q.Credit != nil {
 		v.WalletSelectedToman = commerce.Toman(q.Credit.Requested)
@@ -436,6 +438,12 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 				}
 			}
 		}
+		for _, method := range c.Settings.Methods {
+			if method.ID == in.PaymentMethodID {
+				q.PaymentMethod = method
+				break
+			}
+		}
 		q.Discount, e = evaluateCoupon(w, q, in.CouponCode, except, now)
 		if e != nil {
 			return q, e
@@ -461,6 +469,9 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 			return q, ErrInvalidMethod
 		}
 		q.Credit = &commerce.CreditUsage{Requested: selected, Existing: []commerce.CreditAllocation{}, Funding: []commerce.CreditAllocation{}}
+		if e := couponFundingIntent(q); e != nil {
+			return q, e
+		}
 		if q.Total == selected {
 			if in.PaymentMethodID != "" {
 				valid := false

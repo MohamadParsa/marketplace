@@ -76,6 +76,12 @@ func commerceError(w http.ResponseWriter, e error) {
 		status, code = 400, "wallet_exceeds_total"
 	case errors.Is(e, backoffice.ErrCouponUnknown):
 		status, code = 400, "coupon_invalid"
+	case errors.Is(e, backoffice.ErrCouponPayment):
+		status, code = 400, "coupon_payment_mismatch"
+	case errors.Is(e, backoffice.ErrCouponSale):
+		status, code = 400, "coupon_sale_mismatch"
+	case errors.Is(e, backoffice.ErrCouponStore):
+		status, code = 400, "coupon_store_mismatch"
 	case errors.Is(e, backoffice.ErrCouponExpired):
 		status, code = 400, "coupon_expired"
 	case errors.Is(e, backoffice.ErrCouponNotStarted):

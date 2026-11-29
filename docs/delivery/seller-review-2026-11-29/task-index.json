@@ -33,7 +33,7 @@
       "issue": 189,
       "title": "تلورانس عمومی قیمت و تخفیف فروشنده با گردش تأیید ادمین",
       "file": "tasks/seller-price-discount-tolerances.md",
-      "state": "open",
+      "state": "closed",
       "assignee": "eliassarband",
       "execution_authorized": true,
       "findings": [
@@ -42,7 +42,9 @@
       "dependencies": [
         188
       ],
-      "implementation_status": "implemented"
+      "implementation_status": "done",
+      "pull_request": 199,
+      "merge_commit": "7555ef247cc5b10b285702fff9410e495008ee8f"
     },
     {
       "id": "CV-SREV-03",
@@ -56,7 +58,8 @@
       "findings": [],
       "dependencies": [
         189
-      ]
+      ],
+      "implementation_status": "implemented"
     },
     {
       "id": "CV-SREV-04",

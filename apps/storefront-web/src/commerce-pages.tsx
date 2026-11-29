@@ -1198,6 +1198,7 @@ function CheckoutForm() {
                           مبلغ{" "}
                           <b>{money(preview.quote.discount_toman ?? "0")}</b>{" "}
                           بابت کد <bdi>{couponCode}</bdi> اعمال شده است.
+                          {preview.quote.coupon_scope_note&&<small>{preview.quote.coupon_scope_note}</small>}
                         </>
                       }
                     >
@@ -1484,6 +1485,7 @@ export function OrderSummary({ quote, showTotals = true }: { quote: Quote; showT
               </span>
               <b>− {money(quote.discount_toman ?? "0")}</b>
             </div>
+            {quote.coupon_scope_note&&<p className="buy-note">{quote.coupon_scope_note}</p>}
           </>
         )}
       <div className="buy-total buy-grand">
