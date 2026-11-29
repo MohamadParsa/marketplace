@@ -52,14 +52,16 @@
       "issue": 190,
       "title": "محدودیت کوپن ادمین بر روش فروش، روش پرداخت/درگاه و فروشگاه",
       "file": "tasks/admin-coupon-sales-payment-store-restrictions.md",
-      "state": "open",
+      "state": "closed",
       "assignee": "eliassarband",
       "execution_authorized": true,
       "findings": [],
       "dependencies": [
         189
       ],
-      "implementation_status": "implemented"
+      "implementation_status": "done",
+      "pull_request": 200,
+      "merge_commit": "c056f0db996494943d8f6eb759d6c55ace9896c5"
     },
     {
       "id": "CV-SREV-04",
@@ -73,7 +75,8 @@
       "findings": [
         "F08"
       ],
-      "dependencies": []
+      "dependencies": [],
+      "implementation_status": "implemented"
     },
     {
       "id": "CV-SREV-05",
