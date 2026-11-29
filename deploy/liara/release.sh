@@ -27,13 +27,29 @@ fi
 repo=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 git -C "$repo" fetch origin main
 main=$(git -C "$repo" rev-parse FETCH_HEAD)
-release_dir=$(mktemp -d "${TMPDIR:-/tmp}/marketplace-liara.XXXXXX")
+temp_root=$(cd "${TMPDIR:-/tmp}" && pwd -P)
+release_dir=$(mktemp -d "$temp_root/marketplace-liara.XXXXXX")
 # تنها پوشه‌ای که همین اجرا ساخته پاک می‌شود؛ checkout و worktreeها دست نمی‌خورند.
-trap 'rm -rf -- "$release_dir"' EXIT
+cleanup() {
+  [[ "$release_dir" == "$temp_root"/marketplace-liara.* && -d "$release_dir" ]] || return
+  [[ $(cd "$release_dir" && pwd -P) == "$release_dir" ]] || return
+  rm -rf -- "$release_dir"
+}
+trap cleanup EXIT
 source_dir="$release_dir/source"
 mkdir "$source_dir"
 git -C "$repo" archive "$main" | tar -x -C "$source_dir"
 printf 'Source: %s (origin/main); full application, production defaults.\n' "$main"
+
+if ! $build_only; then
+  # هر دو مقصد all پیش از اولین تغییر بررسی می‌شوند؛ secret مستقیم به validator می‌رود.
+  if [[ $target != backoffice ]]; then
+    liara_cli env:list --app cherriva-store-review --output json | node "$source_dir/deploy/liara/check-env.mjs" storefront
+  fi
+  if [[ $target != storefront ]]; then
+    liara_cli env:list --app marketplace-bo-review --output json | node "$source_dir/deploy/liara/check-env.mjs" backoffice
+  fi
+fi
 
 publish() {
   local surface=$1 app=$2 domain=$3
@@ -45,8 +61,6 @@ publish() {
     printf 'Built %s. No deployment or database changes requested.\n' "$image"
     return
   fi
-  # خروجی credentialها مستقیم به validator می‌رود؛ در ترمینال یا فایل نوشته نمی‌شود.
-  liara_cli env:list --app "$app" --output json | node "$source_dir/deploy/liara/check-env.mjs" "$surface"
   # محیط، دیتابیس، SMS و دیسک‌ها از تنظیمات برنامه در لیارا می‌آیند.
   # این فرمان migration اجرا نمی‌کند و APP_ENV=test را تزریق نمی‌کند.
   liara_cli deploy --path "$source_dir" --app "$app" --platform docker --port 8080 \

@@ -85,3 +85,7 @@ node deploy/liara/verify-release.mjs https://backoffice.cherriva.ir backoffice <
 CI ساخت دو سطح و smoke کانتینر ایزوله با `APP_ENV=test` را انجام می‌دهد؛ این override فقط داخل CI است. خطای build/smoke مانع انتشار است. برای بازیابی، release قبلی لیارا با تنظیمات متناظر برگردد؛ برگشت image جای rollback DB نیست و migration مالی کورکورانه down نشود.
 
 سابقه نسخه بررسی۱۴نوامبر و حساب‌های ساختگی در [گزارش مرحله۱](../../docs/delivery/stage-1-progress.md) است و دستور production جاری نیست.
+
+## شاهد بررسی مسیر انتشار — ۲۰۲۶-۱۱-۲۹
+
+در [PR #184](https://github.com/MohamadParsa/marketplace/pull/184)، ۱۱آزمون validator/تشخیص نسخه و syntax Bash محلی موفق شدند. بسته‌بندی واقعی CLI9.7.0 روی snapshot گیت نیز حضور API، دو رابط، بسته‌های مشترک، migration و داده جغرافیا و نبود `.env`/node_modules را تأیید کرد. ساخت محلی Docker به403 دریافت image پایه برخورد کرد؛ [job ساخت CI](https://github.com/MohamadParsa/marketplace/actions/runs/46288364790/job/141426061938) ساخت **هر دو image**، اجرای server کامل در کانتینر ایزوله، کنترل مسیرها و اعتبارسنجی۳۱استان/۱۴۸۱شهر را موفق انجام داد. این شاهد build/smoke است؛ DB/SMS/دامنه و انتشار production را تأیید نمی‌کند.
