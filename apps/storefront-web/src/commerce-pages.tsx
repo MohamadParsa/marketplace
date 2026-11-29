@@ -1,4 +1,5 @@
 import { CustomerRequests } from "./order-requests";
+import { cancellationNotice, warrantyDisplay } from "../../../packages/commerce-client/cancellation";
 import { PersianDateField } from "../../../packages/date-controls/persian-date-field";
 import { tehranCapacityDate, persianCapacityDate, persianDigits } from "../../../packages/date-controls/calendar";
 import { CustomerOrderHistory, CustomerShipments } from "./order-shipments";
@@ -536,7 +537,8 @@ export function CartPage() {
                     <a href={item.product_url || undefined}>
                       <h2>{item.name}</h2>
                     </a>
-                    <p>{item.variant_label}</p>
+                    <p>{warrantyDisplay(item.variant_label)}</p>
+                    {item.cancellation?.blocked&&<p className="buy-alert">{cancellationNotice}</p>}
                     <p>
                       فروشنده: {item.store_name} ·{" "}
                       {dispatchTime(item.lead_days, item.lead_day_basis)}
@@ -1713,7 +1715,7 @@ function OrderContent({ id }: { id?: string }) {
                         </>
                       )}
                       {p.confirmed_at && <CustomerRequests id={p.id} token={token} onChanged={load}/>}
-                      {p.status !== "cancelled" && p.status !== "confirmed" && (
+                      {p.status !== "cancelled" && p.status !== "confirmed" && !p.quote.lines.some(line=>line.cancellation?.blocked) && (
                         <form
                           onSubmit={(e) => {
                             e.preventDefault();

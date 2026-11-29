@@ -23,28 +23,29 @@ type CartMutation struct {
 	Action               string `json:"action"`
 }
 type CartItemView struct {
-	Inactive             bool   `json:"inactive,omitempty"`
-	Restricted           bool   `json:"restricted,omitempty"`
-	ReviewRequired       bool   `json:"review_required,omitempty"`
-	PreviousVariantLabel string `json:"previous_variant_label,omitempty"`
-	VariantVersion       int    `json:"variant_version,omitempty"`
-	ProductURL           string `json:"product_url"`
-	ProductID            string `json:"product_id"`
-	VariantID            string `json:"variant_id"`
-	OfferID              string `json:"offer_id"`
-	StoreID              string `json:"store_id"`
-	StoreName            string `json:"store_name"`
-	Name                 string `json:"name"`
-	VariantLabel         string `json:"variant_label"`
-	ImageURL             string `json:"image_url"`
-	Quantity             int    `json:"quantity"`
-	UnitPriceToman       string `json:"unit_price_toman"`
-	PreviousPriceToman   string `json:"previous_price_toman"`
-	TotalToman           string `json:"total_toman"`
-	Available            bool   `json:"available"`
-	PriceChanged         bool   `json:"price_changed"`
-	LeadDayBasis         string `json:"lead_day_basis"`
-	LeadDays             int    `json:"lead_days"`
+	Cancellation         *catalog.CancellationSnapshot `json:"cancellation,omitempty"`
+	Inactive             bool                          `json:"inactive,omitempty"`
+	Restricted           bool                          `json:"restricted,omitempty"`
+	ReviewRequired       bool                          `json:"review_required,omitempty"`
+	PreviousVariantLabel string                        `json:"previous_variant_label,omitempty"`
+	VariantVersion       int                           `json:"variant_version,omitempty"`
+	ProductURL           string                        `json:"product_url"`
+	ProductID            string                        `json:"product_id"`
+	VariantID            string                        `json:"variant_id"`
+	OfferID              string                        `json:"offer_id"`
+	StoreID              string                        `json:"store_id"`
+	StoreName            string                        `json:"store_name"`
+	Name                 string                        `json:"name"`
+	VariantLabel         string                        `json:"variant_label"`
+	ImageURL             string                        `json:"image_url"`
+	Quantity             int                           `json:"quantity"`
+	UnitPriceToman       string                        `json:"unit_price_toman"`
+	PreviousPriceToman   string                        `json:"previous_price_toman"`
+	TotalToman           string                        `json:"total_toman"`
+	Available            bool                          `json:"available"`
+	PriceChanged         bool                          `json:"price_changed"`
+	LeadDayBasis         string                        `json:"lead_day_basis"`
+	LeadDays             int                           `json:"lead_days"`
 }
 type CartView struct {
 	ID            string         `json:"id"`
@@ -116,6 +117,7 @@ func cartItem(w Workspace, l commerce.CartLine) (CartItemView, error) {
 		return CartItemView{}, ErrNotFound
 	}
 	v := CartItemView{Inactive: !p.IsActive(), Restricted: ov.Restricted, ProductURL: ProductURL(p), ProductID: p.ID, VariantID: o.VariantID, OfferID: o.ID, StoreID: o.StoreID, StoreName: ov.StoreName, Name: p.Name, Quantity: l.Quantity, Available: o.Stock-o.Reserved >= l.Quantity && ov.Available, LeadDayBasis: ov.LeadDayBasis, LeadDays: ov.LeadDays, PreviousPriceToman: commerce.Toman(l.SeenPrice), PriceChanged: l.SeenPrice != commerce.Amount(o.Price)}
+	v.Cancellation = offerCancellation(w, p.ID, o.VariantID)
 	for _, variant := range d.Variants {
 		if variant.ID == o.VariantID {
 			values := []string{}

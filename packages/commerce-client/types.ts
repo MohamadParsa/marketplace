@@ -1,4 +1,6 @@
+import type { CancellationSnapshot } from "./cancellation";
 export interface CartItem {
+ cancellation?: CancellationSnapshot;
  inactive?: boolean;
  restricted?: boolean;
  review_required?: boolean;
@@ -155,6 +157,7 @@ export interface Settings {
   reservation_minutes: number;
 }
 export interface QuoteLine {
+ cancellation?: CancellationSnapshot;
   reference_unit_price_toman?: string;
   direct_discount_toman?: string;
   offer_id: string;
@@ -470,7 +473,7 @@ export interface OrderOperationInput {
 
 export interface RequestItem {
   order_id: string; item_id: string; name: string; store_name: string;
-  quantity: number; available_cancel: number; available_return: number;
+  quantity: number; available_cancel: number; available_return: number; withdrawal_restricted?: boolean;
 }
 export interface OrderRequest {
 	refund?: OrderRefundSummary; refundable_toman?: string; can_refund: boolean; can_bank: boolean;

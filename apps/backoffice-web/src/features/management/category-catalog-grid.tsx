@@ -1,4 +1,5 @@
 import { CreateButton } from "../../shared/create-button";
+import { CancellationPolicyDialog, categoryCancellation } from "./cancellation-policy";
 import { FilterPanel } from "../../shared/filter-panel";
 import { OptionSelect } from "../../shared/option-select";
 import { useMemo, useState } from "react";
@@ -23,6 +24,7 @@ export function CategoryCatalogGrid({
   onEdit: (category?: Category) => void;
 }) {
   const { state, can, busy, execute } = useWorkspace();
+  const [policy,setPolicy]=useState<Category>();
   const [name, setName] = useState(""),
     [english, setEnglish] = useState(""),
     [published, setPublished] = useState("all"),
@@ -311,6 +313,7 @@ export function CategoryCatalogGrid({
                   <Button onClick={() => setSales(c.id)}>
                     مارکاپ روش فروش
                   </Button>
+                  {can("catalog.cancellation.set","management")&&<Button onClick={()=>setPolicy(c)}>سیاست انصراف</Button>}
                   <Button
                     disabled={
                       busy ||
@@ -339,6 +342,7 @@ export function CategoryCatalogGrid({
       {icon && (
         <CatalogIconDialog target={icon} close={() => setIcon(undefined)} />
       )}
+      {policy&&<CancellationPolicyDialog target={{...policy,level:"category",effective:categoryCancellation(categories,policy.id)}} close={()=>setPolicy(undefined)}/>}
       {sales && (
         <CategorySalesDialog id={sales} close={() => setSales(undefined)} />
       )}

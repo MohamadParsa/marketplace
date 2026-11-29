@@ -69,14 +69,16 @@
       "issue": 191,
       "title": "مجوز قابل اعطا و سلب برای تأیید تحویل توسط فروشنده",
       "file": "tasks/scoped-seller-delivery-confirmation.md",
-      "state": "open",
+      "state": "closed",
       "assignee": "eliassarband",
       "execution_authorized": true,
       "findings": [
         "F08"
       ],
       "dependencies": [],
-      "implementation_status": "implemented"
+      "implementation_status": "done",
+      "pull_request": 201,
+      "merge_commit": "9495f6b4984f79c0ab9824f87f0530fbc9def7d5"
     },
     {
       "id": "CV-SREV-05",
@@ -90,7 +92,8 @@
       "findings": [
         "F13"
       ],
-      "dependencies": []
+      "dependencies": [],
+      "implementation_status": "implemented"
     },
     {
       "id": "CV-SREV-06",
