@@ -60,5 +60,6 @@ test("Legacy warranty claims are display text, never the effective cancellation 
   const raw="گارانتی اصالت و سلامت فیزیکی کالا - عدم امکان کنسلی پس از ثبت سفارش";
   assert.equal(helpers.attributeLabel("گارانتی",raw),"گارانتی اصالت و سلامت فیزیکی کالا");
   assert.ok(raw.includes("عدم امکان کنسلی"));
-  assert.equal(cancellation.warrantyDisplay("گارانتی 12 ماهه"),"گارانتی 12 ماهه");
+  assert.equal(cancellation.warrantyDisplay("مدل F240D / گارانتی 12 ماهه"),"مدل F240D / گارانتی ۱۲ ماهه");
+  assert.equal(cancellation.warrantyDisplay("ضمانت ٦ ماه"),"ضمانت ۶ ماه");
 });
