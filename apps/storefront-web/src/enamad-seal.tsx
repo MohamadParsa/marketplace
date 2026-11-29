@@ -4,7 +4,6 @@ const officialSealHTML = "<a referrerpolicy='origin' target='_blank' href='https
 export function EnamadSeal() {
   return (
     <div className="lh-footer-trust" role="group" aria-label="نماد اعتماد الکترونیکی چریوا">
-      <h2>نماد اعتماد الکترونیکی</h2>
       <div
         className="lh-footer-trust-seal"
         dangerouslySetInnerHTML={{ __html: officialSealHTML }}

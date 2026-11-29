@@ -589,9 +589,6 @@ body {
   justify-self: end;
   text-align: center;
 }
-.lh-footer-trust h2 {
-  margin-bottom: 12px;
-}
 .lh-footer-trust-seal {
   display: flex;
   justify-content: center;
