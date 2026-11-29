@@ -2,6 +2,24 @@
 
 Dockerfile جاری هر دو سطح را build می‌کند و به‌صورت پیش‌فرض حالت production پایدار می‌خواهد. [راهنمای جاری استقرار و گیت انتشار #30](../../docs/delivery/initial-launch/production-handoff.md) را برای تنظیم DATABASE_URL، مهاجرت و SMS بخوانید. استقرار این تغییر توسط agent انجام نشده است.
 
+## دریافت سورس و کنترل build برای انتشار
+
+نسخه یکپارچه در [PR #106](https://github.com/MohamadParsa/marketplace/pull/106) برای ادغام در `main` تجمیع شده است؛ پس از ادغام، مبنای انتشار `origin/main` است. در checkout بدون تغییر محلی، سورس انتشار را دریافت کنید:
+
+```powershell
+git fetch origin
+git switch main
+git pull --ff-only origin main
+```
+
+context ساخت image باید **ریشه مخزن** باشد؛ `apps/api` یا `apps/backoffice-web` به‌تنهایی بسته‌های مشترک رابط‌ها را ندارند. Dockerfile بسته‌های `commerce-client`، `date-controls` و `identity-client` را کنار سورس دو رابط کپی می‌کند. فرمان کنترل build از ریشه:
+
+```sh
+docker build --file deploy/liara/Dockerfile --tag cherriva:local .
+```
+
+job مستقل `container-build` در [CI](../../.github/workflows/ci.yml) همین image را می‌سازد؛ نتیجه آن صرفاً تأیید build است و migration، تنظیم محیط، دامنه یا انتشار واقعی را تأیید نمی‌کند. workflowهای قدیمی `deploy-api` و `deploy-backoffice` با context مستقل app، جای این مسیر image مشترک نیستند. متغیرهای `LIARA_API_APP`/`LIARA_BACKOFFICE_APP` و secret انتشار در بررسی ۲۰۲۶-۱۱-۲۹ در GitHub تنظیم نبودند؛ ادغام `main` به‌تنهایی استقرار Liara را انجام نمی‌دهد.
+
 مطالب پایین **سابقه استقرار نسخه بررسی** هستند؛ ادعاهای حافظه‌ای/APP_ENV=test آن‌ها دستور انتشار عملیاتی جاری نیستند.
 
 # استقرار نسخه بررسی بک‌آفیس

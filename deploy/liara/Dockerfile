@@ -6,6 +6,8 @@ RUN npm --prefix apps/backoffice-web ci --no-audit --no-fund && npm --prefix app
 COPY apps/backoffice-web/ apps/backoffice-web/
 COPY apps/storefront-web/ apps/storefront-web/
 COPY packages/commerce-client/ packages/commerce-client/
+COPY packages/date-controls/ packages/date-controls/
+COPY packages/identity-client/ packages/identity-client/
 RUN npm --prefix apps/backoffice-web run build && npm --prefix apps/storefront-web run build
 
 FROM golang:1.25-alpine AS api
