@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
@@ -45,12 +46,16 @@ func (h *CatalogIconHandler) Read(w http.ResponseWriter, r *http.Request) {
 
 func (h *CatalogIconHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceBackoffice)
+	surface := identity.SurfaceBackoffice
+	if strings.HasPrefix(r.URL.Path, "/seller/") {
+		surface = identity.SurfaceSeller
+	}
+	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	if session.User.Role != identity.RoleSuperAdmin && session.User.Role != identity.RoleOperations && !slices.Contains(session.User.Permissions, iconUploadPermission(r.PathValue("kind"))) {
+	if surface != identity.SurfaceSeller && session.User.Role != identity.RoleSuperAdmin && session.User.Role != identity.RoleOperations && !slices.Contains(session.User.Permissions, iconUploadPermission(r.PathValue("kind"))) {
 		iconError(w, backoffice.ErrForbidden)
 		return
 	}
@@ -123,7 +128,11 @@ func iconError(w http.ResponseWriter, err error) {
 }
 
 func (h *CatalogIconHandler) Preview(w http.ResponseWriter, r *http.Request) {
-	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceBackoffice)
+	surface := identity.SurfaceBackoffice
+	if strings.HasPrefix(r.URL.Path, "/seller/") {
+		surface = identity.SurfaceSeller
+	}
+	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface)
 	if err != nil {
 		writeError(w, 401, "unauthorized")
 		return

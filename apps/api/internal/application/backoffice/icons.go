@@ -156,7 +156,7 @@ func (s *Service) SetCatalogIcon(ctx context.Context, actor identity.User, kind,
 	if kind == "product-gallery" {
 		action = "product.icon.set"
 	}
-	if !allowsAction(actor, action) {
+	if actor.Surface != identity.SurfaceSeller && !allowsAction(actor, action) {
 		return ErrForbidden
 	}
 	if (kind != "category" && kind != "brand" && kind != "product" && kind != "product-gallery") || target == "" || version < 0 || strings.TrimSpace(key) == "" || len(key) > 128 {
@@ -184,11 +184,16 @@ func (s *Service) SetCatalogIcon(ctx context.Context, actor identity.User, kind,
 	sum := sha256.Sum256(encoded)
 	fingerprint := hex.EncodeToString(sum[:])
 	return s.repository.Update(ctx, func(state *Workspace) error {
-		current, err := currentActor(*state, actor)
+		current, err := catalogActor(*state, actor)
 		if err != nil {
 			return err
 		}
-		if !allowsAction(current, action) {
+		if current.Surface == identity.SurfaceSeller {
+			p, err := findProduct(state, target)
+			if err != nil || (kind != "product" && kind != "product-gallery") || !sellerRequestEditable(*state, current, *p) || p.ContentRevision != nil && p.ContentRevision.State == "pending" {
+				return ErrForbidden
+			}
+		} else if !allowsAction(current, action) {
 			return ErrForbidden
 		}
 		for _, event := range state.Audit {
@@ -250,6 +255,32 @@ func (s *Service) ReadCatalogIcon(ctx context.Context, id string) ([]byte, error
 }
 
 func (s *Service) ReadManagedIcon(ctx context.Context, actor identity.User, id string) ([]byte, error) {
+	if actor.Surface == identity.SurfaceSeller {
+		w, err := s.repository.Snapshot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		current, err := catalogActor(w, actor)
+		if err != nil {
+			return nil, err
+		}
+		visible := false
+		for _, p := range w.Products {
+			if visibleProduct(w, current, p) && productHasImage(w, p, id) {
+				visible = true
+				break
+			}
+		}
+		if !visible {
+			return nil, ErrForbidden
+		}
+		for _, m := range w.IconMedia {
+			if m.ID == id {
+				return s.catalogMediaBytes(ctx, m)
+			}
+		}
+		return nil, ErrNotFound
+	}
 	if r, ok := s.repository.(interface {
 		IdentitySnapshot(context.Context) (Workspace, error)
 		ReadManagedCatalogMedia(context.Context, string) ([]byte, error)

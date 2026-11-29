@@ -28,6 +28,7 @@ export const emptyProductFilters: ProductFilters = {
 const norm = (s: string) =>
   s.trim().replace(/ي/g, "ی").replace(/ك/g, "ک").toLocaleLowerCase();
 export function filterProductRows(w: Workspace, f: ProductFilters) {
+  const inside = (id:string, parent:string) => { const seen=new Set<string>(); while(id && !seen.has(id)){ if(id===parent)return true; seen.add(id);id=w.categories?.find(c=>c.id===id)?.parent_id ?? "";} return false; };
   const stock = new Set(
     (w.offers ?? [])
       .filter((o) => o.stock - o.reserved > 0)
@@ -38,7 +39,7 @@ export function filterProductRows(w: Workspace, f: ProductFilters) {
       norm(p.name).includes(norm(f.name)) &&
       norm(p.english_name ?? "").includes(norm(f.english)) &&
       norm(p.public_code ?? "").includes(norm(f.code)) &&
-      (!f.category || p.category_id === f.category) &&
+      (!f.category || inside(p.category_id, f.category)) &&
       (!f.brand || p.brand_id === f.brand) &&
       (f.status === "all" || p.status === f.status) &&
       (f.active === "all" || (p.active !== false) === (f.active === "yes")) &&

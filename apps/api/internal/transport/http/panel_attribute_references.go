@@ -73,6 +73,7 @@ func panelWorkspace(state backoffice.Workspace) backoffice.Workspace {
 	for i := range state.Products {
 		state.Products[i] = panelProduct(state.Products[i])
 	}
+	state.VariantRequests = panelVariantRequests(state.VariantRequests)
 	state.Variants = panelVariants(state.Variants)
 	state.CardPreviews = slices.Clone(state.CardPreviews)
 	for i := range state.CardPreviews {
@@ -92,7 +93,16 @@ func panelWorkspace(state backoffice.Workspace) backoffice.Workspace {
 }
 func panelProductWorkspace(state backoffice.ProductWorkspace) backoffice.ProductWorkspace {
 	state.Product = panelProduct(state.Product)
+	state.VariantRequests = panelVariantRequests(state.VariantRequests)
 	state.Axes = panelDefinitions(state.Axes)
 	state.Variants = panelVariants(state.Variants)
 	return state
+}
+
+func panelVariantRequests(requests []backoffice.VariantRequest) []backoffice.VariantRequest {
+	requests = slices.Clone(requests)
+	for i := range requests {
+		requests[i].Values = panelValues(requests[i].Values)
+	}
+	return requests
 }

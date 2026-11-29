@@ -1,3 +1,4 @@
+import { VariantRequestPanel } from "./variant-request-panel";
 import { CreateButton } from "../../shared/create-button";
 import { OptionSelect } from "../../shared/option-select";
 import { OfferEditor } from "./offer-editor";
@@ -153,6 +154,7 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
         />
       </div>
       <ProductContentReview workspace={w} />
+      <VariantRequestPanel workspace={w} />
       <Tabs
         value={tab}
         onChange={(_, value: number) => setTab(value)}
@@ -172,7 +174,10 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
             </p>
             <CreateButton
               variant="contained"
-              disabled={!w.permissions.create_variant}
+              disabled={
+                !w.permissions.create_variant &&
+                !w.permissions.request_stores?.length
+              }
               onClick={() => setEditor("variant")}
             >
               افزودن تنوع
@@ -185,7 +190,10 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
                 title: "ترکیب ویژگی‌ها",
                 render: (v) => <b>{variantName(v)}</b>,
               },
-              { title: "SKU", render: (v) => <span dir="ltr">{variantCode(w, v.id)}</span> },
+              {
+                title: "SKU",
+                render: (v) => <span dir="ltr">{variantCode(w, v.id)}</span>,
+              },
               {
                 title: "عرضه‌های قابل مشاهده",
                 render: (v) =>
@@ -254,7 +262,16 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
                 title: "عملیات",
                 render: (o) => (
                   <>
-                    <Button disabled={!o.store_active || (!w.permissions.price_stores.includes(o.store_id) && !w.permissions.stock_stores.includes(o.store_id))} onClick={() => setEditor({ offer: o })}>قیمت و موجودی</Button>
+                    <Button
+                      disabled={
+                        !o.store_active ||
+                        (!w.permissions.price_stores.includes(o.store_id) &&
+                          !w.permissions.stock_stores.includes(o.store_id))
+                      }
+                      onClick={() => setEditor({ offer: o })}
+                    >
+                      قیمت و موجودی
+                    </Button>
                   </>
                 ),
               },
@@ -290,6 +307,9 @@ function VariantEditor({
   const { execute, loadProduct, surface } = useWorkspace();
   const cache = useQueryClient();
   const [selected, setSelected] = useState<Record<string, string>>({});
+  const [requestStore, setRequestStore] = useState(
+    w.permissions.request_stores?.[0] ?? "",
+  );
   const [version, setVersion] = useState(w.product.variant_version);
   const [key, setKey] = useState(crypto.randomUUID());
   const [error, setError] = useState("");
@@ -312,7 +332,18 @@ function VariantEditor({
           setPending(true);
           try {
             await execute({
-              action: "variant.create",
+              action:
+                surface === "seller"
+                  ? "variant.request.create"
+                  : "variant.create",
+              store_id: surface === "seller" ? requestStore : undefined,
+              value:
+                surface === "seller"
+                  ? (
+                      (e.nativeEvent as SubmitEvent)
+                        .submitter as HTMLButtonElement
+                    )?.value || "submit"
+                  : undefined,
               target: w.product.id,
               version,
               idempotency_key: key,
@@ -336,7 +367,8 @@ function VariantEditor({
         <DialogContent className="product-form">
           <Alert severity="info">
             هر ترکیب برای محصول فقط یک بار ساخته می‌شود؛ قیمت در فرم عرضه
-            فروشنده ثبت می‌شود. کد SKU به‌صورت خودکار با قالب chr و عدد ساخته می‌شود.
+            فروشنده ثبت می‌شود. کد SKU به‌صورت خودکار با قالب chr و عدد ساخته
+            می‌شود.
           </Alert>
           {error && (
             <Alert severity="error">
@@ -367,6 +399,24 @@ function VariantEditor({
               </Button>
             </Alert>
           )}
+          {surface === "seller" && (
+            <TextField
+              select
+              label="فروشگاه درخواست تنوع"
+              value={requestStore}
+              required
+              onChange={(e) => {
+                setRequestStore(e.target.value);
+                setKey(crypto.randomUUID());
+              }}
+            >
+              {w.permissions.request_stores?.map((id) => (
+                <MenuItem key={id} value={id}>
+                  {w.stores.find((s) => s.id === id)?.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
           {w.axes.map((a) => (
             <TextField
               select
@@ -393,8 +443,18 @@ function VariantEditor({
           <Button disabled={pending} onClick={close}>
             انصراف
           </Button>
-          <Button type="submit" variant="contained" disabled={pending}>
-            ثبت تنوع
+          {surface === "seller" && (
+            <Button type="submit" value="draft" disabled={pending}>
+              ذخیره پیش‌نویس تنوع
+            </Button>
+          )}
+          <Button
+            type="submit"
+            value="submit"
+            variant="contained"
+            disabled={pending}
+          >
+            {surface === "seller" ? "ارسال تنوع برای بررسی" : "ثبت تنوع"}
           </Button>
         </DialogActions>
       </form>
@@ -535,9 +595,28 @@ function OfferCreator({
 function VariantSelection({ workspace: w }: { workspace: ProductWorkspace }) {
   const { resolveVariant, surface } = useWorkspace();
   const [manual, setManual] = useState<Record<string, string>>();
-  const best = [...w.offers].filter(o => o.store_active && !o.sale_restricted && o.available > 0 && o.price > 0 && w.variants.some(v => v.id === o.variant_id)).sort((a, b) => a.price - b.price || a.lead_days - b.lead_days || a.id.localeCompare(b.id))[0];
-  const automatic = w.variants.find(v => v.id === best?.variant_id) ?? w.variants[0];
-  const selection = manual ?? Object.fromEntries(automatic?.values.map(v => [v.attribute_id, v.value]) ?? []);
+  const best = [...w.offers]
+    .filter(
+      (o) =>
+        o.store_active &&
+        !o.sale_restricted &&
+        o.available > 0 &&
+        o.price > 0 &&
+        w.variants.some((v) => v.id === o.variant_id),
+    )
+    .sort(
+      (a, b) =>
+        a.price - b.price ||
+        a.lead_days - b.lead_days ||
+        a.id.localeCompare(b.id),
+    )[0];
+  const automatic =
+    w.variants.find((v) => v.id === best?.variant_id) ?? w.variants[0];
+  const selection =
+    manual ??
+    Object.fromEntries(
+      automatic?.values.map((v) => [v.attribute_id, v.value]) ?? [],
+    );
   const setSelection = setManual;
   const complete = w.axes.every((a) => !!selection[a.id]);
   const values = w.axes.map((a) => ({
@@ -553,9 +632,12 @@ function VariantSelection({ workspace: w }: { workspace: ProductWorkspace }) {
     <section className="product-workspace-section">
       <Alert severity="info">
         پیش‌نمایش انتخاب تنوع با داده جاری عرضه‌ها؛ این بخش ثبت سفارش یا محاسبه
-        قیمت نهایی خرید نیست. در حالت خودکار، ارزان‌ترین عرضهٔ موجود و سپس تأمین زودتر انتخاب می‌شود.
+        قیمت نهایی خرید نیست. در حالت خودکار، ارزان‌ترین عرضهٔ موجود و سپس تأمین
+        زودتر انتخاب می‌شود.
       </Alert>
-      <Button onClick={() => setManual(undefined)}>انتخاب خودکار بر اساس قیمت و تأمین</Button>
+      <Button onClick={() => setManual(undefined)}>
+        انتخاب خودکار بر اساس قیمت و تأمین
+      </Button>
       {w.axes.map((a) => (
         <div className="variant-chip-group" key={a.id}>
           <div>

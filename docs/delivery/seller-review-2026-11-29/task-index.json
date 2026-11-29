@@ -3,8 +3,8 @@
   "date": "2026-11-29",
   "parent_issue": 187,
   "planning_status": "registered",
-  "implementation_status": "todo",
-  "execution_authorized": false,
+  "implementation_status": "in-progress",
+  "execution_authorized": true,
   "tasks": [
     {
       "id": "CV-SREV-01",
@@ -14,7 +14,7 @@
       "file": "tasks/seller-catalog-requests-and-workspace.md",
       "state": "open",
       "assignee": "eliassarband",
-      "execution_authorized": false,
+      "execution_authorized": true,
       "findings": [
         "F01",
         "F02",
@@ -22,7 +22,8 @@
         "F07",
         "F13"
       ],
-      "dependencies": []
+      "dependencies": [],
+      "implementation_status": "implemented"
     },
     {
       "id": "CV-SREV-02",
@@ -32,7 +33,7 @@
       "file": "tasks/seller-price-discount-tolerances.md",
       "state": "open",
       "assignee": "eliassarband",
-      "execution_authorized": false,
+      "execution_authorized": true,
       "findings": [
         "F03"
       ],
@@ -48,7 +49,7 @@
       "file": "tasks/admin-coupon-sales-payment-store-restrictions.md",
       "state": "open",
       "assignee": "eliassarband",
-      "execution_authorized": false,
+      "execution_authorized": true,
       "findings": [],
       "dependencies": [
         189
@@ -62,7 +63,7 @@
       "file": "tasks/scoped-seller-delivery-confirmation.md",
       "state": "open",
       "assignee": "eliassarband",
-      "execution_authorized": false,
+      "execution_authorized": true,
       "findings": [
         "F08"
       ],
@@ -76,7 +77,7 @@
       "file": "tasks/admin-configurable-gold-cancellation-policy.md",
       "state": "open",
       "assignee": "eliassarband",
-      "execution_authorized": false,
+      "execution_authorized": true,
       "findings": [
         "F13"
       ],
@@ -90,7 +91,7 @@
       "file": "tasks/shipping-identifiers-and-effective-review-state.md",
       "state": "open",
       "assignee": "eliassarband",
-      "execution_authorized": false,
+      "execution_authorized": true,
       "findings": [
         "F04",
         "F05"
@@ -105,7 +106,7 @@
       "file": "tasks/seller-order-profile-and-display-polish.md",
       "state": "open",
       "assignee": "eliassarband",
-      "execution_authorized": false,
+      "execution_authorized": true,
       "findings": [
         "F09",
         "F10",
@@ -122,7 +123,7 @@
       "file": "tasks/cart-checkout-consistency-investigation.md",
       "state": "open",
       "assignee": "eliassarband",
-      "execution_authorized": false,
+      "execution_authorized": true,
       "findings": [
         "F14"
       ],
@@ -136,7 +137,7 @@
       "file": "tasks/final-end-user-acceptance-and-illustrated-guides.md",
       "state": "open",
       "assignee": "eliassarband",
-      "execution_authorized": false,
+      "execution_authorized": true,
       "findings": [],
       "dependencies": [
         188,

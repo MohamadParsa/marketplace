@@ -18,6 +18,8 @@ export const date = (value: string) =>
 export const dateTime = (value: string) =>
   new Intl.DateTimeFormat("fa-IR", {dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Tehran"}).format(new Date(value));
 export const labels: Record<string, string> = {
+  draft: "پیش‌نویس",
+  linked: "متصل به مرجع موجود",
   placed: "ثبت سفارش",
   processing: "در حال پردازش",
   completed: "تکمیل شده",

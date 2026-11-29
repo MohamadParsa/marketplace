@@ -17,7 +17,7 @@ func hasContentStoreAccess(w Workspace, a identity.User, storeID string) bool {
 	return a.Surface == identity.SurfaceSeller && w.Access != nil && identity.AllowsStore(w.StoreMemberships, w.Access.Roles, w.Access.Grants, a.ID, storeID, StoreContentWrite)
 }
 func sellerCanEditContent(w Workspace, a identity.User, p catalog.Product) bool {
-	return p.Model == "independent" && p.OwnerStoreID != "" && hasContentStoreAccess(w, a, p.OwnerStoreID)
+	return sellerRequestEditable(w, a, p) || p.Model == "independent" && p.OwnerStoreID != "" && hasContentStoreAccess(w, a, p.OwnerStoreID)
 }
 func authorizeContentSubmission(w Workspace, a identity.User, id string) error {
 	if a.Surface != identity.SurfaceSeller {
@@ -35,7 +35,7 @@ func authorizeContentSubmission(w Workspace, a identity.User, id string) error {
 		return ErrForbidden
 	}
 	for _, st := range w.Stores {
-		if st.ID == p.OwnerStoreID && st.Active {
+		if (st.ID == p.OwnerStoreID || st.ID == p.RequestStoreID) && st.Active && StoreAllowsCategory(w, st, p.CategoryID) {
 			return nil
 		}
 	}
@@ -90,6 +90,9 @@ func submitProductContent(w *Workspace, c Command, id, actor string, now time.Ti
 	if p.Version != c.Version {
 		return ErrConflict
 	}
+	if p.RequestStoreID != "" && p.ContentRevision != nil && p.ContentRevision.State == "pending" {
+		return ErrConflict
+	}
 	in := c.Catalog
 	if in == nil || in.Active != nil || !validCatalogText(*in) || in.Published || in.CategoryID != p.CategoryID || in.Model != "" && in.Model != p.Model || in.OwnerStoreID != "" && in.OwnerStoreID != p.OwnerStoreID || !validBrand(*w, in.BrandID) {
 		return ErrInvalid
@@ -116,6 +119,9 @@ func submitProductContent(w *Workspace, c Command, id, actor string, now time.Ti
 		if st.ID == p.OwnerStoreID {
 			direct = st.ContentPolicy == "direct"
 		}
+	}
+	if p.RequestStoreID != "" {
+		direct = false
 	}
 	if direct {
 		candidate := contentCandidate(*p, r)
@@ -166,7 +172,11 @@ func reviewProductContent(w *Workspace, c Command, actor string, now time.Time) 
 		if !validBrand(*w, candidate.BrandID) || !validProductAttributes(*w, candidate.CategoryID, candidate.Attributes) {
 			return ErrInvalid
 		}
-		if p.Status != "published" && !canPublishProduct(*w, candidate) {
+		publishable := canPublishProduct(*w, candidate)
+		if p.RequestStoreID != "" {
+			publishable = strings.TrimSpace(candidate.Name) != "" && publicCategory(*w, candidate.CategoryID) != nil && validBrand(*w, candidate.BrandID) && imageAttached(*w, candidate.ImageID)
+		}
+		if p.Status != "published" && !publishable {
 			return ErrInvalid
 		}
 		candidate.Status = "published"

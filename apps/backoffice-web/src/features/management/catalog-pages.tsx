@@ -1,3 +1,4 @@
+import { SellerCatalogPage } from "./seller-catalog-page";
 import { CatalogChoice } from "./catalog-choice";
 import { BrandCatalogGrid } from "./brand-catalog-grid";
 import { CategorySalesDialog } from "../commerce/sales-methods-page";
@@ -254,6 +255,7 @@ export function CatalogPage({
       /* form stays open */
     }
   }
+  if(section==="products"&&surface==="seller") return <SellerCatalogPage/>;
   return (
     <>
       {section !== "products" && (

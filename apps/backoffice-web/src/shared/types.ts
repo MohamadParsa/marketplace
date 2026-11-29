@@ -136,6 +136,8 @@ export interface ProductContentRevision {
   attributes: { attribute_id: string; value: string }[];
 }
 export interface Product {
+ request_store_id?: string;
+ linked_product_id?: string;
   active?: boolean;
   public_code?: string;
   content_revision?: ProductContentRevision;
@@ -201,7 +203,9 @@ export interface OfferView extends Offer {
   lead_day_basis?: string;
   store_active: boolean;
 }
+export interface VariantRequest { id:string; product_id:string; store_id:string; state:string; values:{attribute_id:string;value:string}[]; variant_id?:string; version:number; reason?:string; }
 export interface ProductWorkspace {
+ variant_requests?: VariantRequest[];
   record_numbers?: Record<string, number>;
   product: Product;
   axes: AttributeDefinition[];
@@ -209,6 +213,7 @@ export interface ProductWorkspace {
   offers: OfferView[];
   stores: Store[];
   permissions: {
+    request_stores?: string[];
     edit_content: boolean;
     review_content: boolean;
     create_variant: boolean;
@@ -305,6 +310,8 @@ export interface CatalogInput {
   published: boolean;
 }
 export interface Workspace {
+ catalog_request_categories?: Record<string,string[]>;
+ variant_requests?: VariantRequest[];
   record_numbers?: Record<string, number>;
   variants?: Variant[];
   home_settings: HomeSettings;

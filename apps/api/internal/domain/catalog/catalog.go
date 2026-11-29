@@ -81,6 +81,8 @@ type ProductContentRevision struct {
 }
 
 type Product struct {
+	RequestStoreID  string `json:"request_store_id,omitempty"`
+	LinkedProductID string `json:"linked_product_id,omitempty"`
 	// Missing legacy flag preserves the existing ability to offer the product.
 	Active          *bool                   `json:"active,omitempty"`
 	PublicCode      string                  `json:"public_code,omitempty"`
