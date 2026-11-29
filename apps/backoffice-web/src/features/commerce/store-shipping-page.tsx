@@ -31,6 +31,8 @@ type Revision = {
   at: string;
 };
 type Binding = {
+  effective_source: "public"|"custom"|"unavailable";
+  unavailable_reason?:string;
   base: Method;
   enabled: boolean;
   mode: string;
@@ -85,6 +87,7 @@ const initialMethod = (row: Binding, bulk = false): Method => {
     name: row.base.name,
     active: true,
     collection_mode: row.base.collection_mode,
+    dispatch_identifier: row.base.dispatch_identifier,
     store_ids: [],
     fee_toman: row.base.collection_mode === "collect" ? "" : method.fee_toman,
   };
@@ -334,19 +337,15 @@ export function StoreShippingPanel({
                 ),
               },
               {
-                title: "تنظیمات مورد استفاده",
+                title: "روش مؤثر خرید",
                 render: (row) =>
                   bulk ? (
                     "اعمال مشترک؛ وضعیت هر فروشگاه مستقل است"
                   ) : (
                     <>
-                      {statuses[stateOf(row)]}
+                      {row.effective_source==="custom"?"نسخه اختصاصی تأییدشده":row.effective_source==="public"?"ارث‌بری عمومی":"در خرید ارائه نمی‌شود"}
                       <small>
-                        {row.mode === "public"
-                          ? "ارث‌بری از تنظیمات عمومی جاری"
-                          : row.live
-                            ? "تنظیمات اختصاصی تأییدشده فعال است"
-                            : "تا تأیید، تنظیمات اختصاصی قابل استفاده نیست"}
+                        {row.effective?"شرایط همین نسخه در خرید تازه استفاده می‌شود؛ پیشنهاد در انتظار جای آن را نمی‌گیرد.":row.unavailable_reason}
                       </small>
                       {row.base_changed && (
                         <small>
@@ -355,6 +354,10 @@ export function StoreShippingPanel({
                       )}
                     </>
                   ),
+              },
+              {
+                title:"وضعیت پیشنهاد اختصاصی",
+                render:(row)=>bulk?"برای هر فروشگاه مستقل":row.draft?<><b>{statuses[row.draft.status]??row.draft.status}</b><small>نسخه {row.draft.number.toLocaleString("fa-IR")} · {row.draft.status==="approved"?"تأیید و منتشر شده":"تا تأیید، قیمت و برنامه پیشنهادی وارد خرید نمی‌شوند."}</small></>:"پیشنهاد تازه‌ای ندارد",
               },
               {
                 title: "هزینه و زمان حمل",
@@ -367,10 +370,10 @@ export function StoreShippingPanel({
                         ? "پس‌کرایه؛ پرداخت به حمل‌کننده"
                         : row.effective.fee_toman + " تومان پیش‌کرایه"}
                       <small>
-                        {row.effective.min_days} تا {row.effective.max_days} روز{" "}
+                        {row.effective.delivery_mode==="slots"?"بازه‌های تحویل طبق برنامهٔ مؤثر":<>{row.effective.min_days} تا {row.effective.max_days} روز{" "}
                         {row.effective.day_basis === "calendar"
                           ? "تقویمی"
-                          : "کاری"}
+                          : "کاری"}</>}
                       </small>
                     </>
                   ) : (
@@ -409,10 +412,10 @@ export function StoreShippingPanel({
                             استفاده از تنظیمات عمومی
                           </Button>
                           <Button
-                            disabled={busy || (!bulk && !row.enabled)}
-                            onClick={() => action(row, "disable")}
+                            disabled={busy || !row.base.active}
+                            onClick={() => action(row, row.enabled ? "disable" : "enable")}
                           >
-                            غیرفعال‌کردن
+                            {row.enabled?"غیرفعال‌کردن":"فعال‌سازی روش مؤثر"}
                           </Button>
                           <Button
                             disabled={busy || !row.base.active}
@@ -580,6 +583,7 @@ function ShippingDecision({
   const actionLabel = (
     {
       public: "استفاده از تنظیمات عمومی",
+      enable: "فعال‌سازی روش مؤثر",
       disable: "غیرفعال‌کردن این روش",
       submit: "ارسال اصلاحات برای بررسی",
       approve: "تأیید و انتشار اصلاحات",
@@ -587,6 +591,7 @@ function ShippingDecision({
     } as Record<string, string>
   )[command.action];
   const fields: [keyof Method, string][] = [
+    ["dispatch_identifier","شناسه لازم هنگام ارسال؛ ارث‌بری از عمومی"],
     ["schedule", "برنامهٔ روزها و ساعت"],
     ["collection_mode", "دریافت هزینه"],
     ["delivery_mode", "نوع تحویل"],
@@ -602,6 +607,7 @@ function ShippingDecision({
     ["denied_categories", "دسته‌های ممنوع"],
   ];
   const names: Record<string, string> = {
+    tracking:"کد رهگیری",delivery:"کد تحویل",none:"بدون کد",
     prepaid: "پیش‌کرایه",
     collect: "پس‌کرایه",
     range: "بازهٔ روز",
@@ -689,6 +695,8 @@ function ShippingDecision({
               ? "این روش با تنظیمات عمومی جاری استفاده می‌شود و درخواست اختصاصی جاری کنار گذاشته خواهد شد."
               : command.action === "disable"
                 ? "این روش فقط در محدودهٔ انتخاب‌شده ارائه نمی‌شود؛ تعریف عمومی روش تغییر نمی‌کند."
+                : command.action === "enable"
+                  ? "همان نسخه مؤثر عمومی یا اختصاصی تأییدشده فعال می‌شود؛ پیش‌نویس منتشر نمی‌شود."
                 : command.action === "submit"
                   ? "اصلاحات برای بررسی ارسال می‌شوند؛ تنظیمات قابل استفادهٔ قبلی تا تأیید حفظ خواهند شد."
                   : "تصمیم با دلیل ثبت می‌شود؛ سفارش‌های قبلی تغییر نمی‌کنند."}

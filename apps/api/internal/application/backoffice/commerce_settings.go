@@ -334,6 +334,9 @@ func (s *Service) SaveCommerceSettings(ctx context.Context, a identity.User, in 
 			methods := []commerce.ShippingMethod{}
 			seen := map[string]bool{}
 			for _, m := range v.Methods {
+				if !validDispatchPolicy(m.DispatchIdentifier) {
+					return nil, shippingInvalid("dispatch_identifier", "نوع شناسه ارسال هر روش را صریحاً انتخاب کنید.")
+				}
 				if seen[m.ID] {
 					return nil, ErrInvalid
 				}

@@ -38,14 +38,16 @@ type StoreShippingRevisionView struct {
 	At     string              `json:"at"`
 }
 type StoreShippingMethodView struct {
-	Base        ShippingMethodInput         `json:"base"`
-	Enabled     bool                        `json:"enabled"`
-	Mode        string                      `json:"mode"`
-	Effective   *ShippingMethodInput        `json:"effective,omitempty"`
-	Live        *StoreShippingRevisionView  `json:"live,omitempty"`
-	Draft       *StoreShippingRevisionView  `json:"draft,omitempty"`
-	History     []StoreShippingRevisionView `json:"history"`
-	BaseChanged bool                        `json:"base_changed"`
+	EffectiveSource   string                      `json:"effective_source"`
+	UnavailableReason string                      `json:"unavailable_reason,omitempty"`
+	Base              ShippingMethodInput         `json:"base"`
+	Enabled           bool                        `json:"enabled"`
+	Mode              string                      `json:"mode"`
+	Effective         *ShippingMethodInput        `json:"effective,omitempty"`
+	Live              *StoreShippingRevisionView  `json:"live,omitempty"`
+	Draft             *StoreShippingRevisionView  `json:"draft,omitempty"`
+	History           []StoreShippingRevisionView `json:"history"`
+	BaseChanged       bool                        `json:"base_changed"`
 }
 type StoreShippingView struct {
 	ID        string                    `json:"id"`
@@ -91,14 +93,11 @@ func storeShippingAllowed(w Workspace, actor identity.User, id, permission strin
 // The current public policy remains an upper bound even after a custom approval.
 func EffectiveStoreShipping(w Workspace, storeID string, base commerce.ShippingMethod) (commerce.ShippingMethod, bool) {
 	b := storeShippingBinding(storeShippingPolicy(w, storeID), base.ID)
-	if !base.Active || !b.Enabled || len(base.StoreIDs) > 0 && !slices.Contains(base.StoreIDs, storeID) {
+	if !base.Active || !b.Enabled || !validDispatchPolicy(base.DispatchIdentifier) || len(base.StoreIDs) > 0 && !slices.Contains(base.StoreIDs, storeID) {
 		return commerce.ShippingMethod{}, false
 	}
 	out := base
-	if b.Mode == "custom" {
-		if b.Live == nil || b.Live.Status != "approved" {
-			return out, false
-		}
+	if b.Mode == "custom" && b.Live != nil && b.Live.Status == "approved" {
 		out = b.Live.Method
 		if shippingMethodInput(out).CollectionMode != shippingMethodInput(base).CollectionMode {
 			return out, false
@@ -148,7 +147,7 @@ func (s *Service) ReadStoreShipping(ctx context.Context, a identity.User) (Store
 		for _, base := range preparationSettings(w).Shipping {
 			b := storeShippingBinding(p, base.ID)
 			v := StoreShippingMethodView{Base: shippingMethodInput(base), Enabled: b.Enabled, Mode: b.Mode, Live: shippingRevisionView(b.Live), Draft: shippingRevisionView(b.Draft), History: []StoreShippingRevisionView{}}
-			if b.Draft != nil {
+			if b.Draft != nil && b.Draft.Status != "approved" {
 				v.BaseChanged = axisHash(b.Draft.Base) != axisHash(base)
 			}
 			for _, history := range b.History {
@@ -157,6 +156,22 @@ func (s *Service) ReadStoreShipping(ctx context.Context, a identity.User) (Store
 			if effective, ok := EffectiveStoreShipping(w, st.ID, base); ok {
 				in := shippingMethodInput(effective)
 				v.Effective = &in
+				v.EffectiveSource = "public"
+				if effective.StoreRevision > 0 {
+					v.EffectiveSource = "custom"
+				}
+			} else {
+				v.EffectiveSource = "unavailable"
+				switch {
+				case !base.Active:
+					v.UnavailableReason = "روش عمومی غیرفعال است."
+				case !b.Enabled:
+					v.UnavailableReason = "این روش در فروشگاه غیرفعال شده است."
+				case !validDispatchPolicy(base.DispatchIdentifier):
+					v.UnavailableReason = "ادمین باید نوع شناسه ارسال روش عمومی را تکمیل کند."
+				default:
+					v.UnavailableReason = "روش خارج از محدوده مجاز است یا شرایط عمومی تغییر کرده و نیاز به بازبینی دارد."
+				}
 			}
 			row.Methods = append(row.Methods, v)
 		}
@@ -167,6 +182,9 @@ func (s *Service) ReadStoreShipping(ctx context.Context, a identity.User) (Store
 }
 
 func normalizeStoreShipping(w Workspace, base commerce.ShippingMethod, in ShippingMethodInput) (commerce.ShippingMethod, error) {
+	if !validDispatchPolicy(base.DispatchIdentifier) {
+		return commerce.ShippingMethod{}, shippingInvalid("dispatch_identifier", "ابتدا ادمین نوع شناسه ارسال روش عمومی را تکمیل کند.")
+	}
 	if in.DispatchIdentifier != base.DispatchIdentifier {
 		return commerce.ShippingMethod{}, shippingInvalid("dispatch_identifier", "نوع شناسه ارسال از روش عمومی ارث می‌رسد.")
 	}
@@ -206,7 +224,7 @@ func (s *Service) SaveStoreShipping(ctx context.Context, a identity.User, in Sto
 	if strings.TrimSpace(key) == "" || len(key) > 128 || len(in.Stores) == 0 || len(in.Stores) > 10000 || in.BaseVersion < 0 {
 		return StoreShippingDirectory{}, ErrInvalid
 	}
-	if !slices.Contains([]string{"public", "disable", "draft", "submit", "approve", "reject"}, in.Action) {
+	if !slices.Contains([]string{"public", "enable", "disable", "draft", "submit", "approve", "reject"}, in.Action) {
 		return StoreShippingDirectory{}, ErrInvalid
 	}
 	if (in.Action == "draft") != (in.Method != nil) {
@@ -298,6 +316,8 @@ func (s *Service) SaveStoreShipping(ctx context.Context, a identity.User, in Sto
 				}
 			case "disable":
 				b.Enabled = false
+			case "enable":
+				b.Enabled = true
 			case "draft":
 				number := 1
 				for _, r := range b.History {
@@ -311,8 +331,6 @@ func (s *Service) SaveStoreShipping(ctx context.Context, a identity.User, in Sto
 					number = max(number, b.Live.Number+1)
 				}
 				b.Draft = &commerce.StoreShippingRevision{Number: number, Status: "draft", Base: base, Method: method, Actor: actor.ID, At: s.clock.Now()}
-				b.Mode = "custom"
-				b.Enabled = true
 			case "submit", "approve", "reject":
 				if b.Draft == nil {
 					return ErrConflict
@@ -338,6 +356,7 @@ func (s *Service) SaveStoreShipping(ctx context.Context, a identity.User, in Sto
 				if in.Action == "approve" {
 					live := r
 					b.Live = &live
+					b.Mode = "custom"
 				}
 			}
 			if len(b.History) > 2000 {

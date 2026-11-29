@@ -66,7 +66,7 @@ export function OrderOperationsPanel({ id, onChanged }: { id: string; onChanged?
       {orderStageHelp[data.status] && <p className="order-stage-help">{orderStageHelp[data.status]}</p>}
       {!!data.identifiers?.length && <p>{data.dispatch_identifier === "delivery" ? "کد تحویل" : "کد رهگیری"}: <span dir="ltr">{data.identifiers.join("، ")}</span></p>}
       {data.address ? <section><h3>اطلاعات لازم برای تحویل</h3><p>{data.address.recipient} · {data.address.phone}</p><p>{data.address.province}، {data.address.city}، {data.address.street} · پلاک {data.address.house_number} · {data.address.postal_code}</p></section> : surface === "seller" && <Alert severity="info">اطلاعات گیرنده پس از تأیید تأمین تمام اقلام این مرسوله نمایش داده می‌شود.</Alert>}
-      {!data.dispatch_identifier && data.payment_status === "paid" && <Alert severity="info">مدیر باید نوع شناسه ارسال این مرسوله قدیمی را پیش از ارسال تعیین کند.</Alert>}
+      {!data.dispatch_identifier && data.payment_status === "paid" && <Alert severity="info">نوع شناسه ارسال در snapshot این مرسوله ثبت نشده است؛ ادمین باید پیش از ارسال، آن را با دلیل مشخص کند. نام روش حمل تعیین‌کننده نوع کد نیست.</Alert>}
       {action ? <form onSubmit={submit} className="order-operation-form">
         <ChoiceField label="اقدام عملیاتی" value={action} disabled={busy} options={data.allowed_actions.map(id => ({ id,name:actions[id] ?? id }))} onChange={value => { setChosen(value);setAllItems(false); }} />
         {action === "configure-dispatch" && <ChoiceField label="نوع شناسه ارسال" required clearLabel="انتخاب کنید" value={policy} disabled={busy} options={[{id:"tracking",name:"کد رهگیری"},{id:"delivery",name:"کد تحویل"},{id:"none",name:"بدون کد"}]} onChange={setPolicy} />}

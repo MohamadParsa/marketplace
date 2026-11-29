@@ -51,7 +51,7 @@ func commerceSeed() backoffice.Workspace {
 		}
 	}
 	capacity := 1000 // Test fixture configuration, never a product default.
-	settings.Shipping = []commerce.ShippingMethod{{DailyCapacity: &capacity, ID: "post", Name: "پست", Active: true, AllCities: true, Fee: 100000, MinDays: 1, MaxDays: 3}}
+	settings.Shipping = []commerce.ShippingMethod{{DispatchIdentifier: "tracking", DailyCapacity: &capacity, ID: "post", Name: "پست", Active: true, AllCities: true, Fee: 100000, MinDays: 1, MaxDays: 3}}
 	w.Commerce = &commerce.State{Settings: settings}
 	return w
 }

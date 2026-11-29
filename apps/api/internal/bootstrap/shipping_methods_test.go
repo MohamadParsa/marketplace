@@ -17,7 +17,7 @@ import (
 
 func httpShippingMethod() backoffice.ShippingMethodInput {
 	capacity := 23
-	return backoffice.ShippingMethodInput{ID: "collect-test", Name: "پس‌کرایه آزمون", Active: true, CollectionMode: "collect", DeliveryMode: "range", DailyCapacity: &capacity, CategoryMode: "selected", AllowedCategories: []string{"regular"}, AllCities: false, CityIDs: []string{"tehran-city"}, FeeToman: "", MinDays: 2, MaxDays: 4, DayBasis: shipping.CalendarDays}
+	return backoffice.ShippingMethodInput{DispatchIdentifier: "tracking", ID: "collect-test", Name: "پس‌کرایه آزمون", Active: true, CollectionMode: "collect", DeliveryMode: "range", DailyCapacity: &capacity, CategoryMode: "selected", AllowedCategories: []string{"regular"}, AllCities: false, CityIDs: []string{"tehran-city"}, FeeToman: "", MinDays: 2, MaxDays: 4, DayBasis: shipping.CalendarDays}
 }
 
 func TestDispatchIdentifierShippingMethodHTTPValidation(t *testing.T) {
@@ -26,6 +26,8 @@ func TestDispatchIdentifierShippingMethodHTTPValidation(t *testing.T) {
 	admin := login(t, h, "09000000001")
 	in := httpShippingMethod()
 	in.ID = "dispatch-test"
+	in.DispatchIdentifier = ""
+	commerceHTTP(t, h, admin, "", "POST", "/backoffice/shipping/methods", in, "missing-dispatch-policy", 400)
 	in.DispatchIdentifier = "guess-from-name"
 	commerceHTTP(t, h, admin, "", "POST", "/backoffice/shipping/methods", in, "invalid-dispatch-policy", 400)
 	in.DispatchIdentifier = "delivery"

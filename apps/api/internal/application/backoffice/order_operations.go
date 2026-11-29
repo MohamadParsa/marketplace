@@ -336,6 +336,7 @@ func (s *Service) TransitionOrder(ctx context.Context, a identity.User, in Order
 			return nil, ErrConflict
 		}
 		from := o.Status
+		previousDispatchPolicy := orderDispatchPolicy(*o)
 		previousIdentifiers := slices.Clone(o.DispatchIdentifiers)
 		switch in.Action {
 		case "start":
@@ -407,6 +408,8 @@ func (s *Service) TransitionOrder(ctx context.Context, a identity.User, in Order
 		audit.StoreID = o.StoreID
 		audit.Before = map[string]string{"status": from}
 		audit.After = map[string]string{"status": o.Status, "actor_kind": p.Events[len(p.Events)-1].ActorKind, "all_items": strconv.FormatBool(in.AllItems)}
+		audit.Before["dispatch_identifier"] = previousDispatchPolicy
+		audit.After["dispatch_identifier"] = orderDispatchPolicy(*o)
 		p.Events[len(p.Events)-1].AllItems = in.AllItems
 		p.Events[len(p.Events)-1].PreviousIdentifiers = previousIdentifiers
 		p.Events[len(p.Events)-1].Identifiers = slices.Clone(o.DispatchIdentifiers)

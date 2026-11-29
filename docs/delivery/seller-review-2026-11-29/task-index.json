@@ -86,14 +86,16 @@
       "issue": 192,
       "title": "سیاست اختیاری کنسلی طلا با پیش‌فرض دسته و تغییر محصول/تنوع",
       "file": "tasks/admin-configurable-gold-cancellation-policy.md",
-      "state": "open",
+      "state": "closed",
       "assignee": "eliassarband",
       "execution_authorized": true,
       "findings": [
         "F13"
       ],
       "dependencies": [],
-      "implementation_status": "implemented"
+      "implementation_status": "done",
+      "pull_request": 202,
+      "merge_commit": "0394a82576bd04a661a5a8b0a54cacbb9f15a24c"
     },
     {
       "id": "CV-SREV-06",
@@ -108,7 +110,8 @@
         "F04",
         "F05"
       ],
-      "dependencies": []
+      "dependencies": [],
+      "implementation_status": "implemented"
     },
     {
       "id": "CV-SREV-07",

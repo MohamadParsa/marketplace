@@ -309,8 +309,8 @@ func TestShippingCapacityApprovedCustomScheduleIsIndependentOfPublicEdits(t *tes
 	}
 	address := h.address(t, h.buyer)
 	choices, err := h.s.ReadShippingChoices(ctx, h.buyer, address.ID, "")
-	if err != nil || len(choices[0].Methods) != 0 {
-		t.Fatal("draft slots leaked", choices, err)
+	if err != nil || len(choices[0].Methods) != 1 || choices[0].Methods[0].Range == nil || len(choices[0].Methods[0].Days) != 0 {
+		t.Fatal("public range lost or draft slots leaked", choices, err)
 	}
 	if _, err = h.s.SaveStoreShipping(ctx, h.admin, shippingCommand("submit", 1), "submit-slots"); err != nil {
 		t.Fatal(err)
