@@ -10,8 +10,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build production image from repository root
-        run: docker build --file deploy/liara/Dockerfile --tag cherriva:ci .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate release verification
+        run: |
+          bash -n deploy/liara/release.sh deploy/liara/smoke-image.sh
+          node --test deploy/liara/*.test.mjs
+      - name: Build and smoke test both production surfaces with isolated fixtures
+        env:
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          for surface in backoffice storefront; do
+            docker build --file deploy/liara/Dockerfile --build-arg WEB_SURFACE="$surface" --build-arg RELEASE_COMMIT="$RELEASE_COMMIT" --tag "cherriva:ci-$surface" .
+            bash deploy/liara/smoke-image.sh "cherriva:ci-$surface" "$surface" "$RELEASE_COMMIT"
+          done
 
   api:
     runs-on: ubuntu-latest

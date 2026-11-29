@@ -1,0 +1,63 @@
+import { createServer } from 'node:http';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { verifyRelease } from './verify-release.mjs';
+
+const commit = 'a'.repeat(40);
+async function fixture(t, surface, overrides = {}) {
+  const requests = [];
+  const server = createServer((req, res) => {
+    requests.push([req.method, req.url]);
+    const path = new URL(req.url, 'http://localhost').pathname;
+    let status = 200, type = 'application/json', body = '{}';
+    if (path === '/release.json') body = JSON.stringify({ commit, surface, mode: 'full' });
+    else if (path === '/health/ready') body = '{"status":"ready"}';
+    else if (path === '/login') { type = 'text/html'; body = '<script type="module" src="/assets/index-test.js"></script>'; }
+    else if (path === '/assets/index-test.js') { type = 'text/javascript'; body = '// full bundle'; }
+    else if (path !== '/storefront/commerce/config') status = 401;
+    const change = overrides[path] ?? {};
+    res.writeHead(change.status ?? status, { 'content-type': change.type ?? type });
+    res.end(change.body ?? body);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  return { origin: `http://127.0.0.1:${server.address().port}`, requests };
+}
+
+for (const surface of ['storefront', 'backoffice']) {
+  test(`accepts a full ${surface} and only sends GET requests`, async t => {
+    const { origin, requests } = await fixture(t, surface);
+    await verifyRelease(origin, surface, commit);
+    assert.ok(requests.every(([method]) => method === 'GET'));
+    assert.ok(requests.every(([, url]) => url.includes(`release=${commit}`)));
+  });
+}
+test('rejects a stale release even if the service is healthy', async t => {
+  const { origin, requests } = await fixture(t, 'storefront', { '/release.json': { body: JSON.stringify({ commit: 'b'.repeat(40), surface: 'storefront', mode: 'full' }) } });
+  await assert.rejects(verifyRelease(origin, 'storefront', commit), /does not match/);
+  assert.equal(requests.length, 1);
+});
+test('rejects a catalog-only release', async t => {
+  const { origin } = await fixture(t, 'storefront', { '/release.json': { body: JSON.stringify({ commit, surface: 'storefront', mode: 'catalog-only' }) } });
+  await assert.rejects(verifyRelease(origin, 'storefront', commit), /does not match/);
+});
+test('rejects SPA HTML masquerading as an API route', async t => {
+  const { origin } = await fixture(t, 'storefront', { '/storefront/commerce/config': { type: 'text/html' } });
+  await assert.rejects(verifyRelease(origin, 'storefront', commit), /commerce\/config/);
+});
+test('rejects missing wishlist and publicly accessible private routes', async t => {
+  for (const status of [404, 200]) {
+    const { origin } = await fixture(t, 'storefront', { '/storefront/account/wishlist': { status } });
+    await assert.rejects(verifyRelease(origin, 'storefront', commit), /wishlist/);
+  }
+});
+test('does not follow redirects to another origin', async t => {
+  const { origin } = await fixture(t, 'backoffice', { '/release.json': { status: 302 } });
+  await assert.rejects(verifyRelease(origin, 'backoffice', commit));
+});
+test('rejects malformed target input before sending requests', async () => {
+  await assert.rejects(verifyRelease('https://example.test', 'seller', commit));
+  await assert.rejects(verifyRelease('http://example.test', 'storefront', commit));
+  await assert.rejects(verifyRelease('https://user:secret@example.test', 'storefront', commit));
+  await assert.rejects(verifyRelease('https://example.test', 'storefront', 'main'));
+});

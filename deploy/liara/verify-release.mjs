@@ -1,0 +1,55 @@
+// کنترل انتشار فقط با GET؛ بدون OTP، نشست، سبد یا تراکنش واقعی.
+import { pathToFileURL } from 'node:url';
+
+export async function verifyRelease(origin, surface, commit) {
+  if (!['storefront', 'backoffice'].includes(surface) || !/^[a-f0-9]{40}$/.test(commit)) {
+    throw new Error('Expected storefront/backoffice and a full Git commit SHA');
+  }
+  const base = new URL(origin);
+  if ((base.protocol !== 'https:' && !(base.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(base.hostname))) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) {
+    throw new Error('Expected a public HTTPS origin or local HTTP origin');
+  }
+  const get = async (path, status, type) => {
+    const url = new URL(path, base);
+    url.searchParams.set('release', commit);
+    const response = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'error', headers: { 'Cache-Control': 'no-cache' } });
+    if (response.status !== status || !response.headers.get('content-type')?.includes(type)) {
+      throw new Error(`${path}: expected ${status} ${type}, received ${response.status}`);
+    }
+    return response;
+  };
+  const release = await (await get('/release.json', 200, 'application/json')).json();
+  if (release.commit !== commit || release.surface !== surface || release.mode !== 'full') {
+    throw new Error('Published commit/surface/mode does not match the requested release');
+  }
+  const health = await (await get('/health/ready', 200, 'application/json')).json();
+  if (health.status !== 'ready') throw new Error('Service is not ready');
+  const html = await (await get('/login', 200, 'text/html')).text();
+  const asset = html.match(/src="(\/assets\/[^"?]+\.js)"/)?.[1];
+  if (!asset) throw new Error('Missing frontend entry asset');
+  await get(asset, 200, 'javascript');
+  if (surface === 'storefront') {
+    await get('/storefront/commerce/config', 200, 'application/json');
+    for (const path of ['/storefront/account/me', '/storefront/account/wishlist', '/storefront/account/orders', '/storefront/checkout/shipping-options']) {
+      await get(path, 401, 'application/json');
+    }
+  } else {
+    await get('/backoffice/account/profile', 401, 'application/json');
+    await get('/backoffice/shipping/methods', 401, 'application/json');
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [origin, surface, commit] = process.argv.slice(2);
+  let failure;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    try {
+      await verifyRelease(origin, surface, commit);
+      console.log(`Verified full ${surface}: ${commit} at ${origin}`);
+      process.exit(0);
+    } catch (error) { failure = error; }
+    if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 3000));
+  }
+  console.error(`Release verification failed: ${failure.message}`);
+  process.exitCode = 1;
+}
