@@ -6,6 +6,13 @@ on:
     branches: [main, staging]
 
 jobs:
+  container-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production image from repository root
+        run: docker build --file deploy/liara/Dockerfile --tag cherriva:ci .
+
   api:
     runs-on: ubuntu-latest
     services:

@@ -1,5 +1,7 @@
 # نقشه مستندات
 
+[دریافت سورس main و ساخت image انتشار از ریشه مخزن؛ PR #106 و کنترل container-build](../deploy/liara/README.md#دریافت-سورس-و-کنترل-build-برای-انتشار)
+
 [استرداد کل سفارش #164 در صف؛ اجرای چیدمان خلاصه/گیرنده بالای اقلام بک‌آفیس #165](delivery/order-experience-followup-2026-11-28/README.md)
 
 [اجرای لاگ محلی، گزارش ادمین و تسک‌های معوق درگاه](delivery/logging-gateway-plan-2026-11-28/README.md)
