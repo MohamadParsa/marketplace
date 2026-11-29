@@ -567,7 +567,7 @@ body {
 }
 .lh-footer-main {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: 2fr 1fr 1fr auto;
   gap: 70px;
   padding: 38px 0;
 }
@@ -584,6 +584,19 @@ body {
   font-size: 11px;
   margin: 6px 0;
   color: #806d78;
+}
+.lh-footer-trust {
+  justify-self: end;
+  text-align: center;
+}
+.lh-footer-trust h2 {
+  margin-bottom: 12px;
+}
+.lh-footer-trust-seal {
+  display: flex;
+  justify-content: center;
+  min-width: 125px;
+  min-height: 136px;
 }
 .lh-copyright {
   border-top: 1px solid #eee2e8;
@@ -809,6 +822,10 @@ body {
   }
   .lh-footer-main > div:first-child {
     grid-column: 1/-1;
+  }
+  .lh-footer-trust {
+    grid-column: 1/-1;
+    justify-self: center;
   }
   .lh-copyright {
     gap: 15px;

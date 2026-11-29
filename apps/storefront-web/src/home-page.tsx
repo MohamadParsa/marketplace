@@ -1,4 +1,5 @@
 import { usePublicBusiness, businessPages, SocialIcon } from "./business-content";
+import { EnamadSeal } from "./enamad-seal";
 import { HeartIcon, useWishlist } from "./wishlist";
 import { CatalogImage } from "./catalog-image";
 import { HomeCatalogSkeleton } from "./catalog-loading";
@@ -858,6 +859,7 @@ export function SiteFooter({ categories }: { categories: HeaderCategory[] }) {
           {business?.support_email&&<a href={'mailto:'+encodeURIComponent(business.support_email)}>{business.support_email}</a>}
           {!!business?.social_links?.length&&<nav className="footer-social-links" aria-label="شبکه‌های اجتماعی چریوا">{business.social_links.map(link=><a href={link.url} key={link.id} target="_blank" rel="noopener noreferrer" aria-label={link.title+'؛ باز شدن در پنجره جدید'} title={link.title}><SocialIcon kind={link.kind}/></a>)}</nav>}
         </div>
+        <EnamadSeal />
       </div>
       <div className="lh-wrap lh-copyright">
         <span>تمام حقوق این وب‌سایت برای چریوا محفوظ است.</span>
