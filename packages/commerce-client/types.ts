@@ -189,6 +189,8 @@ export interface Shipment {
   delivery_to: string;
 }
 export interface Quote {
+  cart_id?: string;
+  cart_version?: number;
   reference_subtotal_toman?: string;
   cash_subtotal_toman?: string;
   markup_toman?: string;

@@ -11,7 +11,9 @@ import type {
   Cart,
   Config,
   CustomerInfo,
+  Prepare,
 } from "../../../packages/commerce-client/types";
+import { CartResponseGate } from "../../../packages/commerce-client/cart-consistency";
 export const apiBase = import.meta.env.VITE_API_BASE_URL ?? "";
 const errors: Record<string, string> = {
   shipping_unavailable: "روش یا موعد حمل دیگر در دسترس نیست؛ گزینه‌های تازه را بررسی کنید.",
@@ -110,7 +112,10 @@ interface Context {
   config: Config | null;
   profile: CustomerInfo | null;
   cartError: string;
+  cartBusy: boolean;
   refreshCart: () => Promise<Cart>;
+  prepareCheckout: () => Promise<Prepare>;
+  currentCart: () => Cart | null;
   mutate: (input: {
     action: string;
     offer_id: string;
@@ -139,12 +144,24 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     () => sessionStorage.getItem(tokenKey) ?? "",
   );
   const tokenRef = useRef(token);
-  tokenRef.current = token;
   const [cart, setCart] = useState<Cart | null>(null),
     [config, setConfig] = useState<Config | null>(null),
     [profile, setProfile] = useState<CustomerInfo | null>(null),
     [cartError, setCartError] = useState("");
   const guestPromise = useRef<Promise<string> | null>(null);
+  const cartGate = useRef(new CartResponseGate());
+  const [cartBusy, setCartBusy] = useState(false);
+  const mutation = useRef<{ signature: string; promise: Promise<Cart> } | null>(null);
+  const channel = useRef<BroadcastChannel | null>(null);
+  const currentCart = useCallback(() => cartGate.current.current(), []);
+  const publishCart = useCallback((ticket: ReturnType<CartResponseGate["begin"]>, value: Cart) => {
+    const previous = cartGate.current.current();
+    const accepted = cartGate.current.accept(ticket, value);
+    if (!accepted) throw new CommerceError(409, "state_conflict");
+    if (accepted === value) { setCart(accepted); setCartError(""); }
+    if (previous && accepted.version > previous.version) channel.current?.postMessage("changed");
+    return accepted;
+  }, []);
   const guest = useCallback(async () => {
     const old = localStorage.getItem(guestKey);
     if (old) return old;
@@ -165,7 +182,10 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   }, []);
   const refreshCart = useCallback(async () => {
     const current = tokenRef.current;
+    const ticket = cartGate.current.begin();
     try {
+      await mutation.current?.promise.catch(() => {});
+      if (!cartGate.current.active(ticket)) throw new CommerceError(409, "state_conflict");
       const v = await call<Cart>(
         "/storefront/cart",
         current,
@@ -174,26 +194,44 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
         undefined,
         current ? undefined : await guest(),
       );
-      setCart(v);
-      setCartError("");
-      return v;
+      return publishCart(ticket, v);
     } catch (e) {
-      setCartError((e as Error).message);
+      if (cartGate.current.relevant(ticket)) setCartError((e as Error).message);
       throw e;
     }
-  }, [guest]);
+  }, [guest, publishCart]);
+  const prepareCheckout = useCallback(async () => {
+    const current = tokenRef.current;
+    const ticket = cartGate.current.begin();
+    await mutation.current?.promise.catch(() => {});
+    if (!cartGate.current.active(ticket)) throw new CommerceError(409, "state_conflict");
+    const result = await call<Prepare>("/storefront/checkout", current);
+    return { ...result, cart: publishCart(ticket, result.cart) };
+  }, [publishCart]);
   const logout = useCallback(() => {
     sessionStorage.removeItem(tokenKey);
     setToken("");
     tokenRef.current = "";
+    cartGate.current.reset();
     setProfile(null);
     setCart(null);
+    setCartError("");
   }, []);
   useEffect(() => {
     const fn = () => logout();
     addEventListener("cherriva:logout", fn);
     return () => removeEventListener("cherriva:logout", fn);
   }, [logout]);
+  useEffect(() => {
+    const refresh = () => { void refreshCart().catch(() => {}); };
+    const visible = () => { if (document.visibilityState === "visible") refresh(); };
+    const bus = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("cherriva:cart-changed");
+    channel.current = bus;
+    if (bus) bus.onmessage = event => { if (event.data === "changed") refresh(); };
+    addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", visible);
+    return () => { bus?.close(); channel.current = null; removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", visible); };
+  }, [refreshCart]);
   useEffect(() => {
     void refreshCart().catch(() => {});
     if (token)
@@ -215,6 +253,9 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   const login = async (next: string) => {
     sessionStorage.setItem(tokenKey, next);
     tokenRef.current = next;
+    cartGate.current.reset();
+    setCart(null);
+    setCartError("");
     const old = localStorage.getItem(guestKey);
     if (old) {
       await call("/storefront/cart/merge", next, { guest_token: old });
@@ -224,12 +265,10 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     setToken(next);
     setProfile(await call<CustomerInfo>("/storefront/account/me", next));
   };
-  const mutation = useRef<{ signature: string; promise: Promise<Cart> } | null>(
-    null,
-  );
   const mutationKeys = useRef(new Map<string, string>());
   const mutate = (input: Parameters<Context["mutate"]>[0]): Promise<Cart> => {
     const currentToken = tokenRef.current;
+    const ticket = cartGate.current.begin();
     const signature = JSON.stringify([currentToken, input]);
     if (mutation.current) {
       if (mutation.current.signature === signature)
@@ -244,6 +283,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
       mutationKeys.current.set(signature, key);
     }
     const promise = (async () => {
+      setCartBusy(true);
       try {
         const v = await call<Cart>(
           "/storefront/cart",
@@ -253,11 +293,13 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
           key,
           currentToken ? undefined : await guest(),
         );
-        if (currentToken === tokenRef.current) setCart(v);
+        const accepted = publishCart(ticket, v);
         mutationKeys.current.delete(signature);
-        return v;
+        channel.current?.postMessage("changed");
+        return accepted;
       } finally {
         mutation.current = null;
+        setCartBusy(false);
       }
     })();
     mutation.current = { signature, promise };
@@ -272,7 +314,10 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
         config,
         profile,
         cartError,
+        cartBusy,
         refreshCart,
+        prepareCheckout,
+        currentCart,
         refreshProfile,
         mutate,
         login,

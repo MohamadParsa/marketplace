@@ -121,7 +121,7 @@
       "issue": 194,
       "title": "یکدست‌سازی نمایش سفارش، هویت کاربر، تصاویر، ارقام و آدرس",
       "file": "tasks/seller-order-profile-and-display-polish.md",
-      "state": "open",
+      "state": "closed",
       "assignee": "eliassarband",
       "execution_authorized": true,
       "findings": [
@@ -131,7 +131,9 @@
         "F12"
       ],
       "dependencies": [],
-      "implementation_status": "implemented"
+      "implementation_status": "done",
+      "pull_request": 204,
+      "merge_commit": "a25b6987274703fd6b31e089a1f08f96a2381eac"
     },
     {
       "id": "CV-SREV-08",
@@ -145,7 +147,8 @@
       "findings": [
         "F14"
       ],
-      "dependencies": []
+      "dependencies": [],
+      "implementation_status": "implemented"
     },
     {
       "id": "CV-SREV-09",
