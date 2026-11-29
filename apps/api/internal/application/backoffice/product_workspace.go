@@ -42,14 +42,16 @@ type OfferView struct {
 	StoreActive  bool   `json:"store_active"`
 }
 type ProductWorkspace struct {
-	VariantRequests []VariantRequest              `json:"variant_requests,omitempty"`
-	RecordNumbers   map[string]int64              `json:"record_numbers,omitempty"`
-	Product         catalog.Product               `json:"product"`
-	Axes            []catalog.AttributeDefinition `json:"axes"`
-	Variants        []catalog.Variant             `json:"variants"`
-	Offers          []OfferView                   `json:"offers"`
-	Stores          []store.Store                 `json:"stores"`
-	Permissions     ProductPermissions            `json:"permissions"`
+	SellerOfferControls SellerOfferControls           `json:"seller_offer_controls"`
+	OfferRevisions      []OfferRevision               `json:"offer_revisions,omitempty"`
+	VariantRequests     []VariantRequest              `json:"variant_requests,omitempty"`
+	RecordNumbers       map[string]int64              `json:"record_numbers,omitempty"`
+	Product             catalog.Product               `json:"product"`
+	Axes                []catalog.AttributeDefinition `json:"axes"`
+	Variants            []catalog.Variant             `json:"variants"`
+	Offers              []OfferView                   `json:"offers"`
+	Stores              []store.Store                 `json:"stores"`
+	Permissions         ProductPermissions            `json:"permissions"`
 }
 type VariantResolution struct {
 	Variant catalog.Variant `json:"variant"`
@@ -159,6 +161,8 @@ func (s *Service) ReadProductWorkspace(ctx context.Context, actor identity.User,
 		return ProductWorkspace{}, ErrForbidden
 	}
 	result := ProductWorkspace{Product: *p, Axes: productAxes(state, *p), Variants: []catalog.Variant{}, Offers: []OfferView{}, Stores: []store.Store{}, Permissions: ProductPermissions{EditContent: actor.Surface == identity.SurfaceSeller && sellerCanEditContent(state, actor, *p), ReviewContent: actor.Surface != identity.SurfaceSeller && allowsAction(actor, "product.content.review"), CreateVariant: actor.Surface != identity.SurfaceSeller && allowsAction(actor, "variant.create"), CreateOfferStores: []string{}, PriceStores: []string{}, StockStores: []string{}}}
+	result.SellerOfferControls = offerControls(state)
+	result.OfferRevisions = visibleOfferRevisions(state, actor, id)
 	if actor.Surface == identity.SurfaceSeller && p.RequestStoreID != "" && !canRequestCatalog(state, actor, p.RequestStoreID, p.CategoryID) {
 		result.Product.ContentRevision = nil
 		result.Product.RequestStoreID = ""
@@ -255,6 +259,9 @@ func canonicalSelection(axes []catalog.AttributeDefinition, values []catalog.Att
 
 func sellerWorkspace(state Workspace, actor identity.User) Workspace {
 	result := Workspace{DisplaySettings: state.DisplaySettings, Categories: state.Categories, Attributes: state.Attributes, Brands: state.Brands, Products: []catalog.Product{}, Stores: []store.Store{}, Offers: []catalog.Offer{}, Variants: []catalog.Variant{}}
+	controls := offerControls(state)
+	result.SellerOfferControls = &controls
+	result.OfferRevisions = visibleOfferRevisions(state, actor, "")
 	visible := map[string]bool{}
 	for _, p := range state.Products {
 		if visibleProduct(state, actor, p) {

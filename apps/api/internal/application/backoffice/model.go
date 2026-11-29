@@ -95,6 +95,8 @@ type Audit struct {
 	At           time.Time         `json:"at"`
 }
 type Workspace struct {
+	SellerOfferControls      *SellerOfferControls           `json:"seller_offer_controls,omitempty"`
+	OfferRevisions           []OfferRevision                `json:"offer_revisions,omitempty"`
 	CatalogRequestCategories map[string][]string            `json:"catalog_request_categories,omitempty"`
 	VariantRequests          []VariantRequest               `json:"variant_requests,omitempty"`
 	ActivityOrigins          map[string]ActivityOrigin      `json:"activity_origins,omitempty"`
@@ -152,28 +154,29 @@ type PurchaseOwner struct {
 	UserID     string
 }
 type Command struct {
-	RoleVersion    *int                         `json:"role_version,omitempty"`
-	UserVersion    *int                         `json:"user_version,omitempty"`
-	ProductMedia   *ProductMediaInput           `json:"product_media,omitempty"`
-	Catalog        *CatalogInput                `json:"catalog,omitempty"`
-	Home           *HomeSettings                `json:"home,omitempty"`
-	Scope          identity.RoleScope           `json:"scope,omitempty"`
-	Permissions    []string                     `json:"permissions,omitempty"`
-	StoreID        string                       `json:"store_id,omitempty"`
-	Banner         *content.BannerConfig        `json:"banner,omitempty"`
-	Phone          string                       `json:"phone"`
-	Action         string                       `json:"action"`
-	Target         string                       `json:"target"`
-	Name           string                       `json:"name"`
-	Value          string                       `json:"value"`
-	Reason         string                       `json:"reason"`
-	Amount         int64                        `json:"amount"`
-	Version        int                          `json:"version"`
-	IdempotencyKey string                       `json:"idempotency_key"`
-	Attribute      *catalog.AttributeDefinition `json:"attribute,omitempty"`
-	Bindings       []catalog.AttributeBinding   `json:"bindings,omitempty"`
-	Variant        *VariantInput                `json:"variant,omitempty"`
-	Offer          *OfferInput                  `json:"offer,omitempty"`
+	SellerOfferControls *SellerOfferControls         `json:"seller_offer_controls,omitempty"`
+	RoleVersion         *int                         `json:"role_version,omitempty"`
+	UserVersion         *int                         `json:"user_version,omitempty"`
+	ProductMedia        *ProductMediaInput           `json:"product_media,omitempty"`
+	Catalog             *CatalogInput                `json:"catalog,omitempty"`
+	Home                *HomeSettings                `json:"home,omitempty"`
+	Scope               identity.RoleScope           `json:"scope,omitempty"`
+	Permissions         []string                     `json:"permissions,omitempty"`
+	StoreID             string                       `json:"store_id,omitempty"`
+	Banner              *content.BannerConfig        `json:"banner,omitempty"`
+	Phone               string                       `json:"phone"`
+	Action              string                       `json:"action"`
+	Target              string                       `json:"target"`
+	Name                string                       `json:"name"`
+	Value               string                       `json:"value"`
+	Reason              string                       `json:"reason"`
+	Amount              int64                        `json:"amount"`
+	Version             int                          `json:"version"`
+	IdempotencyKey      string                       `json:"idempotency_key"`
+	Attribute           *catalog.AttributeDefinition `json:"attribute,omitempty"`
+	Bindings            []catalog.AttributeBinding   `json:"bindings,omitempty"`
+	Variant             *VariantInput                `json:"variant,omitempty"`
+	Offer               *OfferInput                  `json:"offer,omitempty"`
 }
 
 // Update must execute the callback atomically and roll back its writes on error.

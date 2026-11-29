@@ -12,7 +12,7 @@
       "issue": 188,
       "title": "محصول و تنوع پیشنهادی فروشنده، بررسی ادمین و دو تب کاتالوگ مجاز",
       "file": "tasks/seller-catalog-requests-and-workspace.md",
-      "state": "open",
+      "state": "closed",
       "assignee": "eliassarband",
       "execution_authorized": true,
       "findings": [
@@ -23,7 +23,9 @@
         "F13"
       ],
       "dependencies": [],
-      "implementation_status": "implemented"
+      "implementation_status": "done",
+      "pull_request": 198,
+      "merge_commit": "3ed97da0c2cf4dce2106e64294d438679c8d8817"
     },
     {
       "id": "CV-SREV-02",
@@ -39,7 +41,8 @@
       ],
       "dependencies": [
         188
-      ]
+      ],
+      "implementation_status": "implemented"
     },
     {
       "id": "CV-SREV-03",

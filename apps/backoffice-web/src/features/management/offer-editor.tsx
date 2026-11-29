@@ -111,6 +111,13 @@ export function OfferEditor({
         }}
       >
         <DialogContent className="product-form">
+          {surface === "seller" && (
+            <Alert severity="info">
+              قیمت پایه و تخفیف هم‌زمان کنترل می‌شوند. پیشنهاد خارج تلورانس تا
+              تأیید ادمین اعمال نمی‌شود؛ قیمت معتبر قبلی حفظ می‌شود. اولین قیمتِ
+              نیازمند بررسی تا تأیید قابل خرید نیست.
+            </Alert>
+          )}
           <p>
             {w.product.name} ·{" "}
             {w.variants

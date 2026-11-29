@@ -1,4 +1,5 @@
 import { VariantRequestPanel } from "./variant-request-panel";
+import { SellerOfferReviewPanel } from "./seller-offer-review-panel";
 import { CreateButton } from "../../shared/create-button";
 import { OptionSelect } from "../../shared/option-select";
 import { OfferEditor } from "./offer-editor";
@@ -155,6 +156,7 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
       </div>
       <ProductContentReview workspace={w} />
       <VariantRequestPanel workspace={w} />
+      <SellerOfferReviewPanel workspace={w} />
       <Tabs
         value={tab}
         onChange={(_, value: number) => setTab(value)}
