@@ -31,10 +31,12 @@
 | `PORT` و `BIND_HOST` | پورت۸۰۸۰؛ bind خالی یا `0.0.0.0` |
 | `PAYMENT_GATEWAY_ENCRYPTION_KEY` | کلید پایدار base64 از۳۲بایت تصادفی، برای credentialهای درگاه؛ در دو سطح یکسان و همراه backup محفوظ باشد؛ با هر deploy عوض نشود |
 | `PAYMENT_PUBLIC_BASE_URL` | `https://www.cherriva.ir` در هر دو سطح؛ مسیر callback متعلق به کد است؛ اتصال درگاه معوق است |
-| `OPERATION_LOG_DIR` | پیش‌فرض image: `/var/lib/cherriva/operation-logs`، خصوصی و قابل نوشتن؛ برای ماندگاری پس از deploy/restart روی دیسک خصوصی mount شود |
+| `OPERATION_LOG_DIR` | پیش‌فرض image: `/var/lib/cherriva/operation-logs`، خصوصی و قابل نوشتن؛ دیسک خصوصی `operation-logs` در **هر دو app** پیش از انتشار ساخته شود |
 | منابع/replica | فعلاً یک instance برای هر سطح به‌دلیل نشست حافظه‌ای؛ حافظه نسخه کامل در staging اندازه‌گیری شود؛ محدودیت۲۹۰MiB نسخه کاتالوگ منتقل نشده است |
 
-دیسک لاگ برای هر سطح جدا و با دسترسی کاربر `app` باشد؛ mount ممکن است مالکیت پوشه image را بپوشاند. مسیر بیرون web-root باشد. سیاست۷روز فنی،۳۰روز رفتاری و سقف۵۰۰MB در [راهنمای لاگ](../../docs/delivery/logging-gateway-plan-2026-11-28/local-logging-guide.md) است. دیسک قبلی `catalog-import-cache:/catalog-cache` در صورت استفاده در تنظیم mount همان برنامه حفظ شود؛ اسکریپت دیسک ایجاد یا فهرست mountها را بازنویسی نمی‌کند. داده سفارش/تصویر/رسید در PostgreSQL است؛ cache جای backup DB نیست.
+دیسک لاگ برای هر سطح جدا و با دسترسی کاربر `app` باشد؛ mount ممکن است مالکیت پوشه image را بپوشاند. مسیر بیرون web-root باشد. سیاست۷روز فنی،۳۰روز رفتاری و سقف۵۰۰MB در [راهنمای لاگ](../../docs/delivery/logging-gateway-plan-2026-11-28/local-logging-guide.md) است. اتصال‌ها در [storefront.json](storefront.json) و [backoffice.json](backoffice.json) صریح‌اند؛ اتصال قبلی `catalog-import-cache:/catalog-cache` بک‌آفیس حفظ شده است. اگر Console دیسک دیگری دارد، پیش از انتشار mapping آن در فایل سطح مربوط بررسی/اضافه شود. اسکریپت دیسک ایجاد نمی‌کند؛ دیسک لاگ هر app یک‌بار با فضای کافی برای سقف۵۰۰MB و حاشیه rotation ساخته شود. داده سفارش/تصویر/رسید در PostgreSQL است؛ cache جای backup DB نیست.
+
+طبق [مستندات Docker لیارا](https://docs.liara.ir/paas/docker/how-tos/use-disk/)، فایل‌سیستم Docker معمولاً قابل نوشتن اما موقت است؛ بدون mount، لاگ پس از restart پایدار نیست. پس از اولین انتشار، قابل‌نوشتن‌بودن مسیر با کاربر سرویس و حفظ لاگ پس از restart را در staging کنترل کنید. ساخت/مالکیت دیسک‌های واقعی در این بررسی انجام نشده است.
 
 `REDIS_URL` و `PUBLIC_CACHE_ENABLED=true` فقط با Redis واقعی فعال شوند؛ برای کارکرد نسخه کامل الزامی نیستند. کلیدهای نقشه و سایر سرویس‌ها طبق [نمونه محیط API](../../apps/api/.env.example) تکمیل شوند.
 

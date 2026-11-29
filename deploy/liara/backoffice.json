@@ -1,0 +1,7 @@
+{
+  "port": 8080,
+  "disks": [
+    { "name": "operation-logs", "mountTo": "/var/lib/cherriva/operation-logs" },
+    { "name": "catalog-import-cache", "mountTo": "/catalog-cache" }
+  ]
+}
