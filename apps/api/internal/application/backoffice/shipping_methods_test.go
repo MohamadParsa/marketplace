@@ -16,7 +16,7 @@ import (
 
 func methodInput(id string) backoffice.ShippingMethodInput {
 	capacity := 17
-	return backoffice.ShippingMethodInput{ID: id, Name: "حمل آزمون", Active: true, AllCities: true, CollectionMode: "prepaid", DeliveryMode: "range", DailyCapacity: &capacity, CategoryMode: "all", FeeToman: "0", MinDays: 1, MaxDays: 3, DayBasis: shipping.CalendarDays}
+	return backoffice.ShippingMethodInput{DispatchIdentifier: "tracking", ID: id, Name: "حمل آزمون", Active: true, AllCities: true, CollectionMode: "prepaid", DeliveryMode: "range", DailyCapacity: &capacity, CategoryMode: "all", FeeToman: "0", MinDays: 1, MaxDays: 3, DayBasis: shipping.CalendarDays}
 }
 
 func TestShippingMethodCRUDVersionsRacePermissionsAndFieldErrors(t *testing.T) {

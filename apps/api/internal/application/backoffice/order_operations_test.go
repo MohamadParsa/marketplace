@@ -221,7 +221,11 @@ func TestOrderSupplyHoldAndExplicitLegacyDispatchPolicy(t *testing.T) {
 	}
 	operationStep(t, h, h.admin, id, "supply")
 	operationStep(t, h, h.admin, id, "pack")
-	if e := h.repo.Update(ctx, func(w *backoffice.Workspace) error { w.Orders[0].ShippingTerms.DispatchIdentifier = ""; return nil }); e != nil {
+	if e := h.repo.Update(ctx, func(w *backoffice.Workspace) error {
+		w.Orders[0].ShippingTerms.DispatchIdentifier = ""
+		w.Orders[0].DispatchIdentifier = ""
+		return nil
+	}); e != nil {
 		t.Fatal(e)
 	}
 	v, _ = h.s.ReadOrderOperations(ctx, h.admin, id, "")
@@ -237,6 +241,11 @@ func TestOrderSupplyHoldAndExplicitLegacyDispatchPolicy(t *testing.T) {
 	v = decodeCommerce[backoffice.OrderOperationsView](t, b, e)
 	if v.DispatchIdentifier != "delivery" {
 		t.Fatal(v)
+	}
+	w, _ := h.repo.Snapshot(ctx)
+	audit := w.Audit[len(w.Audit)-1]
+	if audit.Reason != in.Reason || audit.Before["dispatch_identifier"] != "" || audit.After["dispatch_identifier"] != "delivery" {
+		t.Fatal("legacy dispatch correction not audited", audit)
 	}
 	operationStep(t, h, h.admin, id, "ship")
 }

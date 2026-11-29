@@ -80,7 +80,7 @@ const blank = (): Method => ({
   max_days: 0,
   day_basis: "working",
   collection_mode: "prepaid",
-  dispatch_identifier: "tracking",
+  dispatch_identifier: "",
   delivery_mode: "range",
   category_mode: "all",
   allowed_categories: [],
@@ -492,6 +492,7 @@ export function MethodEditor({
     draft.daily_capacity >= 0 &&
     draft.daily_capacity <= 1000000;
   const valid =
+    ["tracking","delivery","none"].includes(draft.dispatch_identifier??"") &&
     (draft.delivery_mode !== "slots" || !scheduleError(draft.schedule)) &&
     (!bulk || batchConfirmed) &&
     !!draft.name.trim() &&
@@ -632,10 +633,12 @@ export function MethodEditor({
           />
           <ChoiceField
             label="شناسه لازم هنگام ارسال"
+              required
             value={draft.dispatch_identifier ?? ""}
-            clearLabel="هنوز تعیین نشده"
+              clearLabel="انتخاب کنید"
             disabled={custom}
-            helperText={custom ? "از روش عمومی ارث می‌رسد." : "نوع کد را صریح انتخاب کنید؛ نام روش تعیین‌کننده نیست."}
+              error={!!fields.dispatch_identifier}
+              helperText={fields.dispatch_identifier || (custom ? "از روش عمومی ارث می‌رسد؛ اگر تعیین نشده، ادمین باید روش عمومی را تکمیل کند." : "نوع کد را صریح انتخاب کنید؛ نام روش تعیین‌کننده نیست.")}
             options={[{id:"tracking",name:"کد رهگیری"},{id:"delivery",name:"کد تحویل"},{id:"none",name:"بدون کد"}]}
             onChange={value => patch({dispatch_identifier:value as Method["dispatch_identifier"]})}
           />

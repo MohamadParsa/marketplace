@@ -59,8 +59,8 @@ func TestStoreShippingApprovalScopesVersionsRaceAndPublicSafety(t *testing.T) {
 	save(seller, in, "draft")
 	save(seller, in, "draft")
 	w, _ := h.repo.Snapshot(ctx)
-	if _, ok := backoffice.EffectiveStoreShipping(w, "store1", w.Commerce.Settings.Shipping[0]); ok {
-		t.Fatal("draft published")
+	if effective, ok := backoffice.EffectiveStoreShipping(w, "store1", w.Commerce.Settings.Shipping[0]); !ok || effective.Fee != before.Commerce.Settings.Shipping[0].Fee || effective.StoreRevision != 0 {
+		t.Fatal("first draft removed public fallback or published pending terms")
 	}
 	if !reflect.DeepEqual(before.Commerce.Entries, w.Commerce.Entries) || !reflect.DeepEqual(before.Orders, w.Orders) {
 		t.Fatal("protected data")

@@ -51,7 +51,15 @@ func TestStoreShippingHTTPScopedWorkflowAndStrictBodies(t *testing.T) {
 	other := in
 	other.Stores = []backoffice.StoreShippingTarget{{ID: "s2"}}
 	commerceHTTP(t, h, seller, "", "POST", "/seller/stores/shipping", other, "other", 403)
-	commerceHTTP(t, h, seller, "", "POST", "/seller/stores/shipping", in, "draft", 200)
+	draft := readJSON[backoffice.StoreShippingDirectory](t, commerceHTTP(t, h, seller, "", "POST", "/seller/stores/shipping", in, "draft", 200))
+	if draft.Stores[0].Methods[0].EffectiveSource != "public" || draft.Stores[0].Methods[0].Effective == nil || draft.Stores[0].Methods[0].Effective.FeeToman == "37" {
+		t.Fatal("first draft replaced public shipping", draft)
+	}
+	buyer := loginAt(t, h, "storefront", "09000000005")["token"].(string)
+	purchase, quote := placeHTTPTestPurchase(t, h, buyer, []string{"offer"})
+	if quote.ShippingToman != "10000" {
+		t.Fatal("HTTP checkout used pending shipping", quote.ShippingToman)
+	}
 	in.Action = "submit"
 	in.Method = nil
 	in.Stores[0].Version = 1
@@ -68,6 +76,19 @@ func TestStoreShippingHTTPScopedWorkflowAndStrictBodies(t *testing.T) {
 	}
 	in.Action = "reject"
 	commerceHTTP(t, h, admin, "", "POST", "/backoffice/stores/shipping", in, "stale-review", 409)
+	in.Action = "disable"
+	in.Stores[0].Version = 3
+	commerceHTTP(t, h, seller, "", "POST", "/seller/stores/shipping", in, "disable", 200)
+	in.Action = "enable"
+	in.Stores[0].Version = 4
+	enabled := readJSON[backoffice.StoreShippingDirectory](t, commerceHTTP(t, h, seller, "", "POST", "/seller/stores/shipping", in, "enable", 200))
+	if enabled.Stores[0].Methods[0].EffectiveSource != "custom" || enabled.Stores[0].Methods[0].Effective == nil || enabled.Stores[0].Methods[0].Effective.FeeToman != "37" {
+		t.Fatal("enable lost approved terms", enabled)
+	}
+	old := readJSON[backoffice.PurchaseView](t, commerceHTTP(t, h, buyer, "", "GET", "/storefront/account/orders/"+purchase.ID, nil, "", 200))
+	if old.Quote.ShippingToman != "10000" {
+		t.Fatal("published terms rewrote previous purchase")
+	}
 }
 
 func TestStoreShippingPostgresRestartPreservesPrivateRevisionsAndFinancialHistory(t *testing.T) {

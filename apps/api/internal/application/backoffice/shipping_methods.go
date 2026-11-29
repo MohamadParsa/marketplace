@@ -421,6 +421,9 @@ func (s *Service) SaveShippingMethod(ctx context.Context, a identity.User, in Sh
 		if err := requireCommerceAdmin(*w, a, CommerceSettingsRead); err != nil {
 			return err
 		}
+		if !validDispatchPolicy(in.DispatchIdentifier) {
+			return shippingInvalid("dispatch_identifier", "نوع شناسه ارسال را صریحاً انتخاب کنید: رهگیری، تحویل یا بدون کد.")
+		}
 		method, err := normalizeShippingMethod(*w, in, create)
 		if err != nil {
 			return err
@@ -470,4 +473,8 @@ func (s *Service) SaveShippingMethod(ctx context.Context, a identity.User, in Sh
 		return nil
 	})
 	return out, err
+}
+
+func validDispatchPolicy(value string) bool {
+	return value == "none" || value == "tracking" || value == "delivery"
 }
