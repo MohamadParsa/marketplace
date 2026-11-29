@@ -1,4 +1,5 @@
 import { apiBase } from "./commerce";
+import { warrantyDisplay, cancellationNotice } from "../../../packages/commerce-client/cancellation";
 import { CatalogImage } from "./catalog-image";
 import { money, type Quote } from "../../../packages/commerce-client/types";
 export function OrderItems({ lines }: { lines: Quote["lines"] }) {
@@ -13,7 +14,7 @@ export function OrderItems({ lines }: { lines: Quote["lines"] }) {
               alt=""
               loading="lazy"
             />
-            <div className="buy-order-product-name"><b>{l.name}</b>{l.variant_label&&<small>{l.variant_label}</small>}</div>
+            <div className="buy-order-product-name"><b>{l.name}</b>{l.variant_label&&<small>{warrantyDisplay(l.variant_label)}</small>}</div>
           </div>
           <dl className="buy-order-item-details">
             <div>
@@ -29,6 +30,7 @@ export function OrderItems({ lines }: { lines: Quote["lines"] }) {
               <dd><bdi>{money(l.total_toman)}</bdi></dd>
             </div>
           </dl>
+          {l.cancellation?.blocked&&<p className="buy-alert">{cancellationNotice}</p>}
         </article>
       ))}
     </div>

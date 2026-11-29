@@ -9,19 +9,20 @@ type SEO struct {
 }
 
 type Category struct {
-	DisplayPriority *int               `json:"display_priority,omitempty"`
-	Slug            string             `json:"slug,omitempty"`
-	SEO             SEO                `json:"seo"`
-	EnglishName     string             `json:"english_name,omitempty"`
-	Description     string             `json:"description,omitempty"`
-	Published       bool               `json:"published"`
-	ID              string             `json:"id"`
-	Name            string             `json:"name"`
-	ParentID        string             `json:"parent_id,omitempty"`
-	Bindings        []AttributeBinding `json:"bindings"`
-	Archived        bool               `json:"archived"`
-	IconID          string             `json:"icon_id,omitempty"`
-	Version         int                `json:"version"`
+	WithdrawalBlocked *bool              `json:"withdrawal_blocked,omitempty"`
+	DisplayPriority   *int               `json:"display_priority,omitempty"`
+	Slug              string             `json:"slug,omitempty"`
+	SEO               SEO                `json:"seo"`
+	EnglishName       string             `json:"english_name,omitempty"`
+	Description       string             `json:"description,omitempty"`
+	Published         bool               `json:"published"`
+	ID                string             `json:"id"`
+	Name              string             `json:"name"`
+	ParentID          string             `json:"parent_id,omitempty"`
+	Bindings          []AttributeBinding `json:"bindings"`
+	Archived          bool               `json:"archived"`
+	IconID            string             `json:"icon_id,omitempty"`
+	Version           int                `json:"version"`
 }
 
 type Brand struct {
@@ -81,8 +82,9 @@ type ProductContentRevision struct {
 }
 
 type Product struct {
-	RequestStoreID  string `json:"request_store_id,omitempty"`
-	LinkedProductID string `json:"linked_product_id,omitempty"`
+	WithdrawalBlocked *bool  `json:"withdrawal_blocked,omitempty"`
+	RequestStoreID    string `json:"request_store_id,omitempty"`
+	LinkedProductID   string `json:"linked_product_id,omitempty"`
 	// Missing legacy flag preserves the existing ability to offer the product.
 	Active          *bool                   `json:"active,omitempty"`
 	PublicCode      string                  `json:"public_code,omitempty"`
@@ -108,12 +110,13 @@ type Product struct {
 func (p Product) IsActive() bool { return p.Active == nil || *p.Active }
 
 type Variant struct {
-	ImageID   string           `json:"image_id,omitempty"`
-	ID        string           `json:"id"`
-	ProductID string           `json:"product_id"`
-	SKU       string           `json:"sku"`
-	Values    []AttributeValue `json:"values"`
-	Version   int              `json:"version"`
+	WithdrawalBlocked *bool            `json:"withdrawal_blocked,omitempty"`
+	ImageID           string           `json:"image_id,omitempty"`
+	ID                string           `json:"id"`
+	ProductID         string           `json:"product_id"`
+	SKU               string           `json:"sku"`
+	Values            []AttributeValue `json:"values"`
+	Version           int              `json:"version"`
 }
 
 // Definitions are shared; usage and ordering belong to an explicit category binding.

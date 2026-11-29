@@ -1,4 +1,5 @@
 import { SalesPrices } from "./sales-prices";
+import { warrantyDisplay, cancellationNotice, type CancellationSnapshot } from "../../../packages/commerce-client/cancellation";
 import { useRecordRecentlyViewed } from "./recently-viewed";
 import { WishlistButton } from "./wishlist";
 import { ProductQA } from "./product-qa";
@@ -51,6 +52,7 @@ type Content = {
   nofollow: boolean;
 };
 type Offer = {
+  cancellation?: CancellationSnapshot;
  restricted?: boolean;
   variant_label: string;
   id: string;
@@ -553,7 +555,7 @@ export function ProductPage({ url }: { url: string }) {
                         {selected.values
                           .map(
                             (v) =>
-                              `${data.axes.find((a) => a.id === v.attribute_id)?.name ?? ""}: ${v.value}`,
+                              `${data.axes.find((a) => a.id === v.attribute_id)?.name ?? ""}: ${warrantyDisplay(v.value)}`,
                           )
                           .join(" · ")}
                       </p>
@@ -566,7 +568,7 @@ export function ProductPage({ url }: { url: string }) {
                           <div key={f.attribute_id}>
                             <dt>{f.name}</dt>
                             <dd dir="auto">
-                              {f.value} {f.unit}
+                              {warrantyDisplay(f.value)} {f.unit}
                             </dd>
                           </div>
                         ))}
@@ -581,6 +583,7 @@ export function ProductPage({ url }: { url: string }) {
                   {!data.active ? "محصول غیرفعال؛ غیرقابل خرید" : available ? "قیمت نقدی این انتخاب" : offer?.restricted ? "عرضه فعلاً قابل خرید نیست" : "این انتخاب موجود نیست"}
                 </span>
                 <h2>{offer?.store_name ?? "فروشنده فعالی ندارد"}</h2>
+                {offer?.cancellation?.blocked&&<p className="buy-alert" role="note">{cancellationNotice}</p>}
                 {offer && (
                   <p>
                     <Icon name="bag" />
@@ -672,7 +675,7 @@ export function ProductPage({ url }: { url: string }) {
                       >
                         <div>
                           <h3>{o.store_name}</h3>
-                          <small>{o.variant_label}</small>
+                          <small>{warrantyDisplay(o.variant_label)}</small>
                           <span>
                             {o.id === offer?.id
                               ? "فروشنده انتخاب‌شده"
@@ -735,7 +738,7 @@ export function ProductPage({ url }: { url: string }) {
                         <div key={f.attribute_id}>
                           <dt>{f.name}</dt>
                           <dd dir="auto">
-                            {f.value} {f.unit}
+                            {warrantyDisplay(f.value)} {f.unit}
                           </dd>
                         </div>
                       ))}
@@ -840,7 +843,7 @@ export function ProductPage({ url }: { url: string }) {
                 <div>
                   <b>{i.name}</b>
                   <small>
-                    {i.variant_label} · {i.store_name} · تعداد {i.quantity}
+                    {warrantyDisplay(i.variant_label)} · {i.store_name} · تعداد {i.quantity}
                   </small>
                   <strong>{tomanMoney(i.total_toman)}</strong>
                 </div>

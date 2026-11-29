@@ -1,3 +1,5 @@
+import type { CancellationSnapshot } from "../../../../packages/commerce-client/cancellation";
+export type { CancellationSnapshot } from "../../../../packages/commerce-client/cancellation";
 export type Role =
   | "super-admin"
   | "operations"
@@ -72,6 +74,7 @@ export interface CategorySEO {
   meta_description: string;
 }
 export interface Category {
+	withdrawal_blocked?: boolean;
   display_priority?: number;
   slug?: string;
   seo?: CategorySEO;
@@ -136,6 +139,7 @@ export interface ProductContentRevision {
   attributes: { attribute_id: string; value: string }[];
 }
 export interface Product {
+	withdrawal_blocked?: boolean;
  request_store_id?: string;
  linked_product_id?: string;
   active?: boolean;
@@ -189,6 +193,7 @@ export interface Offer {
   version: number;
 }
 export interface Variant {
+	withdrawal_blocked?: boolean;
   image_id?: string;
   id: string;
   product_id: string;
@@ -205,6 +210,7 @@ export interface OfferView extends Offer {
 }
 export interface VariantRequest { id:string; product_id:string; store_id:string; state:string; values:{attribute_id:string;value:string}[]; variant_id?:string; version:number; reason?:string; }
 export interface ProductWorkspace {
+	cancellation: Record<string,CancellationSnapshot>;
   seller_offer_controls: SellerOfferControls;
   offer_revisions?: OfferRevision[];
  variant_requests?: VariantRequest[];
@@ -426,6 +432,7 @@ export interface Session {
   };
 }
 export interface Command {
+	policy_level?: "category"|"product"|"variant";
   seller_offer_controls?: SellerOfferControls;
   user_version?: number;
   role_version?: number;

@@ -42,16 +42,17 @@ type OfferView struct {
 	StoreActive  bool   `json:"store_active"`
 }
 type ProductWorkspace struct {
-	SellerOfferControls SellerOfferControls           `json:"seller_offer_controls"`
-	OfferRevisions      []OfferRevision               `json:"offer_revisions,omitempty"`
-	VariantRequests     []VariantRequest              `json:"variant_requests,omitempty"`
-	RecordNumbers       map[string]int64              `json:"record_numbers,omitempty"`
-	Product             catalog.Product               `json:"product"`
-	Axes                []catalog.AttributeDefinition `json:"axes"`
-	Variants            []catalog.Variant             `json:"variants"`
-	Offers              []OfferView                   `json:"offers"`
-	Stores              []store.Store                 `json:"stores"`
-	Permissions         ProductPermissions            `json:"permissions"`
+	Cancellation        map[string]catalog.CancellationSnapshot `json:"cancellation"`
+	SellerOfferControls SellerOfferControls                     `json:"seller_offer_controls"`
+	OfferRevisions      []OfferRevision                         `json:"offer_revisions,omitempty"`
+	VariantRequests     []VariantRequest                        `json:"variant_requests,omitempty"`
+	RecordNumbers       map[string]int64                        `json:"record_numbers,omitempty"`
+	Product             catalog.Product                         `json:"product"`
+	Axes                []catalog.AttributeDefinition           `json:"axes"`
+	Variants            []catalog.Variant                       `json:"variants"`
+	Offers              []OfferView                             `json:"offers"`
+	Stores              []store.Store                           `json:"stores"`
+	Permissions         ProductPermissions                      `json:"permissions"`
 }
 type VariantResolution struct {
 	Variant catalog.Variant `json:"variant"`
@@ -219,6 +220,10 @@ func (s *Service) ReadProductWorkspace(ctx context.Context, actor identity.User,
 	}
 	for _, o := range result.Offers {
 		result.RecordNumbers["offer|"+o.ID] = state.RecordNumbers["offer|"+o.ID]
+	}
+	result.Cancellation = map[string]catalog.CancellationSnapshot{p.ID: catalog.ResolveCancellation(state.Categories, *p, catalog.Variant{})}
+	for _, v := range result.Variants {
+		result.Cancellation[v.ID] = catalog.ResolveCancellation(state.Categories, *p, v)
 	}
 	return result, nil
 }

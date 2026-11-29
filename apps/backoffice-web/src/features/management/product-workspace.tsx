@@ -1,4 +1,6 @@
 import { VariantRequestPanel } from "./variant-request-panel";
+import { warrantyDisplay } from "../../../../../packages/commerce-client/cancellation";
+import { CancellationPolicyDialog, type PolicyTarget } from "./cancellation-policy";
 import { SellerOfferReviewPanel } from "./seller-offer-review-panel";
 import { CreateButton } from "../../shared/create-button";
 import { OptionSelect } from "../../shared/option-select";
@@ -38,7 +40,7 @@ const errorMessage = (e: unknown) =>
     ? e.message
     : "ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید.";
 const variantName = (v?: Variant) =>
-  (v?.values ?? []).map((x) => x.value).join(" / ") || "بدون محور";
+  (v?.values ?? []).map((x) => warrantyDisplay(x.value)).join(" / ") || "بدون محور";
 const tomanToRial = (input: string) => {
   if (!/^\d+(\.\d)?$/.test(input)) return undefined;
   const [whole, fraction = "0"] = input.split(".");
@@ -93,6 +95,7 @@ export function ProductDetailsPage() {
 function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
   const { loadProduct, surface, can, role } = useWorkspace();
   const [mediaOpen, setMediaOpen] = useState(false);
+  const [policy,setPolicy]=useState<PolicyTarget>();
   const [tab, setTab] = useState(initialTab);
   const [editor, setEditor] = useState<
     "variant" | "offer" | { offer: OfferView }
@@ -120,6 +123,7 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
   const w = query.data;
   return (
     <div className="product-workspace" data-testid={`product-workspace-${id}`}>
+      {policy&&<CancellationPolicyDialog target={policy} close={()=>setPolicy(undefined)} onSaved={()=>query.refetch()}/>}
       {mediaOpen && (
         <ProductMediaDialog id={id} close={() => setMediaOpen(false)} />
       )}
@@ -155,6 +159,7 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
         />
       </div>
       <ProductContentReview workspace={w} />
+      {surface==="backoffice"&&can("catalog.cancellation.set","management")&&<Button onClick={()=>setPolicy({...w.product,level:"product",effective:w.cancellation[w.product.id]})}>سیاست انصراف محصول</Button>}
       <VariantRequestPanel workspace={w} />
       <SellerOfferReviewPanel workspace={w} />
       <Tabs
@@ -196,6 +201,7 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
                 title: "SKU",
                 render: (v) => <span dir="ltr">{variantCode(w, v.id)}</span>,
               },
+              {title:"انصراف اختیاری",render:(v:Variant)=><div><span>{w.cancellation[v.id]?.blocked?"محدود طبق سیاست":"مجاز طبق روال"}</span>{surface==="backoffice"&&can("catalog.cancellation.set","management")&&<Button onClick={()=>setPolicy({...v,name:variantName(v),level:"variant",effective:w.cancellation[v.id]})}>تنظیم سیاست تنوع</Button>}</div>},
               {
                 title: "عرضه‌های قابل مشاهده",
                 render: (v) =>

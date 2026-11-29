@@ -1,3 +1,4 @@
+import { warrantyDisplay } from "../../../packages/commerce-client/cancellation";
 export const persianDigits = (value: string) =>
   value.replace(
     /[0-9٠-٩]/g,
@@ -31,4 +32,4 @@ export function displayPriceInput(value: string, editing = false): string {
 }
 
 export const attributeLabel = (name: string, value: string) =>
-  /گارانتی|ضمانت|warranty/i.test(name) ? persianDigits(value) : value;
+  /گارانتی|ضمانت|warranty/i.test(name) ? persianDigits(warrantyDisplay(value)) : value;

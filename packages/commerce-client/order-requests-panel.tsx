@@ -39,6 +39,7 @@ export function OrderRequestsPanel({id,prefix,request,onChanged}:{id:string;pref
       {data.can_create&&<details><summary>ثبت درخواست جدید</summary><form onSubmit={submit}>
         <fieldset disabled={busy}>
           <label>نوع درخواست<select value={kind} onChange={e=>{setKind(e.target.value);setQuantities({});}}><option value="cancel">کنسلی پیش از ارسال</option><option value="return">مرجوعی حین حمل یا پس از تحویل</option></select></label>
+          {kind==="cancel"&&data.items.some(item=>item.withdrawal_restricted)&&<p role="note">انصراف اختیاری از بعضی اقلام طبق شرایط زمان خرید محدود است؛ برای خرابی، مرجوعی یا سایر مشکلات با پشتیبانی تماس بگیرید.</p>}
           {data.items.filter(item=>(kind==="cancel"?item.available_cancel:item.available_return)>0).map(item=><label key={item.item_id}>{item.name} · {item.store_name} · حداکثر {fa(kind==="cancel"?item.available_cancel:item.available_return)} عدد<input type="number" inputMode="numeric" min={0} max={kind==="cancel"?item.available_cancel:item.available_return} step={1} value={quantities[item.item_id]??"0"} onChange={e=>setQuantities({...quantities,[item.item_id]:e.target.value})}/></label>)}
           <label>دلیل درخواست<textarea required maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
           <button className="buy-primary" type="submit">ثبت درخواست برای بررسی</button>

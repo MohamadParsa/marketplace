@@ -34,20 +34,21 @@ type AcceptQuoteInput struct {
 	AcceptedTotalToman string `json:"accepted_total_toman"`
 }
 type QuoteLineView struct {
-	CashUnitPriceToman      string                   `json:"cash_unit_price_toman,omitempty"`
-	Markup                  *commerce.MarkupSnapshot `json:"markup,omitempty"`
-	ReferenceUnitPriceToman string                   `json:"reference_unit_price_toman,omitempty"`
-	DirectDiscountToman     string                   `json:"direct_discount_toman,omitempty"`
-	OfferID                 string                   `json:"offer_id"`
-	Quantity                int                      `json:"quantity"`
-	ProductID               string                   `json:"product_id"`
-	VariantID               string                   `json:"variant_id"`
-	StoreID                 string                   `json:"store_id"`
-	Name                    string                   `json:"name"`
-	VariantLabel            string                   `json:"variant_label"`
-	ImageURL                string                   `json:"image_url"`
-	UnitPriceToman          string                   `json:"unit_price_toman"`
-	TotalToman              string                   `json:"total_toman"`
+	Cancellation            *catalog.CancellationSnapshot `json:"cancellation,omitempty"`
+	CashUnitPriceToman      string                        `json:"cash_unit_price_toman,omitempty"`
+	Markup                  *commerce.MarkupSnapshot      `json:"markup,omitempty"`
+	ReferenceUnitPriceToman string                        `json:"reference_unit_price_toman,omitempty"`
+	DirectDiscountToman     string                        `json:"direct_discount_toman,omitempty"`
+	OfferID                 string                        `json:"offer_id"`
+	Quantity                int                           `json:"quantity"`
+	ProductID               string                        `json:"product_id"`
+	VariantID               string                        `json:"variant_id"`
+	StoreID                 string                        `json:"store_id"`
+	Name                    string                        `json:"name"`
+	VariantLabel            string                        `json:"variant_label"`
+	ImageURL                string                        `json:"image_url"`
+	UnitPriceToman          string                        `json:"unit_price_toman"`
+	TotalToman              string                        `json:"total_toman"`
 }
 type ShipmentView struct {
 	Delivery          *shipping.DeliveryPlan `json:"delivery,omitempty"`
@@ -67,7 +68,7 @@ type ShipmentView struct {
 	DeliveryTo        string                 `json:"delivery_to"`
 }
 type QuoteView struct {
-	CouponScopeNote string `json:"coupon_scope_note,omitempty"`
+	CouponScopeNote        string                `json:"coupon_scope_note,omitempty"`
 	ReferenceSubtotalToman string                `json:"reference_subtotal_toman,omitempty"`
 	SalesMethod            *commerce.SalesMethod `json:"sales_method,omitempty"`
 	MarkupToman            string                `json:"markup_toman"`
@@ -150,7 +151,9 @@ func quoteView(q commerce.Quote) QuoteView {
 	v.FundingToman = commerce.Toman(q.Total)
 	if q.Discount != nil {
 		v.DiscountToman = commerce.Toman(q.Discount.Amount)
-		if len(q.Discount.Coupon.StoreIDs)>0 {v.CouponScopeNote="تخفیف این کد فقط بر کالاها و/یا ارسال فروشگاه‌های مشمول، مطابق هدف کوپن، اعمال شده است."}
+		if len(q.Discount.Coupon.StoreIDs) > 0 {
+			v.CouponScopeNote = "تخفیف این کد فقط بر کالاها و/یا ارسال فروشگاه‌های مشمول، مطابق هدف کوپن، اعمال شده است."
+		}
 	}
 	if q.Credit != nil {
 		v.WalletSelectedToman = commerce.Toman(q.Credit.Requested)
@@ -182,7 +185,7 @@ func quoteView(q commerce.Quote) QuoteView {
 	}
 	for _, l := range q.Lines {
 		total, _ := commerce.Multiply(l.UnitPrice, l.Quantity)
-		lineView := QuoteLineView{OfferID: l.OfferID, Quantity: l.Quantity, ProductID: l.ProductID, VariantID: l.VariantID, StoreID: l.StoreID, Name: l.Name, VariantLabel: l.VariantLabel, ImageURL: l.ImageURL, UnitPriceToman: commerce.Toman(l.UnitPrice), TotalToman: commerce.Toman(total)}
+		lineView := QuoteLineView{Cancellation: l.Cancellation, OfferID: l.OfferID, Quantity: l.Quantity, ProductID: l.ProductID, VariantID: l.VariantID, StoreID: l.StoreID, Name: l.Name, VariantLabel: l.VariantLabel, ImageURL: l.ImageURL, UnitPriceToman: commerce.Toman(l.UnitPrice), TotalToman: commerce.Toman(total)}
 		if l.CashUnitPrice != nil {
 			lineView.CashUnitPriceToman = commerce.Toman(*l.CashUnitPrice)
 		}
@@ -358,7 +361,7 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 				direct = &discount
 			}
 		}
-		q.Lines = append(q.Lines, commerce.LineSnapshot{ReferenceUnitPrice: reference, DirectDiscount: direct, OfferID: o.ID, ProductID: o.ProductID, VariantID: o.VariantID, StoreID: o.StoreID, Name: item.Name, VariantLabel: item.VariantLabel, ImageURL: item.ImageURL, UnitPrice: price, Quantity: l.Quantity, OfferVersion: o.Version})
+		q.Lines = append(q.Lines, commerce.LineSnapshot{Cancellation: quoteLineCancellation(w, in, o.ProductID, o.VariantID, o.ID), ReferenceUnitPrice: reference, DirectDiscount: direct, OfferID: o.ID, ProductID: o.ProductID, VariantID: o.VariantID, StoreID: o.StoreID, Name: item.Name, VariantLabel: item.VariantLabel, ImageURL: item.ImageURL, UnitPrice: price, Quantity: l.Quantity, OfferVersion: o.Version})
 	}
 	if e := applySales(w, &q, in.PaymentMethodID); e != nil {
 		return q, e
@@ -622,7 +625,7 @@ func syncPurchaseOrders(w *Workspace, p *commerce.Purchase, q commerce.Quote, no
 		order.ShippingTerms = &methodSnapshot
 		for i, l := range q.Lines {
 			if l.StoreID == ship.StoreID {
-				order.Items = append(order.Items, orders.Item{VariantLabel: l.VariantLabel, ID: fmt.Sprintf("%s:%d", id, i), ProductID: l.ProductID, OfferID: l.OfferID, VariantID: l.VariantID, Name: l.Name, Quantity: l.Quantity, UnitPrice: int64(l.UnitPrice), Status: "awaiting-payment"})
+				order.Items = append(order.Items, orders.Item{Cancellation: l.Cancellation, VariantLabel: l.VariantLabel, ID: fmt.Sprintf("%s:%d", id, i), ProductID: l.ProductID, OfferID: l.OfferID, VariantID: l.VariantID, Name: l.Name, Quantity: l.Quantity, UnitPrice: int64(l.UnitPrice), Status: "awaiting-payment"})
 			}
 		}
 		found := false
@@ -815,6 +818,9 @@ func (s *Service) CancelPurchase(ctx context.Context, a identity.User, id, reaso
 		}
 		if p.Status == "cancelled" {
 			return purchaseView(c, *p), nil
+		}
+		if purchaseWithdrawalRestricted(*w, *p) {
+			return nil, ErrCancellationRestricted
 		}
 		if q := findQuote(c, p.QuoteID); q != nil {
 			releaseQuote(w, q, now)

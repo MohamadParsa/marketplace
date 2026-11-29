@@ -74,6 +74,8 @@ func commerceError(w http.ResponseWriter, e error) {
 		status, code = 409, "withdrawal_credit_unavailable"
 	case errors.Is(e, backoffice.ErrWalletExceedsTotal):
 		status, code = 400, "wallet_exceeds_total"
+	case errors.Is(e, backoffice.ErrCancellationRestricted):
+		status, code = 409, "voluntary_cancellation_restricted"
 	case errors.Is(e, backoffice.ErrCouponUnknown):
 		status, code = 400, "coupon_invalid"
 	case errors.Is(e, backoffice.ErrCouponPayment):

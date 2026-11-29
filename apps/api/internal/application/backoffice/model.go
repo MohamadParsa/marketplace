@@ -154,6 +154,7 @@ type PurchaseOwner struct {
 	UserID     string
 }
 type Command struct {
+	PolicyLevel         string                       `json:"policy_level,omitempty"`
 	SellerOfferControls *SellerOfferControls         `json:"seller_offer_controls,omitempty"`
 	RoleVersion         *int                         `json:"role_version,omitempty"`
 	UserVersion         *int                         `json:"user_version,omitempty"`

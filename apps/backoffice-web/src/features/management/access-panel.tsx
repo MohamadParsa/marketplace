@@ -17,6 +17,7 @@ import type { CustomRole, RoleScope } from "../../shared/types";
 import { useWorkspace } from "../../shared/workspace";
 import { DataTable, PageHeader } from "../../shared/components";
 const names: Record<string, string> = {
+  "catalog.cancellation.set": "مدیریت سیاست انصراف اختیاری دسته، محصول و تنوع",
   "stores.shipping.read": "مشاهدهٔ روش‌ها و نسخه‌های حمل فروشگاه",
   "stores.shipping.write": "انتساب و درخواست نسخهٔ اختصاصی حمل فروشگاه",
   "stores.shipping.review": "بررسی و انتشار نسخهٔ اختصاصی حمل فروشگاه",

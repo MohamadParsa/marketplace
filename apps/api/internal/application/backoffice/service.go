@@ -280,6 +280,9 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 	return execute(true)
 }
 func (s *Service) apply(state *Workspace, c Command, id string, confirmed bool, event *Audit) error {
+	if c.Action == CancellationPolicyWrite {
+		return applyCancellationPolicy(state, c, event)
+	}
 	if isCatalogRequestAction(c.Action) {
 		return applyCatalogRequest(state, identity.User{ID: event.Actor}, c, id, s.clock.Now())
 	}

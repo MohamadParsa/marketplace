@@ -36,13 +36,14 @@ type OrderRequestReview struct {
 	Healthy *bool  `json:"healthy,omitempty"`
 }
 type RequestItemView struct {
-	OrderID         string `json:"order_id"`
-	ItemID          string `json:"item_id"`
-	Name            string `json:"name"`
-	StoreName       string `json:"store_name"`
-	Quantity        int    `json:"quantity"`
-	AvailableCancel int    `json:"available_cancel"`
-	AvailableReturn int    `json:"available_return"`
+	WithdrawalRestricted bool   `json:"withdrawal_restricted,omitempty"`
+	OrderID              string `json:"order_id"`
+	ItemID               string `json:"item_id"`
+	Name                 string `json:"name"`
+	StoreName            string `json:"store_name"`
+	Quantity             int    `json:"quantity"`
+	AvailableCancel      int    `json:"available_cancel"`
+	AvailableReturn      int    `json:"available_return"`
 }
 type OrderRequestView struct {
 	Refund          *OrderRefundSummary `json:"refund,omitempty"`
@@ -259,9 +260,10 @@ func (s *Service) ReadOrderRequests(ctx context.Context, a identity.User, id str
 		}
 		for _, item := range o.Items {
 			line := requestItemView(w, o, item, item.Quantity)
+			line.WithdrawalRestricted = a.Surface == identity.SurfaceCustomer && item.Cancellation.RestrictsWithdrawal()
 			available := max(0, item.Quantity-len(requestUnits(w.Commerce, o.ID, item.ID)))
 			if p.ConfirmedAt != nil && p.Status != "cancelled" {
-				if beforeShipping(o.Status) {
+				if beforeShipping(o.Status) && !line.WithdrawalRestricted {
 					line.AvailableCancel = available
 				}
 				if o.Status == "shipped" || o.Status == "delivered" {
@@ -312,6 +314,9 @@ func appendOrderRequest(w *Workspace, a identity.User, p *commerce.Purchase, in 
 		}
 		if !slices.Contains(p.OrderIDs, o.ID) {
 			return nil, ErrNotFound
+		}
+		if a.Surface == identity.SurfaceCustomer && in.Kind == "cancel" && item.Cancellation.RestrictsWithdrawal() {
+			return nil, ErrCancellationRestricted
 		}
 		if in.Kind == "cancel" && !beforeShipping(o.Status) || in.Kind == "return" && o.Status != "shipped" && o.Status != "delivered" {
 			return nil, ErrConflict
