@@ -29,6 +29,9 @@ type RouterConfig struct {
 
 func NewRouter(cfg RouterConfig) http.Handler {
 	mux := http.NewServeMux()
+	if !cfg.StorefrontSurface {
+		mux.HandleFunc("POST /backoffice/auth/resolve-login", cfg.Auth.ResolveStaffLogin)
+	}
 	if h := cfg.AddressMap; h != nil {
 		mux.HandleFunc("GET /storefront/account/address-map", h.Handle)
 		mux.HandleFunc("POST /storefront/account/address-map/reverse", h.Handle)

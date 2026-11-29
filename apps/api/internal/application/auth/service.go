@@ -25,6 +25,7 @@ const (
 )
 
 type Service struct {
+	staffLookups     map[string]staffLookupWindow
 	passwordFailures map[string][]time.Time
 	mu               sync.Mutex
 	users            Users

@@ -6,6 +6,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 )
@@ -22,6 +23,33 @@ func NewAuthHandler(service *auth.Service, notifier interface {
 	Code(identity.Surface, string) (string, bool)
 }, exposeTestCode bool) *AuthHandler {
 	return &AuthHandler{service: service, notifier: notifier, exposeTestCode: exposeTestCode}
+}
+func (h *AuthHandler) ResolveStaffLogin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	var in struct {
+		Phone   string           `json:"phone"`
+		Surface identity.Surface `json:"surface"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		peer = r.RemoteAddr
+	}
+	surface, err := h.service.ResolveStaffSurface(r.Context(), in.Surface, in.Phone, peer)
+	switch {
+	case errors.Is(err, identity.ErrRateLimit):
+		w.Header().Set("Retry-After", "60")
+		writeError(w, http.StatusTooManyRequests, "login_route_rate_limit")
+	case errors.Is(err, identity.ErrInvalidCredentials):
+		writeError(w, http.StatusBadRequest, "invalid_request")
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "internal_error")
+	default:
+		writeJSON(w, http.StatusOK, map[string]identity.Surface{"surface": surface})
+	}
 }
 func (h *AuthHandler) RequestOTP(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
