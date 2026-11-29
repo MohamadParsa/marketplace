@@ -1,4 +1,5 @@
 import { SellerCatalogPage } from "./seller-catalog-page";
+import { SellerOfferReviewPanel } from "./seller-offer-review-panel";
 import { CatalogChoice } from "./catalog-choice";
 import { BrandCatalogGrid } from "./brand-catalog-grid";
 import { CategorySalesDialog } from "../commerce/sales-methods-page";
@@ -297,6 +298,9 @@ export function CatalogPage({
             : "panel home-admin-panel"
         }
       >
+        {tab === "products" && (
+          <SellerOfferReviewPanel />
+        )}
         {tab === "products" && (
           <ManagementPage
             section="products"

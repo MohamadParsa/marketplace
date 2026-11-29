@@ -6,7 +6,7 @@ owner: eliassarband
 updated: 2026-11-29
 related: [DEL-SREV-001, DOM-SELLER-OFFER-CONTROLS-001]
 approved_by: []
-implementation_status: implemented
+implementation_status: done
 execution_authorized: true
 ---
 
@@ -48,4 +48,4 @@ Issue: [#188](https://github.com/MohamadParsa/marketplace/issues/188) · مسئ�
 
 ## اجرای #188 — ۲۰۲۶-۱۱-۳۰
 
-[شرح پیاده‌سازی و آزمون](../issue-188-verification.md). ادغام و بستن Issue پس از عبور CI انجام می‌شود.
+[شرح پیاده‌سازی و آزمون](../issue-188-verification.md). هر شش job در [CI](https://github.com/MohamadParsa/marketplace/actions/runs/46310404771) موفق شد؛ [PR #198](https://github.com/MohamadParsa/marketplace/pull/198) با merge `3ed97da0c2cf4dce2106e64294d438679c8d8817` وارد main و #188 با کامنت شاهد بسته شد.

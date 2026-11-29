@@ -44,3 +44,7 @@ approved_by: []
 ## پذیرش و ابهام‌ها
 
 [پذیرش قیمت/تخفیف #189](../../delivery/seller-review-2026-11-29/tasks/seller-price-discount-tolerances.md) و [کوپن #190](../../delivery/seller-review-2026-11-29/tasks/admin-coupon-sales-payment-store-restrictions.md) مرجع تست‌اند. [SREV-Q01..Q05](../../product/open-questions.md#seller-review-20261129) پاسخ‌ها و موارد باقی را جدا نگه می‌دارد. حفاظت snapshot، کیف پول، منبع وجه، سهمیه و استرداد از قراردادهای موجود حذف نمی‌شوند.
+
+## اجرای کنترل عرضه
+
+[شواهد #189](../../delivery/seller-review-2026-11-29/issue-189-verification.md) مدل اجرایی، مرز درصد، snapshot مرجع و گردش بررسی را ثبت می‌کند. مقدار اولیهٔ هر دو کنترل صفر است؛ اعمال مستقیم نیز سابقه دارد. محدودیت کوپن مستقل در #190 پیگیری می‌شود.

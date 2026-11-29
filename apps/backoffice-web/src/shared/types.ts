@@ -205,6 +205,8 @@ export interface OfferView extends Offer {
 }
 export interface VariantRequest { id:string; product_id:string; store_id:string; state:string; values:{attribute_id:string;value:string}[]; variant_id?:string; version:number; reason?:string; }
 export interface ProductWorkspace {
+  seller_offer_controls: SellerOfferControls;
+  offer_revisions?: OfferRevision[];
  variant_requests?: VariantRequest[];
   record_numbers?: Record<string, number>;
   product: Product;
@@ -221,6 +223,31 @@ export interface ProductWorkspace {
     price_stores: string[];
     stock_stores: string[];
   };
+}
+
+export interface SellerOfferControls {
+  version: number;
+  price_tolerance_bps: number;
+  discount_tolerance_bps: number;
+}
+export interface OfferEvaluation {
+  controls: SellerOfferControls;
+  reference_sum: string;
+  reference_count: number;
+  price_review: boolean;
+  discount_review: boolean;
+  fingerprint: string;
+}
+export interface OfferRevision {
+  submitted_by: string; reviewed_by?: string;
+  stale?: boolean;
+  id: string; offer_id: string; product_id: string; store_id: string;
+  state: string; version: number; base_offer_version: number;
+  price: number; regular_price: number;
+  previous_price: number; previous_regular_price: number;
+  evaluation: OfferEvaluation; current_evaluation?: OfferEvaluation;
+  approved_evaluation?: OfferEvaluation;
+  submitted_at: string; reviewed_at?: string; reason?: string;
 }
 export interface VariantResolution {
   variant: Variant;
@@ -310,6 +337,8 @@ export interface CatalogInput {
   published: boolean;
 }
 export interface Workspace {
+  seller_offer_controls?: SellerOfferControls;
+  offer_revisions?: OfferRevision[];
  catalog_request_categories?: Record<string,string[]>;
  variant_requests?: VariantRequest[];
   record_numbers?: Record<string, number>;
@@ -397,6 +426,7 @@ export interface Session {
   };
 }
 export interface Command {
+  seller_offer_controls?: SellerOfferControls;
   user_version?: number;
   role_version?: number;
   product_media?: {

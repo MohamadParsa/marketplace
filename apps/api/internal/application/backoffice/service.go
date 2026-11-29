@@ -98,6 +98,7 @@ func (s *Service) Read(ctx context.Context, actor identity.User) (Workspace, err
 	if actor.Role == "" && !slices.Contains(actor.Permissions, WorkspaceRead) {
 		return Workspace{}, ErrForbidden
 	}
+	state.OfferRevisions = visibleOfferRevisions(state, actor, "")
 	if !allowsAction(actor, StoresRead) {
 		for i := range state.Stores {
 			state.Stores[i].Profile = nil
@@ -203,6 +204,10 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 				if err := authorizeCatalogRequest(*state, current, command); err != nil {
 					return err
 				}
+			} else if isOfferControlAction(command.Action) {
+				if err := authorizeOfferControl(current, command.Action); err != nil {
+					return err
+				}
 			} else if command.Action == "product.content.submit" {
 				if err := authorizeContentSubmission(*state, current, command.Target); err != nil {
 					return err
@@ -249,8 +254,16 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 				}
 			}
 			event := Audit{Fingerprint: fingerprint, ID: command.IdempotencyKey, Actor: actor.ID, Action: command.Action, Target: command.Target, Reason: command.Reason}
-			if err := s.apply(state, command, id, confirmed, &event); err != nil {
-				return err
+			var applyErr error
+			if isOfferControlAction(command.Action) {
+				applyErr = applyOfferControl(state, current, command, s.clock.Now(), &event)
+			} else if current.Surface == identity.SurfaceSeller && isProductAction(command.Action) && command.Action != "variant.create" {
+				applyErr = applyReviewedSellerOffer(state, current, command, id, s.clock.Now())
+			} else {
+				applyErr = s.apply(state, command, id, confirmed, &event)
+			}
+			if applyErr != nil {
+				return applyErr
 			}
 			event.At = s.clock.Now()
 			state.Audit = append(state.Audit, event)
