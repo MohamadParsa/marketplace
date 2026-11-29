@@ -100,7 +100,7 @@ func TestOrderOperationsHTTPPostgresScopedDeliveryAndRestart(t *testing.T) {
 	input := backoffice.OrderOperationInput{Version: v.Version, Action: "deliver", AllItems: true, Reason: "دریافت تمام اقلام توسط مشتری تأیید شد"}
 	commerceHTTP(t, h, seller, "", "POST", path, input, "seller-receive", 403)
 	if e := repo.Update(ctx, func(w *backoffice.Workspace) error {
-		w.Access.Roles = append(w.Access.Roles, identity.RoleDefinition{ID: "receive-only", Scope: identity.ScopeStore, Permissions: []string{backoffice.OrdersReceive}})
+		w.Access.Roles = append(w.Access.Roles, identity.RoleDefinition{ID: "receive-only", Name: "دریافت مستقل آزمون", Version: 1, Scope: identity.ScopeStore, Permissions: []string{backoffice.OrdersReceive}})
 		w.Access.Grants = append(w.Access.Grants, identity.RoleGrant{UserID: "ops", StoreID: "s1", RoleID: "receive-only"})
 		return nil
 	}); e != nil {
