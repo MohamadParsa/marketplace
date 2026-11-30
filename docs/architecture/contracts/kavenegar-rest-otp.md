@@ -1,14 +1,16 @@
 ---
 id: API-IAM-SMS-001
 title: قرارداد پیشنهادی ارسال OTP با REST کاوه‌نگار
-status: in-review
+status: superseded
 owner: unassigned
-updated: 2026-11-21
-related: [CV-R2-03, CV-R2-02]
+updated: 2026-11-30
+related: [CV-R2-03, CV-R2-02, API-NOTIFICATIONS-SMS-001]
 approved_by: []
 ---
 
 # قرارداد پیشنهادی ارسال OTP با REST کاوه‌نگار
+
+**سابقه.** از ۲۰۲۶-۱۱-۳۰، آداپتر OTP و تنظیمات اجرایی چریوا به SMS.ir منتقل شده‌اند. متن زیر قرارداد نسخه پیشین را ثبت می‌کند. [قرارداد جایگزین و تنظیمات جاری](sms-ir-rest.md)
 
 ## هدف و طرف‌ها
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkEnvironment } from './check-env.mjs';
-const env = { DATABASE_URL: 'private-dsn', KAVENEGAR_API_KEY: 'private-api-key', KAVENEGAR_TEMPLATE: 'template' };
+const env = { DATABASE_URL: 'private-dsn', SMS_IR_API_KEY: 'private-api-key', SMS_IR_TEMPLATE_ID: '10000' };
 const rows = changes => Object.entries({ ...env, ...changes }).map(([key, value]) => ({ key, value }));
 test('accepts production image defaults and reports deferred gateway configuration', () => {
   assert.equal(checkEnvironment(rows({}), 'storefront').length, 2);
@@ -10,6 +10,16 @@ test('rejects test data and mismatched surfaces before publishing', () => {
   for (const change of [{ APP_ENV: 'test' }, { REVIEW_DATABASE_URL: 'private-dsn' }, { WEB_ROOT: '/app/backoffice' }, { WEB_SURFACE: 'backoffice' }, { BIND_HOST: '127.0.0.1' }, { DATABASE_URL: '' }]) {
     assert.throws(() => checkEnvironment(rows(change), 'storefront'));
   }
+});
+test('requires SMS.ir credentials and a valid template ID before publishing', () => {
+  assert.throws(() => checkEnvironment(rows({ SMS_IR_API_KEY: ' ' }), 'backoffice'), /SMS_IR_API_KEY is required/);
+  for (const templateId of ['', '0', '-1', 'private-template', '1.5', '2147483648']) {
+    assert.throws(
+      () => checkEnvironment(rows({ SMS_IR_TEMPLATE_ID: templateId }), 'backoffice'),
+      { message: 'SMS_IR_TEMPLATE_ID must be a positive 32-bit integer' },
+    );
+  }
+  assert.equal(checkEnvironment(rows({ SMS_IR_TEMPLATE_ID: ' 2147483647 ' }), 'backoffice').length, 2);
 });
 test('validates keys and origins without including secret values in errors', () => {
   for (const change of [{ PAYMENT_GATEWAY_ENCRYPTION_KEY: 'private-secret' }, { PAYMENT_PUBLIC_BASE_URL: 'http://private-host' }]) {

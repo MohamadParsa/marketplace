@@ -34,8 +34,8 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 	if !review && cfg.DatabaseURL == "" {
 		return nil, errors.New("public environments require DATABASE_URL; memory fixtures are disabled")
 	}
-	if !review && (cfg.KavenegarAPIKey == "" || cfg.KavenegarTemplate == "") {
-		return nil, errors.New("public checkout requires the configured OTP sender")
+	if !review && !cfg.HasSMSIROTP() {
+		return nil, errors.New("public environments require SMS_IR_API_KEY and a valid SMS_IR_TEMPLATE_ID")
 	}
 	dsn := cfg.DatabaseURL
 	if dsn == "" {

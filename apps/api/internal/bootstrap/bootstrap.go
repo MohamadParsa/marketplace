@@ -5,8 +5,8 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/authmemory"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficeidentity"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficememory"
-	"github.com/cherriva/marketplace/apps/api/internal/adapters/kavenegar"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/neshan"
+	"github.com/cherriva/marketplace/apps/api/internal/adapters/smsir"
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/application/customer"
@@ -48,8 +48,8 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	users := backofficeidentity.New(repository)
 	notifier := authmemory.NewNotifier()
 	var sender auth.OTPNotifier = notifier
-	if cfg.KavenegarAPIKey != "" && cfg.KavenegarTemplate != "" {
-		sender = kavenegar.New(cfg.KavenegarAPIKey, cfg.KavenegarTemplate, cfg.KavenegarBaseURL, nil)
+	if cfg.HasSMSIROTP() {
+		sender = smsir.New(cfg.SMSIRAPIKey, cfg.SMSIRTemplateID, cfg.SMSIROTPParameter)
 	}
 	service := auth.NewService(users, store, store, sender, authmemory.Clock{}, authmemory.Random{})
 	testData := cfg.Environment == "local" || cfg.Environment == "test"

@@ -9,11 +9,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cherriva/marketplace/apps/api/internal/config"
 	"go.uber.org/fx"
 )
 
 func serverApp(server *http.Server) *fx.App {
 	return fx.New(fx.NopLogger, fx.Supply(server, slog.New(slog.NewTextHandler(io.Discard, nil))), fx.Invoke(RegisterHTTPServer))
+}
+
+func TestPublicServerRequiresSMSIRBeforeOpeningDatabase(t *testing.T) {
+	cfg := config.Config{Environment: "production", DatabaseURL: "invalid", SMSIRAPIKey: "test-key"}
+	_, err := NewHTTPServer(cfg, nil)
+	if err == nil || err.Error() != "public environments require SMS_IR_API_KEY and a valid SMS_IR_TEMPLATE_ID" {
+		t.Fatalf("unexpected startup error: %v", err)
+	}
 }
 
 func TestStartReportsOccupiedPort(t *testing.T) {

@@ -26,7 +26,8 @@
 | `APP_ENV` | `production`؛ override قدیمی test/local حذف شود |
 | `DATABASE_URL` | یک PostgreSQL پایدار live مشترک دو سطح؛ DB بررسی را به live تغییر نام ندهید |
 | `REVIEW_DATABASE_URL` | حذف شود |
-| `KAVENEGAR_API_KEY` و `KAVENEGAR_TEMPLATE` | مقادیر معتبر OTP؛ نبود هرکدام startup عمومی را متوقف می‌کند |
+| `SMS_IR_API_KEY` و `SMS_IR_TEMPLATE_ID` | کلید SMS.ir و شناسه عددی مثبت الگوی تأییدشده OTP در هر دو سطح، پیش از انتشار نسخه جدید |
+| `SMS_IR_OTP_PARAMETER` | اختیاری با پیش‌فرض `CODE`. در صورت تفاوت، نام دقیق پارامتر در الگوی SMS.ir را وارد کنید |
 | `WEB_SURFACE` و `WEB_ROOT` | مطابق جدول؛ یا حذف override قدیمی و استفاده از پیش‌فرض image همان سطح |
 | `PORT` و `BIND_HOST` | پورت۸۰۸۰؛ bind خالی یا `0.0.0.0` |
 | `PAYMENT_GATEWAY_ENCRYPTION_KEY` | کلید پایدار base64 از۳۲بایت تصادفی، برای credentialهای درگاه؛ در دو سطح یکسان و همراه backup محفوظ باشد؛ با هر deploy عوض نشود |

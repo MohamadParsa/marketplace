@@ -6,8 +6,12 @@ export function checkEnvironment(rows, surface) {
   }
   const env = Object.fromEntries(rows.map(row => [row.key, row.value]));
   const errors = [], warnings = [];
-  for (const key of ['DATABASE_URL', 'KAVENEGAR_API_KEY', 'KAVENEGAR_TEMPLATE']) {
+  for (const key of ['DATABASE_URL', 'SMS_IR_API_KEY']) {
     if (!env[key]?.trim()) errors.push(`${key} is required`);
+  }
+  const templateId = env.SMS_IR_TEMPLATE_ID?.trim() ?? '';
+  if (!/^[0-9]+$/.test(templateId) || Number(templateId) < 1 || Number(templateId) > 2_147_483_647) {
+    errors.push('SMS_IR_TEMPLATE_ID must be a positive 32-bit integer');
   }
   if (Object.hasOwn(env, 'APP_ENV') && env.APP_ENV !== 'production') errors.push('APP_ENV must be production');
   if (env.REVIEW_DATABASE_URL) errors.push('REVIEW_DATABASE_URL must be removed');
