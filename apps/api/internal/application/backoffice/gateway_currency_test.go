@@ -10,7 +10,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 )
 
-func TestGatewayCurrencyDefaultsLegacyAndEditableExactRate(t *testing.T) {
+func TestGatewayCurrencyDefaultsAndRetiredRateCompatibility(t *testing.T) {
 	h := newCommerceHarness(t)
 	configureGatewayKey(t, h)
 	ctx := context.Background()
@@ -18,18 +18,18 @@ func TestGatewayCurrencyDefaultsLegacyAndEditableExactRate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dir.Items[0].Values["currency"] != "IRT" || dir.Items[0].Values["exchange_rate"] != "1" {
+	if dir.Items[0].Values["currency"] != "IRT" || dir.Items[0].Values["exchange_rate"] != "" {
 		t.Fatal("new defaults", dir.Items[0].Values)
 	}
 	if err := h.repo.Update(ctx, func(w *backoffice.Workspace) error {
-		w.Commerce.GatewaySettings = []commerce.GatewaySettings{{ID: "legacy", Version: 1, Provider: "zarinpal", Name: "قدیمی", AllCategories: true, Values: map[string]string{"currency": "IRR"}}}
+		w.Commerce.GatewaySettings = []commerce.GatewaySettings{{ID: "legacy", Version: 1, Provider: "zarinpal", Name: "قدیمی", AllCategories: true, Values: map[string]string{"currency": "IRR", "exchange_rate": "10.25"}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := h.repo.Snapshot(ctx)
 	dir, err = h.s.ReadGatewaySettings(ctx, h.admin)
-	if err != nil || dir.Items[0].Values["currency"] != "IRR" || dir.Items[0].Values["exchange_rate"] != "10" {
+	if err != nil || dir.Items[0].Values["currency"] != "IRR" || dir.Items[0].Values["exchange_rate"] != "" {
 		t.Fatal("legacy currency changed", err)
 	}
 	afterRead, _ := h.repo.Snapshot(ctx)
@@ -41,28 +41,31 @@ func TestGatewayCurrencyDefaultsLegacyAndEditableExactRate(t *testing.T) {
 	in.Active, in.AllowWalletTopup = true, true
 	raw, err := h.s.SaveGatewaySettings(ctx, h.admin, in, h.key())
 	saved := decodeCommerce[backoffice.GatewaySettingsView](t, raw, err)
-	if saved.Values["exchange_rate"] != "10.25" || !saved.Active || !saved.AllowWalletTopup {
-		t.Fatal("custom rate or switches not saved")
+	if saved.Values["exchange_rate"] != "" || !saved.Active || !saved.AllowWalletTopup {
+		t.Fatal("retired rate exposed or switches not saved")
 	}
 	edit := saved.GatewaySettingsInput
-	edit.Values = map[string]string{"currency": "IRT"} // older client has no rate
+	edit.Values = map[string]string{"currency": "IRT"} // currency is the only conversion setting
 	raw, err = h.s.SaveGatewaySettings(ctx, h.admin, edit, h.key())
 	updated := decodeCommerce[backoffice.GatewaySettingsView](t, raw, err)
-	if updated.Values["currency"] != "IRT" || updated.Values["exchange_rate"] != "1" {
-		t.Fatal("missing rate default")
+	if updated.Values["currency"] != "IRT" || updated.Values["exchange_rate"] != "" {
+		t.Fatal("unexpected conversion setting")
 	}
 	after, _ := h.repo.Snapshot(ctx)
+	if _, exists := after.Commerce.GatewaySettings[0].Values["exchange_rate"]; exists {
+		t.Fatal("retired rate persisted")
+	}
 	if !reflect.DeepEqual(before.Commerce.Entries, after.Commerce.Entries) || !reflect.DeepEqual(before.Commerce.Settings.Methods, after.Commerce.Settings.Methods) {
 		t.Fatal("settings changed money/public methods")
 	}
 }
 
-func TestInvalidGatewayCurrencyRateDoesNotMutateState(t *testing.T) {
+func TestInvalidGatewayCurrencyDoesNotMutateState(t *testing.T) {
 	h := newCommerceHarness(t)
 	configureGatewayKey(t, h)
 	ctx := context.Background()
 	for _, tc := range []struct{ field, value string }{
-		{"currency", "USD"}, {"exchange_rate", ""}, {"exchange_rate", "0"}, {"exchange_rate", "-10"}, {"exchange_rate", "1e3"}, {"exchange_rate", "1.0000001"}, {"exchange_rate", "1000001"},
+		{"currency", "USD"}, {"currency", ""},
 	} {
 		in := gatewayDraft()
 		in.Values = map[string]string{tc.field: tc.value}
@@ -74,7 +77,17 @@ func TestInvalidGatewayCurrencyRateDoesNotMutateState(t *testing.T) {
 		}
 		after, _ := h.repo.Snapshot(ctx)
 		if !reflect.DeepEqual(before.Commerce, after.Commerce) {
-			t.Fatal("invalid rate mutated state")
+			t.Fatal("invalid currency mutated state")
+		}
+	}
+}
+
+func TestGatewayProviderSchemaHasNoRate(t *testing.T) {
+	for _, provider := range backoffice.GatewayProviders() {
+		for _, field := range provider.Fields {
+			if field.Key == "exchange_rate" {
+				t.Fatal("rate remains editable")
+			}
 		}
 	}
 }

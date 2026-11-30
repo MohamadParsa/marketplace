@@ -70,7 +70,6 @@ func GatewayProviders() []GatewayProvider {
 			{Key: "environment", Label: "محیط پرداخت", Kind: "select", Section: "payment", Default: "sandbox", Options: []GatewayOption{{"sandbox", "آزمایشی (Sandbox)"}, {"production", "واقعی"}}},
 			{Key: "base_url", Label: "آدرس پایه سرویس پرداخت", Kind: "url", Section: "payment", Default: "https://sandbox.zarinpal.com/pg/v4/payment", MaxLength: 2048, Helper: "برای request.json و verify.json؛ با آدرس API حساب فرق دارد و باید متناسب با محیط پرداخت باشد."},
 			{Key: "currency", Label: "واحد مبلغ ارسالی به درگاه", Kind: "select", Section: "payment", Default: string(commerce.SiteCurrency), Options: []GatewayOption{{string(commerce.CurrencyToman), "تومان (IRT)"}, {string(commerce.CurrencyRial), "ریال (IRR)"}}, Helper: "واحد پیش‌فرض سایت تومان است؛ واحد ارسالی به این درگاه را انتخاب کنید."},
-			{Key: "exchange_rate", Label: "ضریب تبدیل مبلغ سایت به مبلغ درگاه", Kind: "decimal", Section: "payment", Default: commerce.SiteCurrency.DefaultGatewayRate(), MaxLength: 14, Helper: "مبلغ سایت به تومان × ضریب تبدیل = مبلغ ارسالی به درگاه؛ تومان به ریال ×۱۰ و تومان به تومان ×۱. تا ۶ رقم اعشار؛ بدون گردکردن پنهان."},
 			{Key: "auto_verify", Label: "آغاز تأیید تراکنش نزد بانک", Kind: "select", Section: "advanced", Default: "false", Options: []GatewayOption{{"false", "با verify سرور چریوا پس از callback (پیش‌فرض)"}, {"true", "خودکار توسط زرین‌پال"}}, Helper: "در حالت پیش‌فرض، verify چریوا تأیید نزد بانک را آغاز می‌کند. حالت خودکار فقط آغاز این کار را به زرین‌پال می‌سپارد؛ نتیجه در چریوا همچنان باید سروری بررسی و یک‌بار ثبت شود."},
 		}}}
 }
@@ -227,9 +226,6 @@ func gatewayNonCredentialValues(provider GatewayProvider, stored map[string]stri
 			}
 		}
 	}
-	if _, exists := values["exchange_rate"]; exists && stored["exchange_rate"] == "" {
-		values["exchange_rate"] = commerce.Currency(values["currency"]).DefaultGatewayRate()
-	}
 	return values
 }
 
@@ -298,9 +294,9 @@ func validateGatewayValues(provider GatewayProvider, in GatewaySettingsInput) (m
 		}
 	}
 	for k, v := range in.Values {
-		// Accept an old form submission without letting a historical global
-		// description become the description of any future payment operation.
-		if k == "description" {
+		// Old clients may send retired settings. Neither the description nor
+		// a custom rate may influence future payments or be stored again.
+		if k == "description" || k == "exchange_rate" {
 			continue
 		}
 		if _, ok := values[k]; !ok {
@@ -322,15 +318,6 @@ func validateGatewayValues(provider GatewayProvider, in GatewaySettingsInput) (m
 	currency := commerce.Currency(values["currency"])
 	if !currency.Valid() {
 		fields["values.currency"] = "واحد ارسالی باید تومان یا ریال باشد."
-	}
-	if _, supplied := in.Values["exchange_rate"]; !supplied {
-		values["exchange_rate"] = currency.DefaultGatewayRate()
-	}
-	rate, rateErr := commerce.NormalizeGatewayRate(normalizeDigits(values["exchange_rate"]))
-	if rateErr != nil {
-		fields["values.exchange_rate"] = "نرخ باید عددی مثبت، حداکثر ۱۰۰۰۰۰۰ و با حداکثر ۶ رقم اعشار باشد."
-	} else {
-		values["exchange_rate"] = rate
 	}
 	if strings.TrimRight(values["api_base_url"], "/") != "https://next.zarinpal.com/api" {
 		fields["values.api_base_url"] = "آدرس رسمی API زرین‌پال معتبر نیست."

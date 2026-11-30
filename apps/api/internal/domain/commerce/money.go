@@ -23,7 +23,7 @@ func ParseToman(s string) (Amount, error) {
 		}
 	}
 	whole, e := strconv.ParseInt(parts[0], 10, 64)
-	if e != nil || whole > int64(MaxAmount)/10 {
+	if e != nil || whole > int64(MaxAmount)/RialPerToman {
 		return 0, ErrAmount
 	}
 	fraction := int64(0)
@@ -33,7 +33,7 @@ func ParseToman(s string) (Amount, error) {
 		}
 		fraction = int64(parts[1][0] - '0')
 	}
-	n := Amount(whole*10 + fraction)
+	n := Amount(whole*RialPerToman + fraction)
 	if n > MaxAmount {
 		return 0, ErrAmount
 	}
@@ -45,10 +45,10 @@ func Toman(n Amount) string {
 		negative = "-"
 		n = -n
 	}
-	if n%10 == 0 {
-		return negative + strconv.FormatInt(int64(n/10), 10)
+	if n%RialPerToman == 0 {
+		return negative + strconv.FormatInt(int64(n/RialPerToman), 10)
 	}
-	return fmt.Sprintf("%s%d.%d", negative, n/10, n%10)
+	return fmt.Sprintf("%s%d.%d", negative, n/RialPerToman, n%RialPerToman)
 }
 func Add(a, b Amount) (Amount, error) {
 	if a < 0 || b < 0 || a > MaxAmount-b {
