@@ -246,7 +246,7 @@ export function SellerCatalogPage() {
       )}
       {editor && (
         <SellerProductEditor
-          product={editor === "new" ? undefined : editor}
+          product={editor === "new" ? undefined : state.products?.find(p=>p.id===editor.id) ?? editor}
           close={() => setEditor(undefined)}
           execute={execute}
         />

@@ -3,7 +3,7 @@ id: FEAT-SREV-03
 title: محدودیت کوپن ادمین بر روش فروش، روش پرداخت/درگاه و فروشگاه
 status: in-review
 owner: eliassarband
-updated: 2026-11-29
+updated: 2026-11-30
 related: [DEL-SREV-001, DOM-SELLER-OFFER-CONTROLS-001]
 approved_by: []
 implementation_status: done

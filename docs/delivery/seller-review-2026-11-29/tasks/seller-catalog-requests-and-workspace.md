@@ -3,7 +3,7 @@ id: FEAT-SREV-01
 title: محصول و تنوع پیشنهادی فروشنده، بررسی ادمین و دو تب کاتالوگ مجاز
 status: in-review
 owner: eliassarband
-updated: 2026-11-29
+updated: 2026-11-30
 related: [DEL-SREV-001, DOM-SELLER-OFFER-CONTROLS-001]
 approved_by: []
 implementation_status: done
