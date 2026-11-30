@@ -36,6 +36,9 @@ func TestGatewayOAuthPostgresRestartEditWithoutMerchantAndPrivateResponses(t *te
 	if err := db.QueryRow(ctx, "SELECT payload FROM review_workspace WHERE singleton").Scan(&payload); err != nil {
 		t.Fatal(err)
 	}
+	if strings.Contains(string(payload), "exchange_rate") {
+		t.Fatal("retired rate persisted")
+	}
 	if strings.Contains(string(payload), secret) {
 		t.Fatal("secret stored in plaintext")
 	}
@@ -51,8 +54,8 @@ func TestGatewayOAuthPostgresRestartEditWithoutMerchantAndPrivateResponses(t *te
 	if len(directory.Items) != 1 || len(directory.Items[0].ConfiguredCredentials) != 2 || strings.Contains(string(read), secret) {
 		t.Fatal("restart lost or exposed OAuth settings")
 	}
-	if directory.Items[0].Values["currency"] != "IRR" || directory.Items[0].Values["exchange_rate"] != "10.25" {
-		t.Fatal("restart lost gateway currency/rate")
+	if directory.Items[0].Values["currency"] != "IRR" || directory.Items[0].Values["exchange_rate"] != "" {
+		t.Fatal("restart lost currency or exposed retired rate")
 	}
 	edit := directory.Items[0].GatewaySettingsInput
 	edit.Name = "اصلاح زنده تنظیمات بدون build"

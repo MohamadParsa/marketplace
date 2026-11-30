@@ -16,7 +16,7 @@ Issue: [#160](https://github.com/MohamadParsa/marketplace/issues/160) · مسئ�
 
 ## مسئله و نتیجه
 
-adapter V4 و ثبت تلاش شامل provider/environment/version، مبلغ/واحد/ضریب/شرح وابسته به عملیات، authority/ref و نتیجه؛ request، redirect، callback و verify سروری با اطلاعات ثابت همان تلاش. نتیجه مالی از query مرورگر گرفته نشود و HTTP بیرونی داخل تراکنش طولانی DB نباشد؛ credential لازم هر عملیات کنترل شود.
+adapter V4 و ثبت تلاش شامل provider/environment/version، مبلغ/واحد/نسبت ثابت تبدیل/شرح وابسته به عملیات، authority/ref و نتیجه؛ request، redirect، callback و verify سروری با اطلاعات ثابت همان تلاش. نتیجه مالی از query مرورگر گرفته نشود و HTTP بیرونی داخل تراکنش طولانی DB نباشد؛ credential لازم هر عملیات کنترل شود.
 
 ## دامنه و منابع
 
