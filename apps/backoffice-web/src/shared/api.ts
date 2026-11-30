@@ -32,14 +32,16 @@ export class ApiError extends Error {
     public code?: string,
   ) {
     super(
-      code === "duplicate_user_contact"
-        ? "شماره موبایل یا ایمیل قبلاً برای حساب دیگری ثبت شده است."
-        : code === "last_administrator"
-          ? "آخرین ادمین فعال را نمی‌توان غیرفعال کرد."
-          : code === "invalid_reauthentication"
-            ? "کد تأیید معتبر نیست یا منقضی شده است."
-            : (messages[status] ??
-              "ارتباط با سرور برقرار نشد. دوباره تلاش کنید."),
+      code === "invalid_credentials"
+        ? "شماره موبایل، ایمیل یا رمز عبور درست نیست."
+        : code === "duplicate_user_contact"
+          ? "شماره موبایل یا ایمیل قبلاً برای حساب دیگری ثبت شده است."
+          : code === "last_administrator"
+            ? "آخرین ادمین فعال را نمی‌توان غیرفعال کرد."
+            : code === "invalid_reauthentication"
+              ? "کد تأیید معتبر نیست یا منقضی شده است."
+              : (messages[status] ??
+                "ارتباط با سرور برقرار نشد. دوباره تلاش کنید."),
     );
   }
 }
