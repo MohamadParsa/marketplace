@@ -3,7 +3,7 @@ id: DOM-PAYMENTS-001
 title: پرداخت، کیف پول و بازپرداخت
 status: in-review
 owner: product-owner
-updated: 2026-11-28
+updated: 2026-11-30
 related: []
 approved_by: []
 ---

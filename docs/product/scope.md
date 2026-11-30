@@ -3,7 +3,7 @@ id: PROD-SCOPE-001
 title: دامنه محصول
 status: in-review
 owner: product-owner
-updated: 2026-11-27
+updated: 2026-11-30
 related: []
 approved_by: []
 ---
