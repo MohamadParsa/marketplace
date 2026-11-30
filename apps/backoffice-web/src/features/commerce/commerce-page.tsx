@@ -1419,10 +1419,12 @@ function SettingsForm({
 }
 
 export function SellerCheckoutPage({ token }: { token: string }) {
+  const { state } = useWorkspace();
   const [selectedOrder,setSelectedOrder] = useState<string | null>(null);
   const [rows, setRows] = useState<
       | {
           id: string;
+          purchase_number: string;
           store_id: string;
           city: string;
           status: string;
@@ -1470,6 +1472,7 @@ export function SellerCheckoutPage({ token }: { token: string }) {
           rows.map((o) => (
             <article key={o.id} className="seller-order-card">
               <div>
+                <h2>سفارش {o.purchase_number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)]) || "قدیمی"} · {state.stores?.find(store=>store.id===o.store_id)?.name || "فروشگاه مجاز"}</h2>
                 <b>
                   {o.city} · {o.shipping_method}
                 </b>
@@ -1495,7 +1498,7 @@ export function SellerCheckoutPage({ token }: { token: string }) {
                 <Button onClick={() => setSelectedOrder(current => current === o.id ? null : o.id)}>{selectedOrder === o.id ? "بستن عملیات" : "مشاهده و عملیات سفارش"}</Button>
                 {o.items.map((i, index) => (
                   <p key={index}>
-                    {i.name} · تعداد {i.quantity} · {money(i.unit_price_toman)}
+                    {i.name} · تعداد {i.quantity.toLocaleString("fa-IR")} · {money(i.unit_price_toman)}
                   </p>
                 ))}
               </div>

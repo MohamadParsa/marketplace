@@ -3,7 +3,7 @@
   "date": "2026-11-29",
   "parent_issue": 187,
   "planning_status": "registered",
-  "implementation_status": "in-progress",
+  "implementation_status": "done",
   "execution_authorized": true,
   "tasks": [
     {
@@ -141,14 +141,16 @@
       "issue": 195,
       "title": "بازتولید و رفع ناهماهنگی گذرای سبد و خلاصهٔ checkout",
       "file": "tasks/cart-checkout-consistency-investigation.md",
-      "state": "open",
+      "state": "closed",
       "assignee": "eliassarband",
       "execution_authorized": true,
       "findings": [
         "F14"
       ],
       "dependencies": [],
-      "implementation_status": "implemented"
+      "implementation_status": "done",
+      "pull_request": 205,
+      "merge_commit": "b6fcd3f6dbc289f725de0ec0bcf6141896242065"
     },
     {
       "id": "CV-SREV-09",
@@ -156,7 +158,7 @@
       "issue": 196,
       "title": "پذیرش نهایی و راهنمای کامل تصویری فروشنده و ادمین",
       "file": "tasks/final-end-user-acceptance-and-illustrated-guides.md",
-      "state": "open",
+      "state": "closed",
       "assignee": "eliassarband",
       "execution_authorized": true,
       "findings": [],
@@ -169,7 +171,9 @@
         193,
         194,
         195
-      ]
+      ],
+      "implementation_status": "done",
+      "verification": "issue-196-verification.md"
     }
   ]
 }

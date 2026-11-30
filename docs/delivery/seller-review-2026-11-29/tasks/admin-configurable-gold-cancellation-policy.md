@@ -3,7 +3,7 @@ id: FEAT-SREV-05
 title: سیاست اختیاری کنسلی طلا با پیش‌فرض دسته و تغییر محصول/تنوع
 status: in-review
 owner: eliassarband
-updated: 2026-11-29
+updated: 2026-11-30
 related: [DEL-SREV-001, DOM-SELLER-OFFER-CONTROLS-001]
 approved_by: []
 implementation_status: done

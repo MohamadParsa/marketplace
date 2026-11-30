@@ -3,7 +3,7 @@ id: FEAT-SREV-02
 title: تلورانس عمومی قیمت و تخفیف فروشنده با گردش تأیید ادمین
 status: in-review
 owner: eliassarband
-updated: 2026-11-29
+updated: 2026-11-30
 related: [DEL-SREV-001, DOM-SELLER-OFFER-CONTROLS-001]
 approved_by: []
 implementation_status: done
