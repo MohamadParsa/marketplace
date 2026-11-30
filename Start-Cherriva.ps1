@@ -82,8 +82,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Review database migrations failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'API build failed.' }
 $env:APP_ENV = 'test'
 $env:BIND_HOST = '127.0.0.1'
-$env:SMS_IR_API_KEY = ''
-$env:SMS_IR_TEMPLATE_ID = ''
+$env:SMS_IR_API_KEY = 'CLo3GicRDFOw8pjG1zduRVPvbOXjxCic8zN5U9hM7DLXsqso'
+$env:SMS_IR_TEMPLATE_ID = '544884'
 foreach ($surface in @(@{Name='backoffice';App='backoffice-web';Port='8098'},@{Name='storefront';App='storefront-web';Port='5197'})) {
     $env:PORT = $surface.Port
     $env:WEB_SURFACE = $surface.Name
