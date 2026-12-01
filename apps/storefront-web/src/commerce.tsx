@@ -52,6 +52,7 @@ const errors: Record<string, string> = {
   coupon_not_eligible:
     "این کد تخفیف برای مبلغ، کالاها، تاریخ یا سهمیه این خرید معتبر نیست.",
   invalid_request: "اطلاعات واردشده معتبر نیست.",
+  sales_restricted: "امکان خرید و شارژ کیف پول موقتاً محدود است.",
   invalid_receipt: "تصویر رسید معتبر نیست؛ PNG، JPEG یا WebP انتخاب کنید.",
   receipt_too_large: "حجم رسید باید حداکثر ۲ مگابایت باشد.",
 };
@@ -59,9 +60,10 @@ export class CommerceError extends Error {
   constructor(
     public status: number,
     public code: string,
+    message?: string,
   ) {
     super(
-      errors[code] ??
+      (code === "sales_restricted" && message ? message : errors[code]) ??
         (status === 429
           ? "تعداد تلاش زیاد است؛ کمی بعد دوباره تلاش کنید."
           : "ارتباط برقرار نشد؛ دوباره تلاش کنید."),
@@ -101,7 +103,7 @@ export async function call<T>(
     const value = await response.json().catch(() => ({}));
     if (response.status === 401 && token)
       dispatchEvent(new Event("cherriva:logout"));
-    throw new CommerceError(response.status, value.code ?? "unknown");
+    throw new CommerceError(response.status, value.code ?? "unknown", value.message);
   }
   if (response.status === 204) return undefined as T;
   return response.json();

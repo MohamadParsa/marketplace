@@ -44,6 +44,9 @@ type IntegrationSettingsView struct {
 }
 
 func integrationAdmin(w Workspace, a identity.User) error {
+	if a.Surface != identity.SurfaceBackoffice {
+		return ErrForbidden
+	}
 	a, e := currentActor(w, a)
 	if e != nil || a.Role != identity.RoleSuperAdmin {
 		return ErrForbidden

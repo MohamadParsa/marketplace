@@ -32,6 +32,9 @@ type MessageView struct {
 }
 
 func (s *Service) ReadMessages(ctx context.Context, a identity.User) ([]MessageView, error) {
+	if a.Surface != identity.SurfaceBackoffice {
+		return nil, ErrForbidden
+	}
 	w, e := s.repository.Snapshot(ctx)
 	if e != nil {
 		return nil, e

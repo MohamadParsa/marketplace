@@ -23,6 +23,7 @@ import { BusyRegion, LoadingPlaceholder } from "./busy-region";
 import { ToggleSwitch } from "./toggle-switch";
 import { ChoiceGroup } from "./choice-group";
 import { PurchaseControl } from "./purchase-control";
+import { PurchaseAccessContext, usePurchaseAccess, usePurchaseAccessStatus } from "./purchase-access";
 import {
   useCallback,
   useEffect,
@@ -109,10 +110,14 @@ function Feedback({ action }: { action: ReturnType<typeof useAction> }) {
 export function CommerceShell({
   title,
   children,
+  checkPurchaseAccess = false,
 }: {
   title: string;
   children: ReactNode;
+  checkPurchaseAccess?: boolean;
 }) {
+  const { token } = useCommerce();
+  const purchaseAccess = usePurchaseAccessStatus(checkPurchaseAccess, token);
   useEffect(() => {
     document.title = title + " | Cherriva";
     scrollTo(0, 0);
@@ -134,7 +139,12 @@ export function CommerceShell({
           <span>{title}</span>
         </nav>
         <h1>{title}</h1>
-        {children}
+        {purchaseAccess?.allowed === false && (
+          <p className="buy-error" role="status">{purchaseAccess.message}</p>
+        )}
+        <PurchaseAccessContext.Provider value={purchaseAccess}>
+          {children}
+        </PurchaseAccessContext.Provider>
       </main>
       <SiteFooter categories={[]} />
     </div>
@@ -495,7 +505,7 @@ export function CartPage() {
     setNewOffer("");
   };
   return (
-    <CommerceShell title="سبد خرید">
+    <CommerceShell title="سبد خرید" checkPurchaseAccess>
       <BusyRegion busy={action.busy}>
         <div className="buy-layout">
           <section>
@@ -866,12 +876,13 @@ export function AddressBook({
 export function CheckoutPage() {
   const { token } = useCommerce();
   return (
-    <CommerceShell title="تکمیل خرید">
+    <CommerceShell title="تکمیل خرید" checkPurchaseAccess>
       <RequireLogin>{token && <CheckoutForm />}</RequireLogin>
     </CommerceShell>
   );
 }
 function CheckoutForm() {
+  const purchaseAccess = usePurchaseAccess();
   const { token, cart, cartBusy, cartError, refreshCart, prepareCheckout, currentCart, config } = useCommerce(),
     action = useAction();
   const [prepare, setPrepare] = useState<Prepare | null>(null),
@@ -1413,7 +1424,7 @@ function CheckoutForm() {
                         </label>
                         <button
                           className="buy-primary"
-                          disabled={action.busy || !consent || !cartReady || !quoteReady}
+                          disabled={action.busy || !consent || !cartReady || !quoteReady || purchaseAccess?.allowed === false}
                           onClick={() =>
                             void action.run(async (key) => {
                               checkedQuote(quote);
@@ -1591,7 +1602,7 @@ export function PurchaseStatus({ purchase: p, showCreditSources = true }: { purc
 export function OrderPage({ id }: { id?: string }) {
   const { token } = useCommerce();
   return (
-    <CommerceShell title={id ? "جزئیات سفارش" : "سفارش‌های من"}>
+    <CommerceShell title={id ? "جزئیات سفارش" : "سفارش‌های من"} checkPurchaseAccess={Boolean(id)}>
       <RequireLogin>{token && <OrderContent id={id} />}</RequireLogin>
     </CommerceShell>
   );
@@ -1960,11 +1971,13 @@ export function DepositForm({
   defaultAmount?: string;
   onDone: () => Promise<void>;
 }) {
+  const purchaseAccess = usePurchaseAccess();
   const { token, config } = useCommerce(),
     action = useAction(),
     [method, setMethod] = useState(methods[0]?.id ?? ""),
     [depositDate,setDepositDate]=useState(tehranCapacityDate);
   const chosen = methods.find((m) => m.id === method);
+  if (purchaseAccess?.allowed === false) return null;
   return (
     <BusyRegion busy={action.busy}>
       <form
@@ -2054,12 +2067,13 @@ export function WalletPage() {
   const { token } = useCommerce();
   const transactions=new URLSearchParams(location.search).get("view")==="transactions";
   return (
-    <CommerceShell title={transactions?"تراکنش‌های کیف پول":"کیف پول"}>
+    <CommerceShell title={transactions?"تراکنش‌های کیف پول":"کیف پول"} checkPurchaseAccess={!transactions}>
       <RequireLogin>{token && (transactions?<WalletTransactions/>:<WalletContent />)}</RequireLogin>
     </CommerceShell>
   );
 }
 function WalletContent() {
+  const purchaseAccess = usePurchaseAccess();
   const { token } = useCommerce(),
     action = useAction(),
     [wallet, setWallet] = useState<Wallet | null>(null),
@@ -2111,7 +2125,7 @@ function WalletContent() {
                 <a className="buy-secondary" href="/wallet?view=transactions">مشاهده تراکنش‌ها</a>
                 <button
                   onClick={() => setTopup(true)}
-                  disabled={!wallet.funding_methods.length}
+                  disabled={!wallet.funding_methods.length || purchaseAccess?.allowed === false}
                 >
                   شارژ کیف پول
                 </button>
@@ -2187,7 +2201,7 @@ function WalletContent() {
                 <p>درخواستی ثبت نشده است.</p>
               )}
             </section>
-            {topup && (
+            {topup && purchaseAccess?.allowed !== false && (
               <Modal title="شارژ کیف پول" onClose={() => setTopup(false)}>
                 <DepositForm
                   methods={wallet.funding_methods}

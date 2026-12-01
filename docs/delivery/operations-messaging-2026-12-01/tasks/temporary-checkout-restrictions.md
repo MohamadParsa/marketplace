@@ -7,7 +7,7 @@ updated: 2026-12-01
 related: [DEL-OPS-20261201]
 approved_by: []
 execution_authorized: true
-implementation_status: todo
+implementation_status: implemented
 ---
 
 # CV-OPS-03 — توقف موقت خرید و شارژ کیف پول یا محدودکردن خرید به نقش‌های منتخب
@@ -27,3 +27,5 @@ Issue: [#210](https://github.com/MohamadParsa/marketplace/issues/210)
 مستقل؛ قواعد فعلی نقش/سفارش/حریم خصوصی محفوظ‌اند.
 
 تست متناسب، مستندات، commit/push و ادغام main؛ کامنت نتیجه و شواهد در Issue و سپس بستن. پیاده‌سازی از فعال‌سازی واقعی و deploy جدا گزارش می‌شود.
+
+[شاهد اجرا و مسیر تنظیمات](../issue-210-verification.md).

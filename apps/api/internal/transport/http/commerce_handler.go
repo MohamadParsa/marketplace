@@ -34,6 +34,11 @@ func NewCommerceHandler(s *backoffice.Service, a *auth.Service) *CommerceHandler
 	return &CommerceHandler{service: s, auth: a, guestLimits: map[string]guestLimit{}}
 }
 func commerceError(w http.ResponseWriter, e error) {
+	var sales *backoffice.SalesRestrictionError
+	if errors.As(e, &sales) {
+		writeJSON(w, 403, map[string]any{"code": "sales_restricted", "message": sales.Message})
+		return
+	}
 	var gatewayFields *backoffice.GatewayFieldError
 	if errors.As(e, &gatewayFields) {
 		writeJSON(w, 400, map[string]any{"code": "invalid_gateway_settings", "fields": gatewayFields.Fields})

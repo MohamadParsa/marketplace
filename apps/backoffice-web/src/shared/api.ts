@@ -32,7 +32,9 @@ export class ApiError extends Error {
     public code?: string,
   ) {
     super(
-      code === "invalid_credentials"
+      code === "sales_restricted"
+        ? "امکان خرید برای این مشتری موقتاً محدود است؛ تنظیم کنترل فروش را بررسی کنید."
+        : code === "invalid_credentials"
         ? "شماره موبایل، ایمیل یا رمز عبور درست نیست."
         : code === "duplicate_user_contact"
           ? "شماره موبایل یا ایمیل قبلاً برای حساب دیگری ثبت شده است."

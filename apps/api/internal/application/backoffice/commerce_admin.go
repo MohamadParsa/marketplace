@@ -248,6 +248,9 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 	if p.Status == "cancelled" {
 		return nil, ErrConflict
 	}
+	if e := requirePurchaseAccess(*w, p.UserID); e != nil {
+		return nil, e
+	}
 	q := findQuote(c, p.QuoteID)
 	if q == nil {
 		return nil, ErrConflict
