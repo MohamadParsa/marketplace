@@ -7,7 +7,7 @@ updated: 2026-12-01
 related: [DEL-OPS-20261201]
 approved_by: []
 execution_authorized: true
-implementation_status: implemented
+implementation_status: done
 ---
 
 # CV-OPS-03 — توقف موقت خرید و شارژ کیف پول یا محدودکردن خرید به نقش‌های منتخب

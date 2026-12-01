@@ -2,12 +2,12 @@
 
 درخواست و پاسخ‌های مالک در همین گفتگو مجوز اجراست؛ وضعیت اسناد in-review و وضعیت پیاده‌سازی هر تسک جدا ثبت می‌شود.
 
-| تسک | کار | وابستگی |
-| --- | --- | --- |
-| [#208](https://github.com/MohamadParsa/marketplace/issues/208) | [صف پایدار پیام‌های غیر OTP، ورکر زمان‌بندی‌شده و سه retry پیام‌ها](tasks/durable-message-queue-and-retries.md) | مستقل |
-| [#209](https://github.com/MohamadParsa/marketplace/issues/209) | [اعلان رویدادهای خرید و عملیات در گروه بله با تنظیمات ادمین](tasks/bale-team-event-notifications.md) | CV-OPS-01 |
-| [#210](https://github.com/MohamadParsa/marketplace/issues/210) | [توقف موقت خرید و شارژ کیف پول یا محدودکردن خرید به نقش‌های منتخب](tasks/temporary-checkout-restrictions.md) | مستقل |
-| [#211](https://github.com/MohamadParsa/marketplace/issues/211) | [تنظیمات نقشه نشان در پنل و راهنمای تهیه سرویس وب و تبدیل مختصات به نشانی](tasks/neshan-runtime-settings-and-activation-guide.md) | مستقل |
+| تسک | کار | وابستگی | PR ادغام‌شده |
+| --- | --- | --- | --- |
+| [#208](https://github.com/MohamadParsa/marketplace/issues/208) | [صف پایدار پیام‌های غیر OTP، ورکر زمان‌بندی‌شده و سه retry پیام‌ها](tasks/durable-message-queue-and-retries.md) | مستقل | [#212](https://github.com/MohamadParsa/marketplace/pull/212) |
+| [#209](https://github.com/MohamadParsa/marketplace/issues/209) | [اعلان رویدادهای خرید و عملیات در گروه بله با تنظیمات ادمین](tasks/bale-team-event-notifications.md) | CV-OPS-01 | [#213](https://github.com/MohamadParsa/marketplace/pull/213) |
+| [#210](https://github.com/MohamadParsa/marketplace/issues/210) | [توقف موقت خرید و شارژ کیف پول یا محدودکردن خرید به نقش‌های منتخب](tasks/temporary-checkout-restrictions.md) | مستقل | [#214](https://github.com/MohamadParsa/marketplace/pull/214) |
+| [#211](https://github.com/MohamadParsa/marketplace/issues/211) | [تنظیمات نقشه نشان در پنل و راهنمای تهیه سرویس وب و تبدیل مختصات به نشانی](tasks/neshan-runtime-settings-and-activation-guide.md) | مستقل | [#215](https://github.com/MohamadParsa/marketplace/pull/215) |
 
 ## یافته‌های بررسی و تصمیم‌های مالک
 
@@ -27,4 +27,4 @@
 
 [فهرست ماشین‌خوان](task-index.json) · [شاهد صف پیام‌ها](issue-208-verification.md) · [شاهد بله](issue-209-verification.md) · [شاهد کنترل فروش](issue-210-verification.md) · [شاهد تنظیمات نشان](issue-211-verification.md).
 
-وضعیت ادغام و بستن هر تسک در GitHub ثبت می‌شود. حساب و کلید واقعی بله و نشان خارج از آزمون این بسته‌اند.
+هر چهار تسک پس از موفقیت شش بررسی CI هر PR در `main` ادغام شدند و کامنت شواهد در ایشوها ثبت شد. هنگام ادغام سه PR اخیر، workflowهای انتشار API و بک‌آفیس موقتاً غیرفعال بودند و پس از ادغام دوباره فعال شدند. برای سه کامیت ادغام اخیر اجرای انتشار در GitHub ثبت نشد. حساب و کلید واقعی بله و نشان خارج از آزمون این بسته‌اند.

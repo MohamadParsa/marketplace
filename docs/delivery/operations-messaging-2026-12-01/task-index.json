@@ -28,9 +28,10 @@
       ],
       "number": 209,
       "url": "https://github.com/MohamadParsa/marketplace/issues/209",
-      "implementation_status": "implemented",
-      "state": "open",
-      "verification": "issue-209-verification.md"
+      "implementation_status": "done",
+      "state": "closed",
+      "verification": "issue-209-verification.md",
+      "merge": "efba160fc0eec87be84f49a30f5546db8cb376dd"
     },
     {
       "code": "CV-OPS-03",
@@ -40,9 +41,10 @@
       "deps": [],
       "number": 210,
       "url": "https://github.com/MohamadParsa/marketplace/issues/210",
-      "implementation_status": "implemented",
-      "state": "open",
-      "verification": "issue-210-verification.md"
+      "implementation_status": "done",
+      "state": "closed",
+      "verification": "issue-210-verification.md",
+      "merge": "2ca74e3aa3e7c36db8fbf5fb2e4f8a39cda9e6c1"
     },
     {
       "code": "CV-OPS-04",
@@ -52,9 +54,10 @@
       "deps": [],
       "number": 211,
       "url": "https://github.com/MohamadParsa/marketplace/issues/211",
-      "implementation_status": "implemented",
-      "state": "open",
-      "verification": "issue-211-verification.md"
+      "implementation_status": "done",
+      "state": "closed",
+      "verification": "issue-211-verification.md",
+      "merge": "1d99a2152722282d106be3bb1c914fcb326e6e13"
     }
   ]
 }
