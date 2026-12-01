@@ -47,7 +47,14 @@ func TestAddressMapAuthenticationGeographyFailureAndBudget(t *testing.T) {
 		t.Fatal(e)
 	}
 	fake := &fakeReverse{result: neshan.Result{Address: "نشانی ساختگی", Province: "استان تهران", City: "تهران"}}
-	h := httptransport.NewAddressMapHandler(backoffice.NewService(repo, authmemory.Clock{}, authmemory.Random{}), a, "fake-web-key", fake, 4)
+	service := backoffice.NewService(repo, authmemory.Clock{}, authmemory.Random{})
+	service.ConfigureAddressMap("fake-web-key", "fake-service-key", 4)
+	h := httptransport.NewAddressMapHandler(service, a, func(key string) httptransport.ReverseGeocoder {
+		if key != "fake-service-key" {
+			t.Fatal("wrong reverse geocoding credentials")
+		}
+		return fake
+	})
 	call := func(method, token, body string, status int) map[string]any {
 		t.Helper()
 		r := httptest.NewRequest(method, "/storefront/account/address-map/reverse", bytes.NewBufferString(body))
@@ -87,10 +94,15 @@ func TestAddressMapAuthenticationGeographyFailureAndBudget(t *testing.T) {
 	if out["code"] != "map_provider_unavailable" {
 		t.Fatal(out)
 	}
-	call("POST", session.Token, `{"latitude":35,"longitude":51}`, 503)
+	if err := repo.Update(ctx, func(w *backoffice.Workspace) error {
+		w.Commerce.AddressMapSettings = &commerce.AddressMapSettings{Enabled: true, DailyLimit: 3}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	call("POST", session.Token, `{"latitude":35,"longitude":51}`, 429)
-	if fake.calls != 4 {
-		t.Fatal("budget not enforced")
+	if fake.calls != 3 {
+		t.Fatal("updated budget was not applied to the existing count")
 	}
 	repo.Update(ctx, func(w *backoffice.Workspace) error {
 		for i := range w.Users {

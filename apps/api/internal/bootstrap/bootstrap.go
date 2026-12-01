@@ -88,11 +88,10 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	router.CustomerAccount = httptransport.NewCustomerAccountHandler(customer.NewAccounts(repository), service)
 	router.ProductQA = httptransport.NewProductQAHandler(workspace, service)
 	router.Commerce = httptransport.NewCommerceHandler(workspace, service)
-	var reverse httptransport.ReverseGeocoder
-	if cfg.NeshanServiceKey != "" {
-		reverse = neshan.New(cfg.NeshanServiceKey)
-	}
-	router.AddressMap = httptransport.NewAddressMapHandler(workspace, service, cfg.NeshanWebKey, reverse, cfg.AddressMapDailyLimit)
+	workspace.ConfigureAddressMap(cfg.NeshanWebKey, cfg.NeshanServiceKey, cfg.AddressMapDailyLimit)
+	router.AddressMap = httptransport.NewAddressMapHandler(workspace, service, func(key string) httptransport.ReverseGeocoder {
+		return neshan.New(key)
+	})
 	next := httptransport.NewRouter(router)
 	var expiryMu sync.Mutex
 	var lastExpiry time.Time

@@ -15,6 +15,7 @@ const MaxAmount Amount = 9000000000000000
 const ReservationMinutes = 30
 
 type State struct {
+	AddressMapSettings   *AddressMapSettings   `json:"address_map_settings,omitempty"`
 	PurchasePolicy       *PurchasePolicy       `json:"purchase_policy,omitempty"`
 	Integrations         *Integrations         `json:"integrations,omitempty"`
 	Messages             []Message             `json:"messages,omitempty"`

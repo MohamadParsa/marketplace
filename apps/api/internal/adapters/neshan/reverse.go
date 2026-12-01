@@ -17,6 +17,10 @@ import (
 
 var ErrUnavailable = errors.New("map_provider_unavailable")
 
+var defaultClient = &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}}
+
 type Result struct {
 	Address  string `json:"formatted_address"`
 	Province string `json:"state"`
@@ -33,7 +37,7 @@ func New(key string) *Reverse { return NewWithEndpoint(key, "https://api.neshan.
 // Endpoint override is dependency injection for isolated tests; never a request parameter.
 func NewWithEndpoint(key, endpoint string, client *http.Client) *Reverse {
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		client = defaultClient
 	}
 	return &Reverse{key: key, endpoint: endpoint, client: client}
 }

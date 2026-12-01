@@ -25,6 +25,7 @@ type Service struct {
 	gatewayCipher        cipher.AEAD
 	gatewayPublicBaseURL string
 	gatewayLocalCallback bool
+	addressMapEnv        AddressMapRuntime
 }
 
 func NewService(repository Repository, clock Clock, identifiers Identifier) *Service {
