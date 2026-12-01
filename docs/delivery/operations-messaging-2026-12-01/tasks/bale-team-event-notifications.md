@@ -7,7 +7,7 @@ updated: 2026-12-01
 related: [DEL-OPS-20261201]
 approved_by: []
 execution_authorized: true
-implementation_status: todo
+implementation_status: implemented-awaiting-ci
 ---
 
 # CV-OPS-02 — اعلان رویدادهای خرید و عملیات در گروه بله با تنظیمات ادمین
@@ -27,3 +27,6 @@ Issue: [#209](https://github.com/MohamadParsa/marketplace/issues/209)
 CV-OPS-01
 
 تست متناسب، مستندات، commit/push و ادغام main؛ کامنت نتیجه و شواهد در Issue و سپس بستن. پیاده‌سازی از فعال‌سازی واقعی و deploy جدا گزارش می‌شود.
+
+
+[شاهد اجرا](../issue-209-verification.md) · [راهنمای تنظیم گروه](../bale-setup-guide.md).

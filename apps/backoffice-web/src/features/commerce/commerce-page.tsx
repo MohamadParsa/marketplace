@@ -1,3 +1,4 @@
+import {IntegrationSettingsPanel} from "./integration-settings-panel";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { PaymentGatewaySettings } from "./payment-gateway-settings";
 import { normalizeTransferReference, transferReferenceError } from "../../../../../packages/commerce-client/transfer-reference";
@@ -1129,6 +1130,7 @@ function SettingsForm({
         onChange={onTabChange}
         disabled={busy}
         panels={[
+          {id:"integrations",label:"ارتباطات و سرویس‌ها",content:<IntegrationSettingsPanel token={token}/>},
           {
             id: "geography",
             label: "استان‌ها و شهرها",

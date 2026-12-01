@@ -52,6 +52,9 @@ func (s *Service) ReadMessages(ctx context.Context, a identity.User) ([]MessageV
 }
 func messageEventIDs(w Workspace) map[string]bool {
 	ids := map[string]bool{}
+	for _, c := range w.Cases {
+		ids["case:"+c.ID] = true
+	}
 	if w.Commerce != nil {
 		for _, p := range w.Commerce.Purchases {
 			for _, e := range p.Events {
@@ -77,11 +80,19 @@ func enqueueCommerceMessages(w *Workspace, before map[string]bool, now time.Time
 	if c == nil {
 		return
 	}
+	enqueueCaseMessages(w, before, now)
 	for _, p := range c.Purchases {
 		for _, event := range p.Events {
 			if event.ID == "" || before[event.ID] {
 				continue
 			}
+			storeID := ""
+			for _, o := range w.Orders {
+				if o.ID == event.OrderID {
+					storeID = o.StoreID
+				}
+			}
+			enqueueBaleEvent(w, p, event.ID, event.Action, storeID, now)
 			if event.Action != "order.paid" && event.Action != "fulfillment.ship" {
 				continue
 			}
@@ -187,7 +198,7 @@ func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender
 		result := sender.Deliver(sendCtx, *chosen)
 		cancel()
 		outcome := result.Outcome
-		if outcome != "accepted" && outcome != "temporary" && outcome != "permanent" && outcome != "blocked" {
+		if outcome != "accepted" && outcome != "temporary" && outcome != "permanent" && outcome != "blocked" && outcome != "cancelled" {
 			outcome = "unknown"
 		}
 		var sendErr error
@@ -207,6 +218,9 @@ func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender
 				m.History = append(m.History, commerce.MessageAttempt{At: s.clock.Now(), Outcome: outcome, ProviderID: result.ProviderID})
 				m.Lease = ""
 				m.Status = outcome
+				if outcome == "cancelled" {
+					m.Attempts--
+				}
 				if outcome == "accepted" {
 					m.Status = "sent"
 				}
