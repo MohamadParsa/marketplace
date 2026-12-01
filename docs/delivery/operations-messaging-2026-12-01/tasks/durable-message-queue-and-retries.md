@@ -7,7 +7,7 @@ updated: 2026-12-01
 related: [DEL-OPS-20261201]
 approved_by: []
 execution_authorized: true
-implementation_status: todo
+implementation_status: implemented-awaiting-ci
 ---
 
 # CV-OPS-01 — صف پایدار پیام‌های غیر OTP، ورکر زمان‌بندی‌شده و سه retry پیام‌ها
@@ -29,3 +29,6 @@ Issue: [#208](https://github.com/MohamadParsa/marketplace/issues/208)
 مستقل؛ قواعد فعلی نقش/سفارش/حریم خصوصی محفوظ‌اند.
 
 تست متناسب، مستندات، commit/push و ادغام main؛ کامنت نتیجه و شواهد در Issue و سپس بستن. پیاده‌سازی از فعال‌سازی واقعی و deploy جدا گزارش می‌شود.
+
+
+[شاهد بررسی محلی](../issue-208-verification.md) · [راهنمای worker و تنظیم محیط](../message-worker-guide.md).

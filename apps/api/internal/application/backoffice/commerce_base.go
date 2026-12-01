@@ -107,6 +107,7 @@ func (s *Service) mutateCommerce(ctx context.Context, scope, key string, input a
 				return nil
 			}
 		}
+		messageBefore := messageEventIDs(*w)
 		out, e := apply(w, id, s.clock.Now())
 		if e != nil {
 			return e
@@ -118,6 +119,7 @@ func (s *Service) mutateCommerce(ctx context.Context, scope, key string, input a
 		if len(result) > 128*1024 {
 			return ErrInvalid
 		}
+		enqueueCommerceMessages(w, messageBefore, s.clock.Now())
 		c.Operations = append(c.Operations, commerce.Operation{Scope: scope, Key: key, Fingerprint: fingerprint, Result: result, At: s.clock.Now()})
 		return nil
 	})

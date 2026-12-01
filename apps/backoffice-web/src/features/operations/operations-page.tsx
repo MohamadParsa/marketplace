@@ -1,3 +1,4 @@
+import {MessageDeliveryPanel} from "./message-delivery-panel";
 import { TextField } from "@mui/material";
 import { FilterPanel } from "../../shared/filter-panel";
 import { useState } from "react";
@@ -370,44 +371,7 @@ export function OperationsPage({
               />
             </>
           )}
-          {section === "notifications" && (
-            <DataTable
-              searchable={false}
-              rows={filter(state.notifications ?? [])}
-              columns={[
-                { title: "رخداد", render: (n) => <b>{n.event}</b> },
-                { title: "گیرنده", render: (n) => n.recipient },
-                {
-                  title: "نتیجه آزمون",
-                  render: (n) => <Status value={n.status} />,
-                },
-                {
-                  title: "تلاش مجدد",
-                  render: (n) => `${number(n.retries)} / ۳`,
-                },
-                {
-                  title: "عملیات",
-                  render: (n) => (
-                    <Button
-                      disabled={
-                        !can("notification.retry") ||
-                        n.retries >= 3 ||
-                        n.status === "success"
-                      }
-                      onClick={() =>
-                        open("تلاش مجدد اعلان آزمایشی", {
-                          action: "notification.retry",
-                          target: n.id,
-                        })
-                      }
-                    >
-                      تلاش مجدد
-                    </Button>
-                  ),
-                },
-              ]}
-            />
-          )}
+          {section === "notifications" && <MessageDeliveryPanel search={search} />}
           {section === "reports" && (
             <DataTable
               searchable={false}

@@ -22,15 +22,16 @@ type Config struct {
 	PublicCacheEnabled                                                         bool
 	CacheWarmupEnabled                                                         bool
 
-	DatabaseURL       string
-	WebRoot           string
-	WebSurface        string
-	Address           string
-	Environment       string
-	ReviewDatabaseURL string
-	SMSIRAPIKey       string
-	SMSIRTemplateID   int32
-	SMSIROTPParameter string
+	DatabaseURL            string
+	WebRoot                string
+	WebSurface             string
+	Address                string
+	Environment            string
+	ReviewDatabaseURL      string
+	SMSIRTransactionalLine int64
+	SMSIRAPIKey            string
+	SMSIRTemplateID        int32
+	SMSIROTPParameter      string
 }
 
 func (c Config) HasSMSIROTP() bool {
@@ -62,34 +63,36 @@ func Load() Config {
 	if dailyLimit < 1 || dailyLimit > 100000 {
 		dailyLimit = 1000
 	}
+	line, _ := strconv.ParseInt(os.Getenv("SMS_IR_TRANSACTIONAL_LINE"), 10, 64)
 	return Config{
-		OperationLogDir:       logDir,
-		LogRetentionDays:      logNumber("LOG_RETENTION_DAYS", 7, 3650),
-		BehaviorRetentionDays: logNumber("LOG_BEHAVIOR_RETENTION_DAYS", 30, 3650),
-		LogMaxMB:              logNumber("LOG_MAX_MB", 500, 100000),
-		LogFileMB:             logNumber("LOG_FILE_MB", 8, 1000),
-		LogQueueSize:          logNumber("LOG_QUEUE_SIZE", 1024, 65536),
-		PaymentPublicBaseURL:  os.Getenv("PAYMENT_PUBLIC_BASE_URL"),
-		PaymentGatewayKey:     os.Getenv("PAYMENT_GATEWAY_ENCRYPTION_KEY"),
-		NeshanWebKey:          os.Getenv("NESHAN_WEB_KEY"),
-		NeshanServiceKey:      os.Getenv("NESHAN_SERVICE_KEY"),
-		AddressMapDailyLimit:  dailyLimit,
-		CacheHomeTTL:          cacheTTL("CACHE_HOME_TTL_SECONDS", 300),
-		CacheProductTTL:       cacheTTL("CACHE_PRODUCT_TTL_SECONDS", 600),
-		CacheListingTTL:       cacheTTL("CACHE_LISTING_TTL_SECONDS", 60),
-		CacheSuggestionsTTL:   cacheTTL("CACHE_SUGGESTIONS_TTL_SECONDS", 30),
-		RedisURL:              os.Getenv("REDIS_URL"),
-		PublicCacheEnabled:    os.Getenv("PUBLIC_CACHE_ENABLED") == "true",
-		CacheWarmupEnabled:    os.Getenv("CACHE_WARMUP_ENABLED") != "false",
-		DatabaseURL:           os.Getenv("DATABASE_URL"),
-		WebRoot:               os.Getenv("WEB_ROOT"),
-		WebSurface:            os.Getenv("WEB_SURFACE"),
-		Address:               address,
-		Environment:           env,
-		ReviewDatabaseURL:     os.Getenv("REVIEW_DATABASE_URL"),
-		SMSIRAPIKey:           strings.TrimSpace(os.Getenv("SMS_IR_API_KEY")),
-		SMSIRTemplateID:       int32(templateID),
-		SMSIROTPParameter:     strings.TrimSpace(os.Getenv("SMS_IR_OTP_PARAMETER")),
+		SMSIRTransactionalLine: line,
+		OperationLogDir:        logDir,
+		LogRetentionDays:       logNumber("LOG_RETENTION_DAYS", 7, 3650),
+		BehaviorRetentionDays:  logNumber("LOG_BEHAVIOR_RETENTION_DAYS", 30, 3650),
+		LogMaxMB:               logNumber("LOG_MAX_MB", 500, 100000),
+		LogFileMB:              logNumber("LOG_FILE_MB", 8, 1000),
+		LogQueueSize:           logNumber("LOG_QUEUE_SIZE", 1024, 65536),
+		PaymentPublicBaseURL:   os.Getenv("PAYMENT_PUBLIC_BASE_URL"),
+		PaymentGatewayKey:      os.Getenv("PAYMENT_GATEWAY_ENCRYPTION_KEY"),
+		NeshanWebKey:           os.Getenv("NESHAN_WEB_KEY"),
+		NeshanServiceKey:       os.Getenv("NESHAN_SERVICE_KEY"),
+		AddressMapDailyLimit:   dailyLimit,
+		CacheHomeTTL:           cacheTTL("CACHE_HOME_TTL_SECONDS", 300),
+		CacheProductTTL:        cacheTTL("CACHE_PRODUCT_TTL_SECONDS", 600),
+		CacheListingTTL:        cacheTTL("CACHE_LISTING_TTL_SECONDS", 60),
+		CacheSuggestionsTTL:    cacheTTL("CACHE_SUGGESTIONS_TTL_SECONDS", 30),
+		RedisURL:               os.Getenv("REDIS_URL"),
+		PublicCacheEnabled:     os.Getenv("PUBLIC_CACHE_ENABLED") == "true",
+		CacheWarmupEnabled:     os.Getenv("CACHE_WARMUP_ENABLED") != "false",
+		DatabaseURL:            os.Getenv("DATABASE_URL"),
+		WebRoot:                os.Getenv("WEB_ROOT"),
+		WebSurface:             os.Getenv("WEB_SURFACE"),
+		Address:                address,
+		Environment:            env,
+		ReviewDatabaseURL:      os.Getenv("REVIEW_DATABASE_URL"),
+		SMSIRAPIKey:            strings.TrimSpace(os.Getenv("SMS_IR_API_KEY")),
+		SMSIRTemplateID:        int32(templateID),
+		SMSIROTPParameter:      strings.TrimSpace(os.Getenv("SMS_IR_OTP_PARAMETER")),
 	}
 }
 

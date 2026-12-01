@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/operationlog"
@@ -26,6 +28,7 @@ type Notifier struct {
 	apiKey        string
 	templateID    int32
 	parameterName string
+	pause         func(context.Context, time.Duration) error
 	client        *http.Client
 }
 
@@ -65,13 +68,42 @@ type verifyResponse struct {
 }
 
 func (n *Notifier) Send(ctx context.Context, _ identity.Surface, phone, code string) error {
-	finish := operationlog.BeginExternal(ctx, "smsir", "otp.send", 1)
-	httpStatus, providerCode, err := n.sendVerify(ctx, phone, code)
-	finish(httpStatus, providerCode, err)
-	if err != nil {
-		return ErrProvider
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	for attempt := 1; attempt <= commerce.MessageRetries+1; attempt++ {
+		finish := operationlog.BeginExternal(ctx, "smsir", "otp.send", attempt)
+		status, providerCode, err := n.sendVerify(ctx, phone, code)
+		finish(status, providerCode, err)
+		if err == nil {
+			return nil
+		}
+		// Only an explicit rate rejection is known not to have accepted a message.
+		// Timeouts/5xx/invalid responses may have been accepted: never resend blindly.
+		if status != http.StatusTooManyRequests || attempt == commerce.MessageRetries+1 {
+			return ErrProvider
+		}
+		delay := time.Duration(1<<(attempt-1)) * time.Second
+		if seconds, e := strconv.Atoi(strings.TrimPrefix(providerCode, "retry_after.")); e == nil && seconds > 0 {
+			delay = time.Duration(seconds) * time.Second
+		}
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= delay {
+			return ErrProvider
+		}
+		if n.pause != nil {
+			if n.pause(ctx, delay) != nil {
+				return ErrProvider
+			}
+		} else {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ErrProvider
+			case <-timer.C:
+			}
+		}
 	}
-	return nil
+	return ErrProvider
 }
 
 func (n *Notifier) sendVerify(ctx context.Context, phone, code string) (int, string, error) {
@@ -98,6 +130,11 @@ func (n *Notifier) sendVerify(ctx context.Context, phone, code string) (int, str
 	defer response.Body.Close()
 	httpStatus := response.StatusCode
 	if httpStatus != http.StatusOK {
+		if httpStatus == 429 {
+			if seconds, e := strconv.Atoi(response.Header.Get("Retry-After")); e == nil && seconds > 0 && seconds <= 86400 {
+				return httpStatus, "retry_after." + strconv.Itoa(seconds), ErrProvider
+			}
+		}
 		return httpStatus, "", ErrProvider
 	}
 	responseBody, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))

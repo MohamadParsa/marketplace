@@ -41,7 +41,7 @@ approved_by: []
 
 ## خطاها
 
-ستون رفتار، پیشنهاد پیگیری برای اتصال تراکنشی است. آداپتر OTP هر درخواست را یک بار می‌فرستد و در خطای ارتباط یا رد پاسخ، خطای عمومی `otp_provider_unavailable` برمی‌گرداند. معنای کدهای HTTP از SDK رسمی آمده است. [مدیریت خطا در SDK رسمی .NET](https://github.com/IPeCompany/SmsPanelV2.DotNet/blob/main/IPE.SmsIrClient/Extensions/HttpRequestExtensions.cs)
+ستون رفتار، پیشنهاد پیگیری برای اتصال تراکنشی است. اصلاح #208: آداپتر OTP یک تلاش اولیه و حداکثر۳retry فقط برای رد موقت قطعی۴۲۹با همان کد انجام می‌دهد؛ در بودجه۲۰ثانیه، با رعایت Retry-After و بدون نگه‌داشتن mutex عمومی. سایر نتیجه‌های نامشخص کورکورانه تکرار نمی‌شوند. آداپتر و در خطای ارتباط یا رد پاسخ، خطای عمومی `otp_provider_unavailable` برمی‌گرداند. معنای کدهای HTTP از SDK رسمی آمده است. [مدیریت خطا در SDK رسمی .NET](https://github.com/IPeCompany/SmsPanelV2.DotNet/blob/main/IPE.SmsIrClient/Extensions/HttpRequestExtensions.cs)
 
 | نتیجه | معنا | رفتار پیشنهادی |
 | --- | --- | --- |
@@ -84,3 +84,8 @@ x-api-key: <SMS_IR_API_KEY>
 ## پرسش‌ها و تصمیم‌ها
 
 تنظیم و آزمون حساب OTP و تصمیم‌های ارسال و تحویل اعلان تراکنشی در [Q-025](../../product/open-questions.md#q-025) ثبت شده‌اند.
+
+
+## ارسال صف غیر OTP — #208
+
+worker از POST /v1/send/bulk با lineNumber، messageText و mobiles و همان هدر x-api-key استفاده می‌کند. خط خدماتی مجاز برای اعلان تراکنشی در SMS_IR_TRANSACTIONAL_LINE تنظیم شود؛ بدون کلید/خط، پیام در انتظار پیکربندی و بدون ارسال واقعی می‌ماند. پذیرش فقط با status=1 و messageIds مثبت ثبت می‌شود. credential هرگز در context ساخت یا VITE قرار نمی‌گیرد. خط واقعی/اعتبار/تحویل گوشی باید جداگانه با مالک حساب بررسی شود.
