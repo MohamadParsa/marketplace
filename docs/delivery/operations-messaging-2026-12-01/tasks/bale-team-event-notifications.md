@@ -7,7 +7,7 @@ updated: 2026-12-01
 related: [DEL-OPS-20261201]
 approved_by: []
 execution_authorized: true
-implementation_status: implemented-awaiting-ci
+implementation_status: done
 ---
 
 # CV-OPS-02 — اعلان رویدادهای خرید و عملیات در گروه بله با تنظیمات ادمین

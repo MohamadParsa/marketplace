@@ -7,7 +7,7 @@ updated: 2026-12-01
 related: [DEL-OPS-20261201]
 approved_by: []
 execution_authorized: true
-implementation_status: implemented
+implementation_status: done
 ---
 
 # CV-OPS-04 — تنظیمات نقشه نشان در پنل و راهنمای تهیه سرویس وب و تبدیل مختصات به نشانی
