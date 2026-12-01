@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/operationlog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
@@ -60,7 +61,6 @@ func TestNotifierRejectsFailureWithoutRetry(t *testing.T) {
 		{"missing message ID", http.StatusOK, `{"status":1,"data":null}`},
 		{"invalid JSON", http.StatusOK, `{"status":1`},
 		{"unauthorized", http.StatusUnauthorized, `{"status":1,"data":{"messageId":42}}`},
-		{"rate limit", http.StatusTooManyRequests, ""},
 		{"provider unavailable", http.StatusInternalServerError, ""},
 		{"oversized response", http.StatusOK, `{"status":1,"data":{"messageId":42}}` + strings.Repeat(" ", maxResponseBytes)},
 	} {
@@ -148,4 +148,29 @@ func TestNotifierLogsSanitizedProviderOutcome(t *testing.T) {
 
 func mockResponse(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+}
+
+func TestOTPRetriesThreeTimesWithSameCodeAndStopsOnAcceptance(t *testing.T) {
+	for _, succeed := range []bool{false, true} {
+		n := New("fixture", 1, "")
+		calls := 0
+		n.pause = func(context.Context, time.Duration) error { return nil }
+		n.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			calls++
+			var body verifyRequest
+			json.NewDecoder(r.Body).Decode(&body)
+			r.Body.Close()
+			if body.Parameters[0].Value != "123456" {
+				t.Fatal("code changed")
+			}
+			if succeed && calls == 3 {
+				return mockResponse(200, `{"status":1,"data":{"messageId":7}}`), nil
+			}
+			return mockResponse(429, ""), nil
+		})
+		e := n.Send(context.Background(), identity.SurfaceCustomer, "09000000001", "123456")
+		if succeed && (e != nil || calls != 3) || !succeed && (e == nil || calls != 4) {
+			t.Fatal(calls, e)
+		}
+	}
 }

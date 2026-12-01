@@ -319,19 +319,7 @@ func (s *Service) apply(state *Workspace, c Command, id string, confirmed bool, 
 	case "transfer.resolve":
 		return applyTransfer(state, c, id)
 	case "notification.retry":
-		for i := range state.Notifications {
-			n := &state.Notifications[i]
-			if n.ID != c.Target {
-				continue
-			}
-			if n.Retries >= 3 || n.Status == "success" {
-				return ErrConflict
-			}
-			n.Retries++
-			n.Status = "success"
-			return nil
-		}
-		return ErrNotFound
+		return retryLegacyNotification()
 	default:
 		return ErrInvalid
 	}

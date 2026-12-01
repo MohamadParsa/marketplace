@@ -27,6 +27,7 @@ const (
 type Service struct {
 	staffLookups     map[string]staffLookupWindow
 	passwordFailures map[string][]time.Time
+	otpSends         chan struct{}
 	mu               sync.Mutex
 	users            Users
 	challenges       Challenges
@@ -37,7 +38,7 @@ type Service struct {
 }
 
 func NewService(users Users, challenges Challenges, sessions Sessions, notifier OTPNotifier, clock Clock, random Random) *Service {
-	return &Service{passwordFailures: map[string][]time.Time{}, users: users, challenges: challenges, sessions: sessions, notifier: notifier, clock: clock, random: random}
+	return &Service{otpSends: make(chan struct{}, 32), passwordFailures: map[string][]time.Time{}, users: users, challenges: challenges, sessions: sessions, notifier: notifier, clock: clock, random: random}
 }
 
 func (s *Service) RequestOTP(ctx context.Context, surface identity.Surface, phone string) (string, error) {
@@ -121,7 +122,25 @@ func (s *Service) issueOTP(ctx context.Context, challenge identity.Challenge) (s
 	if err := s.challenges.PutChallenge(ctx, requestID, challenge); err != nil {
 		return "", "", err
 	}
-	if err := s.notifier.Send(ctx, challenge.Surface, challenge.Phone, code); err != nil {
+	// Quota and challenge creation above remain atomic; no provider network call
+	// holds the global authentication mutex. All callers own it on entry/return.
+	var sendErr error
+	func() {
+		s.mu.Unlock()
+		defer s.mu.Lock()
+		select {
+		case s.otpSends <- struct{}{}:
+			defer func() { <-s.otpSends }()
+		case <-ctx.Done():
+			sendErr = ctx.Err()
+			return
+		default:
+			sendErr = identity.ErrRateLimit
+			return
+		}
+		sendErr = s.notifier.Send(ctx, challenge.Surface, challenge.Phone, code)
+	}()
+	if err := sendErr; err != nil {
 		_ = s.challenges.DeleteChallenge(ctx, requestID)
 		return "", "", err
 	}

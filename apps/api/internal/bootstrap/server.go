@@ -90,6 +90,7 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 		}
 	}
 	registerRecentHistoryCleanup(lifecycle, workspace)
+	registerMessageWorker(lifecycle, workspace, cfg)
 	if cache != nil && cfg.WebSurface == "storefront" {
 		warmCtx, warmCancel := context.WithCancel(context.Background())
 		done := make(chan struct{})

@@ -1,0 +1,56 @@
+{
+  "id": "DEL-OPS-20261201",
+  "updated": "2026-12-01",
+  "owner": "eliassarband",
+  "document_status": "in-review",
+  "execution_authorized": true,
+  "items": [
+    {
+      "code": "CV-OPS-01",
+      "id": "FEAT-OPS-MESSAGING-001",
+      "file": "durable-message-queue-and-retries",
+      "title": "صف پایدار پیام‌های غیر OTP، ورکر زمان‌بندی‌شده و سه retry پیام‌ها",
+      "deps": [],
+      "number": 208,
+      "url": "https://github.com/MohamadParsa/marketplace/issues/208",
+      "implementation_status": "implemented-awaiting-ci",
+      "state": "open",
+      "verification": "issue-208-verification.md"
+    },
+    {
+      "code": "CV-OPS-02",
+      "id": "FEAT-OPS-BALE-001",
+      "file": "bale-team-event-notifications",
+      "title": "اعلان رویدادهای خرید و عملیات در گروه بله با تنظیمات ادمین",
+      "deps": [
+        "CV-OPS-01"
+      ],
+      "number": 209,
+      "url": "https://github.com/MohamadParsa/marketplace/issues/209",
+      "implementation_status": "todo",
+      "state": "open"
+    },
+    {
+      "code": "CV-OPS-03",
+      "id": "FEAT-OPS-SALES-001",
+      "file": "temporary-checkout-restrictions",
+      "title": "توقف موقت خرید و شارژ کیف پول یا محدودکردن خرید به نقش‌های منتخب",
+      "deps": [],
+      "number": 210,
+      "url": "https://github.com/MohamadParsa/marketplace/issues/210",
+      "implementation_status": "todo",
+      "state": "open"
+    },
+    {
+      "code": "CV-OPS-04",
+      "id": "FEAT-OPS-MAP-001",
+      "file": "neshan-runtime-settings-and-activation-guide",
+      "title": "تنظیمات نقشه نشان در پنل و راهنمای تهیه سرویس وب و تبدیل مختصات به نشانی",
+      "deps": [],
+      "number": 211,
+      "url": "https://github.com/MohamadParsa/marketplace/issues/211",
+      "implementation_status": "todo",
+      "state": "open"
+    }
+  ]
+}
