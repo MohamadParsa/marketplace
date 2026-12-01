@@ -155,6 +155,9 @@ func referenceKey(m commerce.PaymentMethod, d commerce.Destination, date, refere
 }
 func (s *Service) CreateDeposit(ctx context.Context, a identity.User, in DepositInput, key string) (json.RawMessage, error) {
 	return s.mutateCommerce(ctx, "deposit:"+a.ID, key, in, func(w Workspace) error { return customerActor(w, a) }, func(w *Workspace, id string, now time.Time) (any, error) {
+		if e := requirePurchaseAccess(*w, a.ID); e != nil {
+			return nil, e
+		}
 		c := commerceState(w)
 		amount, e := commerce.ParseToman(normalizeDigits(in.AmountToman))
 		if e != nil || amount <= 0 {

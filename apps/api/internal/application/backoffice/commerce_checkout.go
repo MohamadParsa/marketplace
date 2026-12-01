@@ -675,6 +675,9 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 			}
 			return nil, ErrConflict
 		}
+		if e := requirePurchaseAccess(*w, a.ID); e != nil {
+			return nil, e
+		}
 		if q.Status != "preview" || !now.Before(q.ExpiresAt) {
 			return nil, ErrCheckoutChanged
 		}

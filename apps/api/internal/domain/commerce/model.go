@@ -15,6 +15,7 @@ const MaxAmount Amount = 9000000000000000
 const ReservationMinutes = 30
 
 type State struct {
+	PurchasePolicy       *PurchasePolicy       `json:"purchase_policy,omitempty"`
 	Integrations         *Integrations         `json:"integrations,omitempty"`
 	Messages             []Message             `json:"messages,omitempty"`
 	GatewaySettings      []GatewaySettings     `json:"gateway_settings,omitempty"`

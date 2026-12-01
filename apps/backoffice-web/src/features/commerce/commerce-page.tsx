@@ -1,3 +1,4 @@
+import { PurchasePolicyPanel } from "./purchase-policy-panel";
 import {IntegrationSettingsPanel} from "./integration-settings-panel";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { PaymentGatewaySettings } from "./payment-gateway-settings";
@@ -71,6 +72,8 @@ async function request<T>(
   });
   if (!r.ok) {
     const e = await r.json().catch(() => ({}));
+    if (e.code === "sales_restricted")
+      throw Error(e.message ?? "امکان خرید برای این مشتری موقتاً محدود است.");
     const fieldMessages:Record<string,string>={
       invalid_transfer_reference:"کد پیگیری روی رسید بانک معتبر نیست؛ ۳ تا ۸۰ نویسه شامل عدد، حروف لاتین یا خط تیره وارد کنید.",
       invalid_transfer_date:"تاریخ واقعی انتقال را وارد کنید؛ تاریخ آینده معتبر نیست.",
@@ -1130,6 +1133,11 @@ function SettingsForm({
         onChange={onTabChange}
         disabled={busy}
         panels={[
+          {
+            id: "sales-control",
+            label: "کنترل فروش",
+            content: <PurchasePolicyPanel token={token} />,
+          },
           {id:"integrations",label:"ارتباطات و سرویس‌ها",content:<IntegrationSettingsPanel token={token}/>},
           {
             id: "geography",

@@ -38,6 +38,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	}
 	if h := cfg.Commerce; h != nil {
 		mux.HandleFunc("GET /backoffice/messages", h.MessageDelivery)
+		mux.HandleFunc("GET /storefront/commerce/purchase-access", h.PurchaseAccess)
+		mux.HandleFunc("GET /backoffice/commerce/purchase-policy", h.PurchasePolicy)
+		mux.HandleFunc("POST /backoffice/commerce/purchase-policy", h.PurchasePolicy)
 		mux.HandleFunc("GET /backoffice/integrations", h.IntegrationSettings)
 		mux.HandleFunc("POST /backoffice/integrations", h.IntegrationSettings)
 		mux.HandleFunc("POST /backoffice/observability/events/query", h.OperationReports)
