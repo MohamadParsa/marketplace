@@ -254,6 +254,7 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 				}
 			}
 			event := Audit{Fingerprint: fingerprint, ID: command.IdempotencyKey, Actor: actor.ID, Action: command.Action, Target: command.Target, Reason: command.Reason}
+			messageBefore := messageEventIDs(*state)
 			var applyErr error
 			if isOfferControlAction(command.Action) {
 				applyErr = applyOfferControl(state, current, command, s.clock.Now(), &event)
@@ -265,6 +266,7 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 			if applyErr != nil {
 				return applyErr
 			}
+			enqueueCommerceMessages(state, messageBefore, s.clock.Now())
 			event.At = s.clock.Now()
 			state.Audit = append(state.Audit, event)
 			return nil

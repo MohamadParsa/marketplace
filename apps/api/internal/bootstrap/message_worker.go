@@ -2,9 +2,11 @@ package bootstrap
 
 import (
 	"context"
+	"github.com/cherriva/marketplace/apps/api/internal/adapters/bale"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/smsir"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/config"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"go.uber.org/fx"
 	"log/slog"
 	"time"
@@ -13,7 +15,7 @@ import (
 func registerMessageWorker(lifecycle fx.Lifecycle, s *backoffice.Service, cfg config.Config) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	sender := &smsir.MessageSender{APIKey: cfg.SMSIRAPIKey, Line: cfg.SMSIRTransactionalLine}
+	sender := &outboundMessageSender{service: s, sms: &smsir.MessageSender{APIKey: cfg.SMSIRAPIKey, Line: cfg.SMSIRTransactionalLine}}
 	lifecycle.Append(fx.Hook{OnStart: func(context.Context) error {
 		go func() {
 			defer close(done)
@@ -43,4 +45,23 @@ func registerMessageWorker(lifecycle fx.Lifecycle, s *backoffice.Service, cfg co
 			return stop.Err()
 		}
 	}})
+}
+
+type outboundMessageSender struct {
+	service *backoffice.Service
+	sms     *smsir.MessageSender
+}
+
+func (s *outboundMessageSender) Deliver(ctx context.Context, m commerce.Message) backoffice.MessageResult {
+	if m.Channel != "bale" {
+		return s.sms.Deliver(ctx, m)
+	}
+	token, enabled, e := s.service.BaleMessageCredentials(ctx, m)
+	if e != nil {
+		return backoffice.MessageResult{Outcome: "blocked"}
+	}
+	if !enabled {
+		return backoffice.MessageResult{Outcome: "cancelled"}
+	}
+	return (&bale.Sender{}).Send(ctx, token, m.Recipient, m.Text)
 }
