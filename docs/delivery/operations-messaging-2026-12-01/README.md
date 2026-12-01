@@ -21,8 +21,10 @@
 
 [حوزه اعلان](../../domains/notifications/README.md) · [قرارداد SMS.ir](../../architecture/contracts/sms-ir-rest.md) · [نقشه آدرس](../../architecture/contracts/customer-address-map.md) · [نقش‌ها](../../product/roles.md) · [چرخه سفارش](../../architecture/contracts/order-lifecycle.md) · [لاگ](../../architecture/contracts/operation-logging.md).
 
-منابع بیرونی: [API بله](https://docs.bale.ai/) و [OpenAPI رسمی SMS.ir](https://api.sms.ir/swagger/v1/swagger.json). مستند نشان هنگام بررسی به nli.neshan.org هدایت شد و مرورگر جست‌وجو آن را باز نکرد؛ نوع سرویس از قرارداد/SDK موجود و بررسی رسمی بعدی تعیین می‌شود و تعرفه حدس زده نمی‌شود.
+منابع بیرونی در [API بله](https://docs.bale.ai/)، [OpenAPI رسمی SMS.ir](https://api.sms.ir/swagger/v1/swagger.json) و [راهنمای تهیه و تنظیم نشان](neshan-setup-guide.md) آمده‌اند.
 
 ## گزارش اجرا
 
-#208 با PR #212 و شش بررسی CI موفق در main ادغام و بسته شد؛ #209 پیاده‌سازی و بررسی محلی شده و در انتظار CI است؛ #210/#211 در صف اجرا هستند. [فهرست ماشین‌خوان](task-index.json) و شواهد مستقل هر تسک مرجع وضعیت جاری‌اند. هیچ credential، اطلاعات مشتری یا داده local وارد production نمی‌شود.
+[فهرست ماشین‌خوان](task-index.json) · [شاهد صف پیام‌ها](issue-208-verification.md) · [شاهد بله](issue-209-verification.md) · [شاهد کنترل فروش](issue-210-verification.md) · [شاهد تنظیمات نشان](issue-211-verification.md).
+
+وضعیت ادغام و بستن هر تسک در GitHub ثبت می‌شود. حساب و کلید واقعی بله و نشان خارج از آزمون این بسته‌اند.

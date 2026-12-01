@@ -1,4 +1,5 @@
 import { PurchasePolicyPanel } from "./purchase-policy-panel";
+import { AddressMapSettingsPanel } from "./address-map-settings-panel";
 import {IntegrationSettingsPanel} from "./integration-settings-panel";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { PaymentGatewaySettings } from "./payment-gateway-settings";
@@ -1139,6 +1140,11 @@ function SettingsForm({
             content: <PurchasePolicyPanel token={token} />,
           },
           {id:"integrations",label:"ارتباطات و سرویس‌ها",content:<IntegrationSettingsPanel token={token}/>},
+          {
+            id: "address-map",
+            label: "نقشهٔ نشانی",
+            content: <AddressMapSettingsPanel token={token} />,
+          },
           {
             id: "geography",
             label: "استان‌ها و شهرها",

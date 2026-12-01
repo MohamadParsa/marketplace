@@ -25,18 +25,13 @@ type mapUsage struct {
 type AddressMapHandler struct {
 	service *backoffice.Service
 	auth    *auth.Service
-	webKey  string
-	reverse ReverseGeocoder
-	limit   int
+	reverse func(string) ReverseGeocoder
 	mu      sync.Mutex
 	usage   mapUsage
 }
 
-func NewAddressMapHandler(s *backoffice.Service, a *auth.Service, webKey string, reverse ReverseGeocoder, dailyLimit int) *AddressMapHandler {
-	if dailyLimit < 1 {
-		dailyLimit = 1000
-	}
-	return &AddressMapHandler{service: s, auth: a, webKey: webKey, reverse: reverse, limit: dailyLimit}
+func NewAddressMapHandler(s *backoffice.Service, a *auth.Service, reverse func(string) ReverseGeocoder) *AddressMapHandler {
+	return &AddressMapHandler{service: s, auth: a, reverse: reverse}
 }
 func (h *AddressMapHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -47,11 +42,16 @@ func (h *AddressMapHandler) Handle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 401, "unauthorized")
 		return
 	}
-	enabled := h.webKey != "" && h.reverse != nil
+	config, e := h.service.ReadAddressMapRuntime(r.Context())
+	if e != nil {
+		writeError(w, 503, "map_provider_unavailable")
+		return
+	}
+	enabled := config.Enabled()
 	if r.Method == "GET" {
 		key := ""
 		if enabled {
-			key = h.webKey
+			key = config.WebKey
 		}
 		writeJSON(w, 200, map[string]any{"enabled": enabled, "provider": "neshan", "web_key": key})
 		return
@@ -83,7 +83,7 @@ func (h *AddressMapHandler) Handle(w http.ResponseWriter, r *http.Request) {
 			attempts = append(attempts, v)
 		}
 	}
-	if len(attempts) >= 60 || h.usage.total >= h.limit {
+	if len(attempts) >= 60 || h.usage.total >= config.DailyLimit {
 		h.mu.Unlock()
 		writeError(w, 429, "map_rate_limited")
 		return
@@ -93,12 +93,12 @@ func (h *AddressMapHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	h.mu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	result, e := h.reverse.Lookup(ctx, *in.Latitude, *in.Longitude)
+	result, e := h.reverse(config.ServiceKey).Lookup(ctx, *in.Latitude, *in.Longitude)
 	if e != nil {
 		writeError(w, 503, "map_provider_unavailable")
 		return
 	}
-	config, e := h.service.PublicCommerceConfig(r.Context())
+	commercialConfig, e := h.service.PublicCommerceConfig(r.Context())
 	if e != nil {
 		writeError(w, 503, "map_provider_unavailable")
 		return
@@ -108,7 +108,7 @@ func (h *AddressMapHandler) Handle(w http.ResponseWriter, r *http.Request) {
 		s = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(s, "ي", "ی"), "ك", "ک"))
 		return strings.Join(strings.Fields(strings.TrimPrefix(s, "استان ")), " ")
 	}
-	if directory, ok := config["geography"].([]commerce.Province); ok {
+	if directory, ok := commercialConfig["geography"].([]commerce.Province); ok {
 		for _, p := range directory {
 			if !p.Active || norm(p.Name) != norm(result.Province) {
 				continue

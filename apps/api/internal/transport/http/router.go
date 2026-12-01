@@ -43,6 +43,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /backoffice/commerce/purchase-policy", h.PurchasePolicy)
 		mux.HandleFunc("GET /backoffice/integrations", h.IntegrationSettings)
 		mux.HandleFunc("POST /backoffice/integrations", h.IntegrationSettings)
+		mux.HandleFunc("GET /backoffice/integrations/address-map", h.AddressMapSettings)
+		mux.HandleFunc("POST /backoffice/integrations/address-map", h.AddressMapSettings)
 		mux.HandleFunc("POST /backoffice/observability/events/query", h.OperationReports)
 		mux.HandleFunc("POST /backoffice/observability/audit/query", h.OperationReports)
 		mux.HandleFunc("POST /backoffice/observability/funnel/query", h.OperationReports)
