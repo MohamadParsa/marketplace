@@ -71,7 +71,7 @@ func allowsAction(actor identity.User, action string) bool {
 	switch action {
 	case "home-section.save":
 		action = "banner.save"
-	case "home-section.publish":
+	case "home-section.publish", "home-section.layout":
 		action = "banner.publish"
 	}
 	return roleAllows(actor.Role, action) || ((!IsAccessCommand(action) || action == UsersRead || action == UsersWrite || action == UsersPasswordReset) && slices.Contains(actor.Permissions, action))
@@ -316,6 +316,8 @@ func (s *Service) apply(state *Workspace, c Command, id string, confirmed bool, 
 		return applyBanner(state, c, id)
 	case "home-section.save", "home-section.publish":
 		return applyHomeSection(state, c, id)
+	case "home-section.layout":
+		return applyHomeLayout(state, c)
 	case "variant.create", "offer.create", "offer.update", "offer.price.update", "offer.stock.update":
 		return applyProduct(state, c, id)
 	case "attribute.groups.set", "attribute.create", "attribute.update", "attribute.delete", "category.bindings.set", "settings.card-limit", "settings.sales-window":

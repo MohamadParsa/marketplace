@@ -60,12 +60,20 @@ func CatalogReadWorkspace(w Workspace) Workspace {
 	}
 	if w.HomeSections != nil {
 		r.HomeSections = &HomeSectionsState{}
+		if w.HomeSections.LayoutVersion > 0 {
+			r.HomeSections.LayoutVersion = 1
+		}
 		for _, section := range w.HomeSections.Items {
 			if section.Published != nil {
 				r.HomeSections.Items = append(r.HomeSections.Items, HomeSectionRecord{ID: section.ID, Published: section.Published})
 			}
 		}
-		if len(r.HomeSections.Items) == 0 {
+		for _, id := range w.HomeSections.Order {
+			if row := findHomeSection(&r, id); row != nil {
+				r.HomeSections.Order = append(r.HomeSections.Order, id)
+			}
+		}
+		if len(r.HomeSections.Items) == 0 && r.HomeSections.LayoutVersion == 0 {
 			r.HomeSections = nil
 		}
 	}

@@ -529,10 +529,47 @@ type HomeCategory struct {
 	Count    int    `json:"count"`
 }
 type HomePage struct {
-	Categories       []HomeCategory `json:"categories"`
-	SpecialOffers    []HomeCard     `json:"special_offers"`
-	SpecialOffersURL string         `json:"special_offers_url"`
-	Rails            []HomeSection  `json:"rails"`
+	Categories       []HomeCategory        `json:"categories"`
+	SpecialOffers    []HomeCard            `json:"special_offers"`
+	SpecialOffersURL string                `json:"special_offers_url"`
+	Rails            []HomeSection         `json:"rails"`
+	Managed          *[]ManagedHomeSection `json:"managed_sections,omitempty"`
+}
+
+type ManagedHomeSection struct {
+	ID          string             `json:"id"`
+	Kind        HomeSectionKind    `json:"kind"`
+	Title       string             `json:"title"`
+	Description string             `json:"description"`
+	Banners     []PublicHomeBanner `json:"banners,omitempty"`
+	Circles     []PublicHomeCircle `json:"circles,omitempty"`
+	Rail        *HomeSection       `json:"rail,omitempty"`
+}
+
+func buildManagedHome(w Workspace) *[]ManagedHomeSection {
+	if w.HomeSections == nil || w.HomeSections.LayoutVersion == 0 {
+		return nil
+	}
+	out := make([]ManagedHomeSection, 0, len(w.HomeSections.Order))
+	for _, id := range w.HomeSections.Order {
+		row := findHomeSection(&w, id)
+		if row == nil || row.Published == nil {
+			continue
+		}
+		config := *row.Published
+		item := ManagedHomeSection{ID: id, Kind: config.Kind, Title: config.Title, Description: config.Description}
+		switch config.Kind {
+		case HomeProducts:
+			rail := buildManagedProductRail(w, id, config)
+			item.Rail = &rail
+		case HomeCircles:
+			item.Circles = publicHomeCircles(config.Circles)
+		default:
+			item.Banners = publicHomeBanners(config.Banners)
+		}
+		out = append(out, item)
+	}
+	return &out
 }
 
 func BuildHome(w Workspace) HomePage {
@@ -634,6 +671,7 @@ func BuildHome(w Workspace) HomePage {
 		}
 		result.Rails = append(result.Rails, section)
 	}
+	result.Managed = buildManagedHome(w)
 	return result
 }
 func (s *Service) PublicHome(ctx context.Context) (HomePage, error) {

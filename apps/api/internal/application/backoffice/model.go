@@ -163,6 +163,7 @@ type Command struct {
 	Catalog             *CatalogInput                `json:"catalog,omitempty"`
 	Home                *HomeSettings                `json:"home,omitempty"`
 	HomeSection         *HomeSectionConfig           `json:"home_section,omitempty"`
+	HomeOrder           *[]string                    `json:"home_order,omitempty"`
 	Scope               identity.RoleScope           `json:"scope,omitempty"`
 	Permissions         []string                     `json:"permissions,omitempty"`
 	StoreID             string                       `json:"store_id,omitempty"`

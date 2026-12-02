@@ -93,7 +93,9 @@ type HomeSectionRecord struct {
 }
 
 type HomeSectionsState struct {
-	Items []HomeSectionRecord `json:"items"`
+	Items         []HomeSectionRecord `json:"items"`
+	Order         []string            `json:"order"`
+	LayoutVersion int                 `json:"layout_version"`
 }
 
 type HomeSectionList struct {
@@ -119,7 +121,32 @@ func (s *Service) ReadHomeSections(ctx context.Context, actor identity.User) (Ho
 	if out.Items == nil {
 		out.Items = []HomeSectionRecord{}
 	}
+	if out.Order == nil {
+		out.Order = []string{}
+	}
 	return out, nil
+}
+
+func applyHomeLayout(w *Workspace, c Command) error {
+	if c.HomeOrder == nil {
+		return ErrInvalid
+	}
+	if w.HomeSections == nil {
+		w.HomeSections = &HomeSectionsState{}
+	}
+	if w.HomeSections.LayoutVersion != c.Version {
+		return ErrConflict
+	}
+	seen := map[string]bool{}
+	for _, id := range *c.HomeOrder {
+		if seen[id] || findHomeSection(w, id) == nil {
+			return ErrInvalid
+		}
+		seen[id] = true
+	}
+	w.HomeSections.Order = slices.Clone(*c.HomeOrder)
+	w.HomeSections.LayoutVersion++
+	return nil
 }
 
 func homeBannerSlots(kind HomeSectionKind) int {
