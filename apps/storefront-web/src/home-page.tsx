@@ -39,6 +39,7 @@ export interface Card {
 interface Rail {
   key: string;
   title: string;
+  description?: string;
   category_id: string;
   url: string;
   products: Card[];
@@ -207,15 +208,15 @@ function ProductRail({
     >
       <div className="lh-section-heading">
         <div>
-          <span className="lh-section-index">
+          {!rail.description && <span className="lh-section-index">
             {special ? "٪" : `۰${index + 1}`}
-          </span>
+          </span>}
           <h2 id={`rail-${rail.key}`}>{rail.title}</h2>
         </div>
         <div className="lh-rail-tools">
           {rail.url && (
             <a href={rail.url}>
-              {special ? "مشاهده همه تخفیف‌ها" : "مشاهده همه"}{" "}
+              {special ? "مشاهده همه تخفیف‌ها" : rail.description ? "مشاهدهٔ بیشتر" : "مشاهده همه"}{" "}
               <Icon name="arrow" />
             </a>
           )}
@@ -235,6 +236,7 @@ function ProductRail({
           </button>
         </div>
       </div>
+      {rail.description && <p className="lh-section-description">{rail.description}</p>}
       {rail.products.length ? (
         <div
           className="lh-products"

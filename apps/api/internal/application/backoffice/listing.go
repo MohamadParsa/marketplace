@@ -17,6 +17,7 @@ var ErrListingQuery = errors.New("invalid_listing_query")
 
 type ListingQuery struct {
 	CategoryID string
+	Section    string
 	Q          string
 	Sort       string
 	InStock    bool
@@ -107,6 +108,11 @@ func ParseListingQuery(v url.Values) (ListingQuery, error) {
 		}
 		value := values[0]
 		switch key {
+		case "section":
+			if !validHomeCollectionSlug(value) {
+				return q, ErrListingQuery
+			}
+			q.Section = value
 		case "category":
 			q.CategoryID = value
 			if len(value) > 128 {
@@ -162,7 +168,8 @@ func ParseListingQuery(v url.Values) (ListingQuery, error) {
 			return q, ErrListingQuery
 		}
 	}
-	if len(q.Attributes) > 20 || (len(q.Attributes) > 0 && q.CategoryID == "") || (q.MinPrice != nil && q.MaxPrice != nil && *q.MinPrice > *q.MaxPrice) {
+	if len(q.Attributes) > 20 || (len(q.Attributes) > 0 && q.CategoryID == "") || (q.MinPrice != nil && q.MaxPrice != nil && *q.MinPrice > *q.MaxPrice) ||
+		(q.Section != "" && (q.CategoryID != "" || q.Special)) {
 		return q, ErrListingQuery
 	}
 	return q, nil
@@ -378,6 +385,19 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		return ListingResult{}, ErrListingQuery
 	}
 	result := ListingResult{Breadcrumbs: []CatalogNav{}, Children: []CatalogNav{}, Navigation: publicNavigation(w), Products: []ListingCard{}, Filters: []ListingFilter{}, Page: q.Page, PageSize: q.PageSize, Sort: q.Sort, SortOptions: []string{"default", "newest", "price-asc", "price-desc", "best-selling"}, Title: "جست‌وجوی کالا", Query: q.Q}
+	var selected map[string]int
+	if q.Section != "" {
+		collection := publishedHomeCollection(w, q.Section)
+		if collection == nil {
+			return result, ErrNotFound
+		}
+		result.Title = collection.Published.Title
+		result.SEO.MetaDescription = collection.Published.Description
+		selected = make(map[string]int, len(collection.Published.Products.ProductIDs))
+		for index, id := range collection.Published.Products.ProductIDs {
+			selected[id] = index + 1
+		}
+	}
 	var scope map[string]bool
 	if q.CategoryID != "" {
 		c := publicCategory(w, q.CategoryID)
@@ -439,7 +459,8 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 	candidates := []catalog.Product{}
 	tokens := strings.Fields(NormalizeSearch(q.Q))
 	for _, p := range w.Products {
-		if p.Status != "published" || publicCategory(w, p.CategoryID) == nil || !validBrand(w, p.BrandID) || (scope != nil && !scope[p.CategoryID]) {
+		if p.Status != "published" || publicCategory(w, p.CategoryID) == nil || !validBrand(w, p.BrandID) ||
+			(scope != nil && !scope[p.CategoryID]) || (selected != nil && selected[p.ID] == 0) {
 			continue
 		}
 		text := NormalizeSearch(p.Name + " " + p.EnglishName)
@@ -487,6 +508,9 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 	}
 	sort.Slice(cards, func(i, j int) bool {
 		a, b := cards[i], cards[j]
+		if selected != nil && (q.Sort == "" || q.Sort == "default") {
+			return selected[a.ID] < selected[b.ID]
+		}
 		if a.Available != b.Available {
 			return a.Available
 		}
@@ -506,7 +530,7 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		}
 		return a.ID < b.ID
 	})
-	if q.CategoryID == "" {
+	if q.CategoryID == "" && selected == nil {
 		if q.Special {
 			result.Title = "تخفیف‌های ویژه"
 		} else if q.Q != "" {
