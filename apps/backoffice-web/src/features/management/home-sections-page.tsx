@@ -79,7 +79,7 @@ export function HomeSectionsPage() {
     setBusy(true);
     setError("");
     try {
-      const { asset_id, version } = await api.uploadBanner(authToken, { id: edit.id, scope: "home-sections", slot, file, version: edit.version, key: crypto.randomUUID() });
+      const { asset_id, version } = await api.uploadHomeSectionImage(authToken, { id: edit.id, slot, file, version: edit.version, key: crypto.randomUUID() });
       const [device, position] = slot.split("-");
       const index = Number(position);
       setEdit(current => {

@@ -65,7 +65,6 @@ import { CatalogPage } from "../features/management/catalog-pages";
 import { LegacyCatalogRoute } from "../features/management/legacy-catalog-route";
 import { ProductReviewsPage } from "../features/management/product-reviews-page";
 import { ProductQuestionsPage } from "../features/management/product-questions-page";
-import { BannersPage } from "../features/management/banners-page";
 import { HomeSectionsPage } from "../features/management/home-sections-page";
 import { HomeLayoutPage } from "../features/management/home-layout-page";
 import { HomeCachePage } from "../features/management/home-cache-page";
@@ -183,16 +182,6 @@ const menu = [
   {
     heading: "محتوا",
     items: [
-      {
-        path: "/home-settings",
-        label: "مدیریت صفحه اصلی",
-        icon: <DashboardOutlined />,
-      },
-      {
-        path: "/banners",
-        label: "بنرهای دو اندازه",
-        icon: <Inventory2Outlined />,
-      },
       { path: "/home-sections", label: "سکشن‌ها", icon: <DashboardOutlined /> },
       { path: "/home-section-layout", label: "سکشن‌های صفحهٔ اصلی", icon: <DashboardOutlined /> },
     ],
@@ -268,9 +257,13 @@ function Workspace({
   );
   const account = useQuery({queryKey:["account-profile",session.token],queryFn:loadProfile});
   const accountName=accountDisplayName(account.data?.name,session.user.Name);
+  const section = location.pathname.split("/")[1];
+  const overview = session.user.Surface === "backoffice" &&
+    ["", "commerce-settings", "sales-methods", "shipping", "store-preparation", "stores", "orders", "shipments", "profile"].includes(section);
   const query = useQuery({
-    queryKey: ["workspace", session.token],
-    queryFn: () => api.workspace(session.token, session.user.Surface),
+    queryKey: ["workspace", session.token, overview],
+    queryFn: () => api.workspace(session.token, session.user.Surface, overview),
+    staleTime: 15_000,
   });
   const mutation = useMutation({
     mutationFn: (command: Command) =>
@@ -501,13 +494,6 @@ function Workspace({
                   await cache.invalidateQueries({queryKey:["account-profile",session.token]});
                 },
                 loadCatalogMedia,
-                loadBanners: () => api.banners(session.token),
-                loadBannerAsset: (id) => api.bannerAsset(session.token, id),
-                uploadBanner: async (input) => {
-                  const result = await api.uploadBanner(session.token, input);
-                  await cache.invalidateQueries({ queryKey: ["banners"] });
-                  return result;
-                },
                 loadProductQA: (id, after) =>
                   api.productQA(session.token, id, after),
                 changeProductQA: (id, question, mutation, key) =>
@@ -617,13 +603,11 @@ function Workspace({
                     )
                   }
                 />
-                {(["categories", "brands", "products", "home"] as const).map(
+                {(["categories", "brands", "products"] as const).map(
                   (section) => (
                     <Route
                       key={section}
-                      path={
-                        section === "home" ? "/home-settings" : "/" + section
-                      }
+                      path={"/" + section}
                       element={
                         session.user.Surface === "seller" &&
                         section !== "products" ? (
@@ -636,16 +620,8 @@ function Workspace({
                   ),
                 )}
                 <Route path="/products/:id" element={<ProductDetailsPage />} />
-                <Route
-                  path="/banners"
-                  element={
-                    session.user.Surface === "seller" ? (
-                      <Navigate to="/products" replace />
-                    ) : (
-                      <BannersPage />
-                    )
-                  }
-                />
+                <Route path="/home-settings" element={<Navigate to="/home-section-layout" replace />} />
+                <Route path="/banners" element={<Navigate to="/home-sections" replace />} />
                 <Route path="/home-sections" element={session.user.Surface === "backoffice" ? <HomeSectionsPage /> : <Navigate to="/products" replace />} />
                 <Route path="/home-section-layout" element={session.user.Surface === "backoffice" ? <HomeLayoutPage /> : <Navigate to="/products" replace />} />
                 <Route path="/home-cache" element={session.user.Surface === "backoffice" && session.user.Role === "super-admin" ? <HomeCachePage /> : <Navigate to="/" replace />} />

@@ -65,7 +65,7 @@ func ImportLegacyHomeSections(w *Workspace) bool {
 	for i, rail := range home.Rails {
 		add(rail.Key, HomeSectionConfig{Kind: HomeProducts, Title: rail.Title, Description: "ریل محصولات " + rail.Title,
 			Products: &HomeProductSource{Mode: "category", CategoryID: rail.CategoryID, Limit: h.Rails[i].Limit, MoreURL: rail.URL}})
-		if i == 0 {
+		if i == 0 && promoIndex > 0 {
 			add("promos", promos)
 		}
 	}

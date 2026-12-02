@@ -11,7 +11,6 @@ import type {
   Workspace,
   ProductWorkspace,
   VariantResolution,
-  BannerList,
   ProductQAPage,
   ProductQAMutation,
 } from "./types";
@@ -33,15 +32,6 @@ export interface WorkspaceContext {
   }>;
   updateProfile: (input: ProfileUpdate) => Promise<void>;
   loadCatalogMedia: (id: string) => Promise<Blob>;
-  loadBanners: () => Promise<BannerList>;
-  loadBannerAsset: (id: string) => Promise<Blob>;
-  uploadBanner: (input: {
-    id: string;
-    slot: "desktop" | "mobile";
-    version: number;
-    key: string;
-    file: File;
-  }) => Promise<{ asset_id: string; version: number }>;
   state: Workspace;
   role: Role;
   surface: "backoffice" | "seller";

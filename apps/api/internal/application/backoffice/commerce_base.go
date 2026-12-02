@@ -73,10 +73,10 @@ func normalizeDigits(s string) string {
 }
 
 func (s *Service) mutateCommerce(ctx context.Context, scope, key string, input any, authorize func(Workspace) error, apply func(*Workspace, string, time.Time) (any, error)) (result json.RawMessage, err error) {
-	return s.mutateCommerceWorkspace(ctx, scope, key, input, authorize, apply, false)
+	return s.mutateCommerceWorkspace(ctx, scope, key, input, authorize, apply, nil)
 }
 
-func (s *Service) mutateCommerceWorkspace(ctx context.Context, scope, key string, input any, authorize func(Workspace) error, apply func(*Workspace, string, time.Time) (any, error), cartOnly bool) (result json.RawMessage, err error) {
+func (s *Service) mutateCommerceWorkspace(ctx context.Context, scope, key string, input any, authorize func(Workspace) error, apply func(*Workspace, string, time.Time) (any, error), selection *CartSelection) (result json.RawMessage, err error) {
 	ctx = s.observeContext(ctx)
 	started := time.Now()
 	replayed := false
@@ -95,62 +95,60 @@ func (s *Service) mutateCommerceWorkspace(ctx context.Context, scope, key string
 	if e != nil {
 		return nil, e
 	}
-	update := s.updateCommerceWorkspace
-	if cartOnly {
-		update = s.updateCartWorkspace
+	switch strings.SplitN(scope, ":", 2)[0] {
+	case "purchase", "quote", "cart-merge":
+		ctx = withCartStateLock(ctx)
 	}
-	e = update(ctx, func(w *Workspace) (bool, error) {
+	e = s.updateCommerceWorkspace(ctx, selection, func(w *Workspace) error {
 		if e := authorize(*w); e != nil {
-			return false, e
+			return e
 		}
 		c := w.Commerce
-		if !cartOnly || c == nil {
+		if selection == nil || c == nil {
 			c = commerceState(w)
 		}
-		expired := expireCommerce(w, s.clock.Now())
+		expireCommerce(w, s.clock.Now())
 		for _, op := range c.Operations {
 			if op.Scope == scope && op.Key == key {
 				if op.Fingerprint != fingerprint {
-					return false, ErrConflict
+					return ErrConflict
 				}
 				result = append(json.RawMessage{}, op.Result...)
 				replayed = true
-				return expired, nil
+				return nil
 			}
 		}
 		messageBefore := messageEventIDs(*w)
 		out, e := apply(w, id, s.clock.Now())
 		if e != nil {
-			return false, e
+			return e
 		}
 		result, e = json.Marshal(out)
 		if e != nil {
-			return false, e
+			return e
 		}
 		if len(result) > 128*1024 {
-			return false, ErrInvalid
+			return ErrInvalid
 		}
 		enqueueCommerceMessages(w, messageBefore, s.clock.Now())
 		c.Operations = append(c.Operations, commerce.Operation{Scope: scope, Key: key, Fingerprint: fingerprint, Result: result, At: s.clock.Now()})
-		return expired, nil
+		return nil
 	})
 	return result, e
 }
 
-func (s *Service) updateCommerceWorkspace(ctx context.Context, apply func(*Workspace) (bool, error)) error {
-	return s.repository.Update(ctx, func(w *Workspace) error {
-		_, err := apply(w)
-		return err
-	})
-}
-
-func (s *Service) updateCartWorkspace(ctx context.Context, apply func(*Workspace) (bool, error)) error {
-	if repo, ok := s.repository.(interface {
-		UpdateCart(context.Context, func(*Workspace) (bool, error)) error
-	}); ok {
-		return repo.UpdateCart(ctx, apply)
+func (s *Service) updateCommerceWorkspace(ctx context.Context, selection *CartSelection, apply func(*Workspace) error) error {
+	if selection != nil {
+		if repo, ok := s.repository.(interface {
+			UpdateCartSelection(context.Context, CartSelection, func(*Workspace) error) (bool, error)
+		}); ok {
+			if handled, err := repo.UpdateCartSelection(ctx, *selection, apply); handled || err != nil {
+				return err
+			}
+		}
+		ctx = withCartStateLock(ctx)
 	}
-	return s.updateCommerceWorkspace(ctx, apply)
+	return s.repository.Update(ctx, apply)
 }
 func findQuote(c *commerce.State, id string) *commerce.Quote {
 	for i := range c.Quotes {

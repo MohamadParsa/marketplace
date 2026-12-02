@@ -52,10 +52,10 @@ if ($NoCache -or $env:PUBLIC_CACHE_ENABLED -eq 'false') {
             if ($LASTEXITCODE -ne 0) { throw 'Review Redis did not start.' }
             $env:REDIS_URL = 'redis://127.0.0.1:56379/0'
         } catch {
-            Write-Warning 'Review Redis unavailable. Starting with PostgreSQL fallback; see docs/local-development.md.'
+            Write-Warning 'Review Redis unavailable. Starting with the in-process public cache; see docs/local-development.md.'
         }
     }
-    $env:PUBLIC_CACHE_ENABLED = $(if ($env:REDIS_URL) { 'true' } else { 'false' })
+    $env:PUBLIC_CACHE_ENABLED = 'true'
 }
 if (-not $env:CACHE_WARMUP_ENABLED) { $env:CACHE_WARMUP_ENABLED = 'true' }
 if (-not $NoBuild) {

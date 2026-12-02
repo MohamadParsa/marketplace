@@ -9,7 +9,6 @@ import type {
   Workspace,
   ProductWorkspace,
   VariantResolution,
-  BannerList,
   ProductQAPage,
   ProductQAMutation,
   AdminProductReview,
@@ -19,6 +18,7 @@ import type {
 import type { RecoveryChallenge } from "../../../../packages/identity-client/password-forms";
 export type ProfileUpdate = { name: string; email: string } | { password: string };
 const base = import.meta.env.VITE_API_BASE_URL ?? "";
+export const showTestOTP = import.meta.env.DEV || import.meta.env.VITE_BACKOFFICE_REVIEW_LABELS === "true";
 const messages: Record<number, string> = {
   400: "اطلاعات واردشده معتبر نیست.",
   401: "نشست منقضی شده؛ دوباره وارد شوید.",
@@ -150,12 +150,6 @@ export const api = {
     if (!response.ok) throw new ApiError(response.status);
     return response.blob();
   },
-  banners: (token: string) =>
-    request<BannerList>("/backoffice/banners", {
-      headers: { Authorization: `Bearer ${token}` },
-    }),
-  bannerViewUrl: (id: string) =>
-    base + `/content/banners/${encodeURIComponent(id)}/view`,
   bannerAsset: async (token: string, id: string) => {
     const response = await fetch(
       base + `/backoffice/banner-media/${encodeURIComponent(id)}`,
@@ -164,16 +158,14 @@ export const api = {
     if (!response.ok) throw new ApiError(response.status);
     return response.blob();
   },
-  uploadBanner: (
+  uploadHomeSectionImage: (
     token: string,
     input: {
       id: string;
-      slot: "desktop" | "mobile" | `desktop-${number}` | `mobile-${number}` | `circle-${number}`;
+      slot: `desktop-${number}` | `mobile-${number}` | `circle-${number}`;
       version: number;
       key: string;
       file: File;
-      surface?: string;
-      scope?: "home-sections";
     },
   ) => {
     const body = new FormData();
@@ -181,7 +173,7 @@ export const api = {
     body.set("version", String(input.version));
     body.set("idempotency_key", input.key);
     return request<{ asset_id: string; version: number }>(
-      `/backoffice/${input.scope ?? "banners"}/${encodeURIComponent(input.id)}/media/${input.slot}`,
+      `/backoffice/home-sections/${encodeURIComponent(input.id)}/media/${input.slot}`,
       { method: "POST", body, headers: { Authorization: `Bearer ${token}` } },
     );
   },
@@ -305,9 +297,9 @@ export const api = {
       "/backoffice/auth/request-admin-otp",
       { method: "POST", headers: { Authorization: `Bearer ${token}` } },
     ),
-  workspace: (token: string, surface = "backoffice") =>
+  workspace: (token: string, surface = "backoffice", overview = false) =>
     request<Workspace>(
-      `/${surface}/workspace${surface === "backoffice" ? "?user_directory=separate" : ""}`,
+      `/${surface}/workspace${surface === "backoffice" ? "?user_directory=separate" + (overview ? "&view=overview" : "") : ""}`,
       {
         headers: { Authorization: `Bearer ${token}` },
       },

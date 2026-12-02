@@ -11,6 +11,6 @@ export function LegacyCatalogRoute() {
         ? "brands"
         : params.has("product") || params.get("create") === "product"
           ? "products"
-          : "home-settings";
+          : "home-section-layout";
   return <Navigate to={`/${kind}${search}`} replace />;
 }

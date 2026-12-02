@@ -46,7 +46,7 @@ func initialize(ctx context.Context, db *pgxpool.Pool, seed backoffice.Workspace
 			}
 			return nil
 		}
-		return save(ctx, tx, seed, nil)
+		return save(ctx, tx, seed, nil, cartRecords{})
 	})
 	if err != nil {
 		return nil, fmt.Errorf("initialize marketplace repository: %w", err)
@@ -59,6 +59,9 @@ func initialize(ctx context.Context, db *pgxpool.Pool, seed backoffice.Workspace
 		return nil, err
 	}
 	if err = repo.ensurePublicCatalog(ctx); err != nil {
+		return nil, err
+	}
+	if err = repo.ensurePanelOverview(ctx); err != nil {
 		return nil, err
 	}
 	return repo, nil
@@ -79,90 +82,33 @@ func (r *Repository) Update(ctx context.Context, apply func(*backoffice.Workspac
 	return backoffice.ObserveWorkspaceUpdate(ctx, func(fn func(*backoffice.Workspace) error) error { return r.update(ctx, fn) }, apply)
 }
 
-// InsertGuestCart appends an empty cart under the workspace row lock without
-// loading the catalog. An uninitialized workspace uses the regular writer.
-func (r *Repository) InsertGuestCart(ctx context.Context, cart commerce.Cart) (bool, error) {
-	entry, err := json.Marshal(cart)
-	if err != nil {
-		return false, err
-	}
-	result, err := r.db.Exec(ctx, `
-		UPDATE review_workspace
-		SET payload = jsonb_set(payload, '{commerce,carts}',
-			COALESCE(NULLIF(payload #> '{commerce,carts}', 'null'::jsonb), '[]'::jsonb)
-				|| jsonb_build_array($1::jsonb))
-		WHERE singleton AND jsonb_typeof(payload->'commerce') = 'object'
-			AND jsonb_array_length(COALESCE(NULLIF(payload #> '{commerce,carts}', 'null'::jsonb), '[]'::jsonb)) <= 10000
-	`, entry)
-	return result.RowsAffected() == 1, err
-}
-
-// UpdateCart persists cart lines and their idempotency records under the same
-// workspace lock as catalog and commerce writes. A callback reports whether
-// reservation expiry also changed offers or other commerce state.
-func (r *Repository) UpdateCart(ctx context.Context, apply func(*backoffice.Workspace) (bool, error)) error {
-	var saveWorkspace bool
-	update := func(fn func(*backoffice.Workspace) error) error {
-		return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-			state, err := load(ctx, tx, true)
-			if err != nil {
-				return err
-			}
-			initialized := state.Commerce != nil
-			auditCount := len(state.Audit)
-			if err := fn(&state); err != nil {
-				return err
-			}
-			if !initialized || saveWorkspace || len(state.Audit) != auditCount {
-				return save(ctx, tx, state, workspaceMediaIDs(state))
-			}
-			carts, err := json.Marshal(state.Commerce.Carts)
-			if err != nil {
-				return err
-			}
-			operations, err := json.Marshal(state.Commerce.Operations)
-			if err != nil {
-				return err
-			}
-			origins, err := json.Marshal(state.ActivityOrigins)
-			if err != nil {
-				return err
-			}
-			_, err = tx.Exec(ctx, `
-				UPDATE review_workspace
-				SET payload = jsonb_set(
-					jsonb_set(jsonb_set(payload, '{commerce,carts}', $1::jsonb),
-						'{commerce,operations}', $2::jsonb),
-					'{activity_origins}', $3::jsonb
-				)
-				WHERE singleton
-			`, carts, operations, origins)
-			return err
-		})
-	}
-	return backoffice.ObserveWorkspaceUpdate(ctx, update, func(w *backoffice.Workspace) error {
-		var err error
-		saveWorkspace, err = apply(w)
-		return err
-	})
-}
-
 func (r *Repository) update(ctx context.Context, apply func(*backoffice.Workspace) error) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if backoffice.NeedsCartStateLock(ctx) {
+			if err := lockCartRecords(ctx, tx); err != nil {
+				return err
+			}
+		}
 		state, err := load(ctx, tx, true)
 		if err != nil {
 			return err
 		}
 		previousMediaIDs := workspaceMediaIDs(state)
+		carts := copyCartRecords(state.Commerce)
 		if err := apply(&state); err != nil {
 			return err
 		}
-		return save(ctx, tx, state, previousMediaIDs)
+		return save(ctx, tx, state, previousMediaIDs, carts)
 	})
 }
 
 func load(ctx context.Context, tx pgx.Tx, write bool) (backoffice.Workspace, error) {
 	var state backoffice.Workspace
+	// Acquire the shared migration lock before a possible workspace row lock.
+	cartsActive, err := cartStorageActive(ctx, tx)
+	if err != nil {
+		return state, err
+	}
 	query := "SELECT payload FROM review_workspace WHERE singleton"
 	if write {
 		query += " FOR UPDATE"
@@ -176,6 +122,11 @@ func load(ctx context.Context, tx pgx.Tx, write bool) (backoffice.Workspace, err
 	}
 	if err := loadIdentity(ctx, tx, &state); err != nil {
 		return state, err
+	}
+	if cartsActive {
+		if err := loadCartRecords(ctx, tx, &state); err != nil {
+			return state, err
+		}
 	}
 	backoffice.EnsureRecordNumbers(&state)
 	return state, nil
@@ -248,7 +199,16 @@ func workspaceMediaIDs(state backoffice.Workspace) map[string]struct{} {
 	return ids
 }
 
-func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMediaIDs map[string]struct{}) error {
+func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMediaIDs map[string]struct{}, previousCarts cartRecords) error {
+	cartsActive, err := cartStorageActive(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if cartsActive {
+		if err := saveCartRecords(ctx, tx, previousCarts, state.Commerce); err != nil {
+			return err
+		}
+	}
 	backoffice.EnsureRecordNumbers(&state)
 	if _, err := syncCatalogURLs(ctx, tx, &state); err != nil {
 		return err
@@ -308,6 +268,15 @@ func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMe
 	financialState := state.Commerce
 	if financialState != nil {
 		copyState := *financialState
+		if cartsActive {
+			copyState.Carts = nil
+			copyState.Operations = nil
+			for _, op := range financialState.Operations {
+				if !isCartOperation(op) {
+					copyState.Operations = append(copyState.Operations, op)
+				}
+			}
+		}
 		copyState.Receipts = append([]commerce.Receipt{}, financialState.Receipts...)
 		for i := range copyState.Receipts {
 			copyState.Receipts[i].Data = nil
@@ -323,6 +292,9 @@ func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMe
 		return err
 	}
 	if err := saveCommerce(ctx, tx, financialState); err != nil {
+		return err
+	}
+	if err := savePanelOverview(ctx, tx, state); err != nil {
 		return err
 	}
 	return savePublicCatalog(ctx, tx, state)
@@ -349,6 +321,7 @@ func (r *Repository) updateCatalogWithFiles(ctx context.Context, files []backoff
 			return e
 		}
 		previousMediaIDs := workspaceMediaIDs(state)
+		carts := copyCartRecords(state.Commerce)
 		if e = apply(&state); e != nil {
 			return e
 		}
@@ -369,6 +342,6 @@ func (r *Repository) updateCatalogWithFiles(ctx context.Context, files []backoff
 				return e
 			}
 		}
-		return save(ctx, tx, state, previousMediaIDs)
+		return save(ctx, tx, state, previousMediaIDs, carts)
 	})
 }

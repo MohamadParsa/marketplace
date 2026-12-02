@@ -5,7 +5,7 @@ import {
   PersonOutline,
   StorefrontOutlined,
 } from "@mui/icons-material";
-import { api } from "../shared/api";
+import { api, showTestOTP } from "../shared/api";
 import type { Session } from "../shared/types";
 import type { StaffLoginSurface } from "../shared/staff-login-surface";
 import { PasswordRecovery } from "../../../../packages/identity-client/password-forms";
@@ -80,7 +80,7 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
       else {
         const result = await api.requestCode(normalized, target);
         setChallenge(result.request_id);
-        setTestCode(result.test_code ?? "");
+        setTestCode(showTestOTP ? result.test_code ?? "" : "");
         setStage("otp");
       }
     });

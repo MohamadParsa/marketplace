@@ -113,3 +113,59 @@ func TestPostgresBehaviorCartLookupOnEmptyAndValidCart(t *testing.T) {
 		t.Fatal(id, err)
 	}
 }
+
+func TestPostgresFirstGuestAddIsAtomicAndIndependentOfWorkspaceLock(t *testing.T) {
+	repo, pool := cachePostgres(t)
+	ctx := context.Background()
+	if err := repo.Update(ctx, func(w *backoffice.Workspace) error { *w = commerceSeed(); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	h := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)
+	guest := strings.Repeat("a", 64)
+	input := backoffice.InitialGuestCartInput{OfferID: "offer", Token: guest}
+
+	lock, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Rollback(ctx)
+	if _, err := lock.Exec(ctx, "SELECT singleton FROM review_workspace WHERE singleton FOR UPDATE"); err != nil {
+		t.Fatal(err)
+	}
+	fastCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	request := httptest.NewRequest("POST", "/storefront/cart/guest?initial=1", strings.NewReader(`{"offer_id":"offer","cart_token":"`+guest+`"}`)).WithContext(fastCtx)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Idempotency-Key", "first")
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, request)
+	if first.Code != 200 {
+		t.Fatalf("first add returned %d while another transaction held the workspace lock", first.Code)
+	}
+	if err := lock.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var initial, replay, current backoffice.CartView
+	if err := json.Unmarshal(first.Body.Bytes(), &initial); err != nil {
+		t.Fatal(err)
+	}
+	for _, response := range []struct {
+		result            *backoffice.CartView
+		method, path, key string
+		input             any
+	}{
+		{&replay, "POST", "/storefront/cart/guest?initial=1", "first", input},
+		{&current, "GET", "/storefront/cart", "", nil},
+	} {
+		raw := commerceHTTP(t, h, "", guest, response.method, response.path, response.input, response.key, 200)
+		if err := json.Unmarshal(raw, response.result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if initial.ID == "" || replay.ID != initial.ID || current.ID != initial.ID || current.Version != 2 || current.ItemCount != 1 {
+		t.Fatalf("initial add or replay was inconsistent: %+v", current)
+	}
+	unavailable := strings.Repeat("b", 64)
+	commerceHTTP(t, h, "", "", "POST", "/storefront/cart/guest?initial=1", backoffice.InitialGuestCartInput{OfferID: "missing", Token: unavailable}, "invalid", 404)
+	commerceHTTP(t, h, "", unavailable, "GET", "/storefront/cart", nil, "", 403)
+}
