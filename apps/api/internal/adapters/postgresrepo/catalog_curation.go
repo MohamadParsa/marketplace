@@ -31,7 +31,7 @@ func RunCatalogCuration(ctx context.Context, db *pgxpool.Pool, plan backoffice.C
 		}
 		state, err := load(ctx, tx, apply)
 		if err != nil {
-			return err
+			return fmt.Errorf("read catalog workspace: %w", err)
 		}
 		media := workspaceMediaIDs(state)
 		result, err = backoffice.CurateCatalog(&state, plan, time.Now().UTC())
@@ -39,7 +39,7 @@ func RunCatalogCuration(ctx context.Context, db *pgxpool.Pool, plan backoffice.C
 			return err
 		}
 		if err := save(ctx, tx, state, media); err != nil {
-			return err
+			return fmt.Errorf("save curated catalog and public projections: %w", err)
 		}
 		batch := &pgx.Batch{}
 		batch.Queue("DELETE FROM catalog_category_urls WHERE category_id = ANY($1::text[])", result.RemovedCategories)
@@ -48,7 +48,10 @@ func RunCatalogCuration(ctx context.Context, db *pgxpool.Pool, plan backoffice.C
 		batch.Queue("DELETE FROM catalog_media WHERE id = ANY($1::text[])", result.RemovedMedia)
 		batch.Queue("DELETE FROM review_stores WHERE id = ANY($1::text[])", result.RemovedStores)
 		batch.Queue("DELETE FROM review_purchase_owners")
-		return tx.SendBatch(ctx, batch).Close()
+		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+			return fmt.Errorf("remove obsolete catalog references: %w", err)
+		}
+		return nil
 	})
 	return result, err
 }

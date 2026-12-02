@@ -18,14 +18,15 @@ import (
 func main() {
 	apply := flag.Bool("apply", false, "commit the catalog curation")
 	backup := flag.String("backup", "", "verified database backup identifier")
+	timeout := flag.Duration("timeout", 10*time.Minute, "maximum time for the catalog transaction")
 	flag.Parse()
-	if err := run(*apply, *backup); err != nil {
+	if err := run(*apply, *backup, *timeout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(apply bool, backup string) error {
+func run(apply bool, backup string, timeout time.Duration) error {
 	if apply && strings.TrimSpace(backup) == "" {
 		return fmt.Errorf("a verified database backup is required")
 	}
@@ -41,7 +42,10 @@ func run(apply bool, backup string) error {
 	if input.Decode(new(any)) != io.EOF {
 		return fmt.Errorf("unexpected trailing catalog curation data")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	if timeout <= 0 {
+		return fmt.Errorf("catalog transaction timeout must be positive")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	db, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
