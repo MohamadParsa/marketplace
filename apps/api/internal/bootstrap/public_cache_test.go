@@ -14,6 +14,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -64,7 +65,7 @@ func (r *countingPublicRepo) PublicCatalog(ctx context.Context, id string) (back
 	r.publicReads.Add(1)
 	return r.Repository.PublicCatalog(ctx, id)
 }
-func cachePostgres(t *testing.T) (*countingPublicRepo, *pgxpool.Pool) {
+func cachePostgres(t *testing.T, migrations ...fs.FS) (*countingPublicRepo, *pgxpool.Pool) {
 	t.Helper()
 	dsn := os.Getenv("MARKETPLACE_TEST_POSTGRES_URL")
 	if dsn == "" {
@@ -90,7 +91,11 @@ func cachePostgres(t *testing.T) (*countingPublicRepo, *pgxpool.Pool) {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { db.Close(); _, _ = control.Exec(ctx, "DROP SCHEMA "+safe+" CASCADE"); control.Close(ctx) })
-	if e = reviewpostgres.Migrate(ctx, db, os.DirFS(filepath.Join("..", "..", "..", "..", "db", "migrations"))); e != nil {
+	files := os.DirFS(filepath.Join("..", "..", "..", "..", "db", "migrations"))
+	if len(migrations) > 0 {
+		files = migrations[0]
+	}
+	if e = reviewpostgres.Migrate(ctx, db, files); e != nil {
 		t.Fatal(e)
 	}
 	w := homeFixture(t)

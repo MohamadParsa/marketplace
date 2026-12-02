@@ -117,6 +117,7 @@ interface Context {
   cartError: string;
   cartBusy: boolean;
   refreshCart: () => Promise<Cart>;
+  addFirstGuestOffer: (offerId: string) => Promise<boolean>;
   prepareCheckout: () => Promise<Prepare>;
   currentCart: () => Cart | null;
   mutate: (input: {
@@ -138,7 +139,8 @@ export function useCommerce() {
   return value;
 }
 const guestKey = "cherriva:guest-cart",
-  tokenKey = "cherriva:customer-token";
+  tokenKey = "cherriva:customer-token",
+  pendingGuestKey = "cherriva:pending-guest-cart";
 type GuestSession = { token: string; initialCart?: Cart };
 // Reuse only existing first-party credentials. Reading a public page never
 // creates a tracking identifier or guest cart.
@@ -156,6 +158,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   const cartGate = useRef(new CartResponseGate());
   const [cartBusy, setCartBusy] = useState(false);
   const mutation = useRef<{ signature: string; promise: Promise<Cart> } | null>(null);
+  const pendingCartRead = useRef<{ token: string; promise: Promise<Cart> } | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
   const currentCart = useCallback(() => cartGate.current.current(), []);
   const publishCart = useCallback((ticket: ReturnType<CartResponseGate["begin"]>, value: Cart) => {
@@ -184,7 +187,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
         });
     return guestPromise.current;
   }, []);
-  const refreshCart = useCallback(async () => {
+  const loadCart = useCallback(async () => {
     const current = tokenRef.current;
     const ticket = cartGate.current.begin();
     try {
@@ -205,6 +208,15 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
       throw e;
     }
   }, [guest, publishCart]);
+  const refreshCart = useCallback(() => {
+    const token = tokenRef.current;
+    if (pendingCartRead.current?.token === token) return pendingCartRead.current.promise;
+    const promise = loadCart().finally(() => {
+      if (pendingCartRead.current?.promise === promise) pendingCartRead.current = null;
+    });
+    pendingCartRead.current = { token, promise };
+    return promise;
+  }, [loadCart]);
   const prepareCheckout = useCallback(async () => {
     const current = tokenRef.current;
     const ticket = cartGate.current.begin();
@@ -218,6 +230,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     sessionStorage.removeItem(tokenKey);
     setToken("");
     tokenRef.current = "";
+    pendingCartRead.current = null;
     cartGate.current.reset();
     setProfile(null);
     setCart(null);
@@ -264,8 +277,10 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     return next;
   };
   const login = async (next: string) => {
+    await mutation.current?.promise.catch(() => {});
     sessionStorage.setItem(tokenKey, next);
     tokenRef.current = next;
+    pendingCartRead.current = null;
     cartGate.current.reset();
     setCart(null);
     setCartError("");
@@ -281,6 +296,49 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     }
   };
   const mutationKeys = useRef(new Map<string, string>());
+  const addFirstGuestOffer = async (offerId: string): Promise<boolean> => {
+    if (tokenRef.current || localStorage.getItem(guestKey) || guestPromise.current) return false;
+    const signature = JSON.stringify(["first-guest-add", offerId]);
+    if (mutation.current) {
+      if (mutation.current.signature !== signature) return false;
+      return (await mutation.current.promise).items.some(item => item.offer_id === offerId);
+    }
+
+    const saved = sessionStorage.getItem(pendingGuestKey);
+    const previous = saved ? JSON.parse(saved) as { token: string; offerId: string; key: string } : null;
+    const token = previous?.token ?? Array.from(crypto.getRandomValues(new Uint8Array(32)), byte =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    const key = previous?.offerId === offerId ? previous.key : operationKey();
+    sessionStorage.setItem(pendingGuestKey, JSON.stringify({ token, offerId, key }));
+    const ticket = cartGate.current.begin();
+    let added = true;
+    const promise = (async () => {
+      setCartBusy(true);
+      try {
+        let value: Cart;
+        try {
+          value = await call<Cart>("/storefront/cart/guest?initial=1", "", { offer_id: offerId, cart_token: token }, undefined, key);
+        } catch (error) {
+          // A different first-add may have committed before the browser got its response.
+          if (!(error instanceof CommerceError) || error.status !== 409) throw error;
+          value = await call<Cart>("/storefront/cart", "", undefined, undefined, undefined, token).catch(() => { throw error; });
+          added = false;
+        }
+        localStorage.setItem(guestKey, token);
+        sessionStorage.removeItem(pendingGuestKey);
+        const accepted = publishCart(ticket, value);
+        channel.current?.postMessage("changed");
+        return accepted;
+      } finally {
+        mutation.current = null;
+        setCartBusy(false);
+      }
+    })();
+    mutation.current = { signature, promise };
+    await promise;
+    return added;
+  };
   const mutate = (input: Parameters<Context["mutate"]>[0]): Promise<Cart> => {
     const currentToken = tokenRef.current;
     const ticket = cartGate.current.begin();
@@ -331,6 +389,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
         cartError,
         cartBusy,
         refreshCart,
+        addFirstGuestOffer,
         prepareCheckout,
         currentCart,
         refreshProfile,

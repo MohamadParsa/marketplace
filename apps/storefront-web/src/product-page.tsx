@@ -1,4 +1,3 @@
-import { SalesPrices } from "./sales-prices";
 import { attributeLabel } from "./display-numbers";
 import { warrantyDisplay, cancellationNotice, type CancellationSnapshot } from "../../../packages/commerce-client/cancellation";
 import { useRecordRecentlyViewed } from "./recently-viewed";
@@ -161,6 +160,10 @@ export function ProductPage({ url }: { url: string }) {
     setAdding(true);
     setAddError("");
     try {
+      if (next === 1 && !pdpAddPaused && await commerce.addFirstGuestOffer(data.selected_offer_id)) {
+        setAdded(true);
+        return;
+      }
       const cart = commerce.currentCart() ?? await commerce.refreshCart();
       const existing = cart.items.find((i) => i.offer_id === data.selected_offer_id);
       if (!existing && pdpAddPaused) return;
@@ -173,7 +176,7 @@ export function ProductPage({ url }: { url: string }) {
       if (!existing && next > 0) setAdded(true);
     } catch (e) {
       setAddError((e as Error).message);
-      await commerce.refreshCart().catch(() => {});
+      if (commerce.currentCart() || commerce.token) await commerce.refreshCart().catch(() => {});
     } finally {
       setAdding(false);
     }
@@ -563,11 +566,6 @@ export function ProductPage({ url }: { url: string }) {
                         {money(offer.price)} <small>تومان</small>
                       </strong>
                       <span>قیمت نهایی نقدی، بدون هزینه ارسال</span>
-                      <SalesPrices
-                        product={data.id}
-                        offer={data.selected_offer_id}
-                        variant={data.selected_variant_id}
-                      />
                     </div>
                   ) : (
                     <p className="pdp-unavailable">{!data.active ? "غیرقابل خرید" : offer?.restricted ? "فروش این عرضه برای خرید نقدی مجاز نیست" : "ناموجود"}</p>
@@ -620,10 +618,22 @@ export function ProductPage({ url }: { url: string }) {
                         className={o.id === offer?.id ? "selected" : ""}
                         key={o.id}
                       >
-                        <div>
-                          <h3>{o.store_name}</h3>
-                          <small>{warrantyDisplay(o.variant_label)}</small>
-                          <span>
+                        <div className="pdp-seller-identity">
+                          <h3><bdi>{o.store_name}</bdi></h3>
+                          <dl className="pdp-seller-variant">
+                            {data.variants.find((variant) => variant.id === o.variant_id)?.values.map((value) => {
+                              const label = data.axes.find((axis) => axis.id === value.attribute_id)?.name ?? "ویژگی";
+                              const display = warrantyDisplay(value.value);
+                              const text = label === "گارانتی" ? display.replace(/^گارانتی\s+/, "") : display;
+                              return (
+                                <div key={value.attribute_id}>
+                                  <dt>{label}</dt>
+                                  <dd><bdi>{text}</bdi></dd>
+                                </div>
+                              );
+                            })}
+                          </dl>
+                          <span className="pdp-seller-status">
                             {o.id === offer?.id
                               ? "فروشنده انتخاب‌شده"
                               : o.available

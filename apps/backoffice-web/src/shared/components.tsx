@@ -25,7 +25,7 @@ import {
 } from "@mui/material";
 import { PaginationControls, usePagedRows } from "./pagination";
 import { labels } from "./format";
-import { ApiError } from "./api";
+import { ApiError, showTestOTP } from "./api";
 export function Status({ value }: { value: string }) {
   const color = ["success", "published", "delivered", "confirmed"].includes(
     value,
@@ -517,7 +517,7 @@ export function ActionDialog({
                   value={code}
                   onChange={(event) => setCode(event.target.value)}
                   helperText={
-                    challenge.test_code
+                    showTestOTP && challenge.test_code
                       ? `کد آزمون: ${challenge.test_code}`
                       : undefined
                   }

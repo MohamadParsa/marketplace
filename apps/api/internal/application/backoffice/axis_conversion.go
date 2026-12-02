@@ -461,6 +461,7 @@ func (s *Service) PrepareAxisConversion(ctx context.Context, a identity.User, in
 	return out, e
 }
 func (s *Service) ApplyAxisConversion(ctx context.Context, a identity.User, id, fingerprint string, confirm bool) (AxisReceipt, error) {
+	ctx = withCartStateLock(ctx)
 	var out AxisReceipt
 	if !confirm || id == "" || len(fingerprint) != 64 {
 		return out, ErrInvalid

@@ -29,16 +29,22 @@ func RunCatalogCuration(ctx context.Context, db *pgxpool.Pool, plan backoffice.C
 		if origin != "live" {
 			return fmt.Errorf("catalog curation requires a live workspace")
 		}
+		if apply {
+			if err := lockCartRecords(ctx, tx); err != nil {
+				return err
+			}
+		}
 		state, err := load(ctx, tx, apply)
 		if err != nil {
 			return fmt.Errorf("read catalog workspace: %w", err)
 		}
 		media := workspaceMediaIDs(state)
+		carts := copyCartRecords(state.Commerce)
 		result, err = backoffice.CurateCatalog(&state, plan, time.Now().UTC())
 		if err != nil || !apply {
 			return err
 		}
-		if err := save(ctx, tx, state, media); err != nil {
+		if err := save(ctx, tx, state, media, carts); err != nil {
 			return fmt.Errorf("save curated catalog and public projections: %w", err)
 		}
 		batch := &pgx.Batch{}

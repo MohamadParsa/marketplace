@@ -9,7 +9,7 @@ COPY packages/commerce-client/ packages/commerce-client/
 COPY packages/date-controls/ packages/date-controls/
 COPY packages/identity-client/ packages/identity-client/
 # مقدارهای انتشار صریح‌اند و هیچ .env محلی در context وارد نمی‌شود.
-RUN npm --prefix apps/backoffice-web run build && VITE_CATALOG_ONLY=false VITE_PDP_ADD_TO_CART=true npm --prefix apps/storefront-web run build
+RUN VITE_BACKOFFICE_REVIEW_LABELS=false npm --prefix apps/backoffice-web run build && VITE_CATALOG_ONLY=false VITE_PDP_ADD_TO_CART=true npm --prefix apps/storefront-web run build
 
 FROM golang:1.25-alpine AS api
 WORKDIR /api
@@ -17,7 +17,7 @@ COPY apps/api/go.mod apps/api/go.sum ./
 RUN go mod download
 COPY apps/api/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /server ./cmd/api && CGO_ENABLED=0 go build -trimpath -o /migrate ./cmd/migrate && CGO_ENABLED=0 go build -trimpath -o /bootstrap-admin ./cmd/bootstrap-admin && CGO_ENABLED=0 go build -trimpath -o /catalog-import ./cmd/catalog-import && CGO_ENABLED=0 go build -trimpath -o /geography-import ./cmd/geography-import
-RUN CGO_ENABLED=0 go build -trimpath -o /catalog-curate ./cmd/catalog-curate
+RUN CGO_ENABLED=0 go build -trimpath -o /catalog-curate ./cmd/catalog-curate && CGO_ENABLED=0 go build -trimpath -o /home-sections-import ./cmd/home-sections-import
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata && addgroup -S app && adduser -S -G app app
@@ -30,6 +30,7 @@ COPY --from=api /migrate /usr/local/bin/migrate
 COPY --from=api /bootstrap-admin /usr/local/bin/bootstrap-admin
 COPY --from=api /catalog-import /usr/local/bin/catalog-import
 COPY --from=api /catalog-curate /usr/local/bin/catalog-curate
+COPY --from=api /home-sections-import /usr/local/bin/home-sections-import
 COPY --from=api /geography-import /usr/local/bin/geography-import
 COPY --from=web /repo/apps/backoffice-web/build /app/backoffice
 COPY --from=web /repo/apps/storefront-web/build /app/storefront

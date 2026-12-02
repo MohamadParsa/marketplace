@@ -3,10 +3,14 @@ package backoffice
 import (
 	"reflect"
 	"testing"
+
+	"github.com/cherriva/marketplace/apps/api/internal/domain/content"
 )
 
 func TestImportLegacyHomeSectionsPreservesLiveTemplateOrder(t *testing.T) {
-	w := Workspace{}
+	w := Workspace{Banners: []content.Banner{{Published: &content.PublishedBanner{
+		Config: content.BannerConfig{Placement: "promo", Enabled: true, DesktopID: "desktop", MobileID: "mobile", Link: "/search"},
+	}}}}
 	if !ImportLegacyHomeSections(&w) {
 		t.Fatal("unconfigured home did not import")
 	}
@@ -31,5 +35,15 @@ func TestImportLegacyHomeSectionsPreservesLiveTemplateOrder(t *testing.T) {
 	w.HomeSections.Order = []string{}
 	if ImportLegacyHomeSections(&w) {
 		t.Fatal("an intentionally empty layout was overwritten")
+	}
+}
+
+func TestImportLegacyHomeSectionsOmitsUnusedPromos(t *testing.T) {
+	w := Workspace{}
+	ImportLegacyHomeSections(&w)
+	for _, row := range w.HomeSections.Items {
+		if row.Published.LegacySource == "promos" {
+			t.Fatal("added an empty promotion section to a storefront without promotions")
+		}
 	}
 }

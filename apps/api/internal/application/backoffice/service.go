@@ -82,6 +82,64 @@ func (s *Service) Read(ctx context.Context, actor identity.User) (Workspace, err
 	if err != nil {
 		return Workspace{}, err
 	}
+	return panelState(state, actor, false)
+}
+
+func (s *Service) ReadPanelOverview(ctx context.Context, actor identity.User) (Workspace, error) {
+	if actor.Surface != identity.SurfaceBackoffice {
+		return Workspace{}, ErrForbidden
+	}
+	if repo, ok := s.repository.(interface {
+		PanelOverview(context.Context) (Workspace, error)
+	}); ok {
+		state, err := repo.PanelOverview(ctx)
+		if err != nil {
+			return Workspace{}, err
+		}
+		return panelState(state, actor, true)
+	}
+	state, err := s.repository.Snapshot(ctx)
+	if err != nil {
+		return Workspace{}, err
+	}
+	return panelState(PanelOverviewWorkspace(state), actor, true)
+}
+
+// PanelOverviewWorkspace retains the lists consumed by overview, settings and
+// order routes. Product and other catalog workspaces keep their full contract.
+func PanelOverviewWorkspace(w Workspace) Workspace {
+	if w.Commerce != nil {
+		w.Orders = slices.Clone(w.Orders)
+		// Commerce normalization computes the displayed order state from the
+		// purchase. Clone the records that it updates.
+		commerce := *w.Commerce
+		commerce.Purchases = slices.Clone(commerce.Purchases)
+		w.Commerce = &commerce
+		commerceState(&w)
+	}
+	out := Workspace{
+		Users: w.Users, Access: w.Access, StoreMemberships: w.StoreMemberships,
+		Stores: w.Stores, Categories: w.Categories, Orders: w.Orders,
+		Cases: w.Cases, Shipping: w.Shipping, Notifications: w.Notifications,
+	}
+	for _, p := range w.Products {
+		if p.Status == "pending" {
+			out.Products = append(out.Products, catalog.Product{ID: p.ID, Name: p.Name, Status: p.Status, RequestStoreID: p.RequestStoreID})
+		}
+	}
+	for i := len(w.Audit) - 1; i >= 0 && len(out.Audit) < 40; i-- {
+		event := w.Audit[i]
+		if !strings.HasPrefix(event.Action, "commerce.") && !strings.HasPrefix(event.Action, "stores.shipping.") {
+			out.Audit = append(out.Audit, event)
+		}
+	}
+	slices.Reverse(out.Audit)
+	out.RecordNumbers = scopedRecordNumbers(out, w.RecordNumbers)
+	return out
+}
+
+func panelState(state Workspace, actor identity.User, overview bool) (Workspace, error) {
+	var err error
 	state.UserMutations = nil
 	state.ActivityOrigins = nil
 	state.StoreMutations = nil
@@ -155,7 +213,9 @@ func (s *Service) Read(ctx context.Context, actor identity.User) (Workspace, err
 	if len(state.HomeSettings.Rails) != 4 {
 		state.HomeSettings = DefaultHomeSettings()
 	}
-	state.CardPreviews = BuildCardPreviews(state)
+	if !overview {
+		state.CardPreviews = BuildCardPreviews(state)
+	}
 	state.RecordNumbers = scopedRecordNumbers(state, state.RecordNumbers)
 	state.LastRecordNumber = 0
 	if actor.Role != identity.RoleSuperAdmin {

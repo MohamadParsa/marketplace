@@ -35,7 +35,11 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
-		state, err := h.service.Read(r.Context(), session.User)
+		read := h.service.Read
+		if r.URL.Query().Get("view") == "overview" {
+			read = h.service.ReadPanelOverview
+		}
+		state, err := read(r.Context(), session.User)
 		if err != nil {
 			if errors.Is(err, backoffice.ErrForbidden) {
 				writeError(w, 403, "forbidden")

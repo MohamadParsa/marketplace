@@ -18,7 +18,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useWorkspace } from "../../shared/workspace";
 import type {
   CatalogInput,
-  HomeSettings,
   Product,
   CategorySEO,
 } from "../../shared/types";
@@ -45,16 +44,14 @@ const slugify = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-const titles = ["موبایل", "هندزفری", "پاوربانک", "ساعت هوشمند"];
 export function CatalogPage({
   section,
 }: {
-  section: "products" | "categories" | "brands" | "home";
+  section: "products" | "categories" | "brands";
 }) {
   const { state, execute, busy, can, surface } = useWorkspace();
   const [params, setParams] = useSearchParams();
   const opened = useRef("");
-  const tab = section === "home" ? "rails" : section;
   const [salesCategory, setSalesCategory] = useState<string>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -65,8 +62,6 @@ export function CatalogPage({
     key: string;
     input: CatalogInput;
   }>();
-  const [settings, setSettings] = useState<HomeSettings>(state.home_settings);
-  useEffect(() => setSettings(state.home_settings), [state.home_settings]);
   async function run(fn: () => Promise<void>, message = "تغییرات ذخیره شد.") {
     setError("");
     setNotice("");
@@ -154,7 +149,7 @@ export function CatalogPage({
     setParams(next, { replace: true });
   };
   useEffect(() => {
-    if (section === "home" || surface !== "backoffice") return;
+    if (surface !== "backoffice") return;
     const kind =
       section === "categories"
         ? "category"
@@ -267,14 +262,11 @@ export function CatalogPage({
                 {
                   categories: "دسته‌بندی‌ها",
                   brands: "برندها",
-                  home: "مدیریت صفحه اصلی",
                 }[section]
               }
             </h1>
             <p>
-              {section === "home"
-                ? "چهار کروسل ثابت و پیوند مدیریت بنرها"
-                : section === "categories"
+              {section === "categories"
                   ? "ساختار درختی، انتشار و خصوصیات مستقل هر دسته"
                   : "ایجاد، ویرایش و آیکن برندهای کاتالوگ"}
             </p>
@@ -298,97 +290,20 @@ export function CatalogPage({
             : "panel home-admin-panel"
         }
       >
-        {tab === "products" && (
+        {section === "products" && (
           <SellerOfferReviewPanel />
         )}
-        {tab === "products" && (
+        {section === "products" && (
           <ManagementPage
             section="products"
             onCatalogEdit={(row) => open("product", row)}
           />
         )}
-        {tab === "categories" && (
+        {section === "categories" && (
           <CategoryCatalogGrid onEdit={(row) => open("category", row)} />
         )}
-        {tab === "brands" && (
+        {section === "brands" && (
           <BrandCatalogGrid onEdit={(row) => open("brand", row)} />
-        )}
-        {tab === "rails" && (
-          <>
-            <h2>چهار کروسل صفحه اصلی</h2>
-            <p>
-              ترتیب و نوع ریل‌ها ثابت است. هر ریل فقط محصولات منتشرشده و موجود
-              دسته انتخاب‌شده را نشان می‌دهد؛ کالای تکراری اضافه نمی‌شود.
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void run(() =>
-                  execute({
-                    action: "homepage.save",
-                    target: "home",
-                    version: settings.version,
-                    home: settings,
-                  }),
-                ).catch(() => {});
-              }}
-              className="home-admin-form"
-            >
-              {settings.rails.map((r, i) => (
-                <div className="home-admin-rail" key={r.key}>
-                  <b>
-                    {i + 1}. {titles[i]}
-                  </b>
-                  <div>
-                    دسته مرتبط
-                    <CategoryTree
-                      categories={(state.categories ?? []).filter(
-                        (c) => c.published && !c.archived,
-                      )}
-                      value={r.category_id}
-                      allowRoot={false}
-                      disabled={busy || !can("homepage.save", "management")}
-                      onChange={(id) =>
-                        setSettings({
-                          ...settings,
-                          rails: settings.rails.map((x, k) =>
-                            k === i ? { ...x, category_id: id } : x,
-                          ),
-                        })
-                      }
-                    />
-                  </div>
-                  <label>
-                    حداکثر کالا
-                    <input
-                      type="number"
-                      min="1"
-                      max="10"
-                      value={r.limit}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          rails: settings.rails.map((x, k) =>
-                            k === i
-                              ? { ...x, limit: Number(e.target.value) }
-                              : x,
-                          ),
-                        })
-                      }
-                    />
-                  </label>
-                </div>
-              ))}
-              <Button
-                variant="contained"
-                type="submit"
-                disabled={busy || !can("homepage.save", "management")}
-              >
-                ذخیره چهار کروسل
-              </Button>
-            </form>
-            <Link to="/banners">مدیریت بنر دسکتاپ و موبایل</Link>
-          </>
         )}
       </section>
       <Dialog

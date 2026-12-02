@@ -258,6 +258,15 @@ func (h *CommerceHandler) CreateGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 429, "guest_cart_rate_limited")
 		return
 	}
+	if r.URL.Query().Get("initial") == "1" {
+		var input backoffice.InitialGuestCartInput
+		if !commerceBody(w, r, &input) {
+			return
+		}
+		result, err := h.service.CreateFilledGuestCart(r.Context(), input, r.Header.Get("Idempotency-Key"))
+		commerceResult(w, r, result, err)
+		return
+	}
 	d, e := h.service.CreateGuestCart(r.Context())
 	if r.URL.Query().Get("include_cart") != "1" {
 		delete(d, "cart")

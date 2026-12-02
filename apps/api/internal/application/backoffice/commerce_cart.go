@@ -2,6 +2,7 @@ package backoffice
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
@@ -13,6 +14,36 @@ import (
 type CartOwner struct {
 	Actor      identity.User
 	GuestToken string
+}
+type cartStateLockKey struct{}
+
+func withCartStateLock(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cartStateLockKey{}, true)
+}
+
+func NeedsCartStateLock(ctx context.Context) bool {
+	locked, _ := ctx.Value(cartStateLockKey{}).(bool)
+	return locked
+}
+
+type CartSelection struct {
+	UserID, GuestHash, Scope, Key string
+	OfferIDs                      []string
+	Now                           time.Time
+	CreateGuest                   bool
+}
+
+func (s *Service) cartSelection(owner CartOwner) CartSelection {
+	q := CartSelection{UserID: owner.Actor.ID, Now: s.clock.Now()}
+	if q.UserID == "" && len(owner.GuestToken) >= 32 && len(owner.GuestToken) <= 128 {
+		q.GuestHash = hashToken(owner.GuestToken)
+	}
+	return q
+}
+
+type InitialGuestCartInput struct {
+	OfferID string `json:"offer_id"`
+	Token   string `json:"cart_token"`
 }
 type CartMutation struct {
 	ReviewVariantVersion *int   `json:"review_variant_version,omitempty"`
@@ -192,20 +223,64 @@ func (s *Service) CreateGuestCart(ctx context.Context) (map[string]any, error) {
 			return result, err
 		}
 	}
-	e = s.updateCartWorkspace(ctx, func(w *Workspace) (bool, error) {
+	e = s.repository.Update(withCartStateLock(ctx), func(w *Workspace) error {
 		c := w.Commerce
 		if c == nil {
 			c = commerceState(w)
 		}
 		if len(c.Carts) > 10000 {
-			return false, ErrConflict
+			return ErrConflict
 		}
 		c.Carts = append(c.Carts, cart)
-		return false, nil
+		return nil
 	})
 	return result, e
 }
+
+func (s *Service) CreateFilledGuestCart(ctx context.Context, in InitialGuestCartInput, key string) (json.RawMessage, error) {
+	raw, err := hex.DecodeString(in.Token)
+	if err != nil || len(raw) != 32 || hex.EncodeToString(raw) != in.Token || in.OfferID == "" || len(in.OfferID) > 128 {
+		return nil, ErrInvalid
+	}
+	owner := CartOwner{GuestToken: in.Token}
+	q := s.cartSelection(owner)
+	q.Scope, q.Key = cartScope(owner), key
+	q.OfferIDs = []string{in.OfferID}
+	q.CreateGuest = true
+	// Scope contains the hashed credential. The raw credential is never persisted.
+	input := struct{ OfferID string }{in.OfferID}
+	return s.mutateCommerceWorkspace(ctx, q.Scope, key, input, func(Workspace) error { return nil }, func(w *Workspace, id string, now time.Time) (any, error) {
+		c := w.Commerce
+		for _, existing := range c.Carts {
+			if existing.GuestHash == q.GuestHash {
+				return nil, ErrConflict
+			}
+		}
+		if len(c.Carts) > 10000 {
+			return nil, ErrConflict
+		}
+		c.Carts = append(c.Carts, commerce.Cart{ID: id, GuestHash: q.GuestHash, Version: 1, Lines: []commerce.CartLine{}, UpdatedAt: now})
+		return applyCartMutation(w, owner, CartMutation{Action: "add", OfferID: in.OfferID, Quantity: 1, Version: 1}, now)
+	}, &q)
+}
+
 func (s *Service) ReadCart(ctx context.Context, o CartOwner) (CartView, error) {
+	if repo, ok := s.repository.(interface {
+		CartSnapshot(context.Context, CartSelection) (Workspace, bool, error)
+	}); ok {
+		w, available, err := repo.CartSnapshot(ctx, s.cartSelection(o))
+		if err != nil {
+			return CartView{}, err
+		}
+		if available {
+			if err := cartGuard(w, o); err != nil {
+				return CartView{}, err
+			}
+			if i := cartIndex(w.Commerce, o); i >= 0 {
+				return buildCart(w, w.Commerce.Carts[i]), nil
+			}
+		}
+	}
 	w, cart, err := s.readCart(ctx, o)
 	if err != nil {
 		return CartView{}, err
@@ -228,30 +303,30 @@ func (s *Service) readCart(ctx context.Context, o CartOwner) (Workspace, commerc
 	changed := expireCommerce(&w, s.clock.Now())
 	c := commerceState(&w)
 	if changed || o.Actor.ID != "" && cartIndex(c, o) < 0 {
-		e = s.updateCartWorkspace(ctx, func(w *Workspace) (bool, error) {
+		e = s.repository.Update(withCartStateLock(ctx), func(w *Workspace) error {
 			if o.Actor.ID != "" {
 				if e := customerActor(*w, o.Actor); e != nil {
-					return false, e
+					return e
 				}
 			} else if e := cartGuard(*w, o); e != nil {
-				return false, e
+				return e
 			}
-			expired := expireCommerce(w, s.clock.Now())
+			expireCommerce(w, s.clock.Now())
 			c := w.Commerce
 			if c == nil {
 				c = commerceState(w)
 			}
 			if cartIndex(c, o) < 0 {
 				if o.Actor.ID == "" {
-					return false, ErrForbidden
+					return ErrForbidden
 				}
 				id, e := s.identifiers.Token()
 				if e != nil {
-					return false, e
+					return e
 				}
 				c.Carts = append(c.Carts, commerce.Cart{ID: id, UserID: o.Actor.ID, Version: 1, Lines: []commerce.CartLine{}, UpdatedAt: s.clock.Now()})
 			}
-			return expired, nil
+			return nil
 		})
 		if e != nil {
 			return Workspace{}, commerce.Cart{}, e
@@ -271,128 +346,135 @@ func (s *Service) readCart(ctx context.Context, o CartOwner) (Workspace, commerc
 	return w, w.Commerce.Carts[i], nil
 }
 func (s *Service) MutateCart(ctx context.Context, o CartOwner, in CartMutation, key string) (json.RawMessage, error) {
-	return s.mutateCommerceWorkspace(ctx, cartScope(o), key, in, func(w Workspace) error { return cartGuard(w, o) }, func(w *Workspace, id string, now time.Time) (any, error) {
-		c := w.Commerce
-		i := cartIndex(c, o)
-		if i < 0 {
-			return nil, ErrNotFound
+	q := s.cartSelection(o)
+	q.Scope, q.Key = cartScope(o), key
+	q.OfferIDs = []string{in.OfferID, in.NewOfferID}
+	return s.mutateCommerceWorkspace(ctx, q.Scope, key, in, func(w Workspace) error { return cartGuard(w, o) }, func(w *Workspace, _ string, now time.Time) (any, error) {
+		return applyCartMutation(w, o, in, now)
+	}, &q)
+}
+
+func applyCartMutation(w *Workspace, o CartOwner, in CartMutation, now time.Time) (CartView, error) {
+	c := w.Commerce
+	i := cartIndex(c, o)
+	if i < 0 {
+		return CartView{}, ErrNotFound
+	}
+	cart := &c.Carts[i]
+	if in.Version != cart.Version {
+		return CartView{}, ErrConflict
+	}
+	index := -1
+	for i, l := range cart.Lines {
+		if l.OfferID == in.OfferID {
+			index = i
 		}
-		cart := &c.Carts[i]
-		if in.Version != cart.Version {
-			return nil, ErrConflict
+	}
+	if in.Action == "review" {
+		if index < 0 {
+			return CartView{}, ErrNotFound
 		}
-		index := -1
-		for i, l := range cart.Lines {
-			if l.OfferID == in.OfferID {
-				index = i
+		line := &cart.Lines[index]
+		view, e := cartItem(*w, *line)
+		if e != nil {
+			return CartView{}, e
+		}
+		if in.ReviewVariantVersion == nil || *in.ReviewVariantVersion != view.VariantVersion {
+			return CartView{}, ErrCheckoutChanged
+		}
+		if !view.Available {
+			return CartView{}, ErrStock
+		}
+		line.ReviewRequired = false
+		line.PreviousVariantLabel = ""
+	} else if in.Action == "remove" {
+		if index < 0 {
+			return CartView{}, ErrNotFound
+		}
+		cart.Lines = append(cart.Lines[:index], cart.Lines[index+1:]...)
+	} else {
+		if in.Action != "add" && in.Action != "set" && in.Action != "replace" || in.Quantity < 1 || in.Quantity > 99 {
+			return CartView{}, ErrInvalid
+		}
+		target := in.OfferID
+		if in.Action == "replace" {
+			if index < 0 || in.NewOfferID == "" {
+				return CartView{}, ErrInvalid
 			}
-		}
-		if in.Action == "review" {
-			if index < 0 {
-				return nil, ErrNotFound
-			}
-			line := &cart.Lines[index]
-			view, e := cartItem(*w, *line)
+			before, e := findOffer(*w, in.OfferID)
 			if e != nil {
-				return nil, e
+				return CartView{}, e
 			}
-			if in.ReviewVariantVersion == nil || *in.ReviewVariantVersion != view.VariantVersion {
-				return nil, ErrCheckoutChanged
+			after, e := findOffer(*w, in.NewOfferID)
+			if e != nil || after.ProductID != before.ProductID {
+				return CartView{}, ErrInvalid
 			}
-			if !view.Available {
-				return nil, ErrStock
+			target = in.NewOfferID
+		}
+		view, e := cartItem(*w, commerce.CartLine{OfferID: target, Quantity: in.Quantity})
+		if e != nil {
+			return CartView{}, e
+		}
+		if !view.Available {
+			return CartView{}, ErrStock
+		}
+		price, _ := commerce.ParseToman(view.UnitPriceToman)
+		if in.Action == "add" && index >= 0 {
+			qty := cart.Lines[index].Quantity + in.Quantity
+			if qty > 99 {
+				return CartView{}, ErrInvalid
 			}
-			line.ReviewRequired = false
-			line.PreviousVariantLabel = ""
-		} else if in.Action == "remove" {
+			test, e := cartItem(*w, commerce.CartLine{OfferID: target, Quantity: qty})
+			if e != nil || !test.Available {
+				return CartView{}, ErrStock
+			}
+			cart.Lines[index].Quantity = qty
+			cart.Lines[index].SeenPrice = price
+		} else if in.Action == "set" {
 			if index < 0 {
-				return nil, ErrNotFound
+				return CartView{}, ErrNotFound
 			}
-			cart.Lines = append(cart.Lines[:index], cart.Lines[index+1:]...)
-		} else {
-			if in.Action != "add" && in.Action != "set" && in.Action != "replace" || in.Quantity < 1 || in.Quantity > 99 {
-				return nil, ErrInvalid
-			}
-			target := in.OfferID
-			if in.Action == "replace" {
-				if index < 0 || in.NewOfferID == "" {
-					return nil, ErrInvalid
+			cart.Lines[index].OfferID = target
+			cart.Lines[index].Quantity = in.Quantity
+			cart.Lines[index].SeenPrice = price
+		} else if in.Action == "replace" {
+			destination := -1
+			for i, l := range cart.Lines {
+				if l.OfferID == target && i != index {
+					destination = i
 				}
-				before, e := findOffer(*w, in.OfferID)
-				if e != nil {
-					return nil, e
-				}
-				after, e := findOffer(*w, in.NewOfferID)
-				if e != nil || after.ProductID != before.ProductID {
-					return nil, ErrInvalid
-				}
-				target = in.NewOfferID
 			}
-			view, e := cartItem(*w, commerce.CartLine{OfferID: target, Quantity: in.Quantity})
-			if e != nil {
-				return nil, e
-			}
-			if !view.Available {
-				return nil, ErrStock
-			}
-			price, _ := commerce.ParseToman(view.UnitPriceToman)
-			if in.Action == "add" && index >= 0 {
-				qty := cart.Lines[index].Quantity + in.Quantity
+			if destination >= 0 {
+				qty := cart.Lines[destination].Quantity + in.Quantity
 				if qty > 99 {
-					return nil, ErrInvalid
+					return CartView{}, ErrInvalid
 				}
 				test, e := cartItem(*w, commerce.CartLine{OfferID: target, Quantity: qty})
 				if e != nil || !test.Available {
-					return nil, ErrStock
+					return CartView{}, ErrStock
 				}
-				cart.Lines[index].Quantity = qty
-				cart.Lines[index].SeenPrice = price
-			} else if in.Action == "set" {
-				if index < 0 {
-					return nil, ErrNotFound
+				cart.Lines[destination].Quantity = qty
+				cart.Lines[destination].SeenPrice = price
+				if cart.Lines[index].ReviewRequired {
+					cart.Lines[destination].ReviewRequired = true
+					cart.Lines[destination].PreviousVariantLabel = cart.Lines[index].PreviousVariantLabel
 				}
+				cart.Lines = append(cart.Lines[:index], cart.Lines[index+1:]...)
+			} else {
 				cart.Lines[index].OfferID = target
 				cart.Lines[index].Quantity = in.Quantity
 				cart.Lines[index].SeenPrice = price
-			} else if in.Action == "replace" {
-				destination := -1
-				for i, l := range cart.Lines {
-					if l.OfferID == target && i != index {
-						destination = i
-					}
-				}
-				if destination >= 0 {
-					qty := cart.Lines[destination].Quantity + in.Quantity
-					if qty > 99 {
-						return nil, ErrInvalid
-					}
-					test, e := cartItem(*w, commerce.CartLine{OfferID: target, Quantity: qty})
-					if e != nil || !test.Available {
-						return nil, ErrStock
-					}
-					cart.Lines[destination].Quantity = qty
-					cart.Lines[destination].SeenPrice = price
-					if cart.Lines[index].ReviewRequired {
-						cart.Lines[destination].ReviewRequired = true
-						cart.Lines[destination].PreviousVariantLabel = cart.Lines[index].PreviousVariantLabel
-					}
-					cart.Lines = append(cart.Lines[:index], cart.Lines[index+1:]...)
-				} else {
-					cart.Lines[index].OfferID = target
-					cart.Lines[index].Quantity = in.Quantity
-					cart.Lines[index].SeenPrice = price
-				}
-			} else {
-				if len(cart.Lines) >= 100 {
-					return nil, ErrInvalid
-				}
-				cart.Lines = append(cart.Lines, commerce.CartLine{OfferID: target, Quantity: in.Quantity, SeenPrice: price})
 			}
+		} else {
+			if len(cart.Lines) >= 100 {
+				return CartView{}, ErrInvalid
+			}
+			cart.Lines = append(cart.Lines, commerce.CartLine{OfferID: target, Quantity: in.Quantity, SeenPrice: price})
 		}
-		cart.Version++
-		cart.UpdatedAt = now
-		return buildCart(*w, *cart), nil
-	}, true)
+	}
+	cart.Version++
+	cart.UpdatedAt = now
+	return buildCart(*w, *cart), nil
 }
 func (s *Service) MergeCart(ctx context.Context, a identity.User, guest, key string) (json.RawMessage, error) {
 	return s.mutateCommerceWorkspace(ctx, "cart-merge:"+a.ID, key, struct{ Guest string }{hashToken(guest)}, func(w Workspace) error { return customerActor(w, a) }, func(w *Workspace, id string, now time.Time) (any, error) {
@@ -448,5 +530,5 @@ func (s *Service) MergeCart(ctx context.Context, a identity.User, guest, key str
 		cart.UpdatedAt = now
 		c.Carts[guestIndex].MergedInto = a.ID
 		return buildCart(*w, *cart), nil
-	}, true)
+	}, nil)
 }
