@@ -157,19 +157,18 @@ export function ProductPage({ url }: { url: string }) {
     [addError, setAddError] = useState(""),
     [added, setAdded] = useState(false);
   async function changeCartQuantity(next: number) {
-    if (!data || !commerce.cart || adding) return;
-    const existing = commerce.cart.items.find(
-      (i) => i.offer_id === data.selected_offer_id,
-    );
-    if (!existing && pdpAddPaused) return;
+    if (!data || adding) return;
     setAdding(true);
     setAddError("");
     try {
+      const cart = commerce.currentCart() ?? await commerce.refreshCart();
+      const existing = cart.items.find((i) => i.offer_id === data.selected_offer_id);
+      if (!existing && pdpAddPaused) return;
       await commerce.mutate({
         action: next === 0 ? "remove" : existing ? "set" : "add",
         offer_id: data.selected_offer_id,
         quantity: next,
-        version: commerce.cart.version,
+        version: cart.version,
       });
       if (!existing && next > 0) setAdded(true);
     } catch (e) {
@@ -189,7 +188,6 @@ export function ProductPage({ url }: { url: string }) {
     productId: string;
     summary?: RatingSummary;
   }>();
-  const quantity = 1;
   useRecordRecentlyViewed(!loading && !status && data ? data.id : "");
   const initialPosition = useRef(true);
   useEffect(() => {
@@ -310,55 +308,6 @@ export function ProductPage({ url }: { url: string }) {
     offer = data?.offers.find((o) => o.id === data.selected_offer_id);
   const available = !!offer?.available;
   const canPurchase = available && status === 0;
-  const [selectionError, setSelectionError] = useState(""),
-    [checking, setChecking] = useState(false);
-  useEffect(() => {
-    setSelectionError("");
-    if (!data || !offer?.available) {
-      setChecking(false);
-      return;
-    }
-    const abort = new AbortController();
-    setChecking(true);
-    void fetch(
-      api +
-        "/storefront/products/" +
-        encodeURIComponent(data.id) +
-        "/selection",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          variant_id: data.selected_variant_id,
-          offer_id: data.selected_offer_id,
-          quantity,
-        }),
-        signal: abort.signal,
-      },
-    )
-      .then((r) => {
-        if (!r.ok)
-          throw Error(
-            r.status === 409
-              ? "تعداد انتخابی موجود نیست؛ تعداد را کاهش دهید یا اطلاعات محصول را تازه کنید."
-              : "بررسی انتخاب انجام نشد؛ دوباره تلاش کنید.",
-          );
-      })
-      .catch((e) => {
-        if (!abort.signal.aborted) setSelectionError(e.message);
-      })
-      .finally(() => {
-        if (!abort.signal.aborted) setChecking(false);
-      });
-    return () => abort.abort();
-  }, [
-    data?.id,
-    data?.selected_variant_id,
-    data?.selected_offer_id,
-    offer?.available,
-    quantity,
-    attempt,
-  ]);
   const content = data?.content;
   const groupFor = (axis: Axis, value?: string) =>
     axis.groups?.find((g) => g.active && g.values.includes(value ?? ""));
@@ -443,7 +392,7 @@ export function ProductPage({ url }: { url: string }) {
               </ol>
             </nav>
             <BusyRegion
-              busy={loading || checking}
+              busy={loading}
               className="pdp-layout"
               label="به‌روزرسانی انتخاب محصول"
             >
@@ -637,16 +586,13 @@ export function ProductPage({ url }: { url: string }) {
                           (i) => i.offer_id === data.selected_offer_id,
                         )?.quantity ?? 0
                       }
-                      busy={adding || loading || checking || !commerce.cart}
+                      busy={adding || loading}
                       addDisabled={pdpAddPaused}
-                      canIncrease={canPurchase && !selectionError}
+                      canIncrease={canPurchase}
                       onChange={(next) => void changeCartQuantity(next)}
                     />
                     ) : <p role="status">خرید این محصول فعال نیست.</p>}
                   </div>
-                </div>
-                <div className="pdp-selection-status" aria-live="polite">
-                  {selectionError ? <p role="alert">{selectionError}</p> : null}
                 </div>
                 {addError && <p role="alert">{addError}</p>}
                 <p id="pdp-purchase-note" className="pdp-purchase-note">

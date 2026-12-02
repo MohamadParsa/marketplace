@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"io"
 	"net/http"
@@ -22,7 +21,7 @@ const (
 	maxResponseBytes = 64 << 10
 )
 
-var ErrProvider = errors.New("otp_provider_unavailable")
+var ErrProvider = identity.ErrOTPProviderUnavailable
 
 type Notifier struct {
 	apiKey        string

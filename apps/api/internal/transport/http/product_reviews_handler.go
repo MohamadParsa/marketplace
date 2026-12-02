@@ -57,7 +57,7 @@ func (h *ProductReviewsHandler) Admin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceBackoffice)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthorized")
+		writeSessionError(w, err)
 		return
 	}
 	if session.User.Role != identity.RoleSuperAdmin {

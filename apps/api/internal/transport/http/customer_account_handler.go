@@ -22,7 +22,7 @@ func NewCustomerAccountHandler(accounts *customer.Accounts, authService *auth.Se
 func (h *CustomerAccountHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceCustomer)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthorized")
+		writeSessionError(w, err)
 		return
 	}
 	var result any

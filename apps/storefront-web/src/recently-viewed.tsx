@@ -38,10 +38,6 @@ export function useRecordRecentlyViewed(productID: string) {
         keepalive: true,
       },
     )
-      .then((response) => {
-        if (response.status === 401)
-          dispatchEvent(new Event("cherriva:logout"));
-      })
       .catch(() => {});
   }, [token, productID]);
 }

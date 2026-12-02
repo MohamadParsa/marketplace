@@ -104,13 +104,12 @@ func TestPostgresReviewIdentitySurvivesRestart(t *testing.T) {
 	pool = open()
 	migrate(pool)
 	restarted := newHandler(pool)
-	requestAs(t, restarted, seller, "GET", "/seller/stores/s1/offers", "", 401)
-	admin = login(t, restarted, "09000000001")
+	requestAs(t, restarted, seller, "GET", "/seller/stores/s1/offers", "", 200)
+	requestAs(t, restarted, seller, "GET", "/backoffice/auth/session", "", 401)
 	state := readJSON[backoffice.Workspace](t, requestAs(t, restarted, admin, "GET", "/backoffice/workspace", "", 200))
 	if len(state.Audit) != 3 || len(state.Access.Roles) != len(backofficememory.Fixture().Access.Roles)+1 {
 		t.Fatalf("role or audit reset: %+v", state.Access)
 	}
-	seller = loginAt(t, restarted, "seller", "09000000002")["token"].(string)
 	offers := readJSON[[]catalog.Offer](t, requestAs(t, restarted, seller, "GET", "/seller/stores/s1/offers", "", 200))
 	var persisted catalog.Offer
 	for _, o := range offers {
@@ -124,12 +123,18 @@ func TestPostgresReviewIdentitySurvivesRestart(t *testing.T) {
 	if persisted.Stock != 12 || persisted.Version != 2 {
 		t.Fatalf("stock reset: %+v", offers)
 	}
+	requestAs(t, restarted, seller, "POST", "/seller/auth/logout", "", 204)
+	requestAs(t, newHandler(pool), seller, "GET", "/seller/stores/s1/offers", "", 401)
 	anotherSeller := loginAt(t, restarted, "seller", "09120000002")["token"].(string)
 	requestAs(t, restarted, anotherSeller, "GET", "/seller/stores/s2/offers", "", 200)
 	buyer := loginAt(t, restarted, "storefront", "09000000002")["token"].(string)
 	purchases := readJSON[[]customer.Purchase](t, requestAs(t, restarted, buyer, "GET", "/storefront/account/purchases", "", 200))
 	if len(purchases) != 1 || purchases[0].ID != "BUY-501" || len(purchases[0].Orders) != 2 {
 		t.Fatalf("purchase ownership reset: %+v", purchases)
+	}
+	sessionsDown, err := os.ReadFile(filepath.Join(migrations, "000013-auth-sessions.down.sql"))
+	if err != nil {
+		t.Fatal(err)
 	}
 	userManagementDown, err := os.ReadFile(filepath.Join(migrations, "000012-user-management.down.sql"))
 	if err != nil {
@@ -156,6 +161,9 @@ func TestPostgresReviewIdentitySurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, string(sessionsDown)); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, string(userManagementDown)); err != nil {
 			return err
 		}
@@ -174,7 +182,7 @@ func TestPostgresReviewIdentitySurvivesRestart(t *testing.T) {
 		if _, err := tx.Exec(ctx, string(down)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "DELETE FROM review_schema_migrations WHERE name IN ('000001-review-identity.up.sql','000002-review-credentials.up.sql','000003-commerce-ledger.up.sql','000010-wallet-credit-policy.up.sql','000011-address-recipient-profile.up.sql','000012-user-management.up.sql')")
+		_, err := tx.Exec(ctx, "DELETE FROM review_schema_migrations WHERE name IN ('000001-review-identity.up.sql','000002-review-credentials.up.sql','000003-commerce-ledger.up.sql','000010-wallet-credit-policy.up.sql','000011-address-recipient-profile.up.sql','000012-user-management.up.sql','000013-auth-sessions.up.sql')")
 		return err
 	}); err != nil {
 		t.Fatal(err)

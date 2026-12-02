@@ -27,6 +27,11 @@
   height: 27px;
   display: block;
 }
+.launch-home .lh-header-actions .header-signout {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+}
 .launch-home .lh-header-actions .header-action:hover,
 .launch-home .lh-header-actions .header-action[aria-current="page"],
 .launch-home .lh-profile-menu[open] > .header-action {

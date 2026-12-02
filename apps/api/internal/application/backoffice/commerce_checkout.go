@@ -904,11 +904,20 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 	return v, nil
 }
 func (s *Service) PublicCommerceConfig(ctx context.Context) (map[string]any, error) {
-	w, e := s.repository.Snapshot(ctx)
+	var settings commerce.Settings
+	var e error
+	if repo, ok := s.repository.(interface {
+		CheckoutSettings(context.Context) (commerce.Settings, error)
+	}); ok {
+		settings, e = repo.CheckoutSettings(ctx)
+	} else {
+		var w Workspace
+		w, e = s.repository.Snapshot(ctx)
+		settings = commerceState(&w).Settings
+	}
 	if e != nil {
 		return nil, e
 	}
-	settings := commerceState(&w).Settings
 	methods := []PaymentMethodInput{}
 	destination := commerce.Destination{}
 	for _, m := range settings.Methods {

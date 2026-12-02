@@ -27,7 +27,7 @@ func (h *ProductWorkspaceHandler) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	}
 	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface)
 	if err != nil {
-		writeError(w, 401, "unauthorized")
+		writeSessionError(w, err)
 		return
 	}
 	if strings.HasSuffix(r.URL.Path, "/resolve") {

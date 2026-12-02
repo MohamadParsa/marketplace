@@ -53,7 +53,10 @@ func (s *Service) RequestOTP(ctx context.Context, surface identity.Surface, phon
 	_, registration := s.users.(CustomerRegistration)
 	newCustomer := errors.Is(err, identity.ErrUnknown) && surface == identity.SurfaceCustomer && registration
 	if err != nil && !newCustomer {
-		return "", err
+		if errors.Is(err, identity.ErrUnknown) {
+			return "", err
+		}
+		return "", identity.ErrAuthUnavailable
 	}
 	if !newCustomer && !user.Active {
 		return "", identity.ErrInactive
@@ -186,6 +189,9 @@ func (s *Service) PasswordLogin(ctx context.Context, surface identity.Surface, p
 	} else {
 		user, err = s.users.FindByPhone(ctx, surface, identity.NormalizePhone(identifier))
 	}
+	if err != nil && !errors.Is(err, identity.ErrUnknown) {
+		return identity.Session{}, identity.ErrAuthUnavailable
+	}
 	now := s.clock.Now()
 	keySource := strings.ToLower(identifier)
 	if err == nil {
@@ -282,6 +288,9 @@ func (s *Service) RequestRecoveryOTP(ctx context.Context, surface identity.Surfa
 	defer s.mu.Unlock()
 	phone = identity.NormalizePhone(phone)
 	user, err := s.users.FindByPhone(ctx, surface, phone)
+	if err != nil && !errors.Is(err, identity.ErrUnknown) {
+		return "", "", identity.ErrAuthUnavailable
+	}
 	if err != nil || !user.Active {
 		return "", "", identity.ErrInvalidCredentials
 	}
@@ -354,7 +363,7 @@ func (s *Service) createSession(ctx context.Context, user identity.User) (identi
 	}
 	session := identity.Session{Token: token, User: user, Expires: s.clock.Now().Add(sessionTTL)}
 	if err := s.sessions.Put(ctx, session); err != nil {
-		return identity.Session{}, err
+		return identity.Session{}, identity.ErrAuthUnavailable
 	}
 	operationlog.SetActor(ctx, string(user.Surface), user.ID, "")
 	return session, nil
@@ -403,11 +412,20 @@ func (s *Service) ResumeSession(ctx context.Context, token string, surface ident
 	return s.authenticate(ctx, token, surface, true)
 }
 func (s *Service) authenticate(ctx context.Context, token string, surface identity.Surface, restricted bool) (identity.Session, error) {
+	if token == "" {
+		return identity.Session{}, identity.ErrInvalidOTP
+	}
 	session, err := s.sessions.Get(ctx, token)
+	if err != nil && !errors.Is(err, identity.ErrSessionNotFound) {
+		return identity.Session{}, identity.ErrAuthUnavailable
+	}
 	if err != nil || session.User.Surface != surface || !s.clock.Now().Before(session.Expires) {
 		return identity.Session{}, identity.ErrInvalidOTP
 	}
 	user, err := s.users.FindByPhone(ctx, surface, session.User.Phone)
+	if err != nil && !errors.Is(err, identity.ErrUnknown) {
+		return identity.Session{}, identity.ErrAuthUnavailable
+	}
 	if err != nil || !user.Active || user.ID != session.User.ID || user.AccessVersion != session.User.AccessVersion {
 		return identity.Session{}, identity.ErrInactive
 	}

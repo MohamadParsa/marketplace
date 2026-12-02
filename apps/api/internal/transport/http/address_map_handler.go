@@ -39,7 +39,7 @@ func (h *AddressMapHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	session, e := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceCustomer)
 	if e != nil {
-		writeError(w, 401, "unauthorized")
+		writeSessionError(w, e)
 		return
 	}
 	config, e := h.service.ReadAddressMapRuntime(r.Context())

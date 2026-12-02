@@ -189,7 +189,7 @@ func commerceBody(w http.ResponseWriter, r *http.Request, out any) bool {
 func (h *CommerceHandler) actor(w http.ResponseWriter, r *http.Request, surface identity.Surface) (identity.User, bool) {
 	session, e := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface)
 	if e != nil {
-		writeError(w, 401, "unauthorized")
+		writeSessionError(w, e)
 		return identity.User{}, false
 	}
 	return session.User, true

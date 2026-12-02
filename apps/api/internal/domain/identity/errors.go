@@ -3,6 +3,9 @@ package identity
 import "errors"
 
 var (
+	ErrAuthUnavailable          = errors.New("auth_unavailable")
+	ErrSessionNotFound          = errors.New("session_not_found")
+	ErrOTPProviderUnavailable   = errors.New("otp_provider_unavailable")
 	ErrPasswordChangeRequired   = errors.New("password_change_required")
 	ErrInvalidOTP               = errors.New("invalid or expired otp")
 	ErrInvalidCredentials       = errors.New("invalid credentials")

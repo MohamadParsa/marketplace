@@ -1,7 +1,6 @@
 package bootstrap
 
 import (
-	"context"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/authmemory"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficeidentity"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficememory"
@@ -17,8 +16,6 @@ import (
 	httptransport "github.com/cherriva/marketplace/apps/api/internal/transport/http"
 	"net/http"
 	"strings"
-	"sync"
-	"time"
 )
 
 func NewHTTPHandler(cfg config.Config) http.Handler {
@@ -51,7 +48,11 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	if cfg.HasSMSIROTP() {
 		sender = smsir.New(cfg.SMSIRAPIKey, cfg.SMSIRTemplateID, cfg.SMSIROTPParameter)
 	}
-	service := auth.NewService(users, store, store, sender, authmemory.Clock{}, authmemory.Random{})
+	var sessions auth.Sessions = store
+	if persistent, ok := repository.(interface{ AuthSessions() auth.Sessions }); ok {
+		sessions = persistent.AuthSessions()
+	}
+	service := auth.NewService(users, store, sessions, sender, authmemory.Clock{}, authmemory.Random{})
 	testData := cfg.Environment == "local" || cfg.Environment == "test"
 	handler := httptransport.NewAuthHandler(service, notifier, testData)
 	var clock backoffice.Clock = authmemory.Clock{}
@@ -93,29 +94,12 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 		return neshan.New(key)
 	})
 	next := httptransport.NewRouter(router)
-	var expiryMu sync.Mutex
-	var lastExpiry time.Time
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" && (strings.HasPrefix(r.URL.Path, "/storefront/products/") || r.URL.Path == "/storefront/catalog") {
 			if header := r.Header.Get("Authorization"); strings.HasPrefix(header, "Bearer ") {
 				_, _ = service.Authenticate(r.Context(), strings.TrimPrefix(header, "Bearer "), identity.SurfaceCustomer)
 			}
 			workspace.AttachBehaviorSession(r.Context(), r.Header.Get("X-Cart-Token"))
-		}
-		if r.Method == "GET" && (r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/storefront/")) {
-			expiryMu.Lock()
-			if time.Since(lastExpiry) > time.Second {
-				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-				e := workspace.ReleaseExpiredCommerce(ctx)
-				cancel()
-				if e != nil {
-					expiryMu.Unlock()
-					http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
-					return
-				}
-				lastExpiry = time.Now()
-			}
-			expiryMu.Unlock()
 		}
 		next.ServeHTTP(w, r)
 	})

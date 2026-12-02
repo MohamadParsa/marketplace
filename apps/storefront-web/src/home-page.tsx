@@ -777,6 +777,7 @@ export function SiteHeader() {
                 )}
               </nav>
             </details>
+            {token && <button type="button" className="header-action header-signout" aria-label="خروج از حساب" onClick={logout}>خروج</button>}
             <span className="header-action-divider" aria-hidden="true" />
             {token && (
               <a

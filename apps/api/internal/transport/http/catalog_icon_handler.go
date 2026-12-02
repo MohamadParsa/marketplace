@@ -52,7 +52,7 @@ func (h *CatalogIconHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthorized")
+		writeSessionError(w, err)
 		return
 	}
 	if surface != identity.SurfaceSeller && session.User.Role != identity.RoleSuperAdmin && session.User.Role != identity.RoleOperations && !slices.Contains(session.User.Permissions, iconUploadPermission(r.PathValue("kind"))) {
@@ -134,7 +134,7 @@ func (h *CatalogIconHandler) Preview(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface)
 	if err != nil {
-		writeError(w, 401, "unauthorized")
+		writeSessionError(w, err)
 		return
 	}
 	data, err := h.service.ReadManagedIcon(r.Context(), session.User, r.PathValue("id"))
