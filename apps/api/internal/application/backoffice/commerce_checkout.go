@@ -507,18 +507,12 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 	return q, ErrInvalidMethod
 }
 func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (PrepareView, error) {
-	cart, e := s.ReadCart(ctx, CartOwner{Actor: a})
+	w, currentCart, e := s.readCart(ctx, CartOwner{Actor: a})
 	if e != nil {
 		return PrepareView{}, e
 	}
-	w, e := s.repository.Snapshot(ctx)
-	if e != nil {
-		return PrepareView{}, e
-	}
-	if e = customerActor(w, a); e != nil {
-		return PrepareView{}, e
-	}
-	c := commerceState(&w)
+	cart := buildCart(w, currentCart)
+	c := w.Commerce
 	settings := settingsView(c.Settings)
 	addresses := []commerce.Address{}
 	for _, v := range c.Addresses {

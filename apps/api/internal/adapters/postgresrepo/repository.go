@@ -78,6 +78,57 @@ func (r *Repository) Snapshot(ctx context.Context) (backoffice.Workspace, error)
 func (r *Repository) Update(ctx context.Context, apply func(*backoffice.Workspace) error) error {
 	return backoffice.ObserveWorkspaceUpdate(ctx, func(fn func(*backoffice.Workspace) error) error { return r.update(ctx, fn) }, apply)
 }
+
+// UpdateCart persists cart lines and their idempotency records under the same
+// workspace lock as catalog and commerce writes. A callback reports whether
+// reservation expiry also changed offers or other commerce state.
+func (r *Repository) UpdateCart(ctx context.Context, apply func(*backoffice.Workspace) (bool, error)) error {
+	var saveWorkspace bool
+	update := func(fn func(*backoffice.Workspace) error) error {
+		return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+			state, err := load(ctx, tx, true)
+			if err != nil {
+				return err
+			}
+			initialized := state.Commerce != nil
+			auditCount := len(state.Audit)
+			if err := fn(&state); err != nil {
+				return err
+			}
+			if !initialized || saveWorkspace || len(state.Audit) != auditCount {
+				return save(ctx, tx, state, workspaceMediaIDs(state))
+			}
+			carts, err := json.Marshal(state.Commerce.Carts)
+			if err != nil {
+				return err
+			}
+			operations, err := json.Marshal(state.Commerce.Operations)
+			if err != nil {
+				return err
+			}
+			origins, err := json.Marshal(state.ActivityOrigins)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `
+				UPDATE review_workspace
+				SET payload = jsonb_set(
+					jsonb_set(jsonb_set(payload, '{commerce,carts}', $1::jsonb),
+						'{commerce,operations}', $2::jsonb),
+					'{activity_origins}', $3::jsonb
+				)
+				WHERE singleton
+			`, carts, operations, origins)
+			return err
+		})
+	}
+	return backoffice.ObserveWorkspaceUpdate(ctx, update, func(w *backoffice.Workspace) error {
+		var err error
+		saveWorkspace, err = apply(w)
+		return err
+	})
+}
+
 func (r *Repository) update(ctx context.Context, apply func(*backoffice.Workspace) error) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		state, err := load(ctx, tx, true)
@@ -113,29 +164,38 @@ func load(ctx context.Context, tx pgx.Tx, write bool) (backoffice.Workspace, err
 }
 
 func loadIdentity(ctx context.Context, tx pgx.Tx, state *backoffice.Workspace) error {
+	batch := &pgx.Batch{}
+	batch.Queue("SELECT id,name,phone,base_role,active,access_version,email,password_hash,national_id,first_name,last_name,gender,version,password_change_required FROM review_users ORDER BY id")
+	batch.Queue("SELECT user_id,store_id FROM review_memberships ORDER BY user_id, store_id")
+	batch.Queue("SELECT id,name,scope,permissions,version FROM review_roles ORDER BY id")
+	batch.Queue("SELECT user_id,role_id,coalesce(store_id,'') FROM review_role_grants ORDER BY user_id, role_id, store_id")
+	batch.Queue("SELECT purchase_id,user_id FROM review_purchase_owners ORDER BY purchase_id")
+	results := tx.SendBatch(ctx, batch)
+	defer results.Close()
+
 	jobs := []func() error{
 		func() error {
-			return scan(ctx, tx, "SELECT id,name,phone,base_role,active,access_version,email,password_hash,national_id,first_name,last_name,gender,version,password_change_required FROM review_users ORDER BY id", &state.Users, func(row pgx.CollectableRow, u *backoffice.User) error {
+			return scanIdentityBatch(results, &state.Users, func(row pgx.CollectableRow, u *backoffice.User) error {
 				return row.Scan(&u.ID, &u.Name, &u.Phone, &u.Role, &u.Active, &u.AccessVersion, &u.Email, &u.PasswordHash, &u.NationalID, &u.FirstName, &u.LastName, &u.Gender, &u.Version, &u.PasswordChangeRequired)
 			})
 		},
 		func() error {
-			return scan(ctx, tx, "SELECT user_id,store_id FROM review_memberships ORDER BY user_id, store_id", &state.StoreMemberships, func(row pgx.CollectableRow, m *identity.StoreMembership) error {
+			return scanIdentityBatch(results, &state.StoreMemberships, func(row pgx.CollectableRow, m *identity.StoreMembership) error {
 				return row.Scan(&m.UserID, &m.StoreID)
 			})
 		},
 		func() error {
-			return scan(ctx, tx, "SELECT id,name,scope,permissions,version FROM review_roles ORDER BY id", &state.Access.Roles, func(row pgx.CollectableRow, role *identity.RoleDefinition) error {
+			return scanIdentityBatch(results, &state.Access.Roles, func(row pgx.CollectableRow, role *identity.RoleDefinition) error {
 				return row.Scan(&role.ID, &role.Name, &role.Scope, &role.Permissions, &role.Version)
 			})
 		},
 		func() error {
-			return scan(ctx, tx, "SELECT user_id,role_id,coalesce(store_id,'') FROM review_role_grants ORDER BY user_id, role_id, store_id", &state.Access.Grants, func(row pgx.CollectableRow, grant *identity.RoleGrant) error {
+			return scanIdentityBatch(results, &state.Access.Grants, func(row pgx.CollectableRow, grant *identity.RoleGrant) error {
 				return row.Scan(&grant.UserID, &grant.RoleID, &grant.StoreID)
 			})
 		},
 		func() error {
-			return scan(ctx, tx, "SELECT purchase_id,user_id FROM review_purchase_owners ORDER BY purchase_id", &state.Purchases, func(row pgx.CollectableRow, owner *backoffice.PurchaseOwner) error {
+			return scanIdentityBatch(results, &state.Purchases, func(row pgx.CollectableRow, owner *backoffice.PurchaseOwner) error {
 				return row.Scan(&owner.PurchaseID, &owner.UserID)
 			})
 		},
@@ -146,11 +206,11 @@ func loadIdentity(ctx context.Context, tx pgx.Tx, state *backoffice.Workspace) e
 			return err
 		}
 	}
-	return nil
+	return results.Close()
 }
 
-func scan[T any](ctx context.Context, tx pgx.Tx, sql string, result *[]T, read func(pgx.CollectableRow, *T) error) error {
-	rows, err := tx.Query(ctx, sql)
+func scanIdentityBatch[T any](batch pgx.BatchResults, result *[]T, read func(pgx.CollectableRow, *T) error) error {
+	rows, err := batch.Query()
 	if err != nil {
 		return err
 	}
