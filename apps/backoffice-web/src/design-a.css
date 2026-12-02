@@ -146,6 +146,20 @@ textarea:focus-visible {
 .topbar-actions > a {
   color: #8a818a;
 }
+.topbar-actions .topbar-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid #f0dfe5;
+  border-radius: 8px;
+  background: #fff8fa;
+  color: #a11a40;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
 .environment {
   color: #8a818a;
 }

@@ -28,7 +28,7 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := h.auth.Authenticate(r.Context(), token, surface)
 	if err != nil {
-		writeError(w, 401, "unauthorized")
+		writeSessionError(w, err)
 		return
 	}
 	if r.Method == http.MethodGet {

@@ -29,6 +29,10 @@ const messages: Record<number, string> = {
   429: "تعداد تلاش‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.",
 };
 export class ApiError extends Error {
+  get sessionExpired() {
+    return this.status === 401 && this.code === "unauthorized";
+  }
+
   constructor(
     public status: number,
     public code?: string,

@@ -79,7 +79,7 @@ func (h *ProductQAHandler) actor(w http.ResponseWriter, r *http.Request, surface
 	w.Header().Set("Cache-Control", "private, no-store")
 	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthorized")
+		writeSessionError(w, err)
 		return identity.User{}, false
 	}
 	return session.User, true

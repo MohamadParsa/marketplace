@@ -102,8 +102,8 @@ export async function call<T>(
   });
   if (!response.ok) {
     const value = await response.json().catch(() => ({}));
-    if (response.status === 401 && token)
-      dispatchEvent(new Event("cherriva:logout"));
+    if (response.status === 401 && value.code === "unauthorized" && token)
+      dispatchEvent(new CustomEvent("cherriva:logout", { detail: token }));
     throw new CommerceError(response.status, value.code ?? "unknown", value.message);
   }
   if (response.status === 204) return undefined as T;
@@ -211,7 +211,8 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     const result = await call<Prepare>("/storefront/checkout", current);
     return { ...result, cart: publishCart(ticket, result.cart) };
   }, [publishCart]);
-  const logout = useCallback(() => {
+  const clearSession = useCallback((expected: string) => {
+    if (!expected || tokenRef.current !== expected) return;
     sessionStorage.removeItem(tokenKey);
     setToken("");
     tokenRef.current = "";
@@ -220,13 +221,20 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     setCart(null);
     setCartError("");
   }, []);
+  const logout = useCallback(() => {
+    const current = tokenRef.current;
+    clearSession(current);
+    if (current) void call("/storefront/auth/logout", current, {}).catch(() => {});
+  }, [clearSession]);
   useEffect(() => {
-    const fn = () => logout();
+    const fn = (event: Event) => clearSession((event as CustomEvent<string>).detail);
     addEventListener("cherriva:logout", fn);
     return () => removeEventListener("cherriva:logout", fn);
-  }, [logout]);
+  }, [clearSession]);
   useEffect(() => {
-    const refresh = () => { void refreshCart().catch(() => {}); };
+    const refresh = () => {
+      if (tokenRef.current || localStorage.getItem(guestKey)) void refreshCart().catch(() => {});
+    };
     const visible = () => { if (document.visibilityState === "visible") refresh(); };
     const bus = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("cherriva:cart-changed");
     channel.current = bus;
@@ -236,10 +244,10 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     return () => { bus?.close(); channel.current = null; removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", visible); };
   }, [refreshCart]);
   useEffect(() => {
-    void refreshCart().catch(() => {});
+    if (token || localStorage.getItem(guestKey)) void refreshCart().catch(() => {});
     if (token)
       void call<CustomerInfo>("/storefront/account/me", token)
-        .then(setProfile)
+        .then((value) => { if (tokenRef.current === token) setProfile(value); })
         .catch(() => {});
     void call<Config>("/storefront/commerce/config")
       .then(setConfig)
@@ -259,14 +267,16 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     cartGate.current.reset();
     setCart(null);
     setCartError("");
+    setProfile(null);
+    setToken(next);
     const old = localStorage.getItem(guestKey);
     if (old) {
-      await call("/storefront/cart/merge", next, { guest_token: old });
-      localStorage.removeItem(guestKey);
+      void call("/storefront/cart/merge", next, { guest_token: old }).then(() => {
+        if (tokenRef.current !== next) return;
+        if (localStorage.getItem(guestKey) === old) localStorage.removeItem(guestKey);
+        return refreshCart();
+      }).catch(() => {});
     }
-    await refreshCart();
-    setToken(next);
-    setProfile(await call<CustomerInfo>("/storefront/account/me", next));
   };
   const mutationKeys = useRef(new Map<string, string>());
   const mutate = (input: Parameters<Context["mutate"]>[0]): Promise<Cart> => {

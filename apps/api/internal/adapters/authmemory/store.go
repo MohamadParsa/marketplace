@@ -163,7 +163,7 @@ func (s *Store) Get(_ context.Context, token string) (identity.Session, error) {
 	defer s.mu.RUnlock()
 	v, ok := s.sessions[token]
 	if !ok {
-		return identity.Session{}, ErrNotFound
+		return identity.Session{}, identity.ErrSessionNotFound
 	}
 	return v, nil
 }

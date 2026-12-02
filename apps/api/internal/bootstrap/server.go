@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficememory"
+	"github.com/cherriva/marketplace/apps/api/internal/adapters/localcache"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/postgresrepo"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/rediscache"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/reviewpostgres"
@@ -77,14 +78,18 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 	}
 	lifecycle.Append(fx.Hook{OnStop: func(context.Context) error { db.Close(); return nil }})
 	var cache *backoffice.PublicCache
-	if cfg.PublicCacheEnabled && cfg.RedisURL != "" {
-		store, err := rediscache.New(cfg.RedisURL)
-		if err != nil {
+	if cfg.PublicCacheEnabled {
+		if cfg.RedisURL == "" {
+			cache = backoffice.NewPublicCache(localcache.New(32<<20, 1024))
+			slog.Info("public catalog cache enabled", "backend", "local")
+		} else if store, err := rediscache.New(cfg.RedisURL); err != nil {
 			slog.Warn("public cache disabled: invalid configuration")
 		} else {
 			cache = backoffice.NewPublicCache(store)
-			cache.ConfigureTTLs(cfg.CacheHomeTTL, cfg.CacheProductTTL, cfg.CacheListingTTL, cfg.CacheSuggestionsTTL)
 			lifecycle.Append(fx.Hook{OnStop: func(context.Context) error { return store.Close() }})
+		}
+		if cache != nil {
+			cache.ConfigureTTLs(cfg.CacheHomeTTL, cfg.CacheProductTTL, cfg.CacheListingTTL, cfg.CacheSuggestionsTTL)
 		}
 	}
 	var workspace *backoffice.Service
@@ -96,6 +101,9 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 	}
 	registerRecentHistoryCleanup(lifecycle, workspace)
 	registerMessageWorker(lifecycle, workspace, cfg)
+	if cfg.WebSurface == "storefront" {
+		registerCommerceExpiry(lifecycle, workspace)
+	}
 	if cache != nil && cfg.WebSurface == "storefront" {
 		warmCtx, warmCancel := context.WithCancel(context.Background())
 		done := make(chan struct{})

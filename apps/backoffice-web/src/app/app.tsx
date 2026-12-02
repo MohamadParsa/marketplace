@@ -278,11 +278,11 @@ function Workspace({
       );
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 401) logout();
+      if (error instanceof ApiError && error.sessionExpired) logout();
     },
   });
   useEffect(() => {
-    if (query.error instanceof ApiError && query.error.status === 401) logout();
+    if (query.error instanceof ApiError && query.error.sessionExpired) logout();
   }, [query.error, logout]);
   const [expandedPanels, setExpandedPanels] = useState<Record<string,boolean>>(
     Object.fromEntries(menu.map(group => [group.heading, false]))
@@ -442,6 +442,10 @@ function Workspace({
             >
               {accountName.slice(0,1)}
             </Link>
+            <button type="button" className="topbar-logout" aria-label="خروج از حساب" onClick={logout}>
+              <LogoutOutlined fontSize="small" />
+              خروج
+            </button>
           </div>
         </header>
         <main className="content">
@@ -474,7 +478,7 @@ function Workspace({
                       key,
                     );
                   } catch (error) {
-                    if (error instanceof ApiError && error.status === 401)
+                    if (error instanceof ApiError && error.sessionExpired)
                       logout();
                     throw error;
                   }
@@ -521,7 +525,7 @@ function Workspace({
                     await cache.invalidateQueries({ queryKey: ["product"] });
                     setNotice("آیکن با موفقیت ثبت شد.");
                   } catch (error) {
-                    if (error instanceof ApiError && error.status === 401)
+                    if (error instanceof ApiError && error.sessionExpired)
                       logout();
                     throw error;
                   }
@@ -787,7 +791,7 @@ function SessionApp() {
       setSession(result);
     }).catch(error => {
       if (!active) return;
-      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      if (error instanceof ApiError && error.sessionExpired) {
         saveStaffSession(null);
         setCandidate(null);
         queryClient.clear();

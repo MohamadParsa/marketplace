@@ -24,7 +24,7 @@ func NewSellerOffersHandler(offers *seller.Offers, authService *auth.Service) *S
 func (h *SellerOffersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceSeller)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthorized")
+		writeSessionError(w, err)
 		return
 	}
 	storeID := r.PathValue("storeID")

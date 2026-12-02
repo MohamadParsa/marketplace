@@ -26,7 +26,7 @@ func (h *BannerHandler) actor(w http.ResponseWriter, r *http.Request) (identity.
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceBackoffice)
 	if err != nil {
-		writeError(w, 401, "unauthorized")
+		writeSessionError(w, err)
 		return identity.User{}, false
 	}
 	return session.User, true

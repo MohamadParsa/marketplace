@@ -130,7 +130,15 @@ func requirePurchaseAccess(w Workspace, user string) error {
 	return nil
 }
 func (s *Service) ReadPurchaseAccess(ctx context.Context, user string) (PurchaseAccess, error) {
-	w, e := s.repository.Snapshot(ctx)
+	var w Workspace
+	var e error
+	if repo, ok := s.repository.(interface {
+		PurchaseAccessSnapshot(context.Context, string) (Workspace, error)
+	}); ok {
+		w, e = repo.PurchaseAccessSnapshot(ctx, user)
+	} else {
+		w, e = s.repository.Snapshot(ctx)
+	}
 	if e != nil {
 		return PurchaseAccess{}, e
 	}

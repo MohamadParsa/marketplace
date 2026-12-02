@@ -118,7 +118,7 @@ func (h *AuthHandler) Profile(surface identity.Surface) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "private, no-store")
 		session, err := h.service.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface)
 		if err != nil {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
+			writeSessionError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, profileJSON(session.User))
@@ -129,7 +129,7 @@ func (h *AuthHandler) Session(surface identity.Surface) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "private, no-store")
 		session, err := h.service.ResumeSession(r.Context(), bearer(r.Header.Get("Authorization")), surface)
 		if err != nil {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
+			writeSessionError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"token": session.Token, "expires_at": session.Expires, "user": session.User})
@@ -252,13 +252,18 @@ func (h *AuthHandler) RequestAdminOTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
-	_ = h.service.Logout(r.Context(), bearer(r.Header.Get("Authorization")))
+	if token := bearer(r.Header.Get("Authorization")); token != "" {
+		if err := h.service.Logout(r.Context(), token); err != nil {
+			writeError(w, http.StatusServiceUnavailable, "auth_unavailable")
+			return
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 func (h *AuthHandler) Require(surface identity.Surface, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := h.service.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface); err != nil {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
+			writeSessionError(w, err)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -272,6 +277,10 @@ func bearer(value string) string {
 	return strings.TrimSpace(token)
 }
 func writeAuthError(w http.ResponseWriter, err error) {
+	if errors.Is(err, identity.ErrAuthUnavailable) || errors.Is(err, identity.ErrOTPProviderUnavailable) {
+		writeError(w, http.StatusServiceUnavailable, err.Error())
+		return
+	}
 	status := http.StatusUnauthorized
 	code := err.Error()
 	if errors.Is(err, identity.ErrInactive) {
@@ -285,6 +294,13 @@ func writeAuthError(w http.ResponseWriter, err error) {
 	}
 	writeError(w, status, code)
 }
+func writeSessionError(w http.ResponseWriter, err error) {
+	if errors.Is(err, identity.ErrAuthUnavailable) {
+		writeError(w, http.StatusServiceUnavailable, "auth_unavailable")
+		return
+	}
+	writeError(w, http.StatusUnauthorized, "unauthorized")
+}
 func profileJSON(user identity.User) map[string]any {
 	return map[string]any{"user_id": user.ID, "name": user.Name, "phone": user.Phone, "email": user.Email, "national_id": user.NationalID, "password_available": user.PasswordHash != ""}
 }
@@ -295,11 +311,13 @@ func writeProfileError(w http.ResponseWriter, err error) {
 	case errors.Is(err, identity.ErrInvalidProfile):
 		writeError(w, http.StatusBadRequest, "invalid_profile")
 	default:
-		writeError(w, http.StatusUnauthorized, "unauthorized")
+		writeSessionError(w, err)
 	}
 }
 func writeRecoveryError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, identity.ErrAuthUnavailable), errors.Is(err, identity.ErrOTPProviderUnavailable):
+		writeError(w, http.StatusServiceUnavailable, err.Error())
 	case errors.Is(err, identity.ErrEmailRecoveryUnavailable):
 		writeError(w, http.StatusNotImplemented, "email_recovery_unavailable")
 	case errors.Is(err, identity.ErrInvalidProfile):

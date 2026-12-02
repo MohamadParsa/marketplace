@@ -2206,13 +2206,7 @@ export function AccountPage({ addresses = false }: { addresses?: boolean }) {
                 <a href="/account/addresses">آدرس‌ها</a>
                 <a href="/wallet">کیف پول</a>
                 <a href="/wallet?view=transactions">تراکنش‌های کیف پول</a>
-                <button
-                  onClick={() => {
-                    void call("/storefront/auth/logout", token, {}).finally(
-                      logout,
-                    );
-                  }}
-                >
+                <button type="button" onClick={logout}>
                   خروج
                 </button>
               </nav>
