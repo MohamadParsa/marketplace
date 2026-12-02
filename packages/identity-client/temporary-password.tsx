@@ -1,5 +1,5 @@
 import { useState } from "react";
-import "./temporary-password.css";
+import { NewPasswordFields, readNewPassword } from "./password-forms";
 export function TemporaryPassword<T>({
   token,
   surface,
@@ -13,35 +13,22 @@ export function TemporaryPassword<T>({
   onComplete: (value: T) => void | Promise<void>;
   onCancel: () => void;
 }) {
-  const [password, setPassword] = useState(""),
-    [confirmation, setConfirmation] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   return (
-    <section className="credential-change" dir="rtl">
-      <span>امنیت حساب چریوا</span>
-      <h1>رمز شخصی خود را تعیین کنید</h1>
-      <p>
-        رمز تعیین‌شده توسط ادمین موقت است؛ برای ادامه یک رمز تازه انتخاب کنید.
-      </p>
-      <form
+    <section className="identity-card identity-temporary" dir="rtl" aria-labelledby="temporary-password-title">
+      <header className="identity-header">
+        <h1 id="temporary-password-title">رمز شخصی خود را تعیین کنید</h1>
+        <p>رمز تعیین‌شده توسط ادمین موقت است. برای ادامه یک رمز تازه انتخاب کنید.</p>
+      </header>
+      <form className="identity-form" aria-busy={busy}
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
           setError("");
-          if (password !== confirmation) {
-            setError("رمز و تکرار آن یکسان نیستند.");
-            return;
-          }
-          if (
-            new TextEncoder().encode(password).length < 8 ||
-            new TextEncoder().encode(password).length > 72
-          ) {
-            setError("رمز باید بین ۸ تا ۷۲ بایت باشد.");
-            return;
-          }
-          setBusy(true);
           try {
+            const password = readNewPassword(new FormData(e.currentTarget));
+            setBusy(true);
             const r = await fetch(base + `/${surface}/auth/complete-password`, {
               method: "POST",
               cache: "no-store",
@@ -58,8 +45,6 @@ export function TemporaryPassword<T>({
                   : "نشست معتبر نیست؛ دوباره وارد شوید.",
               );
             const next = (await r.json()) as T;
-            setPassword("");
-            setConfirmation("");
             await onComplete(next);
           } catch (e) {
             setError((e as Error).message);
@@ -68,31 +53,12 @@ export function TemporaryPassword<T>({
           }
         }}
       >
-        <label>
-          رمز شخصی جدید
-          <input
-            type="password"
-            autoComplete="new-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={busy}
-          />
-        </label>
-        <label>
-          تکرار رمز جدید
-          <input
-            type="password"
-            autoComplete="new-password"
-            required
-            value={confirmation}
-            onChange={(e) => setConfirmation(e.target.value)}
-            disabled={busy}
-          />
-        </label>
-        {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>ثبت رمز شخصی و ادامه</button>
-        <button type="button" disabled={busy} onClick={onCancel}>
+        <fieldset disabled={busy} className="identity-fields"><NewPasswordFields /></fieldset>
+        {error && <p className="identity-feedback identity-error" role="alert">{error}</p>}
+        <button type="submit" className="identity-primary" disabled={busy}>
+          {busy ? "در حال ذخیره…" : "ثبت رمز شخصی و ادامه"}
+        </button>
+        <button type="button" className="identity-secondary" disabled={busy} onClick={onCancel}>
           خروج و بازگشت به ورود
         </button>
       </form>

@@ -12,6 +12,7 @@ import { ShippingChoiceCards } from "./shipping-choice-cards";
 import { deliveryPromise, shippingCharge } from "../../../packages/commerce-client/shipping-presentation";
 import { usePublicBusiness, businessPages } from "./business-content";
 import {TemporaryPassword} from "../../../packages/identity-client/temporary-password";
+import { PasswordRecovery, PasswordSettings, type RecoveryChallenge } from "../../../packages/identity-client/password-forms";
 import { AddressEditor } from "./address-editor";
 import { CatalogImage } from "./catalog-image";
 import {
@@ -220,6 +221,19 @@ export function LoginPage() {
       setResend(Date.now() + 60000);
     }, "otp:" + identifier);
   if(restricted)return <CommerceShell title="تعیین رمز شخصی"><TemporaryPassword<{token:string}> token={restricted.token} surface="storefront" base={apiBase} onCancel={()=>setRestricted(null)} onComplete={r=>login(r.token).then(()=>navigate(returnTo))}/></CommerceShell>;
+  if (recover) return (
+    <CommerceShell title="ورود به چریوا">
+      <div className="buy-panel buy-auth">
+        <PasswordRecovery
+          identifier={identifier}
+          requestCode={(phone) => call<RecoveryChallenge>("/storefront/auth/password-recovery/request-otp", "", { phone })}
+          resetPassword={(input) => call<void>("/storefront/auth/password-recovery/reset", "", input)}
+          onBack={() => setRecover(false)}
+          onDone={(phone) => { setIdentifier(phone); setMode("password"); setRecover(false); }}
+        />
+      </div>
+    </CommerceShell>
+  );
   return (
     <CommerceShell title="ورود به چریوا">
       <BusyRegion busy={action.busy}>
@@ -259,12 +273,7 @@ export function LoginPage() {
               </button>
             </div>
           )}
-          {recover ? (
-            <Recovery
-              identifier={identifier}
-              onDone={() => setRecover(false)}
-            />
-          ) : !email && mode === "otp" ? (
+          {!email && mode === "otp" ? (
             <>
               {request ? (
                 <form
@@ -284,7 +293,7 @@ export function LoginPage() {
  await login(r.token);
                         navigate(returnTo);
                       },
-                      "verify:" + request.request_id + v.code,
+                      "verify:" + request.request_id,
                     );
                   }}
                 >
@@ -323,19 +332,16 @@ export function LoginPage() {
             <form
               onSubmit={(e) => {
                 const v = values(e);
-                void action.run(
-                  async () => {
-                    const r = await call<{ token: string;user?:{PasswordChangeRequired?:boolean} }>(
-                      "/storefront/auth/password-login",
-                      "",
-                      { phone: digits(identifier), password: v.password },
-                    );
-                    if(r.user?.PasswordChangeRequired){setRestricted(r);return}
- await login(r.token);
-                    navigate(returnTo);
-                  },
-                  "password:" + identifier + v.password,
-                );
+                void action.run(async () => {
+                  const r = await call<{ token: string; user?: { PasswordChangeRequired?: boolean } }>(
+                    "/storefront/auth/password-login",
+                    "",
+                    { phone: digits(identifier), password: v.password },
+                  );
+                  if (r.user?.PasswordChangeRequired) { setRestricted(r); return; }
+                  await login(r.token);
+                  navigate(returnTo);
+                });
               }}
             >
               <Input
@@ -351,101 +357,17 @@ export function LoginPage() {
               >
                 ورود با رمز عبور
               </button>
-              <button
-                type="button"
-                className="buy-link"
-                onClick={() => setRecover(true)}
-              >
-                رمز عبور را فراموش کرده‌ام
-              </button>
             </form>
           )}
+          <button type="button" className="buy-link buy-recovery-link" disabled={action.busy} onClick={() => {
+            setRequest(null);
+            action.setError("");
+            setRecover(true);
+          }}>رمز عبور را فراموش کرده‌ام</button>
           <Feedback action={action} />
         </section>
       </BusyRegion>
     </CommerceShell>
-  );
-}
-function Recovery({
-  identifier,
-  onDone,
-}: {
-  identifier: string;
-  onDone: () => void;
-}) {
-  const [recoveryPhone, setRecoveryPhone] = useState(
-    identifier.includes("@") ? "" : identifier,
-  );
-  const action = useAction(),
-    [request, setRequest] = useState<{
-      request_id: string;
-      test_code?: string;
-    } | null>(null);
-  return (
-    <BusyRegion busy={action.busy}>
-      <section>
-        <p>بازیابی رمز با کد روی موبایل متصل به حساب انجام می‌شود.</p>
-        <Input
-          name="recovery_phone"
-          label="موبایل حساب برای بازیابی"
-          value={recoveryPhone}
-          onChange={(e) => setRecoveryPhone(e.target.value)}
-          inputMode="tel"
-        />
-        {!request ? (
-          <button
-            className="buy-secondary"
-            disabled={action.busy}
-            onClick={() =>
-              void action.run(async () =>
-                setRequest(
-                  await call(
-                    "/storefront/auth/password-recovery/request-otp",
-                    "",
-                    { phone: digits(recoveryPhone) },
-                  ),
-                ),
-              )
-            }
-          >
-            ارسال کد بازیابی
-          </button>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              const v = values(e);
-              void action.run(async () => {
-                await call("/storefront/auth/password-recovery/reset", "", {
-                  request_id: request.request_id,
-                  code: digits(v.code),
-                  password: v.password,
-                });
-                action.setNotice("رمز ثبت شد؛ با رمز تازه وارد شوید.");
-                onDone();
-              });
-            }}
-          >
-            <Input name="code" label="کد بازیابی" required />
-            {request.test_code && <p>کد آزمون: {request.test_code}</p>}
-            <Input
-              name="password"
-              label="رمز جدید"
-              type="password"
-              autoComplete="new-password"
-              minLength={10}
-              required
-            />
-            <button className="buy-primary" disabled={action.busy}>
-              ثبت رمز جدید
-            </button>
-          </form>
-        )}
-        <button className="buy-link" onClick={onDone}>
-          برگشت به ورود
-        </button>
-        <Feedback action={action} />
-      </section>
-    </BusyRegion>
   );
 }
 function RequireLogin({ children }: { children: ReactNode }) {
@@ -2294,70 +2216,66 @@ export function AccountPage({ addresses = false }: { addresses?: boolean }) {
                   خروج
                 </button>
               </nav>
-              <section className="buy-panel buy-auth">
-                <h2>اطلاعات حساب</h2>
-                <p>
-                  ایمیل اختیاری است و برای ورود با رمز استفاده می‌شود؛ ورود با
-                  OTP از طریق موبایل است.
-                </p>
-                <form
-                  key={profile?.name + ":" + profile?.email}
-                  onSubmit={(e) => {
-                    const v = values(e);
-                    void action.run(async () => {
-                      await call(
-                        "/storefront/account/profile",
-                        token,
-                        {
-                          name: v.name,
-                          email: v.email,
-                          password: v.password,
-                          ...(v.national_id
-                            ? { national_id: v.national_id }
-                            : {}),
-                        },
-                        "PATCH",
-                      );
-                      await refreshProfile();
-                      action.setNotice(
-                        "اطلاعات ثبت شد؛ پس از تغییر رمز ممکن است لازم باشد دوباره وارد شوید.",
-                      );
-                    });
-                  }}
-                >
-                  <Input
-                    name="name"
-                    label="نام"
-                    defaultValue={profile?.name}
-                    required
-                  />
-                  <Input
-                    name="national_id"
-                    label="کد ملی (برای تحویل سفارش به خودتان الزامی)"
-                    defaultValue={profile?.national_id ?? ""}
-                    maxLength={10}
-                    inputMode="numeric"
-                    dir="ltr"
-                  />
-                  <Input
-                    name="email"
-                    label="ایمیل (اختیاری)"
-                    type="email"
-                    defaultValue={profile?.email ?? ""}
-                  />
-                  <Input
-                    name="password"
-                    label="ثبت یا تغییر رمز (اختیاری)"
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={10}
-                  />
-                  <Feedback action={action} />
-                  <button className="buy-primary" disabled={action.busy}>
-                    ذخیره پروفایل
-                  </button>
-                </form>
-              </section>
+              <div className="buy-profile-grid">
+                <section className="buy-panel buy-profile-contact">
+                  <h2>اطلاعات حساب</h2>
+                  <p>
+                    ایمیل اختیاری است و برای ورود با رمز استفاده می‌شود؛ ورود با
+                    OTP از طریق موبایل است.
+                  </p>
+                  <form
+                    key={profile?.name + ":" + profile?.email}
+                    onSubmit={(e) => {
+                      const v = values(e);
+                      void action.run(async () => {
+                        await call(
+                          "/storefront/account/profile",
+                          token,
+                          {
+                            name: v.name,
+                            email: v.email,
+                            ...(v.national_id
+                              ? { national_id: v.national_id }
+                              : {}),
+                          },
+                          "PATCH",
+                        );
+                        await refreshProfile();
+                        action.setNotice("اطلاعات حساب ذخیره شد.");
+                      });
+                    }}
+                  >
+                    <Input
+                      name="name"
+                      label="نام"
+                      defaultValue={profile?.name}
+                      required
+                    />
+                    <Input
+                      name="national_id"
+                      label="کد ملی (برای تحویل سفارش به خودتان الزامی)"
+                      defaultValue={profile?.national_id ?? ""}
+                      maxLength={10}
+                      inputMode="numeric"
+                      dir="ltr"
+                    />
+                    <Input
+                      name="email"
+                      label="ایمیل (اختیاری)"
+                      type="email"
+                      defaultValue={profile?.email ?? ""}
+                    />
+                    <Feedback action={action} />
+                    <button className="buy-primary" disabled={action.busy}>
+                      ذخیره پروفایل
+                    </button>
+                  </form>
+                </section>
+                {profile && <PasswordSettings hasPassword={profile.password_available} savePassword={async (password) => {
+                  await call("/storefront/account/profile", token, { password }, "PATCH");
+                  void refreshProfile().catch(() => {});
+                }} />}
+              </div>
             </>
           )}
         </RequireLogin>

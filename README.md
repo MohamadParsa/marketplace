@@ -22,7 +22,7 @@ Set-Location D:\Cherriva
 
 [فهرست آمادهٔ۳۱استان و۱۴۸۱شهر ایران و راهنمای ورود](data/iran-geography/README.md) در دیتابیس بررسی محلی وارد شده است؛ [گزارش حفظ داده‌های قبلی و آزمون](docs/delivery/iran-geography-import-2026-11-27.md).
 
-[بسته JSON، پوشش برند/دسته، راهنمای ورود و پرامپت لوکال/سرور](docs/delivery/catalog-seed/README.md). بسته کامل در دیتابیس بررسی محلی وارد شده و [گزارش ۲۰۲۶-۱۱-۲۳، تصاویر و لینک نمونه‌ها](docs/delivery/catalog-seed/local-import-2026-11-23.md) موجود است؛ سرور هنوز تغییری نکرده است.
+[بایگانی بستهٔ ایمپورت، پوشش برند و دسته و راهنمای ورود](docs/delivery/catalog-seed/README.md). بستهٔ کامل در دیتابیس بررسی محلی وارد شده است. [گزارش ورود ۲۰۲۶-۱۱-۲۳ و تصاویر](docs/delivery/catalog-seed/local-import-2026-11-23.md).
 
 ## اولویت جاری انتشار اولیه — ۲۰۲۶-۱۱-۲۱
 
