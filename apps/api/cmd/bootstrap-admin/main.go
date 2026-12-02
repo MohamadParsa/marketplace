@@ -36,7 +36,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "password hashing failed")
 		os.Exit(1)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// This command initializes the live catalog before it can create the first administrator.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	db, e := pgxpool.New(ctx, dsn)
 	if e != nil {
