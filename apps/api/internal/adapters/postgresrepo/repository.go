@@ -79,6 +79,24 @@ func (r *Repository) Update(ctx context.Context, apply func(*backoffice.Workspac
 	return backoffice.ObserveWorkspaceUpdate(ctx, func(fn func(*backoffice.Workspace) error) error { return r.update(ctx, fn) }, apply)
 }
 
+// InsertGuestCart appends an empty cart under the workspace row lock without
+// loading the catalog. An uninitialized workspace uses the regular writer.
+func (r *Repository) InsertGuestCart(ctx context.Context, cart commerce.Cart) (bool, error) {
+	entry, err := json.Marshal(cart)
+	if err != nil {
+		return false, err
+	}
+	result, err := r.db.Exec(ctx, `
+		UPDATE review_workspace
+		SET payload = jsonb_set(payload, '{commerce,carts}',
+			COALESCE(NULLIF(payload #> '{commerce,carts}', 'null'::jsonb), '[]'::jsonb)
+				|| jsonb_build_array($1::jsonb))
+		WHERE singleton AND jsonb_typeof(payload->'commerce') = 'object'
+			AND jsonb_array_length(COALESCE(NULLIF(payload #> '{commerce,carts}', 'null'::jsonb), '[]'::jsonb)) <= 10000
+	`, entry)
+	return result.RowsAffected() == 1, err
+}
+
 // UpdateCart persists cart lines and their idempotency records under the same
 // workspace lock as catalog and commerce writes. A callback reports whether
 // reservation expiry also changed offers or other commerce state.

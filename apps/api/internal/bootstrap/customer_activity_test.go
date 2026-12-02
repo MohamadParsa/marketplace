@@ -91,13 +91,24 @@ func TestPostgresBehaviorCartLookupOnEmptyAndValidCart(t *testing.T) {
 		t.Fatal(id, err)
 	}
 	h := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)
-	var guest map[string]string
-	json.Unmarshal(commerceHTTP(t, h, "", "", "POST", "/storefront/cart/guest", nil, "", 200), &guest)
+	var guest struct {
+		Token string              `json:"cart_token"`
+		Cart  backoffice.CartView `json:"cart"`
+	}
+	if err := json.Unmarshal(commerceHTTP(t, h, "", "", "POST", "/storefront/cart/guest?include_cart=1", nil, "", 200), &guest); err != nil {
+		t.Fatal(err)
+	}
+	if guest.Token == "" || guest.Cart.ID == "" || guest.Cart.Version != 1 || len(guest.Cart.Items) != 0 || guest.Cart.CanCheckout {
+		t.Fatal("guest response did not contain the new empty cart")
+	}
 	state, err := repo.Snapshot(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cart := state.Commerce.Carts[0]
+	if cart.ID != guest.Cart.ID || cart.Version != guest.Cart.Version {
+		t.Fatal("guest response is inconsistent with the persisted cart")
+	}
 	if id, err := repo.FindBehaviorCart(ctx, cart.GuestHash); err != nil || id != cart.ID {
 		t.Fatal(id, err)
 	}

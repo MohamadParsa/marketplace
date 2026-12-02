@@ -259,6 +259,9 @@ func (h *CommerceHandler) CreateGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, e := h.service.CreateGuestCart(r.Context())
+	if r.URL.Query().Get("include_cart") != "1" {
+		delete(d, "cart")
+	}
 	commerceResult(w, r, d, e)
 }
 func (h *CommerceHandler) Cart(w http.ResponseWriter, r *http.Request) {
