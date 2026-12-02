@@ -33,7 +33,7 @@
 | `PAYMENT_GATEWAY_ENCRYPTION_KEY` | کلید پایدار base64 از۳۲بایت تصادفی، برای credentialهای درگاه؛ در دو سطح یکسان و همراه backup محفوظ باشد؛ با هر deploy عوض نشود |
 | `PAYMENT_PUBLIC_BASE_URL` | `https://www.cherriva.ir` در هر دو سطح؛ مسیر callback متعلق به کد است؛ اتصال درگاه معوق است |
 | `OPERATION_LOG_DIR` | پیش‌فرض image: `/var/lib/cherriva/operation-logs`، خصوصی و قابل نوشتن؛ دیسک خصوصی `operation-logs` در **هر دو app** پیش از انتشار ساخته شود |
-| منابع/replica | فعلاً یک instance برای هر سطح به‌دلیل نشست حافظه‌ای؛ حافظه نسخه کامل در staging اندازه‌گیری شود؛ محدودیت۲۹۰MiB نسخه کاتالوگ منتقل نشده است |
+| منابع و replica | حافظهٔ نسخهٔ کامل در staging اندازه‌گیری شود. نشست‌ها در PostgreSQL مشترک پایدارند و کش محلی هر نمونه ظرفیت جداگانه دارد |
 
 دیسک لاگ برای هر سطح جدا و با دسترسی کاربر `app` باشد؛ mount ممکن است مالکیت پوشه image را بپوشاند. مسیر بیرون web-root باشد. سیاست۷روز فنی،۳۰روز رفتاری و سقف۵۰۰MB در [راهنمای لاگ](../../docs/delivery/logging-gateway-plan-2026-11-28/local-logging-guide.md) است. اتصال‌ها در [storefront.json](storefront.json) و [backoffice.json](backoffice.json) صریح‌اند؛ اتصال قبلی `catalog-import-cache:/catalog-cache` بک‌آفیس حفظ شده است. اگر Console دیسک دیگری دارد، پیش از انتشار mapping آن در فایل سطح مربوط بررسی/اضافه شود. اسکریپت دیسک ایجاد نمی‌کند؛ دیسک لاگ هر app یک‌بار با فضای کافی برای سقف۵۰۰MB و حاشیه rotation ساخته شود. داده سفارش/تصویر/رسید در PostgreSQL است؛ cache جای backup DB نیست.
 
@@ -41,10 +41,13 @@
 
 `PUBLIC_CACHE_ENABLED=true` کش عمومی کاتالوگ را فعال می‌کند. با `REDIS_URL` خصوصی از Redis استفاده می‌شود. بدون Redis هر نمونه حداکثر ۳۲ مگابایت کش محلی دارد و کلیدها همچنان با نسخهٔ کاتالوگ اعتبارسنجی می‌شوند. کش عمومی شامل نشست و اطلاعات کاربران نیست. کلیدهای نقشه و سایر سرویس‌ها طبق [نمونه محیط API](../../apps/api/.env.example) تکمیل شوند.
 
+برای کلید SMS.ir محدود به IP، IP خروجی ثابت هر برنامه را در لیارا بررسی کنید و فقط همان آدرس‌ها را در فهرست مجاز کلید ثبت کنید. از داخل هر برنامه پذیرش کلید را با `GET /v1/credit` بررسی کنید، سپس ارسال و دریافت یک OTP واقعی را تأیید کنید. [IP خروجی ثابت لیارا](https://docs.liara.ir/paas/details/static-ip/) · [قرارداد SMS.ir](../../docs/architecture/contracts/sms-ir-rest.md)
+
 ## ترتیب آماده‌سازی داده
 
 1. backup کامل DB موجود و آزمون restore ایزوله ثبت شود. منشأ واقعی کاتالوگ فعلی مشخص شود؛ کپی workspace ساختگی یا تغییر دستی `data_origin` راه انتقال به live نیست.
 2. migrationهای **همین کامیت انتشار** اجرا شوند. ابزار `migrate -dir /app/migrations` در image هست و فایل‌های up را با checksum و قفل تراکنشی اعمال می‌کند. اولین بار که server هنوز بالا نمی‌آید، از محیط اجرایی مدیریتی همان شبکه با همین image استفاده کنید؛ shell نسخه قدیمی ممکن است ابزار/فایل‌ها را نداشته باشد. راه دیگر، `go run ./cmd/migrate -dir ../../db/migrations` از `apps/api` روی ماشین مدیریتی با دسترسی امن به DB و `DATABASE_URL` خصوصی است. **release.sh migration را خودکار اجرا نمی‌کند.**
+   قبل از انتشار migration نشست‌ها، روی جدول `public.review_auth_sessions` مجوزهای `SELECT`، `INSERT`، `UPDATE` و `DELETE` را به نقش اجرایی فعلی بدهید. هنگام اولین انتشار این تغییر، دارندگان نشست حافظه‌ای قبلی یک بار دوباره وارد می‌شوند.
 3. برای DB بدون مدیر، `bootstrap-admin -phone <MOBILE>` با secret موقت `CHERRIVA_BOOTSTRAP_PASSWORD` اجرا و سپس secret حذف شود. رمز نمونه مخزن برای live نیست.
 4. بعد از راه‌اندازی workspace live، ابتدا `geography-import -file /app/data/iran-provinces-cities.json -mode live` برای پیش‌نمایش، سپس با `-apply -backup <NEW_PRIVATE_FILE>` ادغام شود. مسیر backup جدید، خصوصی و قابل نوشتن باشد. ابزار و داده در image هستند؛ [شرح حفظ داده‌ها](../../data/iran-geography/README.md).
 5. کاتالوگ/تصاویر واقعی، عرضه/موجودی، تقویم/حمل، متن‌های کسب‌وکار و روش‌های پرداخت مجاز کنترل شوند. روشن‌بودن صفحه به معنی انتشار پیش‌نویس تنظیمات نیست. درگاه آنلاین هنوز پیاده‌سازی نشده و با این اصلاح فعال نمی‌شود.
