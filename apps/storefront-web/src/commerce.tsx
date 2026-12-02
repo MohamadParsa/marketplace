@@ -139,6 +139,7 @@ export function useCommerce() {
 }
 const guestKey = "cherriva:guest-cart",
   tokenKey = "cherriva:customer-token";
+type GuestSession = { token: string; initialCart?: Cart };
 // Reuse only existing first-party credentials. Reading a public page never
 // creates a tracking identifier or guest cart.
 export function catalogActivityHeaders():Record<string,string>{try{const token=sessionStorage.getItem(tokenKey),guest=localStorage.getItem(guestKey);return {...(token?{Authorization:"Bearer "+token}:{}),...(!token&&guest?{"X-Cart-Token":guest}:{})};}catch{return {};}}
@@ -151,7 +152,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     [config, setConfig] = useState<Config | null>(null),
     [profile, setProfile] = useState<CustomerInfo | null>(null),
     [cartError, setCartError] = useState("");
-  const guestPromise = useRef<Promise<string> | null>(null);
+  const guestPromise = useRef<Promise<GuestSession> | null>(null);
   const cartGate = useRef(new CartResponseGate());
   const [cartBusy, setCartBusy] = useState(false);
   const mutation = useRef<{ signature: string; promise: Promise<Cart> } | null>(null);
@@ -167,16 +168,16 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   }, []);
   const guest = useCallback(async () => {
     const old = localStorage.getItem(guestKey);
-    if (old) return old;
+    if (old) return { token: old };
     if (!guestPromise.current)
-      guestPromise.current = call<{ cart_token: string }>(
-        "/storefront/cart/guest",
+      guestPromise.current = call<{ cart_token: string; cart?: Cart }>(
+        "/storefront/cart/guest?include_cart=1",
         "",
         {},
       )
         .then((v) => {
           localStorage.setItem(guestKey, v.cart_token);
-          return v.cart_token;
+          return { token: v.cart_token, initialCart: v.cart };
         })
         .finally(() => {
           guestPromise.current = null;
@@ -189,13 +190,14 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     try {
       await mutation.current?.promise.catch(() => {});
       if (!cartGate.current.active(ticket)) throw new CommerceError(409, "state_conflict");
-      const v = await call<Cart>(
+      const session = current ? undefined : await guest();
+      const v = session?.initialCart ?? await call<Cart>(
         "/storefront/cart",
         current,
         undefined,
         undefined,
         undefined,
-        current ? undefined : await guest(),
+        session?.token,
       );
       return publishCart(ticket, v);
     } catch (e) {
@@ -304,7 +306,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
           input,
           undefined,
           key,
-          currentToken ? undefined : await guest(),
+          currentToken ? undefined : (await guest()).token,
         );
         const accepted = publishCart(ticket, v);
         mutationKeys.current.delete(signature);

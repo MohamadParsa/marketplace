@@ -183,6 +183,15 @@ func (s *Service) CreateGuestCart(ctx context.Context) (map[string]any, error) {
 	if e != nil {
 		return nil, e
 	}
+	cart := commerce.Cart{ID: id, GuestHash: hashToken(token), Version: 1, Lines: []commerce.CartLine{}, UpdatedAt: s.clock.Now()}
+	result := map[string]any{"cart_token": token, "cart": buildCart(Workspace{}, cart)}
+	if repo, ok := s.repository.(interface {
+		InsertGuestCart(context.Context, commerce.Cart) (bool, error)
+	}); ok {
+		if inserted, err := repo.InsertGuestCart(ctx, cart); inserted || err != nil {
+			return result, err
+		}
+	}
 	e = s.updateCartWorkspace(ctx, func(w *Workspace) (bool, error) {
 		c := w.Commerce
 		if c == nil {
@@ -191,10 +200,10 @@ func (s *Service) CreateGuestCart(ctx context.Context) (map[string]any, error) {
 		if len(c.Carts) > 10000 {
 			return false, ErrConflict
 		}
-		c.Carts = append(c.Carts, commerce.Cart{ID: id, GuestHash: hashToken(token), Version: 1, Lines: []commerce.CartLine{}, UpdatedAt: s.clock.Now()})
+		c.Carts = append(c.Carts, cart)
 		return false, nil
 	})
-	return map[string]any{"cart_token": token}, e
+	return result, e
 }
 func (s *Service) ReadCart(ctx context.Context, o CartOwner) (CartView, error) {
 	w, cart, err := s.readCart(ctx, o)
