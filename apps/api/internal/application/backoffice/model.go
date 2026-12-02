@@ -114,6 +114,7 @@ type Workspace struct {
 
 	Commerce         *commerce.State               `json:"commerce,omitempty"`
 	HomeSettings     HomeSettings                  `json:"home_settings"`
+	HomeSections     *HomeSectionsState            `json:"home_sections,omitempty"`
 	StoreMemberships []identity.StoreMembership    `json:"-"`
 	Access           *AccessDirectory              `json:"access,omitempty"`
 	Purchases        []PurchaseOwner               `json:"-"`
@@ -161,6 +162,7 @@ type Command struct {
 	ProductMedia        *ProductMediaInput           `json:"product_media,omitempty"`
 	Catalog             *CatalogInput                `json:"catalog,omitempty"`
 	Home                *HomeSettings                `json:"home,omitempty"`
+	HomeSection         *HomeSectionConfig           `json:"home_section,omitempty"`
 	Scope               identity.RoleScope           `json:"scope,omitempty"`
 	Permissions         []string                     `json:"permissions,omitempty"`
 	StoreID             string                       `json:"store_id,omitempty"`

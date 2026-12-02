@@ -68,6 +68,12 @@ func roleAllows(role identity.Role, action string) bool {
 	return false
 }
 func allowsAction(actor identity.User, action string) bool {
+	switch action {
+	case "home-section.save":
+		action = "banner.save"
+	case "home-section.publish":
+		action = "banner.publish"
+	}
 	return roleAllows(actor.Role, action) || ((!IsAccessCommand(action) || action == UsersRead || action == UsersWrite || action == UsersPasswordReset) && slices.Contains(actor.Permissions, action))
 }
 
@@ -82,6 +88,7 @@ func (s *Service) Read(ctx context.Context, actor identity.User) (Workspace, err
 	state.AxisPlans = nil
 	state.Wishlist = nil
 	state.RecentlyViewed = nil
+	state.HomeSections = nil
 	if state.Commerce != nil {
 		commerceState(&state)
 	}
@@ -186,6 +193,9 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 			// Catalog administration is a backoffice surface operation, including
 			// for an account that also owns global roles and seller memberships.
 			if current.Surface == identity.SurfaceSeller && (strings.HasPrefix(command.Action, "catalog.") || strings.HasPrefix(command.Action, "attribute.") || strings.HasPrefix(command.Action, "category.") || command.Action == "homepage.save" || command.Action == "settings.card-limit" || command.Action == "settings.sales-window" || command.Action == "product.publish" || command.Action == "product.reject") {
+				return ErrForbidden
+			}
+			if strings.HasPrefix(command.Action, "home-section.") && current.Surface != identity.SurfaceBackoffice {
 				return ErrForbidden
 			}
 			command, err := normalizeAttributeCommand(*state, command)
@@ -304,6 +314,8 @@ func (s *Service) apply(state *Workspace, c Command, id string, confirmed bool, 
 		return removeIcon(state, c)
 	case "banner.create", "banner.save", "banner.publish", "banner.media.remove":
 		return applyBanner(state, c, id)
+	case "home-section.save", "home-section.publish":
+		return applyHomeSection(state, c, id)
 	case "variant.create", "offer.create", "offer.update", "offer.price.update", "offer.stock.update":
 		return applyProduct(state, c, id)
 	case "attribute.groups.set", "attribute.create", "attribute.update", "attribute.delete", "category.bindings.set", "settings.card-limit", "settings.sales-window":
