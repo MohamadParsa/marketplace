@@ -1,14 +1,17 @@
 package httptransport
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
-	"io"
-	"net/http"
-	"strings"
 )
 
 type BackofficeHandler struct {
@@ -44,7 +47,7 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("user_directory") == "separate" {
 			state.Users = nil
 		}
-		writeJSON(w, 200, panelWorkspace(state))
+		writeWorkspace(w, r, panelWorkspace(state))
 		return
 	}
 	var input struct {
@@ -93,4 +96,35 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeWorkspace(w http.ResponseWriter, r *http.Request, state backoffice.Workspace) {
+	w.Header().Add("Vary", "Accept-Encoding")
+	if !acceptsWorkspaceGzip(r.Header) {
+		writeJSON(w, http.StatusOK, state)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Encoding", "gzip")
+	compressed, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	defer compressed.Close()
+	_ = json.NewEncoder(compressed).Encode(state)
+}
+
+func acceptsWorkspaceGzip(headers http.Header) bool {
+	for _, value := range headers.Values("Accept-Encoding") {
+		for _, coding := range strings.Split(value, ",") {
+			name, params, hasParams := strings.Cut(coding, ";")
+			if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
+				continue
+			}
+			if !hasParams {
+				return true
+			}
+			key, value, found := strings.Cut(strings.TrimSpace(params), "=")
+			quality, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+			return found && strings.EqualFold(strings.TrimSpace(key), "q") && err == nil && quality > 0 && quality <= 1
+		}
+	}
+	return false
 }
