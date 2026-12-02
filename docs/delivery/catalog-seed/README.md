@@ -1,8 +1,8 @@
 # بسته داده تست کاتالوگ — ۲۲ نوامبر ۲۰۲۶
 
-[فایل واحد JSON](../../../data/catalog/gooshishop-2026-11-22.json) داده عمومی کاتالوگ مبدأ را به ساختار فعلی چریوا نگاشت می‌کند. SQL Server مبدأ فقط با `SELECT` خوانده شد. اتصال، رمز، مشتری، حساب کاربری، سفارش، اطلاعات بانکی، تسویه و دفتر مالی مبدأ داخل بسته نیستند.
+[فایل بایگانی‌شدهٔ ایمپورت](../../../data/catalog/README.md) دادهٔ عمومی کاتالوگ مبدأ را به ساختار چریوا نگاشت می‌کند. SQL Server مبدأ فقط با `SELECT` خوانده شد. اتصال، رمز، مشتری، حساب کاربری، سفارش، اطلاعات بانکی، تسویه و دفتر مالی مبدأ داخل بسته نیستند.
 
-در ۲۰۲۶-۱۱-۲۳ با دستور صریح الیاس، بسته کامل در دیتابیس بررسی محلی `D:\Cherriva` وارد شد؛ [گزارش اجرا و تصاویر](local-import-2026-11-23.md). اجرای دوباره `already_applied=true` و راه‌اندازی مجدد PostgreSQL/API موفق بود. سرور و Liara تغییری نکرده‌اند. شاهد قبلی ورود۲۰محصول در schema موقت، سابقه مرحله آماده‌سازی است.
+در ۲۰۲۶-۱۱-۲۳ با دستور صریح الیاس، بستهٔ کامل در دیتابیس بررسی محلی `D:\Cherriva` وارد شد. اجرای دوباره `already_applied=true` و راه‌اندازی مجدد PostgreSQL و API موفق بود. [گزارش اجرای محلی و تصاویر](local-import-2026-11-23.md).
 
 ## محتویات و پوشش
 
@@ -61,24 +61,25 @@ JSON شامل URL عمومی، مشخصات و SHA-256 تصاویر است؛ ب�
 
 ## ورود محلی
 
-ابزار در `apps/api/cmd/catalog-import` است. پیش‌فرض، **اعتبارسنجی بدون اتصال/نوشتن دیتابیس** است:
+ابزار در `apps/api/cmd/catalog-import` است. فایل JSON را از [بایگانی](../../../data/catalog/README.md) خارج از پوشهٔ سورس ذخیره کنید و SHA-256 آن را با [manifest](manifest.json) تطبیق دهید. پیش‌فرض ابزار اعتبارسنجی بدون اتصال به دیتابیس است.
 
 ```powershell
 Set-Location D:\Cherriva\apps\api
-go run ./cmd/catalog-import -file ../../data/catalog/gooshishop-2026-11-22.json
+$catalogFile = Join-Path $env:TEMP 'gooshishop-2026-11-22.json'
+go run ./cmd/catalog-import -file $catalogFile
 ```
 
 برای بررسی فایل‌های تصویر بدون نوشتن دیتابیس:
 
 ```powershell
-go run ./cmd/catalog-import -file ../../data/catalog/gooshishop-2026-11-22.json -verify-media -cache "$env:USERPROFILE\.codex\local-runtimes\cherriva\catalog-export\media-cache"
+go run ./cmd/catalog-import -file $catalogFile -verify-media -cache "$env:USERPROFILE\.codex\local-runtimes\cherriva\catalog-export\media-cache"
 ```
 
 برای ورود مجدد/محیط تازه، اتصال **فقط دیتابیس بررسی مقصد** را در `REVIEW_DATABASE_URL` همان نشست تنظیم کنید. روی سیستم فعلی از همان اتصال خصوصی راه‌انداز لوکال استفاده می‌شود؛ نیازی به رمز SQL Server مبدأ نیست. متغیر `DATABASE_URL` هم‌زمان تنظیم نباشد. ابتدا برنامه مقصد باید workspace را ایجاد کرده باشد. راه‌انداز `Start-Cherriva` migrationها را اجرا می‌کند؛ برای اجرای دستی:
 
 ```powershell
 go run ./cmd/migrate -dir ../../db/migrations
-go run ./cmd/catalog-import -file ../../data/catalog/gooshishop-2026-11-22.json -mode review -apply -configure-home -cache "$env:USERPROFILE\.codex\local-runtimes\cherriva\catalog-export\media-cache"
+go run ./cmd/catalog-import -file $catalogFile -mode review -apply -configure-home -cache "$env:USERPROFILE\.codex\local-runtimes\cherriva\catalog-export\media-cache"
 ```
 
 `-configure-home` فقط نگاشت چهار ریل را تغییر می‌دهد؛ بنرها و تنظیمات مالی/حمل دست‌نخورده می‌مانند. حذف این flag، نگاشت موجود خانه را هم حفظ می‌کند. `-limit-products 20` فقط برای نمونه‌گیری روی **دیتابیس موقت مستقل** است؛ برای تحویل کامل استفاده نشود. نمونه و فایل کامل را پشت‌سرهم در یک مقصد نریزید، چون شناسه‌های مشترک عمداً conflict می‌شوند.
@@ -89,7 +90,7 @@ go run ./cmd/catalog-import -file ../../data/catalog/gooshishop-2026-11-22.json 
 
 ## ورود روی سرور توسط پارسا
 
-در image ساخته‌شده از این تغییر، `catalog-import` کنار `server` و `migrate` وجود دارد. JSON عمداً داخل image نیست. فایل و SHA را از همین revision دریافت و به فضای موقت/volume مناسب انتقال دهید. در shell محیط مقصد با `DATABASE_URL` موجود و بدون `REVIEW_DATABASE_URL`:
+در image انتشار، `catalog-import` کنار `server` و `migrate` وجود دارد. ورودی JSON در [بایگانی](../../../data/catalog/README.md) و SHA در [manifest](manifest.json) ثبت شده‌اند. برای ایمپورت مجاز، فایل را به فضای موقت مقصد انتقال دهید و فرمان‌ها را با `DATABASE_URL` همان محیط و بدون `REVIEW_DATABASE_URL` اجرا کنید.
 
 ```sh
 migrate -dir /app/migrations

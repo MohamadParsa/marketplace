@@ -48,7 +48,8 @@
 فرمان بازتولید از ریشه API، با اتصال PostgreSQL **فقط محیط آزمون** و cache دانلودشده:
 
 ```powershell
-$env:CATALOG_SEED_FILE = 'D:/Cherriva/data/catalog/gooshishop-2026-11-22.json'
+# فایل را از بایگانی مستندات کاتالوگ در پوشهٔ موقت ذخیره کنید.
+$env:CATALOG_SEED_FILE = Join-Path $env:TEMP 'gooshishop-2026-11-22.json'
 $env:CATALOG_MEDIA_CACHE = "$env:USERPROFILE/.codex/local-runtimes/cherriva/catalog-export/media-cache"
 # MARKETPLACE_TEST_POSTGRES_URL را خصوصی به PostgreSQL آزمون تنظیم کنید.
 go test ./cmd/catalog-import -run TestCatalogSnapshotPostgresRoundTrip -v
