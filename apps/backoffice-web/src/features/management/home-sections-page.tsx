@@ -7,7 +7,7 @@ import type { HomeSectionConfig, HomeSectionKind } from "../../shared/types";
 import { useWorkspace } from "../../shared/workspace";
 
 type Section = { id: string; version: number; draft: HomeSectionConfig; published?: HomeSectionConfig };
-type SectionList = { items: Section[]; can_edit: boolean; can_publish: boolean; can_upload: boolean };
+type SectionList = { items: Section[]; can_edit: boolean; can_publish: boolean; can_upload: boolean; order: string[]; layout_version: number };
 type Edit = { id?: string; version: number; draft: HomeSectionConfig };
 type MediaSlot = `desktop-${number}` | `mobile-${number}` | `circle-${number}`;
 type UploadMedia = (slot: MediaSlot, file: File) => void;
@@ -31,9 +31,14 @@ function sectionDraft(kind: HomeSectionKind, title = "", description = ""): Home
   };
 }
 
+export function useHomeSections() {
+  const { authToken } = useWorkspace();
+  return useQuery({ queryKey: ["home-sections", authToken], queryFn: () => apiRequest<SectionList>("/backoffice/home-sections", authToken) });
+}
+
 export function HomeSectionsPage() {
   const { authToken, execute } = useWorkspace();
-  const query = useQuery({ queryKey: ["home-sections", authToken], queryFn: () => apiRequest<SectionList>("/backoffice/home-sections", authToken) });
+  const query = useHomeSections();
   const [edit, setEdit] = useState<Edit>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);

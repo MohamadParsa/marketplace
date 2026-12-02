@@ -454,6 +454,7 @@ export interface Command {
   catalog?: CatalogInput;
   home?: HomeSettings;
   home_section?: HomeSectionConfig;
+  home_order?: string[];
   banner?: BannerConfig;
   action: string;
   target?: string;

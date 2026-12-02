@@ -67,6 +67,7 @@ import { ProductReviewsPage } from "../features/management/product-reviews-page"
 import { ProductQuestionsPage } from "../features/management/product-questions-page";
 import { BannersPage } from "../features/management/banners-page";
 import { HomeSectionsPage } from "../features/management/home-sections-page";
+import { HomeLayoutPage } from "../features/management/home-layout-page";
 import { api, ApiError } from "../shared/api";
 import type { Command, Role, Session } from "../shared/types";
 import { can, WorkspaceContext } from "../shared/workspace";
@@ -191,6 +192,7 @@ const menu = [
         icon: <Inventory2Outlined />,
       },
       { path: "/home-sections", label: "سکشن‌ها", icon: <DashboardOutlined /> },
+      { path: "/home-section-layout", label: "سکشن‌های صفحهٔ اصلی", icon: <DashboardOutlined /> },
     ],
   },
   {
@@ -643,6 +645,7 @@ function Workspace({
                   }
                 />
                 <Route path="/home-sections" element={session.user.Surface === "backoffice" ? <HomeSectionsPage /> : <Navigate to="/products" replace />} />
+                <Route path="/home-section-layout" element={session.user.Surface === "backoffice" ? <HomeLayoutPage /> : <Navigate to="/products" replace />} />
                 <Route
                   path="/product-questions"
                   element={session.user.Surface === "backoffice" && role === "super-admin" ? <ProductQuestionsPage /> : <Navigate to="/" replace />}

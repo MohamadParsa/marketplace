@@ -8,6 +8,7 @@ import { CategoryMenu } from "./category-menu";
 import { useEffect, useId, useRef, useState } from "react";
 import { useCommerce } from "./commerce";
 import { SearchBox } from "./search-box";
+import { ManagedBanners, ManagedCircles, type ManagedBannerItem, type ManagedBannerKind, type ManagedCircleItem } from "./home-managed-sections";
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
 interface HomeCategory {
   id: string;
@@ -55,6 +56,11 @@ interface Banner {
     catalog_category_id?: string;
   };
 }
+type ManagedHomeSection = { id: string; title: string; description: string } & (
+  { kind: ManagedBannerKind; banners: ManagedBannerItem[] } |
+  { kind: "circles"; circles: ManagedCircleItem[] } |
+  { kind: "products"; rail: Rail }
+);
 const keys = ["mobile", "earbuds", "power-bank", "smartwatch"];
 const paths: Record<string, React.ReactNode> = {
   mobile: (
@@ -518,6 +524,7 @@ export function HomePage() {
   const [special, setSpecial] = useState<Card[]>([]);
   const [specialUrl, setSpecialUrl] = useState("/offers");
   const [rails, setRails] = useState<Rail[]>([]);
+  const [managed, setManaged] = useState<ManagedHomeSection[]>();
   const [banners, setBanners] = useState<Banner[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -534,6 +541,7 @@ export function HomePage() {
           categories: HomeCategory[];
           special_offers: Card[];
           special_offers_url: string;
+          managed_sections?: ManagedHomeSection[];
         };
         if (
           data.rails.length !== 4 ||
@@ -541,6 +549,7 @@ export function HomePage() {
         )
           throw Error();
         setRails(data.rails);
+        setManaged(data.managed_sections);
         setAvailableCategories(
           data.categories.filter((c: { count: number }) => c.count > 0),
         );
@@ -582,11 +591,11 @@ export function HomePage() {
           </section>
         ) : (
           <>
-            <Hero
+            {managed === undefined && !loading && <Hero
               banners={banners}
               photos={rails.slice(0, 2).flatMap((r) => r.products.slice(0, 1))}
-            />
-            {!loading && !error && (
+            />}
+            {managed === undefined && !loading && !error && (
               <HomeCategories categories={availableCategories} />
             )}
             {loading ? (
@@ -602,6 +611,12 @@ export function HomePage() {
                   تلاش دوباره
                 </button>
               </div>
+            ) : managed ? (
+              managed.map((section, index) => {
+                if (section.kind === "products") return <ProductRail key={section.id} rail={section.rail} index={index} />;
+                if (section.kind === "circles") return <ManagedCircles key={section.id} {...section} />;
+                return <ManagedBanners key={section.id} {...section} />;
+              })
             ) : (
               <>
                 <ProductRail

@@ -154,3 +154,64 @@ func TestHomeCircleMediaAndOrder(t *testing.T) {
 		t.Fatalf("item did not retain its media and link after reorder: %+v", items)
 	}
 }
+
+func TestHomeLayoutVersionAndPublishedOrder(t *testing.T) {
+	service, _ := testService()
+	ctx := context.Background()
+	editor := actor(identity.RoleOperations)
+	viewer := actor(identity.RoleViewer)
+	home, err := service.PublicHome(ctx)
+	if err != nil || home.Managed != nil {
+		t.Fatalf("unconfigured home should use the existing template: %v", err)
+	}
+	config := backoffice.HomeSectionConfig{Kind: backoffice.HomeCircles, Description: "شرح",
+		Circles: []backoffice.HomeCircleItem{{Title: "آیتم", Link: "/search"}}}
+	for _, title := range []string{"نخست", "دوم", "پیش‌نویس", "منتخب‌نشده"} {
+		config.Title = title
+		if err := service.Execute(ctx, editor, backoffice.Command{Action: "home-section.save", HomeSection: &config, IdempotencyKey: "create-" + title}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, _ := service.ReadHomeSections(ctx, editor)
+	for _, i := range []int{0, 1, 3} {
+		row := list.Items[i]
+		media, err := service.SetHomeSectionMedia(ctx, editor, row.ID, "circle-0", row.Version, "media-"+row.ID, bannerPNG(t, 12, 12))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := service.Execute(ctx, editor, backoffice.Command{Action: "home-section.publish", Target: row.ID, Version: media.Version, Value: "publish", IdempotencyKey: "publish-" + row.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	order := []string{list.Items[1].ID, list.Items[2].ID, list.Items[0].ID}
+	layout := backoffice.Command{Action: "home-section.layout", HomeOrder: &order, IdempotencyKey: "save-layout"}
+	if err := service.Execute(ctx, viewer, layout); !errors.Is(err, backoffice.ErrForbidden) {
+		t.Fatalf("viewer could save layout: %v", err)
+	}
+	duplicate := []string{order[0], order[0]}
+	layout.HomeOrder = &duplicate
+	if err := service.Execute(ctx, editor, layout); !errors.Is(err, backoffice.ErrInvalid) {
+		t.Fatalf("duplicate layout was accepted: %v", err)
+	}
+	layout.HomeOrder = &order
+	if err := service.Execute(ctx, editor, layout); err != nil {
+		t.Fatal(err)
+	}
+	home, err = service.PublicHome(ctx)
+	if err != nil || home.Managed == nil || len(*home.Managed) != 2 || (*home.Managed)[0].ID != order[0] || (*home.Managed)[1].ID != order[2] {
+		t.Fatalf("public order should only include selected published sections: %+v, %v", home.Managed, err)
+	}
+	empty := []string{}
+	layout.HomeOrder, layout.IdempotencyKey = &empty, "clear-layout"
+	if err := service.Execute(ctx, editor, layout); !errors.Is(err, backoffice.ErrConflict) {
+		t.Fatalf("stale layout was accepted: %v", err)
+	}
+	layout.Version = 1
+	if err := service.Execute(ctx, editor, layout); err != nil {
+		t.Fatal(err)
+	}
+	home, err = service.PublicHome(ctx)
+	if err != nil || home.Managed == nil || len(*home.Managed) != 0 {
+		t.Fatalf("explicitly empty layout should be distinct from the existing template: %+v, %v", home.Managed, err)
+	}
+}
