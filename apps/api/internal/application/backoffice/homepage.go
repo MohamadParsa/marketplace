@@ -476,12 +476,51 @@ type HomeCard struct {
 	VariantID       string `json:"variant_id"`
 }
 type HomeSection struct {
-	Key        string     `json:"key"`
-	Title      string     `json:"title"`
-	CategoryID string     `json:"category_id"`
-	URL        string     `json:"url"`
-	Products   []HomeCard `json:"products"`
+	Key         string     `json:"key"`
+	Title       string     `json:"title"`
+	Description string     `json:"description,omitempty"`
+	CategoryID  string     `json:"category_id"`
+	URL         string     `json:"url"`
+	Products    []HomeCard `json:"products"`
 }
+
+func buildManagedProductRail(w Workspace, id string, config HomeSectionConfig) HomeSection {
+	w = indexedCatalog(w)
+	source := config.Products
+	rail := HomeSection{Key: id, Title: config.Title, Description: config.Description, CategoryID: source.CategoryID, URL: source.MoreURL, Products: []HomeCard{}}
+	products := append([]catalog.Product{}, w.Products...)
+	if source.Mode == "manual" {
+		byID := make(map[string]catalog.Product, len(products))
+		for _, product := range products {
+			byID[product.ID] = product
+		}
+		products = make([]catalog.Product, 0, len(source.ProductIDs))
+		for _, id := range source.ProductIDs {
+			if p, exists := byID[id]; exists {
+				products = append(products, p)
+			}
+		}
+	} else {
+		sort.Slice(products, func(i, j int) bool { return products[i].ID < products[j].ID })
+	}
+	for _, p := range products {
+		if len(rail.Products) >= source.Limit {
+			break
+		}
+		if source.Mode == "category" && p.CategoryID != source.CategoryID {
+			continue
+		}
+		cat := publicCategory(w, p.CategoryID)
+		if cat == nil || p.Status != "published" || !validBrand(w, p.BrandID) || !imageAttached(w, p.ImageID) {
+			continue
+		}
+		if offers := publicOffers(w, p); len(offers) != 0 {
+			rail.Products = append(rail.Products, makeHomeCard(p, *cat, offers[0]))
+		}
+	}
+	return rail
+}
+
 type HomeCategory struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`

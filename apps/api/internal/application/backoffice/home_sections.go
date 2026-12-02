@@ -2,6 +2,7 @@ package backoffice
 
 import (
 	"context"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -117,10 +118,20 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 		if in.Products == nil || len(in.Banners) != 0 || len(in.Circles) != 0 {
 			return in, ErrInvalid
 		}
+		source := *in.Products
+		in.Products = &source
 		p := in.Products
+		p.MoreURL = strings.TrimSpace(p.MoreURL)
 		if (p.Mode != "category" && p.Mode != "manual") || p.Limit < 1 || p.Limit > 100 || !validBannerLink(p.MoreURL) ||
 			(p.Mode == "category" && len(p.ProductIDs) != 0) || (p.Mode == "manual" && p.CategoryID != "") {
 			return in, ErrInvalid
+		}
+		seen := map[string]bool{}
+		for _, id := range p.ProductIDs {
+			if id == "" || seen[id] {
+				return in, ErrInvalid
+			}
+			seen[id] = true
 		}
 	case in.Kind == HomeCircles:
 		if len(in.Banners) != 0 || in.Products != nil {
@@ -144,10 +155,7 @@ func validateHomeSectionPublication(w Workspace, row HomeSectionRecord) error {
 	}
 	switch in.Kind {
 	case HomeProducts:
-		p := in.Products
-		if p.MoreURL == "" || (p.Mode == "category" && p.CategoryID == "") || (p.Mode == "manual" && len(p.ProductIDs) == 0) {
-			return ErrInvalid
-		}
+		return validateHomeProducts(w, row.ID, *in.Products)
 	case HomeCircles:
 		if len(in.Circles) == 0 {
 			return ErrInvalid
@@ -162,6 +170,71 @@ func validateHomeSectionPublication(w Workspace, row HomeSectionRecord) error {
 			if !sectionAssetExists(w, row, banner.DesktopID) || !sectionAssetExists(w, row, banner.MobileID) || banner.Link == "" {
 				return ErrInvalid
 			}
+		}
+	}
+	return nil
+}
+
+func validHomeCollectionSlug(slug string) bool {
+	return len(slug) <= 64 && ValidCategorySlug(slug)
+}
+
+func homeCollectionKey(link string) string {
+	u, err := url.Parse(link)
+	if err != nil || u.Host != "" || u.Scheme != "" || u.Path != "/search" || u.Fragment != "" {
+		return ""
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil || len(query) != 1 || len(query["section"]) != 1 || !validHomeCollectionSlug(query.Get("section")) {
+		return ""
+	}
+	return query.Get("section")
+}
+
+func validateHomeProducts(w Workspace, id string, source HomeProductSource) error {
+	if source.Mode == "category" {
+		category := publicCategory(w, source.CategoryID)
+		u, err := url.Parse(source.MoreURL)
+		if category == nil || err != nil || u.Host != "" || u.Scheme != "" {
+			return ErrInvalid
+		}
+		path, err := url.PathUnescape(CategoryURL(*category))
+		if err != nil || path != u.Path {
+			return ErrInvalid
+		}
+		return nil
+	}
+	key := homeCollectionKey(source.MoreURL)
+	if key == "" || len(source.ProductIDs) == 0 {
+		return ErrInvalid
+	}
+	if existing := publishedHomeCollection(w, key); existing != nil && existing.ID != id {
+		return ErrConflict
+	}
+	remaining := make(map[string]bool, len(source.ProductIDs))
+	for _, id := range source.ProductIDs {
+		remaining[id] = true
+	}
+	for _, p := range w.Products {
+		if remaining[p.ID] && p.Status == "published" && publicCategory(w, p.CategoryID) != nil && validBrand(w, p.BrandID) {
+			delete(remaining, p.ID)
+		}
+	}
+	if len(remaining) != 0 {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func publishedHomeCollection(w Workspace, key string) *HomeSectionRecord {
+	if w.HomeSections == nil {
+		return nil
+	}
+	for i := range w.HomeSections.Items {
+		row := &w.HomeSections.Items[i]
+		if section := row.Published; section != nil && section.Products != nil &&
+			section.Products.Mode == "manual" && homeCollectionKey(section.Products.MoreURL) == key {
+			return row
 		}
 	}
 	return nil

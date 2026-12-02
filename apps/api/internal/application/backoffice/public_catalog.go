@@ -58,6 +58,17 @@ func CatalogReadWorkspace(w Workspace) Workspace {
 			r.Banners = append(r.Banners, content.Banner{ID: b.ID, Name: b.Name, Published: b.Published})
 		}
 	}
+	if w.HomeSections != nil {
+		r.HomeSections = &HomeSectionsState{}
+		for _, section := range w.HomeSections.Items {
+			if section.Published != nil {
+				r.HomeSections.Items = append(r.HomeSections.Items, HomeSectionRecord{ID: section.ID, Published: section.Published})
+			}
+		}
+		if len(r.HomeSections.Items) == 0 {
+			r.HomeSections = nil
+		}
+	}
 	return r
 }
 func (s *Service) publicSnapshot(ctx context.Context, id string) (Workspace, error) {

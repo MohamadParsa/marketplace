@@ -128,6 +128,64 @@ export function HomeSectionsPage() {
 
 function HomeSectionFields({ draft, change }: { draft: HomeSectionConfig; change: (draft: HomeSectionConfig) => void }) {
   if (draft.banners) return <>{draft.banners.map((banner, index) => <TextField key={index} label={`لینک بنر ${index + 1}`} dir="ltr" value={banner.link} onChange={e => change({ ...draft, banners: draft.banners!.map((item, i) => i === index ? { ...item, link: e.target.value } : item) })} />)}</>;
-  if (draft.products) return <TextField label="لینک مشاهدهٔ بیشتر" dir="ltr" value={draft.products.more_url} onChange={e => change({ ...draft, products: { ...draft.products!, more_url: e.target.value } })} />;
+  if (draft.products) return <ProductFields
+    value={draft.products}
+    onChange={products => change({ ...draft, products })}
+  />;
   return <p>آیتم‌های کروسل دایره‌ای</p>;
+}
+
+function ProductFields({ value, onChange }: { value: NonNullable<HomeSectionConfig["products"]>; onChange: (value: NonNullable<HomeSectionConfig["products"]>) => void }) {
+  const { state } = useWorkspace();
+  const [search, setSearch] = useState("");
+  const selected = value.product_ids ?? [];
+  const products = state.products ?? [];
+  const names = new Map(products.map(product => [product.id, product.name]));
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const results = normalizedSearch ? products.filter(product => product.status === "published" && !selected.includes(product.id) &&
+    [product.name, product.english_name, product.public_code, product.model].some(text => text?.toLocaleLowerCase().includes(normalizedSearch))).slice(0, 20) : [];
+
+  function move(index: number, step: number) {
+    const reordered = [...selected];
+    [reordered[index], reordered[index + step]] = [reordered[index + step], reordered[index]];
+    onChange({ ...value, product_ids: reordered });
+  }
+
+  return <>
+    <TextField select label="منبع محصولات" value={value.mode} onChange={e => {
+      const mode = e.target.value as typeof value.mode;
+      onChange({ mode, limit: value.limit, more_url: "" });
+    }}>
+      <MenuItem value="category">بر اساس دسته‌بندی</MenuItem>
+      <MenuItem value="manual">انتخاب دستی</MenuItem>
+    </TextField>
+    {value.mode === "category" ? (
+      <TextField select label="دسته‌بندی" value={value.category_id ?? ""} onChange={e => onChange({ ...value, category_id: e.target.value })}>
+        <MenuItem value="">انتخاب دسته‌بندی</MenuItem>
+        {(state.categories ?? []).filter(category => category.published && !category.archived).map(category =>
+          <MenuItem value={category.id} key={category.id}>{category.name}</MenuItem>)}
+      </TextField>
+    ) : <>
+      <TextField label="جست‌وجوی کالای منتشرشده" value={search} onChange={e => setSearch(e.target.value)} />
+      {normalizedSearch && (results.length ? <Stack alignItems="start">
+        {results.map(product => <Button key={product.id} onClick={() => {
+          onChange({ ...value, product_ids: [...selected, product.id] });
+          setSearch("");
+        }}>افزودن {product.name}{product.public_code ? ` (${product.public_code})` : ""}</Button>)}
+      </Stack> : <p>کالایی مطابق جست‌وجو پیدا نشد.</p>)}
+      {selected.length > 0 && <ol aria-label="ترتیب محصولات کروسل">
+        {selected.map((id, index) => <li key={id}>
+          <span>{names.get(id) ?? id}</span>
+          <Button aria-label={`انتقال ${names.get(id) ?? id} به بالا`} disabled={index === 0} onClick={() => move(index, -1)}>بالا</Button>
+          <Button aria-label={`انتقال ${names.get(id) ?? id} به پایین`} disabled={index === selected.length - 1} onClick={() => move(index, 1)}>پایین</Button>
+          <Button aria-label={`حذف ${names.get(id) ?? id}`} onClick={() => onChange({ ...value, product_ids: selected.filter(item => item !== id) })}>حذف</Button>
+        </li>)}
+      </ol>}
+    </>}
+    <TextField required type="number" label="تعداد نمایش در صفحهٔ اصلی" value={value.limit || ""}
+      slotProps={{ htmlInput: { min: 1, max: 100 } }} onChange={e => onChange({ ...value, limit: Number(e.target.value) })} />
+    <TextField label="لینک مشاهدهٔ بیشتر" dir="ltr" value={value.more_url}
+      helperText={value.mode === "manual" ? "برای نمونه /search?section=mobile-picks" : "نشانی صفحهٔ محصولات دستهٔ انتخاب‌شده"}
+      onChange={e => onChange({ ...value, more_url: e.target.value })} />
+  </>;
 }
