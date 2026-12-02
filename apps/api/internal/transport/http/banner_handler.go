@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
@@ -121,7 +122,11 @@ func (h *BannerHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		iconError(w, backoffice.ErrInvalid)
 		return
 	}
-	result, err := h.service.SetBannerMedia(r.Context(), actor, r.PathValue("id"), r.PathValue("slot"), version, r.FormValue("idempotency_key"), data)
+	upload := h.service.SetBannerMedia
+	if strings.HasPrefix(r.URL.Path, "/backoffice/home-sections/") {
+		upload = h.service.SetHomeSectionMedia
+	}
+	result, err := upload(r.Context(), actor, r.PathValue("id"), r.PathValue("slot"), version, r.FormValue("idempotency_key"), data)
 	if err != nil {
 		iconError(w, err)
 		return

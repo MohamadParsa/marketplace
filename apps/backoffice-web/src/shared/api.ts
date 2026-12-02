@@ -168,11 +168,12 @@ export const api = {
     token: string,
     input: {
       id: string;
-      slot: "desktop" | "mobile";
+      slot: "desktop" | "mobile" | `desktop-${number}` | `mobile-${number}` | `circle-${number}`;
       version: number;
       key: string;
       file: File;
       surface?: string;
+      scope?: "home-sections";
     },
   ) => {
     const body = new FormData();
@@ -180,7 +181,7 @@ export const api = {
     body.set("version", String(input.version));
     body.set("idempotency_key", input.key);
     return request<{ asset_id: string; version: number }>(
-      `/backoffice/banners/${encodeURIComponent(input.id)}/media/${input.slot}`,
+      `/backoffice/${input.scope ?? "banners"}/${encodeURIComponent(input.id)}/media/${input.slot}`,
       { method: "POST", body, headers: { Authorization: `Bearer ${token}` } },
     );
   },
