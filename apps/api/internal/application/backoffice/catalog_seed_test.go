@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -283,6 +284,9 @@ func TestCatalogSeedPostgresRestartAndRetry(t *testing.T) {
 	if rr.Code != 200 || !bytes.Equal(rr.Body.Bytes(), m[0].Data) {
 		t.Fatal("public image did not resolve stored blob")
 	}
+	if _, e = db.Exec(ctx, "INSERT INTO catalog_media(id,data) VALUES($1,$2)", "unattached", m[0].Data); e != nil {
+		t.Fatal(e)
+	}
 	rr = httptest.NewRecorder()
 	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/catalog/icons/unattached", nil))
 	if rr.Code != 404 {
@@ -295,8 +299,23 @@ func TestCatalogSeedPostgresRestartAndRetry(t *testing.T) {
 	if _, e = repo.ReadCatalogMedia(ctx, "gsp-media-1"); e != nil {
 		t.Fatal("unrelated write deleted media")
 	}
+	if _, e = repo.ReadCatalogMedia(ctx, "unattached"); e != nil {
+		t.Fatal("unrelated write deleted legacy media stored outside workspace metadata")
+	}
 	if len(after.Products) != len(before.Products)+1 || !reflect.DeepEqual(after.Users, before.Users) || !reflect.DeepEqual(after.Commerce, before.Commerce) {
 		t.Fatal("restart lost import or changed identity/finance")
+	}
+	if e = repo.Update(ctx, func(w *backoffice.Workspace) error {
+		w.IconMedia = slices.DeleteFunc(w.IconMedia, func(image catalog.IconMedia) bool { return image.ID == "gsp-media-1" })
+		return nil
+	}); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = repo.ReadCatalogMedia(ctx, "gsp-media-1"); e != backoffice.ErrNotFound {
+		t.Fatalf("explicitly removed media should be deleted: %v", e)
+	}
+	if _, e = repo.ReadCatalogMedia(ctx, "unattached"); e != nil {
+		t.Fatal("workspace cleanup deleted legacy media")
 	}
 }
 
