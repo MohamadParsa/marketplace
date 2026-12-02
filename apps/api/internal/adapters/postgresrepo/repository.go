@@ -46,7 +46,7 @@ func initialize(ctx context.Context, db *pgxpool.Pool, seed backoffice.Workspace
 			}
 			return nil
 		}
-		return save(ctx, tx, seed)
+		return save(ctx, tx, seed, nil)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("initialize marketplace repository: %w", err)
@@ -84,10 +84,11 @@ func (r *Repository) update(ctx context.Context, apply func(*backoffice.Workspac
 		if err != nil {
 			return err
 		}
+		previousMediaIDs := workspaceMediaIDs(state)
 		if err := apply(&state); err != nil {
 			return err
 		}
-		return save(ctx, tx, state)
+		return save(ctx, tx, state, previousMediaIDs)
 	})
 }
 
@@ -161,7 +162,15 @@ func scan[T any](ctx context.Context, tx pgx.Tx, sql string, result *[]T, read f
 	return err
 }
 
-func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace) error {
+func workspaceMediaIDs(state backoffice.Workspace) map[string]struct{} {
+	ids := make(map[string]struct{}, len(state.IconMedia))
+	for _, media := range state.IconMedia {
+		ids[media.ID] = struct{}{}
+	}
+	return ids
+}
+
+func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMediaIDs map[string]struct{}) error {
 	backoffice.EnsureRecordNumbers(&state)
 	if _, err := syncCatalogURLs(ctx, tx, &state); err != nil {
 		return err
@@ -200,7 +209,6 @@ func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace) error {
 	state.Users, state.Access = nil, nil
 	// Keep catalog images out of the JSON workspace. Other reads load references only.
 	state.IconMedia = append([]catalog.IconMedia{}, state.IconMedia...)
-	mediaIDs := make([]string, 0, len(state.IconMedia))
 	for i := range state.IconMedia {
 		m := &state.IconMedia[i]
 		if len(m.Data) > 0 {
@@ -208,9 +216,17 @@ func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace) error {
 			m.Stored = true
 			m.Data = nil
 		}
-		mediaIDs = append(mediaIDs, m.ID)
+		delete(previousMediaIDs, m.ID)
 	}
-	batch.Queue("DELETE FROM catalog_media WHERE NOT (id = ANY($1::text[]))", mediaIDs)
+	// Legacy imports can store media outside the workspace's managed media list.
+	// Only remove media that this update removed from that list.
+	if len(previousMediaIDs) != 0 {
+		removed := make([]string, 0, len(previousMediaIDs))
+		for id := range previousMediaIDs {
+			removed = append(removed, id)
+		}
+		batch.Queue("DELETE FROM catalog_media WHERE id = ANY($1::text[])", removed)
+	}
 	financialState := state.Commerce
 	if financialState != nil {
 		copyState := *financialState
@@ -254,6 +270,7 @@ func (r *Repository) updateCatalogWithFiles(ctx context.Context, files []backoff
 		if e != nil {
 			return e
 		}
+		previousMediaIDs := workspaceMediaIDs(state)
 		if e = apply(&state); e != nil {
 			return e
 		}
@@ -274,6 +291,6 @@ func (r *Repository) updateCatalogWithFiles(ctx context.Context, files []backoff
 				return e
 			}
 		}
-		return save(ctx, tx, state)
+		return save(ctx, tx, state, previousMediaIDs)
 	})
 }
