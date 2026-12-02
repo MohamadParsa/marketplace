@@ -16,6 +16,8 @@ import type {
   ProductReviewStatus,
   ReviewAction,
 } from "./types";
+import type { RecoveryChallenge } from "../../../../packages/identity-client/password-forms";
+export type ProfileUpdate = { name: string; email: string } | { password: string };
 const base = import.meta.env.VITE_API_BASE_URL ?? "";
 const messages: Record<number, string> = {
   400: "اطلاعات واردشده معتبر نیست.",
@@ -128,7 +130,7 @@ export const api = {
     ),
   updateProfile: (
     token: string,
-    input: { name: string; email: string; password: string },
+    input: ProfileUpdate,
     surface = "backoffice",
   ) =>
     request<void>(`/${surface}/account/profile`, {
@@ -275,6 +277,18 @@ export const api = {
     request<Session>(`/${surface}/auth/password-login`, {
       method: "POST",
       body: JSON.stringify({ phone, password }),
+    }),
+  requestPasswordRecovery: (phone: string, surface: "backoffice" | "seller") =>
+    request<RecoveryChallenge>(`/${surface}/auth/password-recovery/request-otp`, {
+      method: "POST",
+      cache: "no-store",
+      body: JSON.stringify({ phone }),
+    }),
+  recoverPassword: (input: { request_id: string; code: string; password: string }, surface: "backoffice" | "seller") =>
+    request<void>(`/${surface}/auth/password-recovery/reset`, {
+      method: "POST",
+      cache: "no-store",
+      body: JSON.stringify(input),
     }),
   verify: (request_id: string, code: string, surface = "backoffice") =>
     request<Session>(`/${surface}/auth/verify-otp`, {

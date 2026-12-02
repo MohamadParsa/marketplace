@@ -8,6 +8,7 @@ import {
 import { api } from "../shared/api";
 import type { Session } from "../shared/types";
 import type { StaffLoginSurface } from "../shared/staff-login-surface";
+import { PasswordRecovery } from "../../../../packages/identity-client/password-forms";
 const normalize = (value: string) =>
   value
     .trim()
@@ -16,7 +17,7 @@ const normalize = (value: string) =>
 export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { onLogin: (s: Session) => void; surface?: StaffLoginSurface; onSurfaceChange: (s: StaffLoginSurface) => void }) {
   const [identifier, setIdentifier] = useState("");
   const [stage, setStage] = useState<
-    "identifier" | "password" | "otp"
+    "identifier" | "password" | "otp" | "recovery"
   >("identifier");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -137,6 +138,13 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
       </section>
       <section className="login-form">
         <div className="login-card">
+          {stage === "recovery" ? <PasswordRecovery
+            identifier={identifier}
+            requestCode={(phone) => api.requestPasswordRecovery(phone, surface)}
+            resetPassword={(input) => api.recoverPassword(input, surface)}
+            onBack={reset}
+            onDone={(phone) => { reset(); setIdentifier(phone); setStage("password"); }}
+          /> : <>
           <div className="login-icon-box">
             <LockOutlined />
           </div>
@@ -308,9 +316,14 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
               </Button>
             </form>
           )}
+          <Button className="staff-recovery-link" type="button" disabled={busy} onClick={() => {
+            reset();
+            setStage("recovery");
+          }}>رمز عبور را فراموش کرده‌ام</Button>
           <p className="login-security-note">
             ورود به این بخش فقط برای کاربران دارای دسترسی مجاز است.
           </p>
+          </>}
         </div>
       </section>
     </div>

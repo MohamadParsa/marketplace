@@ -16,12 +16,13 @@ import (
 )
 
 const (
-	otpTTL        = 90 * time.Second
-	resendAfter   = 60 * time.Second
-	requestWindow = time.Hour
-	maxRequests   = 5
-	maxAttempts   = 5
-	sessionTTL    = 8 * time.Hour
+	otpTTL                  = 90 * time.Second
+	resendAfter             = 60 * time.Second
+	requestWindow           = time.Hour
+	maxRequests             = 5
+	maxAttempts             = 5
+	sessionTTL              = 8 * time.Hour
+	passwordRecoveryPurpose = "password-recovery"
 )
 
 type Service struct {
@@ -150,7 +151,7 @@ func (s *Service) issueOTP(ctx context.Context, challenge identity.Challenge) (s
 func (s *Service) VerifyOTP(ctx context.Context, surface identity.Surface, requestID, code string) (identity.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	challenge, err := s.consumeOTP(ctx, surface, "", requestID, code)
+	challenge, err := s.consumeOTP(ctx, surface, "", "", requestID, code)
 	if err != nil {
 		return identity.Session{}, err
 	}
@@ -226,6 +227,12 @@ func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, t
 	if err != nil {
 		return identity.User{}, err
 	}
+	if name == "" {
+		name = session.User.Name
+	}
+	if email == "" {
+		email = session.User.Email
+	}
 	name = strings.TrimSpace(name)
 	email = identity.NormalizeEmail(email)
 	if name == "" || len(name) > 640 || len(email) > 254 {
@@ -281,7 +288,7 @@ func (s *Service) RequestRecoveryOTP(ctx context.Context, surface identity.Surfa
 	if destination != "" && destination != "mobile" {
 		return "", "", identity.ErrEmailRecoveryUnavailable
 	}
-	return s.issueOTP(ctx, identity.Challenge{Phone: phone, Surface: surface, Purpose: "password-recovery"})
+	return s.issueOTP(ctx, identity.Challenge{Phone: phone, Surface: surface, Purpose: passwordRecoveryPurpose})
 }
 
 func (s *Service) RecoverPassword(ctx context.Context, surface identity.Surface, requestID, code, password string) error {
@@ -290,8 +297,8 @@ func (s *Service) RecoverPassword(ctx context.Context, surface identity.Surface,
 	if len(password) < 8 || len(password) > 72 {
 		return identity.ErrInvalidProfile
 	}
-	challenge, err := s.consumeOTP(ctx, surface, "", requestID, code)
-	if err != nil || challenge.Purpose != "password-recovery" {
+	challenge, err := s.consumeOTP(ctx, surface, "", passwordRecoveryPurpose, requestID, code)
+	if err != nil {
 		return identity.ErrInvalidOTP
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -301,6 +308,9 @@ func (s *Service) RecoverPassword(ctx context.Context, surface identity.Surface,
 	user, err := s.users.FindByPhone(ctx, surface, challenge.Phone)
 	if err != nil {
 		return err
+	}
+	if !user.Active {
+		return identity.ErrInactive
 	}
 	return s.updateProfileVersion(ctx, surface, user, user.Name, user.Email, string(hash), nil)
 }
@@ -357,13 +367,13 @@ func (s *Service) ConfirmAdminOTP(ctx context.Context, token, requestID, code st
 	if err != nil || session.User.Role != identity.RoleSuperAdmin {
 		return identity.ErrInvalidOTP
 	}
-	_, err = s.consumeOTP(ctx, identity.SurfaceBackoffice, session.Token, requestID, code)
+	_, err = s.consumeOTP(ctx, identity.SurfaceBackoffice, session.Token, "", requestID, code)
 	return err
 }
 
-func (s *Service) consumeOTP(ctx context.Context, surface identity.Surface, reauthSession, requestID, code string) (identity.Challenge, error) {
+func (s *Service) consumeOTP(ctx context.Context, surface identity.Surface, reauthSession, purpose, requestID, code string) (identity.Challenge, error) {
 	challenge, err := s.challenges.GetChallenge(ctx, requestID)
-	if err != nil || challenge.Surface != surface || challenge.ReauthSession != reauthSession || !s.clock.Now().Before(challenge.Expires) {
+	if err != nil || challenge.Surface != surface || challenge.ReauthSession != reauthSession || challenge.Purpose != purpose || !s.clock.Now().Before(challenge.Expires) {
 		return identity.Challenge{}, identity.ErrInvalidOTP
 	}
 	if subtle.ConstantTimeCompare([]byte(challenge.Code), []byte(code)) != 1 {

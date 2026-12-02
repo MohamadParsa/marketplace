@@ -4,6 +4,7 @@ import type {
   WalletCreditResult,
 } from "../../../../packages/commerce-client/types";
 import { createContext, useContext } from "react";
+import type { ProfileUpdate } from "./api";
 import type {
   Command,
   Role,
@@ -30,11 +31,7 @@ export interface WorkspaceContext {
     email?: string;
     password_available: boolean;
   }>;
-  updateProfile: (input: {
-    name: string;
-    email: string;
-    password: string;
-  }) => Promise<void>;
+  updateProfile: (input: ProfileUpdate) => Promise<void>;
   loadCatalogMedia: (id: string) => Promise<Blob>;
   loadBanners: () => Promise<BannerList>;
   loadBannerAsset: (id: string) => Promise<Blob>;

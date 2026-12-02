@@ -208,6 +208,26 @@
 .buy-auth form > .buy-primary {
   width: 100%;
 }
+.buy-auth > .buy-recovery-link {
+  display: block;
+  min-height: 44px;
+  margin: 8px auto 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.buy-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+  max-width: 900px;
+  margin: 24px auto 60px;
+}
+.buy-profile-contact { margin: 0; }
+.buy-profile-contact > h2 { margin: 0; }
+@media (max-width: 700px) {
+  .buy-profile-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .buy-tabs {
   display: flex;
   background: #f8f1f4;

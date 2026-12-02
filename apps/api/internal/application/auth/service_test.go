@@ -107,7 +107,7 @@ func TestPasswordLoginUsesTheSameUserAndDoesNotRequireOTP(t *testing.T) {
 
 func TestProfilePasswordAndMobileRecovery(t *testing.T) {
 	hash, _ := bcrypt.GenerateFromPassword([]byte("old-password"), bcrypt.MinCost)
-	storage := authmemory.NewStore([]identity.User{{ID: "user-3", Name: "کاربر آزمون", Phone: "09000000003", Surface: identity.SurfaceCustomer, Active: true, PasswordHash: string(hash)}})
+	storage := authmemory.NewStore([]identity.User{{ID: "user-3", Name: "کاربر آزمون", Email: "customer@example.test", Phone: "09000000003", Surface: identity.SurfaceCustomer, Active: true, PasswordHash: string(hash)}})
 	notifier := authmemory.NewNotifier()
 	clk := &clock{at: time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)}
 	service := auth.NewService(storage, storage, storage, notifier, clk, authmemory.Random{})
@@ -115,8 +115,8 @@ func TestProfilePasswordAndMobileRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated, err := service.UpdateProfile(context.Background(), identity.SurfaceCustomer, session.Token, "کاربر جدید", "", "new-password")
-	if err != nil || updated.Name != "کاربر جدید" {
+	updated, err := service.UpdateProfile(context.Background(), identity.SurfaceCustomer, session.Token, "", "", "new-password")
+	if err != nil || updated.Name != "کاربر آزمون" || updated.Email != "customer@example.test" {
 		t.Fatalf("profile update: %+v %v", updated, err)
 	}
 	requestID, _, err := service.RequestRecoveryOTP(context.Background(), identity.SurfaceCustomer, "09000000003", "mobile")
@@ -132,6 +132,41 @@ func TestProfilePasswordAndMobileRecovery(t *testing.T) {
 	}
 	if _, err := service.PasswordLogin(context.Background(), identity.SurfaceCustomer, "09000000003", "recovered-password"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRecoveryOTPIsOnlyValidForPasswordRecoveryOnItsSurface(t *testing.T) {
+	ctx := context.Background()
+	service, notifier, clk := setup()
+	loginID, loginCode := challenge(t, service, notifier)
+	const phone = "09000000001"
+	const password = "recovered-password"
+
+	if err := service.RecoverPassword(ctx, identity.SurfaceBackoffice, loginID, loginCode, password); !errors.Is(err, identity.ErrInvalidOTP) {
+		t.Fatalf("login OTP accepted for recovery: %v", err)
+	}
+	if _, err := service.VerifyOTP(ctx, identity.SurfaceBackoffice, loginID, loginCode); err != nil {
+		t.Fatal("mismatched use consumed the login OTP", err)
+	}
+	clk.at = clk.at.Add(time.Minute + time.Second)
+	recoveryID, recoveryCode, err := service.RequestRecoveryOTP(ctx, identity.SurfaceBackoffice, phone, "mobile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.VerifyOTP(ctx, identity.SurfaceBackoffice, recoveryID, recoveryCode); !errors.Is(err, identity.ErrInvalidOTP) {
+		t.Fatalf("recovery OTP accepted for sign-in: %v", err)
+	}
+	if err := service.RecoverPassword(ctx, identity.SurfaceCustomer, recoveryID, recoveryCode, password); !errors.Is(err, identity.ErrInvalidOTP) {
+		t.Fatalf("recovery OTP accepted on another surface: %v", err)
+	}
+	if err := service.RecoverPassword(ctx, identity.SurfaceBackoffice, recoveryID, recoveryCode, password); err != nil {
+		t.Fatal("mismatched use consumed the recovery OTP", err)
+	}
+	if err := service.RecoverPassword(ctx, identity.SurfaceBackoffice, recoveryID, recoveryCode, password); !errors.Is(err, identity.ErrInvalidOTP) {
+		t.Fatalf("recovery OTP accepted twice: %v", err)
+	}
+	if _, err := service.PasswordLogin(ctx, identity.SurfaceBackoffice, phone, password); err != nil {
+		t.Fatal("new password cannot sign in", err)
 	}
 }
 

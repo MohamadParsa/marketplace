@@ -149,17 +149,6 @@ func (h *AuthHandler) UpdateProfile(surface identity.Surface) http.HandlerFunc {
 			return
 		}
 		token := bearer(r.Header.Get("Authorization"))
-		current, authErr := h.service.Authenticate(r.Context(), token, surface)
-		if authErr != nil {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		if in.Name == "" {
-			in.Name = current.User.Name
-		}
-		if in.Email == "" {
-			in.Email = current.User.Email
-		}
 		var nationalID []string
 		if in.NationalID != nil {
 			nationalID = []string{*in.NationalID}
@@ -174,6 +163,7 @@ func (h *AuthHandler) UpdateProfile(surface identity.Surface) http.HandlerFunc {
 }
 func (h *AuthHandler) RequestRecoveryOTP(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		var in struct {
 			Phone       string `json:"phone"`
 			Destination string `json:"destination"`
@@ -182,22 +172,21 @@ func (h *AuthHandler) RequestRecoveryOTP(surface identity.Surface) http.HandlerF
 			writeError(w, http.StatusBadRequest, "invalid_request")
 			return
 		}
-		id, _, err := h.service.RequestRecoveryOTP(r.Context(), surface, in.Phone, in.Destination)
+		id, code, err := h.service.RequestRecoveryOTP(r.Context(), surface, in.Phone, in.Destination)
 		if err != nil {
 			writeRecoveryError(w, err)
 			return
 		}
 		out := map[string]any{"request_id": id}
 		if h.exposeTestCode {
-			if code, ok := h.notifier.Code(surface, identity.NormalizePhone(in.Phone)); ok {
-				out["test_code"] = code
-			}
+			out["test_code"] = code
 		}
 		writeJSON(w, http.StatusAccepted, out)
 	}
 }
 func (h *AuthHandler) RecoverPassword(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		var in struct {
 			RequestID string `json:"request_id"`
 			Code      string `json:"code"`
