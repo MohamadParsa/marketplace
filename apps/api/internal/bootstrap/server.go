@@ -54,7 +54,12 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 	if e != nil {
 		return nil, errors.New("invalid database configuration")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	startupTimeout := 10 * time.Second
+	if cfg.DatabaseURL != "" {
+		// A live startup also synchronizes catalog projections from the persisted workspace.
+		startupTimeout = 2 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), startupTimeout)
 	defer cancel()
 	db, e := pgxpool.NewWithConfig(ctx, options)
 	if e != nil {
