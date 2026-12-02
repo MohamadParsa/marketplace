@@ -59,6 +59,7 @@ if ($NoCache -or $env:PUBLIC_CACHE_ENABLED -eq 'false') {
 }
 if (-not $env:CACHE_WARMUP_ENABLED) { $env:CACHE_WARMUP_ENABLED = 'true' }
 if (-not $NoBuild) {
+    $env:VITE_BACKOFFICE_REVIEW_LABELS = 'true'
     foreach ($app in @('backoffice-web', 'storefront-web')) {
         $appPath = Join-Path $projectRoot "apps/$app"
         & npm.cmd --prefix $appPath ci --prefer-offline --no-audit --no-fund

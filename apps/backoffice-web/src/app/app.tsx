@@ -82,6 +82,7 @@ import { initialStaffLoginSurface, saveStaffLoginSurface, type StaffLoginSurface
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
+const showReviewLabels = import.meta.env.DEV || import.meta.env.VITE_BACKOFFICE_REVIEW_LABELS === "true";
 const theme = createTheme({
   direction: "rtl",
   typography: {
@@ -348,7 +349,7 @@ function Workspace({
         <div className="workspace-badge">
           <span className="workspace-symbol">◈</span>
           <div>
-            فضای مدیریت<small>محیط آزمون و بررسی</small>
+            فضای مدیریت{showReviewLabels && <small>محیط آزمون و بررسی</small>}
           </div>
           <span className="live-dot" />
         </div>
@@ -428,10 +429,12 @@ function Workspace({
             </strong>
           </div>
           <div className="topbar-actions">
-            <span className="environment">
-              <i />
-              محیط آزمون
-            </span>
+            {showReviewLabels && (
+              <span className="environment">
+                <i />
+                محیط آزمون
+              </span>
+            )}
             <Link aria-label="اعلان‌ها" to="/notifications">
               <NotificationsNoneOutlined />
             </Link>
@@ -742,7 +745,7 @@ function Workspace({
           )}
           <footer className="page-footer">
             <span>مارکت‌پلیس · بک‌آفیس</span>
-            <span>داده آزمون · بدون اتصال واقعی</span>
+            {showReviewLabels && <span>داده آزمون · بدون اتصال واقعی</span>}
           </footer>
         </main>
       </div>

@@ -1,0 +1,54 @@
+package postgresrepo
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// RunCatalogCuration keeps the live workspace, identity rows, URL records and
+// public projections consistent in a single transaction.
+func RunCatalogCuration(ctx context.Context, db *pgxpool.Pool, plan backoffice.CatalogCurationPlan, apply bool) (backoffice.CatalogCurationResult, error) {
+	var result backoffice.CatalogCurationResult
+	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	if apply {
+		options = pgx.TxOptions{}
+	}
+	err := pgx.BeginTxFunc(ctx, db, options, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '10s'"); err != nil {
+			return err
+		}
+		var origin string
+		if err := tx.QueryRow(ctx, "SELECT data_origin FROM review_workspace WHERE singleton").Scan(&origin); err != nil {
+			return err
+		}
+		if origin != "live" {
+			return fmt.Errorf("catalog curation requires a live workspace")
+		}
+		state, err := load(ctx, tx, apply)
+		if err != nil {
+			return err
+		}
+		media := workspaceMediaIDs(state)
+		result, err = backoffice.CurateCatalog(&state, plan, time.Now().UTC())
+		if err != nil || !apply {
+			return err
+		}
+		if err := save(ctx, tx, state, media); err != nil {
+			return err
+		}
+		batch := &pgx.Batch{}
+		batch.Queue("DELETE FROM catalog_category_urls WHERE category_id = ANY($1::text[])", result.RemovedCategories)
+		batch.Queue("DELETE FROM catalog_product_codes WHERE product_id = ANY($1::text[])", result.RemovedProducts)
+		batch.Queue("DELETE FROM product_qa_questions WHERE product_id = ANY($1::text[])", result.RemovedProducts)
+		batch.Queue("DELETE FROM catalog_media WHERE id = ANY($1::text[])", result.RemovedMedia)
+		batch.Queue("DELETE FROM review_stores WHERE id = ANY($1::text[])", result.RemovedStores)
+		batch.Queue("DELETE FROM review_purchase_owners")
+		return tx.SendBatch(ctx, batch).Close()
+	})
+	return result, err
+}
