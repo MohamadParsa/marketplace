@@ -17,3 +17,15 @@
 }
 .lh-managed-banners picture, .lh-managed-banners img { display: block; width: 100%; }
 .lh-managed-banners img { height: auto; }
+.lh-managed-circles {
+  display: flex;
+  gap: clamp(12px, 2vw, 24px);
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+.lh-managed-circles li { flex: 0 0 110px; scroll-snap-align: start; text-align: center; }
+.lh-managed-circles a { display: grid; justify-items: center; gap: 8px; overflow-wrap: anywhere; }
+.lh-managed-circles img { border-radius: 50%; object-fit: cover; background: #fff; }

@@ -112,3 +112,45 @@ func TestHomeSectionBannerSlotsAndPrivateDraftMedia(t *testing.T) {
 		t.Fatalf("removed image remained public after replacement: %v", err)
 	}
 }
+
+func TestHomeCircleMediaAndOrder(t *testing.T) {
+	service, _ := testService()
+	ctx := context.Background()
+	editor := actor(identity.RoleOperations)
+	config := backoffice.HomeSectionConfig{Kind: backoffice.HomeCircles, Title: "برندها", Description: "شرح",
+		Circles: []backoffice.HomeCircleItem{{Title: "یک", Link: "/search?q=one"}, {Title: "دو", Link: "/search?q=two"}}}
+	create := backoffice.Command{Action: "home-section.save", HomeSection: &config, IdempotencyKey: "create-circles"}
+	if err := service.Execute(ctx, editor, create); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := service.ReadHomeSections(ctx, editor)
+	row := list.Items[0]
+	publish := backoffice.Command{Action: "home-section.publish", Target: row.ID, Version: row.Version, Value: "publish", IdempotencyKey: "publish-circles"}
+	if err := service.Execute(ctx, editor, publish); !errors.Is(err, backoffice.ErrInvalid) {
+		t.Fatalf("published circles without media: %v", err)
+	}
+	img := bannerPNG(t, 12, 12)
+	for _, slot := range []string{"circle-0", "circle-1"} {
+		result, err := service.SetHomeSectionMedia(ctx, editor, row.ID, slot, row.Version, "upload-"+slot, img)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row.Version = result.Version
+	}
+	list, _ = service.ReadHomeSections(ctx, editor)
+	row = list.Items[0]
+	config = row.Draft
+	config.Circles[0], config.Circles[1] = config.Circles[1], config.Circles[0]
+	if err := service.Execute(ctx, editor, backoffice.Command{Action: "home-section.save", HomeSection: &config, Target: row.ID, Version: row.Version, IdempotencyKey: "reorder-circles"}); err != nil {
+		t.Fatal(err)
+	}
+	publish.Version = row.Version + 1
+	if err := service.Execute(ctx, editor, publish); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = service.ReadHomeSections(ctx, editor)
+	items := list.Items[0].Published.Circles
+	if items[0].Title != "دو" || items[0].Link != "/search?q=two" || items[0].AssetID == "" || items[0].AssetID == items[1].AssetID {
+		t.Fatalf("item did not retain its media and link after reorder: %+v", items)
+	}
+}
