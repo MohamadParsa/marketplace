@@ -142,7 +142,8 @@ export function HomeSectionsPage() {
             </TextField>
             <TextField required label="عنوان" value={edit.draft.title} onChange={e => change({ ...edit.draft, title: e.target.value })} />
             <TextField required multiline minRows={2} label="شرح" value={edit.draft.description} onChange={e => change({ ...edit.draft, description: e.target.value })} />
-            <HomeSectionFields draft={edit.draft} change={change} upload={edit.id && list?.can_upload ? upload : undefined} />
+            <HomeSectionFields draft={edit.draft} change={change} upload={edit.id && list?.can_upload ? upload : undefined}
+              saved={list?.items.find(row => row.id === edit.id)?.draft} />
             {!edit.id && edit.draft.kind !== "products" && <p>برای بارگذاری تصویر، پیش‌نویس را ذخیره و دوباره ویرایش کنید.</p>}
           </Stack>
         </DialogContent>
@@ -155,7 +156,7 @@ export function HomeSectionsPage() {
   </>;
 }
 
-function HomeSectionFields({ draft, change, upload }: { draft: HomeSectionConfig; change: (draft: HomeSectionConfig) => void; upload?: UploadMedia }) {
+function HomeSectionFields({ draft, change, upload, saved }: { draft: HomeSectionConfig; change: (draft: HomeSectionConfig) => void; upload?: UploadMedia; saved?: HomeSectionConfig }) {
   const banners = draft.banners;
   if (banners) return <>{banners.map((banner, index) => <Stack key={index} component="fieldset" spacing={2}>
     <legend>بنر {index + 1}</legend>
@@ -168,7 +169,40 @@ function HomeSectionFields({ draft, change, upload }: { draft: HomeSectionConfig
     value={draft.products}
     onChange={products => change({ ...draft, products })}
   />;
-  return <p>آیتم‌های کروسل دایره‌ای</p>;
+  return <CircleFields items={draft.circles ?? []} saved={saved?.circles} upload={upload}
+    onChange={circles => change({ ...draft, circles })} />;
+}
+
+type CircleItem = NonNullable<HomeSectionConfig["circles"]>[number];
+
+function CircleFields({ items, saved, upload, onChange }: { items: CircleItem[]; saved?: CircleItem[]; upload?: UploadMedia; onChange: (items: CircleItem[]) => void }) {
+  const canUpload = Boolean(upload) && items.length === (saved?.length ?? 0) && items.every((item, index) => {
+    const previous = saved?.[index];
+    return previous?.title === item.title && previous.link === item.link && previous.asset_id === item.asset_id;
+  });
+  function move(index: number, step: number) {
+    const reordered = [...items];
+    [reordered[index], reordered[index + step]] = [reordered[index + step], reordered[index]];
+    onChange(reordered);
+  }
+  function update(index: number, value: Partial<CircleItem>) {
+    onChange(items.map((item, i) => i === index ? { ...item, ...value } : item));
+  }
+  return <>
+    {upload && !canUpload && <p>قبل از بارگذاری تصویر، تغییرات آیتم‌ها را ذخیره و دوباره ویرایش کنید.</p>}
+    {items.map((item, index) => <Stack key={index} component="fieldset" spacing={2}>
+      <legend>آیتم {index + 1}</legend>
+      <TextField label={`عنوان آیتم ${index + 1}`} value={item.title} onChange={e => update(index, { title: e.target.value })} />
+      <TextField label={`لینک آیتم ${index + 1}`} dir="ltr" value={item.link} onChange={e => update(index, { link: e.target.value })} />
+      <SectionMediaField title="تصویر یا آیکن" id={item.asset_id} slot={`circle-${index}`} upload={canUpload ? upload : undefined} />
+      <Stack direction="row">
+        <Button aria-label={`انتقال آیتم ${index + 1} به بالا`} disabled={index === 0} onClick={() => move(index, -1)}>بالا</Button>
+        <Button aria-label={`انتقال آیتم ${index + 1} به پایین`} disabled={index === items.length - 1} onClick={() => move(index, 1)}>پایین</Button>
+        <Button aria-label={`حذف آیتم ${index + 1}`} onClick={() => onChange(items.filter((_, i) => i !== index))}>حذف</Button>
+      </Stack>
+    </Stack>)}
+    <Button onClick={() => onChange([...items, { title: "", link: "", asset_id: "" }])}>افزودن آیتم</Button>
+  </>;
 }
 
 function SectionMediaField({ title, id, slot, upload }: { title: string; id: string; slot: MediaSlot; upload?: UploadMedia }) {

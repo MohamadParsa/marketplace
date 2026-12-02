@@ -59,6 +59,22 @@ type HomeCircleItem struct {
 	Link    string `json:"link"`
 }
 
+type PublicHomeCircle struct {
+	Title    string `json:"title"`
+	ImageURL string `json:"image_url"`
+	Link     string `json:"link"`
+}
+
+func publicHomeCircles(items []HomeCircleItem) []PublicHomeCircle {
+	circles := make([]PublicHomeCircle, 0, len(items))
+	for _, item := range items {
+		circles = append(circles, PublicHomeCircle{
+			Title: item.Title, ImageURL: "/content/banner-media/" + url.PathEscape(item.AssetID), Link: item.Link,
+		})
+	}
+	return circles
+}
+
 type HomeSectionConfig struct {
 	Kind        HomeSectionKind    `json:"kind"`
 	Title       string             `json:"title"`
@@ -157,7 +173,10 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 		if len(in.Banners) != 0 || in.Products != nil {
 			return in, ErrInvalid
 		}
-		for _, item := range in.Circles {
+		in.Circles = slices.Clone(in.Circles)
+		for i := range in.Circles {
+			item := &in.Circles[i]
+			item.Title, item.Link = strings.TrimSpace(item.Title), strings.TrimSpace(item.Link)
 			if !textBound(item.Title, 160) || !validBannerLink(item.Link) {
 				return in, ErrInvalid
 			}
