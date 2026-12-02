@@ -155,6 +155,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /backoffice/banners", cfg.Banners.List)
 		mux.HandleFunc("GET /backoffice/home-sections", cfg.Banners.HomeSections)
 		mux.HandleFunc("POST /backoffice/banners/{id}/media/{slot}", cfg.Banners.Upload)
+		mux.HandleFunc("POST /backoffice/home-sections/{id}/media/{slot}", cfg.Banners.Upload)
 		mux.HandleFunc("GET /backoffice/banner-media/{id}", func(w http.ResponseWriter, r *http.Request) {
 			r.SetPathValue("access", "private")
 			cfg.Banners.Media(w, r)

@@ -141,17 +141,14 @@ func savePublicCatalog(ctx context.Context, tx pgx.Tx, state backoffice.Workspac
 	}
 	publicBannerIDs := []string{}
 	bannerBatch := &pgx.Batch{}
-	for _, b := range w.Banners {
-		if b.Published == nil || !b.Published.Config.Enabled {
-			continue
-		}
-		for _, id := range []string{b.Published.Config.DesktopID, b.Published.Config.MobileID} {
-			for _, a := range state.BannerAssets {
-				if a.ID == id {
-					publicBannerIDs = append(publicBannerIDs, id)
-					bannerBatch.Queue("INSERT INTO catalog_public_banner_media VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET data=excluded.data,width=excluded.width,height=excluded.height", a.ID, a.Data, a.Width, a.Height)
-				}
-			}
+	allowedBanners := map[string]bool{}
+	for _, id := range backoffice.PublicBannerAssetIDs(w) {
+		allowedBanners[id] = true
+	}
+	for _, a := range state.BannerAssets {
+		if allowedBanners[a.ID] {
+			publicBannerIDs = append(publicBannerIDs, a.ID)
+			bannerBatch.Queue("INSERT INTO catalog_public_banner_media VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING", a.ID, a.Data, a.Width, a.Height)
 		}
 	}
 	bannerBatch.Queue("DELETE FROM catalog_public_banner_media WHERE NOT(id=ANY($1::text[]))", publicBannerIDs)

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"image"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -107,8 +108,22 @@ func bannerOwnsAsset(b content.Banner, id string) bool {
 }
 
 func collectBannerAssets(state *Workspace) {
+	sectionAssets := map[string]bool{}
+	if state.HomeSections != nil {
+		for i := range state.HomeSections.Items {
+			section := &state.HomeSections.Items[i]
+			section.AssetIDs = append(sectionMediaIDs(&section.Draft), sectionMediaIDs(section.Published)...)
+			for _, id := range section.AssetIDs {
+				sectionAssets[id] = true
+			}
+		}
+	}
 	kept := make([]content.BannerAsset, 0, len(state.BannerAssets))
 	for _, asset := range state.BannerAssets {
+		if sectionAssets[asset.ID] {
+			kept = append(kept, asset)
+			continue
+		}
 		for _, b := range state.Banners {
 			if bannerOwnsAsset(b, asset.ID) {
 				kept = append(kept, asset)
@@ -190,10 +205,18 @@ func applyBanner(state *Workspace, c Command, id string) error {
 }
 
 func (s *Service) SetBannerMedia(ctx context.Context, actor identity.User, target, slot string, version int, key string, input []byte) (BannerMediaResult, error) {
+	return s.setBannerMedia(ctx, actor, target, slot, version, key, input, false)
+}
+
+func (s *Service) SetHomeSectionMedia(ctx context.Context, actor identity.User, target, slot string, version int, key string, input []byte) (BannerMediaResult, error) {
+	return s.setBannerMedia(ctx, actor, target, slot, version, key, input, true)
+}
+
+func (s *Service) setBannerMedia(ctx context.Context, actor identity.User, target, slot string, version int, key string, input []byte, section bool) (BannerMediaResult, error) {
 	if actor.Surface == identity.SurfaceSeller || !allowsAction(actor, "banner.media.set") {
 		return BannerMediaResult{}, ErrForbidden
 	}
-	if (slot != "desktop" && slot != "mobile") || strings.TrimSpace(key) == "" || len(key) > 128 || version < 1 {
+	if (!section && slot != "desktop" && slot != "mobile") || strings.TrimSpace(key) == "" || len(key) > 128 || version < 1 {
 		return BannerMediaResult{}, ErrInvalid
 	}
 	data, err := normalizeRaster(input, MaxBannerBytes, MaxBannerDimension, MaxBannerPixels)
@@ -215,41 +238,51 @@ func (s *Service) SetBannerMedia(ctx context.Context, actor identity.User, targe
 	}{target, slot, hex.EncodeToString(digest[:]), version})
 	sum := sha256.Sum256(encoded)
 	fingerprint := hex.EncodeToString(sum[:])
+	action := "banner.media.set"
+	if section {
+		action = "home-section.media.set"
+	}
 	var result BannerMediaResult
 	err = s.repository.Update(ctx, func(state *Workspace) error {
 		current, err := catalogActor(*state, actor)
-		if err != nil || current.Surface == identity.SurfaceSeller || !allowsAction(current, "banner.media.set") {
+		if err != nil || current.Surface == identity.SurfaceSeller || (section && current.Surface != identity.SurfaceBackoffice) || !allowsAction(current, "banner.media.set") {
 			return ErrForbidden
 		}
 		if err := bannerActor(*state, current, false); err != nil {
 			return err
 		}
-		b, err := findBanner(state, target)
-		if err != nil {
-			return err
-		}
 		for _, event := range state.Audit {
 			if event.ID == key {
-				if event.Actor == actor.ID && event.Action == "banner.media.set" && event.Target == target && event.Fingerprint == fingerprint {
+				if event.Actor == actor.ID && event.Action == action && event.Target == target && event.Fingerprint == fingerprint {
 					result = BannerMediaResult{AssetID: event.ResultID, Version: version + 1}
 					return nil
 				}
 				return ErrConflict
 			}
 		}
-		if b.Version != version {
-			return ErrConflict
-		}
-		if slot == "desktop" {
-			b.Draft.DesktopID = id
+		if section {
+			if err := setHomeSectionAsset(state, target, slot, id, version); err != nil {
+				return err
+			}
 		} else {
-			b.Draft.MobileID = id
+			b, err := findBanner(state, target)
+			if err != nil {
+				return err
+			}
+			if b.Version != version {
+				return ErrConflict
+			}
+			if slot == "desktop" {
+				b.Draft.DesktopID = id
+			} else {
+				b.Draft.MobileID = id
+			}
+			b.Version++
 		}
-		b.Version++
 		state.BannerAssets = append(state.BannerAssets, content.BannerAsset{ID: id, Data: data, Width: cfg.Width, Height: cfg.Height})
 		collectBannerAssets(state)
-		state.Audit = append(state.Audit, Audit{ID: key, Actor: actor.ID, Action: "banner.media.set", Target: target, Fingerprint: fingerprint, At: s.clock.Now(), ResultID: id})
-		result = BannerMediaResult{AssetID: id, Version: b.Version}
+		state.Audit = append(state.Audit, Audit{ID: key, Actor: actor.ID, Action: action, Target: target, Fingerprint: fingerprint, At: s.clock.Now(), ResultID: id})
+		result = BannerMediaResult{AssetID: id, Version: version + 1}
 		return nil
 	})
 	return result, err
@@ -297,12 +330,15 @@ func (s *Service) ReadBannerMedia(ctx context.Context, actor *identity.User, id 
 			return content.BannerAsset{}, err
 		}
 	}
-	allowed := false
+	allowed := slices.Contains(PublicBannerAssetIDs(state), id)
 	for _, b := range state.Banners {
 		if actor != nil {
 			allowed = allowed || bannerOwnsAsset(b, id)
-		} else if b.Published != nil && b.Published.Config.Enabled {
-			allowed = allowed || (b.Published.Config.DesktopID == id || b.Published.Config.MobileID == id)
+		}
+	}
+	if actor != nil && state.HomeSections != nil {
+		for _, row := range state.HomeSections.Items {
+			allowed = allowed || slices.Contains(row.AssetIDs, id)
 		}
 	}
 	if id == "" || !allowed {
@@ -314,6 +350,21 @@ func (s *Service) ReadBannerMedia(ctx context.Context, actor *identity.User, id 
 		}
 	}
 	return content.BannerAsset{}, ErrNotFound
+}
+
+func PublicBannerAssetIDs(state Workspace) []string {
+	ids := []string{}
+	for _, row := range state.Banners {
+		if row.Published != nil && row.Published.Config.Enabled {
+			ids = append(ids, row.Published.Config.DesktopID, row.Published.Config.MobileID)
+		}
+	}
+	if state.HomeSections != nil {
+		for _, row := range state.HomeSections.Items {
+			ids = append(ids, sectionMediaIDs(row.Published)...)
+		}
+	}
+	return ids
 }
 
 // Catalog promos deliberately use one of the four configured rails in this MVP.

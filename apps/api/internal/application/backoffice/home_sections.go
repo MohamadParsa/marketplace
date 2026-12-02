@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
@@ -24,6 +25,24 @@ type HomeBannerItem struct {
 	DesktopID string `json:"desktop_id"`
 	MobileID  string `json:"mobile_id"`
 	Link      string `json:"link"`
+}
+
+type PublicHomeBanner struct {
+	DesktopURL string `json:"desktop_url"`
+	MobileURL  string `json:"mobile_url"`
+	Link       string `json:"link"`
+}
+
+func publicHomeBanners(items []HomeBannerItem) []PublicHomeBanner {
+	banners := make([]PublicHomeBanner, 0, len(items))
+	for _, item := range items {
+		banners = append(banners, PublicHomeBanner{
+			DesktopURL: "/content/banner-media/" + url.PathEscape(item.DesktopID),
+			MobileURL:  "/content/banner-media/" + url.PathEscape(item.MobileID),
+			Link:       item.Link,
+		})
+	}
+	return banners
 }
 
 type HomeProductSource struct {
@@ -65,6 +84,7 @@ type HomeSectionList struct {
 	HomeSectionsState
 	CanEdit    bool `json:"can_edit"`
 	CanPublish bool `json:"can_publish"`
+	CanUpload  bool `json:"can_upload"`
 }
 
 func (s *Service) ReadHomeSections(ctx context.Context, actor identity.User) (HomeSectionList, error) {
@@ -76,7 +96,7 @@ func (s *Service) ReadHomeSections(ctx context.Context, actor identity.User) (Ho
 		return HomeSectionList{}, err
 	}
 	current, _ := catalogActor(w, actor)
-	out := HomeSectionList{CanEdit: allowsAction(current, "banner.save"), CanPublish: allowsAction(current, "banner.publish")}
+	out := HomeSectionList{CanEdit: allowsAction(current, "banner.save"), CanPublish: allowsAction(current, "banner.publish"), CanUpload: allowsAction(current, "banner.media.set")}
 	if w.HomeSections != nil {
 		out.HomeSectionsState = *w.HomeSections
 	}
@@ -252,6 +272,57 @@ func sectionAssetExists(w Workspace, row HomeSectionRecord, id string) bool {
 	return false
 }
 
+func sectionMediaIDs(config *HomeSectionConfig) []string {
+	if config == nil {
+		return nil
+	}
+	ids := []string{}
+	for _, banner := range config.Banners {
+		ids = append(ids, banner.DesktopID, banner.MobileID)
+	}
+	for _, item := range config.Circles {
+		ids = append(ids, item.AssetID)
+	}
+	return slices.DeleteFunc(ids, func(id string) bool { return id == "" })
+}
+
+func setHomeSectionAsset(w *Workspace, target, slot, id string, version int) error {
+	row := findHomeSection(w, target)
+	if row == nil {
+		return ErrNotFound
+	}
+	if row.Version != version {
+		return ErrConflict
+	}
+	device, raw, ok := strings.Cut(slot, "-")
+	index, err := strconv.Atoi(raw)
+	if !ok || err != nil || index < 0 {
+		return ErrInvalid
+	}
+	switch device {
+	case "desktop", "mobile":
+		if index >= len(row.Draft.Banners) {
+			return ErrInvalid
+		}
+		row.Draft.Banners = slices.Clone(row.Draft.Banners)
+		if device == "desktop" {
+			row.Draft.Banners[index].DesktopID = id
+		} else {
+			row.Draft.Banners[index].MobileID = id
+		}
+	case "circle":
+		if index >= len(row.Draft.Circles) {
+			return ErrInvalid
+		}
+		row.Draft.Circles = slices.Clone(row.Draft.Circles)
+		row.Draft.Circles[index].AssetID = id
+	default:
+		return ErrInvalid
+	}
+	row.Version++
+	return nil
+}
+
 func findHomeSection(w *Workspace, id string) *HomeSectionRecord {
 	if w.HomeSections != nil {
 		for i := range w.HomeSections.Items {
@@ -273,6 +344,9 @@ func applyHomeSection(w *Workspace, c Command, id string) error {
 			return err
 		}
 		if c.Target == "" && c.Version == 0 {
+			if len(sectionMediaIDs(&config)) != 0 {
+				return ErrInvalid
+			}
 			if w.HomeSections == nil {
 				w.HomeSections = &HomeSectionsState{}
 			}
@@ -286,8 +360,14 @@ func applyHomeSection(w *Workspace, c Command, id string) error {
 		if row.Version != c.Version {
 			return ErrConflict
 		}
+		for _, assetID := range sectionMediaIDs(&config) {
+			if !slices.Contains(row.AssetIDs, assetID) {
+				return ErrInvalid
+			}
+		}
 		row.Draft = config
 		row.Version++
+		collectBannerAssets(w)
 		return nil
 	}
 	row := findHomeSection(w, c.Target)
@@ -310,5 +390,6 @@ func applyHomeSection(w *Workspace, c Command, id string) error {
 		return ErrInvalid
 	}
 	row.Version++
+	collectBannerAssets(w)
 	return nil
 }

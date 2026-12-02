@@ -1,0 +1,19 @@
+.lh-managed-section { margin-block: clamp(24px, 5vw, 56px); }
+.lh-managed-section h2 { margin: 0; }
+.lh-section-description { margin: 6px 0 16px; }
+.lh-managed-banners {
+  display: grid;
+  gap: clamp(4px, 1.4vw, 18px);
+  grid-template-columns: repeat(var(--banner-columns, 1), minmax(0, 1fr));
+  align-items: start;
+}
+.lh-banner-pair, .lh-banner-four-grid { --banner-columns: 2; }
+.lh-banner-four-row { --banner-columns: 4; }
+.lh-managed-banners a {
+  display: block;
+  min-width: 0;
+  border-radius: clamp(6px, 1.2vw, 18px);
+  overflow: hidden;
+}
+.lh-managed-banners picture, .lh-managed-banners img { display: block; width: 100%; }
+.lh-managed-banners img { height: auto; }
