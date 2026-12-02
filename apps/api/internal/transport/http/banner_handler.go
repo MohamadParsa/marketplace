@@ -21,6 +21,18 @@ type BannerHandler struct {
 func NewBannerHandler(service *backoffice.Service, authentication *auth.Service) *BannerHandler {
 	return &BannerHandler{service, authentication}
 }
+func (h *BannerHandler) HomeSections(w http.ResponseWriter, r *http.Request) {
+	actor, ok := h.actor(w, r)
+	if !ok {
+		return
+	}
+	data, err := h.service.ReadHomeSections(r.Context(), actor)
+	if err != nil {
+		commerceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, data)
+}
 func (h *BannerHandler) actor(w http.ResponseWriter, r *http.Request) (identity.User, bool) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")

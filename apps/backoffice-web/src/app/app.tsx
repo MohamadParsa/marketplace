@@ -66,6 +66,7 @@ import { LegacyCatalogRoute } from "../features/management/legacy-catalog-route"
 import { ProductReviewsPage } from "../features/management/product-reviews-page";
 import { ProductQuestionsPage } from "../features/management/product-questions-page";
 import { BannersPage } from "../features/management/banners-page";
+import { HomeSectionsPage } from "../features/management/home-sections-page";
 import { api, ApiError } from "../shared/api";
 import type { Command, Role, Session } from "../shared/types";
 import { can, WorkspaceContext } from "../shared/workspace";
@@ -189,6 +190,7 @@ const menu = [
         label: "بنرهای دو اندازه",
         icon: <Inventory2Outlined />,
       },
+      { path: "/home-sections", label: "سکشن‌ها", icon: <DashboardOutlined /> },
     ],
   },
   {
@@ -640,6 +642,7 @@ function Workspace({
                     )
                   }
                 />
+                <Route path="/home-sections" element={session.user.Surface === "backoffice" ? <HomeSectionsPage /> : <Navigate to="/products" replace />} />
                 <Route
                   path="/product-questions"
                   element={session.user.Surface === "backoffice" && role === "super-admin" ? <ProductQuestionsPage /> : <Navigate to="/" replace />}

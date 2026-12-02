@@ -432,6 +432,16 @@ export interface Session {
     Permissions?: string[];
   };
 }
+export type HomeSectionKind = "banner-single" | "banner-pair" | "banner-four-row" | "banner-four-grid" | "products" | "circles";
+export type HomeSectionConfig = {
+  kind: HomeSectionKind;
+  title: string;
+  description: string;
+  banners?: { desktop_id: string; mobile_id: string; link: string }[];
+  products?: { mode: "category" | "manual"; category_id?: string; product_ids?: string[]; limit: number; more_url: string };
+  circles?: { title: string; asset_id: string; link: string }[];
+};
+
 export interface Command {
 	policy_level?: "category"|"product"|"variant";
   seller_offer_controls?: SellerOfferControls;
@@ -443,6 +453,7 @@ export interface Command {
   };
   catalog?: CatalogInput;
   home?: HomeSettings;
+  home_section?: HomeSectionConfig;
   banner?: BannerConfig;
   action: string;
   target?: string;
