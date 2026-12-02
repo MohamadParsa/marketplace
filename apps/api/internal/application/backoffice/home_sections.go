@@ -76,12 +76,13 @@ func publicHomeCircles(items []HomeCircleItem) []PublicHomeCircle {
 }
 
 type HomeSectionConfig struct {
-	Kind        HomeSectionKind    `json:"kind"`
-	Title       string             `json:"title"`
-	Description string             `json:"description"`
-	Banners     []HomeBannerItem   `json:"banners,omitempty"`
-	Products    *HomeProductSource `json:"products,omitempty"`
-	Circles     []HomeCircleItem   `json:"circles,omitempty"`
+	Kind         HomeSectionKind    `json:"kind"`
+	Title        string             `json:"title"`
+	Description  string             `json:"description"`
+	Banners      []HomeBannerItem   `json:"banners,omitempty"`
+	Products     *HomeProductSource `json:"products,omitempty"`
+	Circles      []HomeCircleItem   `json:"circles,omitempty"`
+	LegacySource string             `json:"legacy_source,omitempty"`
 }
 
 type HomeSectionRecord struct {
@@ -166,6 +167,9 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 	if in.Title == "" || in.Description == "" || !textBound(in.Title, 160) || !textBound(in.Description, 2000) {
 		return in, ErrInvalid
 	}
+	if in.LegacySource != "" {
+		return in, nil
+	}
 	slots := homeBannerSlots(in.Kind)
 	switch {
 	case slots > 0:
@@ -218,6 +222,9 @@ func validateHomeSectionPublication(w Workspace, row HomeSectionRecord) error {
 	in, err := normalizeHomeSection(row.Draft)
 	if err != nil {
 		return err
+	}
+	if in.LegacySource != "" {
+		return nil
 	}
 	switch in.Kind {
 	case HomeProducts:
@@ -340,6 +347,9 @@ func setHomeSectionAsset(w *Workspace, target, slot, id string, version int) err
 	if row.Version != version {
 		return ErrConflict
 	}
+	if row.Draft.LegacySource != "" {
+		return ErrInvalid
+	}
 	device, raw, ok := strings.Cut(slot, "-")
 	index, err := strconv.Atoi(raw)
 	if !ok || err != nil || index < 0 {
@@ -390,7 +400,7 @@ func applyHomeSection(w *Workspace, c Command, id string) error {
 			return err
 		}
 		if c.Target == "" && c.Version == 0 {
-			if len(sectionMediaIDs(&config)) != 0 {
+			if len(sectionMediaIDs(&config)) != 0 || config.LegacySource != "" {
 				return ErrInvalid
 			}
 			if w.HomeSections == nil {
@@ -405,6 +415,14 @@ func applyHomeSection(w *Workspace, c Command, id string) error {
 		}
 		if row.Version != c.Version {
 			return ErrConflict
+		}
+		if config.LegacySource != "" {
+			if row.Draft.LegacySource != config.LegacySource {
+				return ErrInvalid
+			}
+			title, description := config.Title, config.Description
+			config = row.Draft
+			config.Title, config.Description = title, description
 		}
 		for _, assetID := range sectionMediaIDs(&config) {
 			if !slices.Contains(row.AssetIDs, assetID) {

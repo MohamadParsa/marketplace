@@ -537,13 +537,14 @@ type HomePage struct {
 }
 
 type ManagedHomeSection struct {
-	ID          string             `json:"id"`
-	Kind        HomeSectionKind    `json:"kind"`
-	Title       string             `json:"title"`
-	Description string             `json:"description"`
-	Banners     []PublicHomeBanner `json:"banners,omitempty"`
-	Circles     []PublicHomeCircle `json:"circles,omitempty"`
-	Rail        *HomeSection       `json:"rail,omitempty"`
+	ID           string             `json:"id"`
+	Kind         HomeSectionKind    `json:"kind"`
+	Title        string             `json:"title"`
+	Description  string             `json:"description"`
+	Banners      []PublicHomeBanner `json:"banners,omitempty"`
+	Circles      []PublicHomeCircle `json:"circles,omitempty"`
+	Rail         *HomeSection       `json:"rail,omitempty"`
+	LegacySource string             `json:"legacy_source,omitempty"`
 }
 
 func buildManagedHome(w Workspace) *[]ManagedHomeSection {
@@ -557,7 +558,11 @@ func buildManagedHome(w Workspace) *[]ManagedHomeSection {
 			continue
 		}
 		config := *row.Published
-		item := ManagedHomeSection{ID: id, Kind: config.Kind, Title: config.Title, Description: config.Description}
+		item := ManagedHomeSection{ID: id, Kind: config.Kind, Title: config.Title, Description: config.Description, LegacySource: config.LegacySource}
+		if config.LegacySource != "" {
+			out = append(out, item)
+			continue
+		}
 		switch config.Kind {
 		case HomeProducts:
 			rail := buildManagedProductRail(w, id, config)
@@ -680,6 +685,7 @@ func (s *Service) PublicHome(ctx context.Context) (HomePage, error) {
 		if err != nil {
 			return HomePage{}, err
 		}
+
 		return BuildHome(w), nil
 	})
 }
