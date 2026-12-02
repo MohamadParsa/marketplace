@@ -434,11 +434,12 @@ export interface Session {
 }
 export type HomeSectionKind = "banner-single" | "banner-pair" | "banner-four-row" | "banner-four-grid" | "products" | "circles";
 export type HomeSectionConfig = {
+  legacy_source?: string;
   kind: HomeSectionKind;
   title: string;
   description: string;
   banners?: { desktop_id: string; mobile_id: string; link: string }[];
-  products?: { mode: "category" | "manual"; category_id?: string; product_ids?: string[]; limit: number; more_url: string };
+  products?: { mode: "category" | "manual" | "special"; category_id?: string; product_ids?: string[]; limit: number; more_url: string };
   circles?: { title: string; asset_id: string; link: string }[];
 };
 

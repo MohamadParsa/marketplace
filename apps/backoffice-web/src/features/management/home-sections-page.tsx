@@ -162,11 +162,18 @@ export function HomeSectionsPage() {
 }
 
 function HomeSectionFields({ draft, change, upload, saved }: { draft: HomeSectionConfig; change: (draft: HomeSectionConfig) => void; upload?: UploadMedia; saved?: HomeSectionConfig }) {
+  if (draft.legacy_source) return <Alert severity="info" action={<Button onClick={() => {
+    const next = sectionDraft(draft.kind, draft.title, draft.description);
+    if (draft.banners) next.banners = draft.banners;
+    if (draft.products?.mode === "category") next.products = draft.products;
+    change(next);
+  }}>تعریف محتوای تازه</Button>}>نمای فعلی از تنظیمات قبلی صفحهٔ اصلی استفاده می‌کند. محتوای تازه بعد از انتشار جایگزین می‌شود.</Alert>;
   const banners = draft.banners;
-  if (banners) return <>{banners.map((banner, index) => <Stack key={index} component="fieldset" spacing={2}>
+  const canUpload = saved?.legacy_source ? undefined : upload;
+  if (banners) return <>{saved?.legacy_source && <p>برای بارگذاری تصویر جدید، ابتدا پیش‌نویس این تغییر را ذخیره کنید.</p>}{banners.map((banner, index) => <Stack key={index} component="fieldset" spacing={2}>
     <legend>بنر {index + 1}</legend>
-    <SectionMediaField title="تصویر دسکتاپ" id={banner.desktop_id} slot={`desktop-${index}`} upload={upload} />
-    <SectionMediaField title="تصویر موبایل" id={banner.mobile_id} slot={`mobile-${index}`} upload={upload} />
+    <SectionMediaField title="تصویر دسکتاپ" id={banner.desktop_id} slot={`desktop-${index}`} upload={canUpload} />
+    <SectionMediaField title="تصویر موبایل" id={banner.mobile_id} slot={`mobile-${index}`} upload={canUpload} />
     <TextField label={`لینک بنر ${index + 1}`} dir="ltr" value={banner.link}
       onChange={e => change({ ...draft, banners: banners.map((item, i) => i === index ? { ...item, link: e.target.value } : item) })} />
   </Stack>)}</>;
@@ -174,7 +181,7 @@ function HomeSectionFields({ draft, change, upload, saved }: { draft: HomeSectio
     value={draft.products}
     onChange={products => change({ ...draft, products })}
   />;
-  return <CircleFields items={draft.circles ?? []} saved={saved?.circles} upload={upload}
+  return <CircleFields items={draft.circles ?? []} saved={saved?.circles} upload={canUpload}
     onChange={circles => change({ ...draft, circles })} />;
 }
 

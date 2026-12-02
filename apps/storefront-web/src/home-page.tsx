@@ -57,6 +57,7 @@ interface Banner {
   };
 }
 type ManagedHomeSection = { id: string; title: string; description: string } & (
+  { legacy_source: string; kind: ManagedBannerKind | "circles" | "products" } |
   { kind: ManagedBannerKind; banners: ManagedBannerItem[] } |
   { kind: "circles"; circles: ManagedCircleItem[] } |
   { kind: "products"; rail: Rail }
@@ -575,6 +576,29 @@ export function HomePage() {
   }, [loading]);
   const categories = rails.filter((r) => r.url);
   const isHome = location.pathname === "/";
+  const hero = <Hero banners={banners} photos={rails.slice(0, 2).flatMap((r) => r.products.slice(0, 1))} />;
+  const specialRail = <ProductRail special rail={{
+    key: "special", title: "تخفیف‌های ویژه", category_id: "", url: specialUrl, products: special,
+  }} index={0} />;
+  function renderManaged(section: ManagedHomeSection, index: number) {
+    if ("legacy_source" in section) {
+      let content;
+      switch (section.legacy_source) {
+        case "hero": content = hero; break;
+        case "categories": content = <HomeCategories categories={availableCategories} />; break;
+        case "special": content = specialRail; break;
+        case "promos": content = <PromoBanners banners={banners} rails={rails} />; break;
+        default: {
+          const position = rails.findIndex(rail => rail.key === section.legacy_source);
+          if (position >= 0) content = <ProductRail rail={rails[position]} index={position} />;
+        }
+      }
+      return <div key={section.id} data-home-section={section.id} style={{ display: "contents" }}>{content}</div>;
+    }
+    if (section.kind === "products") return <ProductRail key={section.id} rail={section.rail} index={index} />;
+    if (section.kind === "circles") return <ManagedCircles key={section.id} {...section} />;
+    return <ManagedBanners key={section.id} {...section} />;
+  }
   return (
     <div className="launch-home" dir="rtl">
       <a className="lh-skip" href="#main">
@@ -591,10 +615,7 @@ export function HomePage() {
           </section>
         ) : (
           <>
-            {managed === undefined && !loading && <Hero
-              banners={banners}
-              photos={rails.slice(0, 2).flatMap((r) => r.products.slice(0, 1))}
-            />}
+            {managed === undefined && !loading && hero}
             {managed === undefined && !loading && !error && (
               <HomeCategories categories={availableCategories} />
             )}
@@ -612,24 +633,10 @@ export function HomePage() {
                 </button>
               </div>
             ) : managed ? (
-              managed.map((section, index) => {
-                if (section.kind === "products") return <ProductRail key={section.id} rail={section.rail} index={index} />;
-                if (section.kind === "circles") return <ManagedCircles key={section.id} {...section} />;
-                return <ManagedBanners key={section.id} {...section} />;
-              })
+              managed.map(renderManaged)
             ) : (
               <>
-                <ProductRail
-                  special
-                  rail={{
-                    key: "special",
-                    title: "تخفیف‌های ویژه",
-                    category_id: "",
-                    url: specialUrl,
-                    products: special,
-                  }}
-                  index={0}
-                />
+                {specialRail}
                 {rails.map((rail, i) => (
                   <div key={rail.key}>
                     <ProductRail rail={rail} index={i} />
