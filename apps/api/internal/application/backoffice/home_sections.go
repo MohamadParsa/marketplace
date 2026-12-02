@@ -268,7 +268,7 @@ func validateHomeProducts(w Workspace, id string, source HomeProductSource) erro
 	if source.Mode == "category" {
 		category := publicCategory(w, source.CategoryID)
 		u, err := url.Parse(source.MoreURL)
-		if category == nil || err != nil || u.Host != "" || u.Scheme != "" {
+		if category == nil || err != nil || u.Host != "" || u.Scheme != "" || u.RawQuery != "" || u.Fragment != "" {
 			return ErrInvalid
 		}
 		path, err := url.PathUnescape(CategoryURL(*category))

@@ -183,8 +183,9 @@ func (r *Repository) ensurePublicCatalog(ctx context.Context) error {
 func (r *Repository) CatalogStamp(ctx context.Context, id string) (backoffice.CatalogStamp, error) {
 	r.stampQueries.Add(1)
 	var s backoffice.CatalogStamp
-	e := r.db.QueryRow(ctx, `SELECT s.namespace,s.generation,s.dependency_revision,coalesce(p.revision,0),s.next_expiry
- FROM catalog_public_state s LEFT JOIN catalog_public_products p ON p.id=$1 WHERE s.singleton`, id).Scan(&s.Namespace, &s.Generation, &s.Dependencies, &s.Product, &s.NextExpiry)
+	e := r.db.QueryRow(ctx, `SELECT s.namespace,s.generation,s.dependency_revision,coalesce(p.revision,0),s.next_expiry,
+ (SELECT revision FROM catalog_public_home_cache WHERE singleton)
+ FROM catalog_public_state s LEFT JOIN catalog_public_products p ON p.id=$1 WHERE s.singleton`, id).Scan(&s.Namespace, &s.Generation, &s.Dependencies, &s.Product, &s.NextExpiry, &s.Home)
 	// Namespace is unique per persistent database/schema, unrelated to its credentials.
 	return s, e
 }

@@ -303,14 +303,18 @@ func (s *Service) PublicBanners(ctx context.Context) ([]content.PublicBanner, er
 		if err != nil {
 			return nil, err
 		}
-		result := []content.PublicBanner{}
-		for _, b := range state.Banners {
-			if b.Published != nil && b.Published.Config.Enabled {
-				result = append(result, content.PublicBanner{ID: b.ID, Name: b.Name, Revision: b.Published.Revision, Config: s.canonicalBannerConfig(ctx, state, b.Published.Config)})
-			}
-		}
-		return result, nil
+		return s.publicBannersFromWorkspace(ctx, state), nil
 	})
+}
+
+func (s *Service) publicBannersFromWorkspace(ctx context.Context, state Workspace) []content.PublicBanner {
+	result := []content.PublicBanner{}
+	for _, b := range state.Banners {
+		if b.Published != nil && b.Published.Config.Enabled {
+			result = append(result, content.PublicBanner{ID: b.ID, Name: b.Name, Revision: b.Published.Revision, Config: s.canonicalBannerConfig(ctx, state, b.Published.Config)})
+		}
+	}
+	return result
 }
 
 func (s *Service) ReadBannerMedia(ctx context.Context, actor *identity.User, id string) (content.BannerAsset, error) {

@@ -543,6 +543,7 @@ export function HomePage() {
           special_offers: Card[];
           special_offers_url: string;
           managed_sections?: ManagedHomeSection[];
+          banners: Banner[];
         };
         if (
           data.rails.length !== 4 ||
@@ -550,6 +551,7 @@ export function HomePage() {
         )
           throw Error();
         setRails(data.rails);
+        setBanners(data.banners ?? []);
         setManaged(data.managed_sections);
         setAvailableCategories(
           data.categories.filter((c: { count: number }) => c.count > 0),
@@ -563,10 +565,6 @@ export function HomePage() {
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
-    void fetch(api + "/content/banners", { signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data: Banner[]) => setBanners(data))
-      .catch(() => {});
     return () => controller.abort();
   }, [attempt]);
   useEffect(() => {

@@ -68,6 +68,7 @@ import { ProductQuestionsPage } from "../features/management/product-questions-p
 import { BannersPage } from "../features/management/banners-page";
 import { HomeSectionsPage } from "../features/management/home-sections-page";
 import { HomeLayoutPage } from "../features/management/home-layout-page";
+import { HomeCachePage } from "../features/management/home-cache-page";
 import { api, ApiError } from "../shared/api";
 import type { Command, Role, Session } from "../shared/types";
 import { can, WorkspaceContext } from "../shared/workspace";
@@ -117,6 +118,7 @@ const menu = [
         label: "تنظیمات خرید و حمل",
         icon: <LocalShippingOutlined />,
       },
+      { path: "/home-cache", label: "کش صفحهٔ اصلی", icon: <DashboardOutlined />, roles: ["super-admin"] },
     ],
   },
   {
@@ -646,6 +648,7 @@ function Workspace({
                 />
                 <Route path="/home-sections" element={session.user.Surface === "backoffice" ? <HomeSectionsPage /> : <Navigate to="/products" replace />} />
                 <Route path="/home-section-layout" element={session.user.Surface === "backoffice" ? <HomeLayoutPage /> : <Navigate to="/products" replace />} />
+                <Route path="/home-cache" element={session.user.Surface === "backoffice" && session.user.Role === "super-admin" ? <HomeCachePage /> : <Navigate to="/" replace />} />
                 <Route
                   path="/product-questions"
                   element={session.user.Surface === "backoffice" && role === "super-admin" ? <ProductQuestionsPage /> : <Navigate to="/" replace />}

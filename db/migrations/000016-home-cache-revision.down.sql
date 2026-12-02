@@ -1,0 +1,2 @@
+DROP TABLE catalog_public_home_cache_events;
+DROP TABLE catalog_public_home_cache;

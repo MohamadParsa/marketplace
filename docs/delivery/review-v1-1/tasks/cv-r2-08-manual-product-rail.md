@@ -6,7 +6,7 @@ owner: eliassarband
 updated: 2026-12-02
 related: [FEAT-BO-001, FEAT-SF-001]
 approved_by: []
-implementation_status: in-progress
+implementation_status: done
 priority: P1
 wave: later
 ---
