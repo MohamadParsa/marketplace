@@ -1,0 +1,49 @@
+import { Alert, Button, Stack } from "@mui/material";
+import { useRef, useState } from "react";
+import { apiRequest } from "../../shared/api";
+import { PageHeader } from "../../shared/components";
+import { useWorkspace } from "../../shared/workspace";
+
+type RefreshResult = { revision: number; warm: "rebuilt" | "pending" | "unavailable" };
+
+export function HomeCachePage() {
+  const { authToken } = useWorkspace();
+  const request = useRef<string>();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<RefreshResult>();
+  const [error, setError] = useState("");
+
+  async function refresh() {
+    if (busy) return;
+    request.current ??= crypto.randomUUID();
+    setBusy(true);
+    setError("");
+    setResult(undefined);
+    try {
+      const response = await apiRequest<RefreshResult>("/backoffice/home-cache/refresh", authToken, {}, request.current);
+      setResult(response);
+      request.current = undefined;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "خالی‌کردن کش انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <PageHeader title="کش صفحهٔ اصلی" description="پاسخ عمومی صفحهٔ اصلی فروشگاه تا پنج دقیقه در کش می‌ماند." />
+    <section className="panel">
+      <Stack alignItems="start" spacing={2}>
+        <Button variant="contained" disabled={busy} onClick={() => void refresh()}>
+          {busy ? "در حال بازسازی…" : "خالی‌کردن و بازسازی کش صفحهٔ اصلی"}
+        </Button>
+        {error && <Alert severity="error">{error}</Alert>}
+        {result && <Alert severity={result.warm === "rebuilt" ? "success" : "warning"}>
+          {result.warm === "rebuilt" && "کش قبلی باطل شد و پاسخ تازه از فروشگاه ساخته شد."}
+          {result.warm === "pending" && "کش قبلی باطل شد. نسخهٔ تازه با درخواست بعدی فروشگاه ساخته می‌شود."}
+          {result.warm === "unavailable" && "کش قبلی باطل شد. بررسی بازسازی از مسیر فروشگاه موفق نبود."}
+        </Alert>}
+      </Stack>
+    </section>
+  </>;
+}

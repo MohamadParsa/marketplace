@@ -15,12 +15,13 @@ import (
 )
 
 type BannerHandler struct {
-	service *backoffice.Service
-	auth    *auth.Service
+	service     *backoffice.Service
+	auth        *auth.Service
+	homeWarmURL string
 }
 
 func NewBannerHandler(service *backoffice.Service, authentication *auth.Service) *BannerHandler {
-	return &BannerHandler{service, authentication}
+	return &BannerHandler{service: service, auth: authentication}
 }
 func (h *BannerHandler) HomeSections(w http.ResponseWriter, r *http.Request) {
 	actor, ok := h.actor(w, r)

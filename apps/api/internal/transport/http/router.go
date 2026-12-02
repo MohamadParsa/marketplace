@@ -154,6 +154,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	if cfg.Banners != nil {
 		mux.HandleFunc("GET /backoffice/banners", cfg.Banners.List)
 		mux.HandleFunc("GET /backoffice/home-sections", cfg.Banners.HomeSections)
+		mux.HandleFunc("POST /backoffice/home-cache/refresh", cfg.Banners.RefreshHomeCache)
 		mux.HandleFunc("POST /backoffice/banners/{id}/media/{slot}", cfg.Banners.Upload)
 		mux.HandleFunc("POST /backoffice/home-sections/{id}/media/{slot}", cfg.Banners.Upload)
 		mux.HandleFunc("GET /backoffice/banner-media/{id}", func(w http.ResponseWriter, r *http.Request) {

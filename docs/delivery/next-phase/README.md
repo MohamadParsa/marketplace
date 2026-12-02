@@ -48,7 +48,7 @@ execution_authorized: true
 | CV-NEXT-24 · [#85](https://github.com/MohamadParsa/marketplace/issues/85) | [رفع اسکرول عمودی و دسترسی به تمام گره‌های منو](tasks/cv-next-24-category-menu-scroll.md) | P1 / W1 | done؛ [شواهد](issue-85-verification.md) |
 | CV-NEXT-25 · [#86](https://github.com/MohamadParsa/marketplace/issues/86) | [اولویت نمایش دسته و ترتیب پایدار گره‌های منو](tasks/cv-next-25-category-display-priority.md) | P2 / W1 | done؛ [شواهد](issue-86-verification.md) |
 | CV-NEXT-26 · [#87](https://github.com/MohamadParsa/marketplace/issues/87) | [تکمیل محتوای فوتر و صفحات درباره چریوا و راهنما](tasks/cv-next-26-footer-business-content.md) | P2 / W1 | todo؛ اجرا انتخاب نشده |
-| CV-NEXT-27 · [#88](https://github.com/MohamadParsa/marketplace/issues/88) | [تکمیل مدیریت سکشن‌ها با فرم نوع‌دار و انتشار](tasks/cv-next-27-typed-section-management.md) | P2 / W2 | todo؛ اجرا انتخاب نشده |
+| CV-NEXT-27 · [#88](https://github.com/MohamadParsa/marketplace/issues/88) | [تکمیل مدیریت سکشن‌های صفحهٔ اصلی](tasks/cv-next-27-typed-section-management.md) | P2 / W2 | done در دامنهٔ بررسی محلی |
 | CV-NEXT-28 · [#89](https://github.com/MohamadParsa/marketplace/issues/89) | [سرویس نظرات کاربران؛ ادامه CV-WEB-15](tasks/cv-next-28-product-reviews-service.md) | P2 / W2 | done/closed؛ کد شاخه پارسا، ادغام محلی |
 | CV-NEXT-29 · [#90](https://github.com/MohamadParsa/marketplace/issues/90) | [سرویس پرسش و پاسخ محصول؛ ادامه CV-WEB-16](tasks/cv-next-29-product-qa-service.md) | P2 / W2 | done/closed؛ کد شاخه پارسا، ادغام محلی · [شواهد](issue-90-verification.md) |
 | CV-NEXT-30 · [#91](https://github.com/MohamadParsa/marketplace/issues/91) | [لندینگ اقساطی متصل به روش فروش و شرایط واقعی](tasks/cv-next-30-installment-landing.md) | P2 / W3 | todo؛ اجرا انتخاب نشده |

@@ -15,6 +15,7 @@ type CatalogStamp struct {
 	Generation   int64
 	Dependencies int64
 	Product      int64
+	Home         int64
 	NextExpiry   *time.Time
 }
 type PublicCatalogRepository interface {

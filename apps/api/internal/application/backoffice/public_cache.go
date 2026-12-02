@@ -50,14 +50,21 @@ func stampKey(st CatalogStamp, kind, id string, args any) string {
 	if id != "" {
 		rev = st.Product
 	}
-	return fmt.Sprintf("cherriva:public:v9:%s:%s:%s:%d:%d:%s", st.Namespace, kind, checksum([]byte(id))[:20], rev, st.Dependencies, checksum(b))
+	key := fmt.Sprintf("cherriva:public:v9:%s:%s:%s:%d:%d:%s", st.Namespace, kind, checksum([]byte(id))[:20], rev, st.Dependencies, checksum(b))
+	if kind == "home" {
+		key += fmt.Sprintf(":home-revision:%d", st.Home)
+	}
+	return key
 }
-func sameStamp(a, b CatalogStamp, id string) bool {
+func sameStamp(a, b CatalogStamp, kind, id string) bool {
 	if a.Namespace != b.Namespace || a.Dependencies != b.Dependencies {
 		return false
 	}
 	if id != "" {
 		return a.Product == b.Product
+	}
+	if kind == "home" && a.Home != b.Home {
+		return false
 	}
 	return a.Generation == b.Generation
 }
@@ -127,7 +134,7 @@ func cachedPublic[T any](ctx context.Context, s *Service, kind, id string, args 
 			if e != nil {
 				return nil, e
 			}
-			if !sameStamp(st, current, id) {
+			if !sameStamp(st, current, kind, id) {
 				c.retries.Add(1)
 				return nil, errCatalogChanging
 			}
@@ -139,14 +146,15 @@ func cachedPublic[T any](ctx context.Context, s *Service, kind, id string, args 
 			if e != nil {
 				return nil, e
 			}
+			effectiveTTL := ttl
 			if current.NextExpiry != nil {
 				remaining := current.NextExpiry.Sub(s.clock.Now())
-				if remaining < ttl {
-					ttl = remaining
+				if remaining < effectiveTTL {
+					effectiveTTL = remaining
 				}
 			}
-			if ttl > 0 && len(encoded) <= 2<<20 {
-				if e = c.store.Set(ctx, key, encoded, ttl); e != nil {
+			if effectiveTTL > 0 && len(encoded) <= 2<<20 {
+				if e = c.store.Set(ctx, key, encoded, effectiveTTL); e != nil {
 					c.failures.Add(1)
 				}
 			}

@@ -82,6 +82,11 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 		storefrontRoot = cfg.WebRoot
 	}
 	router := httptransport.RouterConfig{ProductDetail: httptransport.NewProductDetailHandler(workspace, storefrontRoot, cfg.Environment != "production"), StaticRoot: cfg.WebRoot, Listing: httptransport.NewListingHandler(workspace, storefrontRoot), StorefrontSurface: cfg.WebSurface == "storefront", Home: httptransport.NewHomeHandler(workspace), Auth: handler, Backoffice: httptransport.NewBackofficeHandler(workspace, service), CatalogIcons: httptransport.NewCatalogIconHandler(workspace, service), ProductWorkspace: httptransport.NewProductWorkspaceHandler(workspace, service), Banners: httptransport.NewBannerHandler(workspace, service)}
+	homeWarmOrigin := cfg.StorefrontPublicBaseURL
+	if homeWarmOrigin == "" {
+		homeWarmOrigin = cfg.PaymentPublicBaseURL
+	}
+	router.Banners.ConfigureHomeWarmup(homeWarmOrigin, testData)
 	if testData {
 		router.SellerOffers = httptransport.NewSellerOffersHandler(seller.NewOffers(repository), service)
 	}

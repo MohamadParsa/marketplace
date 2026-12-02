@@ -8,7 +8,7 @@ import { useWorkspace } from "../../shared/workspace";
 
 type Section = { id: string; version: number; draft: HomeSectionConfig; published?: HomeSectionConfig };
 type SectionList = { items: Section[]; can_edit: boolean; can_publish: boolean; can_upload: boolean; order: string[]; layout_version: number };
-type Edit = { id?: string; version: number; draft: HomeSectionConfig };
+type Edit = { id?: string; version: number; draft: HomeSectionConfig; readOnly?: boolean };
 type MediaSlot = `desktop-${number}` | `mobile-${number}` | `circle-${number}`;
 type UploadMedia = (slot: MediaSlot, file: File) => void;
 
@@ -45,7 +45,7 @@ export function HomeSectionsPage() {
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!edit || busy) return;
+    if (!edit || edit.readOnly || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -59,11 +59,11 @@ export function HomeSectionsPage() {
     }
   }
 
-  async function changePublication(row: Section) {
+  async function changePublication(row: Section, value: "publish" | "unpublish") {
     setBusy(true);
     setError("");
     try {
-      await execute({ action: "home-section.publish", target: row.id, version: row.version, value: row.published ? "unpublish" : "publish" });
+      await execute({ action: "home-section.publish", target: row.id, version: row.version, value });
       await query.refetch();
     } catch (e) {
       setError(e instanceof Error ? e.message : "تغییر وضعیت انتشار انجام نشد.");
@@ -119,42 +119,38 @@ export function HomeSectionsPage() {
           setError("");
           setEdit({ id: row.id, version: row.version, draft: row.draft });
         }}>ویرایش</Button>
-        <Button disabled={busy || !list.can_publish} onClick={() => void changePublication(row)}>
+        <Button disabled={busy || !list.can_publish} onClick={() => void changePublication(row, row.published ? "unpublish" : "publish")}>
           {row.published ? "لغو انتشار" : "انتشار"}
         </Button>
-        {row.published && <Button disabled={busy || !list.can_publish} onClick={async () => {
-          setBusy(true);
-          setError("");
-          try {
-            await execute({ action: "home-section.publish", target: row.id, version: row.version, value: "publish" });
-            await query.refetch();
-          } catch (e) {
-            setError(e instanceof Error ? e.message : "انتشار نسخهٔ تازه انجام نشد.");
-          } finally {
-            setBusy(false);
-          }
-        }}>انتشار نسخهٔ تازه</Button>}
+        {row.published && <>
+          <Button disabled={busy} onClick={() => {
+            if (!row.published) return;
+            setError("");
+            setEdit({ id: row.id, version: row.version, draft: row.published, readOnly: true });
+          }}>نمایش نسخهٔ منتشرشده</Button>
+          <Button disabled={busy || !list.can_publish} onClick={() => void changePublication(row, "publish")}>انتشار نسخهٔ تازه</Button>
+        </>}
       </> },
     ]} /></section>}
     {edit && <Dialog open fullWidth maxWidth="md" onClose={() => !busy && setEdit(undefined)}>
       <form onSubmit={save}>
-        <DialogTitle>{edit.id ? "ویرایش سکشن" : "سکشن جدید"}</DialogTitle>
+        <DialogTitle>{edit.readOnly ? "نسخهٔ منتشرشده" : edit.id ? "ویرایش سکشن" : "سکشن جدید"}</DialogTitle>
         <DialogContent>
-          <Stack component="fieldset" disabled={busy} spacing={2} sx={{ pt: 1, border: 0, m: 0, p: 0, minWidth: 0 }}>
+          <Stack component="fieldset" disabled={busy || edit.readOnly} spacing={2} sx={{ pt: 1, border: 0, m: 0, p: 0, minWidth: 0 }}>
             {error && <Alert severity="error">{error}</Alert>}
             <TextField select label="نوع سکشن" disabled={Boolean(edit.id)} value={edit.draft.kind} onChange={e => change(sectionDraft(e.target.value as HomeSectionKind, edit.draft.title, edit.draft.description))}>
               {Object.entries(sectionKinds).map(([id, title]) => <MenuItem key={id} value={id}>{title}</MenuItem>)}
             </TextField>
             <TextField required label="عنوان" value={edit.draft.title} onChange={e => change({ ...edit.draft, title: e.target.value })} />
             <TextField required multiline minRows={2} label="شرح" value={edit.draft.description} onChange={e => change({ ...edit.draft, description: e.target.value })} />
-            <HomeSectionFields draft={edit.draft} change={change} upload={edit.id && list?.can_upload ? upload : undefined}
+            <HomeSectionFields draft={edit.draft} change={change} upload={!edit.readOnly && edit.id && list?.can_upload ? upload : undefined}
               saved={list?.items.find(row => row.id === edit.id)?.draft} />
             {!edit.id && edit.draft.kind !== "products" && <p>برای بارگذاری تصویر، پیش‌نویس را ذخیره و دوباره ویرایش کنید.</p>}
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button disabled={busy} onClick={() => setEdit(undefined)}>انصراف</Button>
-          <Button type="submit" variant="contained" disabled={busy}>ذخیرهٔ پیش‌نویس</Button>
+          <Button disabled={busy} onClick={() => setEdit(undefined)}>{edit.readOnly ? "بستن" : "انصراف"}</Button>
+          {!edit.readOnly && <Button type="submit" variant="contained" disabled={busy}>ذخیرهٔ پیش‌نویس</Button>}
         </DialogActions>
       </form>
     </Dialog>}

@@ -2,7 +2,10 @@ package backoffice
 
 import (
 	"context"
+	"errors"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/content"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"sort"
 	"strings"
 	"time"
@@ -529,11 +532,12 @@ type HomeCategory struct {
 	Count    int    `json:"count"`
 }
 type HomePage struct {
-	Categories       []HomeCategory        `json:"categories"`
-	SpecialOffers    []HomeCard            `json:"special_offers"`
-	SpecialOffersURL string                `json:"special_offers_url"`
-	Rails            []HomeSection         `json:"rails"`
-	Managed          *[]ManagedHomeSection `json:"managed_sections,omitempty"`
+	Categories       []HomeCategory         `json:"categories"`
+	SpecialOffers    []HomeCard             `json:"special_offers"`
+	SpecialOffersURL string                 `json:"special_offers_url"`
+	Rails            []HomeSection          `json:"rails"`
+	Managed          *[]ManagedHomeSection  `json:"managed_sections,omitempty"`
+	Banners          []content.PublicBanner `json:"banners"`
 }
 
 type ManagedHomeSection struct {
@@ -685,9 +689,27 @@ func (s *Service) PublicHome(ctx context.Context) (HomePage, error) {
 		if err != nil {
 			return HomePage{}, err
 		}
-
-		return BuildHome(w), nil
+		home := BuildHome(w)
+		home.Banners = s.publicBannersFromWorkspace(ctx, w)
+		return home, nil
 	})
+}
+
+func (s *Service) InvalidateHomeCache(ctx context.Context, actor identity.User, key string) (int64, error) {
+	if actor.Surface != identity.SurfaceBackoffice || actor.Role != identity.RoleSuperAdmin || !actor.Active {
+		return 0, ErrForbidden
+	}
+	key = strings.TrimSpace(key)
+	if key == "" || len(key) > 128 {
+		return 0, ErrInvalid
+	}
+	repo, ok := s.repository.(interface {
+		ReviseHomeCache(context.Context, identity.User, string, time.Time) (int64, error)
+	})
+	if !ok {
+		return 0, errors.New("home cache revision store unavailable")
+	}
+	return repo.ReviseHomeCache(ctx, actor, key, s.clock.Now())
 }
 
 func makeHomeCard(p catalog.Product, c catalog.Category, o PublicOffer) HomeCard {
