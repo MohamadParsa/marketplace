@@ -73,6 +73,10 @@ func normalizeDigits(s string) string {
 }
 
 func (s *Service) mutateCommerce(ctx context.Context, scope, key string, input any, authorize func(Workspace) error, apply func(*Workspace, string, time.Time) (any, error)) (result json.RawMessage, err error) {
+	return s.mutateCommerceWorkspace(ctx, scope, key, input, authorize, apply, false)
+}
+
+func (s *Service) mutateCommerceWorkspace(ctx context.Context, scope, key string, input any, authorize func(Workspace) error, apply func(*Workspace, string, time.Time) (any, error), cartOnly bool) (result json.RawMessage, err error) {
 	ctx = s.observeContext(ctx)
 	started := time.Now()
 	replayed := false
@@ -91,39 +95,62 @@ func (s *Service) mutateCommerce(ctx context.Context, scope, key string, input a
 	if e != nil {
 		return nil, e
 	}
-	e = s.repository.Update(ctx, func(w *Workspace) error {
+	update := s.updateCommerceWorkspace
+	if cartOnly {
+		update = s.updateCartWorkspace
+	}
+	e = update(ctx, func(w *Workspace) (bool, error) {
 		if e := authorize(*w); e != nil {
-			return e
+			return false, e
 		}
-		c := commerceState(w)
-		expireCommerce(w, s.clock.Now())
+		c := w.Commerce
+		if !cartOnly || c == nil {
+			c = commerceState(w)
+		}
+		expired := expireCommerce(w, s.clock.Now())
 		for _, op := range c.Operations {
 			if op.Scope == scope && op.Key == key {
 				if op.Fingerprint != fingerprint {
-					return ErrConflict
+					return false, ErrConflict
 				}
 				result = append(json.RawMessage{}, op.Result...)
 				replayed = true
-				return nil
+				return expired, nil
 			}
 		}
 		messageBefore := messageEventIDs(*w)
 		out, e := apply(w, id, s.clock.Now())
 		if e != nil {
-			return e
+			return false, e
 		}
 		result, e = json.Marshal(out)
 		if e != nil {
-			return e
+			return false, e
 		}
 		if len(result) > 128*1024 {
-			return ErrInvalid
+			return false, ErrInvalid
 		}
 		enqueueCommerceMessages(w, messageBefore, s.clock.Now())
 		c.Operations = append(c.Operations, commerce.Operation{Scope: scope, Key: key, Fingerprint: fingerprint, Result: result, At: s.clock.Now()})
-		return nil
+		return expired, nil
 	})
 	return result, e
+}
+
+func (s *Service) updateCommerceWorkspace(ctx context.Context, apply func(*Workspace) (bool, error)) error {
+	return s.repository.Update(ctx, func(w *Workspace) error {
+		_, err := apply(w)
+		return err
+	})
+}
+
+func (s *Service) updateCartWorkspace(ctx context.Context, apply func(*Workspace) (bool, error)) error {
+	if repo, ok := s.repository.(interface {
+		UpdateCart(context.Context, func(*Workspace) (bool, error)) error
+	}); ok {
+		return repo.UpdateCart(ctx, apply)
+	}
+	return s.updateCommerceWorkspace(ctx, apply)
 }
 func findQuote(c *commerce.State, id string) *commerce.Quote {
 	for i := range c.Quotes {
