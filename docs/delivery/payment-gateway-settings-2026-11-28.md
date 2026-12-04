@@ -61,7 +61,7 @@ Credential مثل Merchant ID **در تنظیمات همان درگاه** ذخی
 
 در اجرای Windows، `Start-Cherriva.ps1` کلید محلی را در مسیر خصوصی کاربر خارج از git، `C:\Users\Elias\.codex\local-runtimes\cherriva\payment-gateway.key`، می‌سازد/بازاستفاده و دسترسی فایل را به همان کاربر محدود می‌کند. در staging/production کلید پایدار را از secret store محیط تزریق کنید؛ مقادیر واقعی در مخزن یا لاگ نوشته نمی‌شوند.
 
-مسیر ثابت در [کد ساخت callback](../../apps/api/internal/application/backoffice/gateway_callback_config.go) برابر `/storefront/payments/zarinpal/callback` است. origin فقط از `PAYMENT_PUBLIC_BASE_URL` محیط می‌آید و از Host درخواست یا تنظیم درگاه/ورودی مشتری گرفته نمی‌شود:
+مسیر ثابت در [کد ساخت callback](../../apps/api/internal/application/backoffice/gateway_callback_config.go) برابر `/payments/zarinpal/callback` است. مسیر قدیمی `/storefront/payments/zarinpal/callback` برای تلاش‌های قبلی پذیرفته می‌شود. origin فقط از `PAYMENT_PUBLIC_BASE_URL` محیط می‌آید و از Host درخواست یا تنظیم درگاه/ورودی مشتری گرفته نمی‌شود:
 
 | محیط | نمونه ساختگی origin | مسیر نهایی |
 | --- | --- | --- |
