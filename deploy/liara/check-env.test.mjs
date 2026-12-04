@@ -21,6 +21,12 @@ test('requires SMS.ir credentials and a valid template ID before publishing', ()
   }
   assert.equal(checkEnvironment(rows({ SMS_IR_TEMPLATE_ID: ' 2147483647 ' }), 'backoffice').length, 2);
 });
+test('validates Zibal production provisioning inputs', () => {
+  const provision = { PAYMENT_GATEWAY_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'), PAYMENT_PUBLIC_BASE_URL: 'https://checkout.example.test' };
+  assert.throws(() => checkEnvironment(rows({ ZIBAL_PRODUCTION_MERCHANT_ID: 'valid-fixture' }), 'storefront'), /Zibal provisioning requires/);
+  assert.throws(() => checkEnvironment(rows({ ...provision, ZIBAL_PRODUCTION_MERCHANT_ID: 'zibal' }), 'storefront'), /must be a live merchant code/);
+  assert.deepEqual(checkEnvironment(rows({ ...provision, ZIBAL_PRODUCTION_MERCHANT_ID: 'valid-fixture' }), 'storefront'), []);
+});
 test('validates keys and origins without including secret values in errors', () => {
   for (const change of [{ PAYMENT_GATEWAY_ENCRYPTION_KEY: 'private-secret' }, { PAYMENT_PUBLIC_BASE_URL: 'http://private-host' }]) {
     assert.throws(() => checkEnvironment(rows(change), 'storefront'), error => !error.message.includes('private-'));

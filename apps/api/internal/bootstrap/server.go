@@ -14,6 +14,7 @@ import (
 	"go.uber.org/fx"
 	"log/slog"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -68,6 +69,12 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 	}
 	var repo *postgresrepo.Repository
 	if cfg.DatabaseURL != "" {
+		if cfg.Environment == "production" && cfg.MigrationsDirectory != "" {
+			if e = migrateLiveDatabase(ctx, cfg, db); e != nil {
+				db.Close()
+				return nil, e
+			}
+		}
 		repo, e = postgresrepo.NewLive(ctx, db)
 	} else {
 		repo, e = reviewpostgres.New(ctx, db, backofficememory.Fixture())
@@ -94,6 +101,12 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 	}
 	var workspace *backoffice.Service
 	server.Handler, workspace = newCatalogHandlerRuntime(cfg, repo, cache, logs)
+	if cfg.Environment == "production" && cfg.ZibalProductionMerchantID != "" {
+		if e = workspace.PrepareProductionZibal(ctx, cfg.ZibalProductionMerchantID); e != nil {
+			db.Close()
+			return nil, e
+		}
+	}
 	if logs == nil && lifecycle != nil {
 		if h, ok := server.Handler.(*loggedHandler); ok {
 			lifecycle.Append(fx.Hook{OnStop: h.Close})
@@ -139,4 +152,17 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 		}})
 	}
 	return server, nil
+}
+
+func migrateLiveDatabase(ctx context.Context, cfg config.Config, db *pgxpool.Pool) error {
+	migrationDB := db
+	if cfg.MigrationDatabaseURL != "" {
+		var err error
+		migrationDB, err = pgxpool.New(ctx, cfg.MigrationDatabaseURL)
+		if err != nil {
+			return errors.New("invalid live migration database configuration")
+		}
+		defer migrationDB.Close()
+	}
+	return postgresrepo.Migrate(ctx, migrationDB, os.DirFS(cfg.MigrationsDirectory))
 }

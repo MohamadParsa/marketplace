@@ -41,6 +41,6 @@ RUN for surface in storefront backoffice; do \
       printf '{"commit":"%s","surface":"%s","mode":"full"}\n' "$RELEASE_COMMIT" "$surface" > "/app/$surface/release.json"; \
     done
 USER app
-ENV PORT=8080 WEB_ROOT=/app/${WEB_SURFACE} WEB_SURFACE=${WEB_SURFACE} APP_ENV=production OPERATION_LOG_DIR=/var/lib/cherriva/operation-logs
+ENV PORT=8080 WEB_ROOT=/app/${WEB_SURFACE} WEB_SURFACE=${WEB_SURFACE} APP_ENV=production MIGRATIONS_DIRECTORY=/app/migrations OPERATION_LOG_DIR=/var/lib/cherriva/operation-logs
 EXPOSE 8080
 CMD ["server"]
