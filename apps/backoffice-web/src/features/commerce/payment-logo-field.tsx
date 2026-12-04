@@ -43,7 +43,7 @@ export function PaymentLogoField({ token, fallback, value, onChange, disabled }:
   }
   return <div className="gateway-settings-wide">
     <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
-      <img src={base + (value.logo_url || defaultURL)} width={36} height={36} style={{objectFit:"contain"}} alt="پیش‌نمایش لوگو" />
+      <img src={base + (value.logo_url || defaultURL)} width={52} height={52} style={{objectFit:"contain"}} alt="پیش‌نمایش لوگو" />
       <Button component="label" disabled={disabled || busy}>
         {busy ? "در حال بارگذاری…" : "آپلود لوگو"}
         <input hidden type="file" aria-label="فایل لوگو" accept="image/png,image/jpeg,image/webp" disabled={disabled || busy}

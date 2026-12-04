@@ -12,7 +12,7 @@ type Gateway = {
   id: string; version: number; provider: string; name: string; active: boolean;
   logo_id?: string; logo_url?: string; shipping_method_ids?: string[];
   min_toman: string; max_toman: string; all_categories: boolean; allowed_categories: string[]; excluded_categories: string[];
-  instructions: string; max_automatic_retries: number; allow_wallet_topup: boolean;
+  instructions: string; max_automatic_retries: number; allow_wallet_topup: boolean; allow_wallet_topup_withdrawal: boolean;
   values: Record<string, string>; configured_credentials: string[]; execution_ready: boolean;
 };
 type Directory = { providers: Provider[]; items: Gateway[]; can_write: boolean; credentials_writable: boolean };
@@ -43,7 +43,7 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
     const selected = directory?.providers.find(p => p.id === item?.provider) ?? directory?.providers[0];
     if (!selected) return;
     const values = Object.fromEntries(selected.fields.filter(f => !isCredential(f)).map(f => [f.key, f.default]));
-    setDraft({ id: "", version: 0, provider: selected.id, name: selected.name, active: false, min_toman: "0", max_toman: "", all_categories: true, allowed_categories: [], excluded_categories: [], instructions: "", max_automatic_retries: 0, allow_wallet_topup: false, values, configured_credentials: [], execution_ready: false, ...item, credentials: {}, clear_credentials: [], retryText: String(item?.max_automatic_retries ?? 0) });
+    setDraft({ id: "", version: 0, provider: selected.id, name: selected.name, active: false, min_toman: "0", max_toman: "", all_categories: true, allowed_categories: [], excluded_categories: [], instructions: "", max_automatic_retries: 0, allow_wallet_topup: false, allow_wallet_topup_withdrawal: false, values, configured_credentials: [], execution_ready: false, ...item, credentials: {}, clear_credentials: [], retryText: String(item?.max_automatic_retries ?? 0) });
     setFields({}); setOpenSections({}); setTab("general"); setError(""); setNotice(""); pending.current = null;
   };
   const patch = (next: Partial<Draft>) => {
@@ -78,7 +78,7 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
     } catch (e) { if (current === generation.current) setError(e instanceof Error ? e.message : "ذخیره تنظیمات انجام نشد."); }
     finally { saving.current = false; setBusy(false); }
   }
-  async function toggleSetting(item: Gateway, changes: Partial<Pick<Gateway, "active" | "allow_wallet_topup">>) {
+  async function toggleSetting(item: Gateway, changes: Partial<Pick<Gateway, "active" | "allow_wallet_topup" | "allow_wallet_topup_withdrawal">>) {
     if (saving.current || !directory?.can_write) return;
     const { configured_credentials: _configured, execution_ready: _ready, ...input } = item;
     Object.assign(input, changes);
@@ -122,13 +122,19 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
     {loading && !directory && <p role="status">دریافت تنظیمات درگاه‌ها…</p>}
     <Button disabled={loading || busy} onClick={() => void load()}>به‌روزرسانی درگاه‌ها</Button>
     {directory?.items.map(item => <details className="gateway-provider-section" key={item.provider}>
-      <summary><img src={base + (item.logo_url ?? "/payment-logos/" + item.provider)} alt="" width={24} height={24} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:8}} /><strong>{item.name}</strong><span>{item.active ? "فعال در تنظیمات" : "غیرفعال"}</span></summary>
+      <summary><img src={base + (item.logo_url ?? "/payment-logos/" + item.provider)} alt="" width={40} height={40} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:10}} /><strong>{item.name}</strong><span>{item.active ? "فعال در تنظیمات" : "غیرفعال"}</span></summary>
       <div className="gateway-setting-summary">
         <div><p>{directory.providers.find(p => p.id === item.provider)?.name} · {item.values.environment === "production" ? "محیط واقعی" : "محیط آزمایشی"}</p><p>تلاش مجدد: {item.max_automatic_retries.toLocaleString("fa-IR")} · شارژ مستقل کیف پول: {item.allow_wallet_topup ? "مجاز" : "غیرمجاز"}</p><p>حداقل: {money(item.min_toman)} · حداکثر: {item.max_toman ? money(item.max_toman) : "بدون سقف"}</p></div>
         <div className="gateway-setting-actions">
           <div className="gateway-switches">
             <FormControlLabel control={<Switch checked={item.active} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { active: event.target.checked })} inputProps={{ "aria-label": "فعال بودن درگاه " + item.name }} />} label="فعال بودن درگاه" />
             <FormControlLabel control={<Switch checked={item.allow_wallet_topup} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { allow_wallet_topup: event.target.checked })} inputProps={{ "aria-label": "امکان شارژ کیف پول با " + item.name }} />} label="امکان شارژ کیف پول" />
+            {item.allow_wallet_topup && <FormControlLabel
+              control={<Switch checked={item.allow_wallet_topup_withdrawal ?? false} disabled={!directory.can_write || loading || busy}
+                onChange={event => void toggleSetting(item, { allow_wallet_topup_withdrawal: event.target.checked })}
+                inputProps={{ "aria-label": "امکان برداشت از شارژ " + item.name }} />}
+              label="امکان برداشت از شارژ این درگاه"
+            />}
           </div>
           <Button variant="outlined" disabled={loading || busy} onClick={() => open(item)}>{directory.can_write ? "ویرایش تنظیمات" : "مشاهده تنظیمات"}</Button>
         </div>
@@ -150,6 +156,10 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
               <div className="gateway-settings-wide"><div className="gateway-switches">
                 <FormControlLabel control={<Switch checked={draft.active} onChange={event => patch({ active: event.target.checked })} />} label="فعال بودن درگاه در تنظیمات" />
                 <FormControlLabel control={<Switch checked={draft.allow_wallet_topup} onChange={event => patch({ allow_wallet_topup: event.target.checked })} />} label="امکان شارژ کیف پول" />
+                {draft.allow_wallet_topup && <FormControlLabel
+                  control={<Switch checked={draft.allow_wallet_topup_withdrawal ?? false} onChange={event => patch({ allow_wallet_topup_withdrawal: event.target.checked })} />}
+                  label="امکان برداشت از شارژ این درگاه"
+                />}
               </div><p className="gateway-field-help">تنظیم شارژ مستقل کیف پول جدا از پرداخت سفارش است.</p></div>
               <PaymentLogoField token={token} fallback={provider.id} value={draft} onChange={patch} disabled={busy || !directory?.can_write} />
               <div className="gateway-settings-wide">

@@ -403,7 +403,7 @@ type PendingGatewayPayment = {
 function PaymentMethodName({method}: {method:Method}) {
   const logo = method.logo_url ?? "/payment-logos/" + (method.id.startsWith("gateway:") ? method.id.slice("gateway:".length) : method.kind);
   return <span className="buy-payment-method-name">
-    <img src={apiBase + logo} alt="" width={28} height={28} />
+    <img src={apiBase + logo} alt="" width={44} height={44} />
     <b>{method.name}</b>
   </span>;
 }

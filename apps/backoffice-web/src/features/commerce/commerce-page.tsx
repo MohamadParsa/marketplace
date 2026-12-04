@@ -1244,7 +1244,7 @@ function SettingsForm({
                     </Alert>
                     {methods.map((m, i) => (
                       <details className="commerce-setting-card" key={m.id}>
-                        <summary><img src={base + (m.logo_url ?? "/payment-logos/" + m.kind)} alt="" width={24} height={24} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:8}} />{m.name}</summary>
+                        <summary><img src={base + (m.logo_url ?? "/payment-logos/" + m.kind)} alt="" width={40} height={40} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:10}} />{m.name}</summary>
                         <FormControlLabel
                           control={
                             <Switch

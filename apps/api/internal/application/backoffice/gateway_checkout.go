@@ -496,13 +496,15 @@ func finishGatewayPayment(w *Workspace, a *commerce.PaymentAttempt, reference st
 	if err := appendWallet(c, lotID, userID, source, "gateway-credit", a.Amount, now); err != nil {
 		return err
 	}
-	if g.Connection.Values["environment"] == "sandbox" {
-		f := false
-		c.CreditLots[len(c.CreditLots)-1].Withdrawable = &f
-	}
 	if a.Purpose == walletGatewayTopup {
+		withdrawable := g.Connection.AllowWalletTopupWithdrawal
+		c.CreditLots[len(c.CreditLots)-1].Withdrawable = &withdrawable
 		a.Status = "paid"
 		return nil
+	}
+	if g.Connection.Values["environment"] == "sandbox" {
+		withdrawable := false
+		c.CreditLots[len(c.CreditLots)-1].Withdrawable = &withdrawable
 	}
 	a.Status = "paid-credit"
 	q := gatewayPendingQuote(c, p, now)

@@ -93,25 +93,26 @@ func gatewayProviderDefinition(id string) (GatewayProvider, bool) {
 func gatewayCredentialField(f GatewayField) bool { return f.Kind == "secret" || f.Kind == "credential" }
 
 type GatewaySettingsInput struct {
-	LogoID              string            `json:"logo_id,omitempty"`
-	LogoURL             string            `json:"logo_url,omitempty"`
-	ShippingMethodIDs   []string          `json:"shipping_method_ids,omitempty"`
-	ID                  string            `json:"id"`
-	Version             int               `json:"version"`
-	Provider            string            `json:"provider"`
-	Name                string            `json:"name"`
-	Active              bool              `json:"active"`
-	MinToman            string            `json:"min_toman"`
-	MaxToman            string            `json:"max_toman"`
-	AllCategories       bool              `json:"all_categories"`
-	AllowedCategories   []string          `json:"allowed_categories"`
-	ExcludedCategories  []string          `json:"excluded_categories"`
-	Instructions        string            `json:"instructions"`
-	MaxAutomaticRetries int               `json:"max_automatic_retries"`
-	AllowWalletTopup    bool              `json:"allow_wallet_topup"`
-	Values              map[string]string `json:"values"`
-	Credentials         map[string]string `json:"credentials,omitempty"`
-	ClearCredentials    []string          `json:"clear_credentials,omitempty"`
+	LogoID                     string            `json:"logo_id,omitempty"`
+	LogoURL                    string            `json:"logo_url,omitempty"`
+	ShippingMethodIDs          []string          `json:"shipping_method_ids,omitempty"`
+	ID                         string            `json:"id"`
+	Version                    int               `json:"version"`
+	Provider                   string            `json:"provider"`
+	Name                       string            `json:"name"`
+	Active                     bool              `json:"active"`
+	MinToman                   string            `json:"min_toman"`
+	MaxToman                   string            `json:"max_toman"`
+	AllCategories              bool              `json:"all_categories"`
+	AllowedCategories          []string          `json:"allowed_categories"`
+	ExcludedCategories         []string          `json:"excluded_categories"`
+	Instructions               string            `json:"instructions"`
+	MaxAutomaticRetries        int               `json:"max_automatic_retries"`
+	AllowWalletTopup           bool              `json:"allow_wallet_topup"`
+	AllowWalletTopupWithdrawal bool              `json:"allow_wallet_topup_withdrawal"`
+	Values                     map[string]string `json:"values"`
+	Credentials                map[string]string `json:"credentials,omitempty"`
+	ClearCredentials           []string          `json:"clear_credentials,omitempty"`
 }
 type GatewaySettingsView struct {
 	GatewaySettingsInput
@@ -148,7 +149,7 @@ func gatewaySettingsView(g commerce.GatewaySettings) GatewaySettingsView {
 		maxValue = commerce.Toman(g.Max)
 	}
 	provider, _ := gatewayProviderDefinition(g.Provider)
-	return GatewaySettingsView{GatewaySettingsInput: GatewaySettingsInput{ID: g.ID, Version: g.Version, Provider: g.Provider, Name: g.Name, Active: g.Active, MinToman: commerce.Toman(g.Min), MaxToman: maxValue, AllCategories: g.AllCategories, AllowedCategories: append([]string{}, g.AllowedCategories...), ExcludedCategories: append([]string{}, g.ExcludedCategories...), Instructions: g.Instructions, MaxAutomaticRetries: g.MaxAutomaticRetries, AllowWalletTopup: g.AllowWalletTopup, Values: gatewayNonCredentialValues(provider, g.Values), LogoID: g.LogoID, LogoURL: paymentLogoURL(g.Provider, g.LogoID),
+	return GatewaySettingsView{GatewaySettingsInput: GatewaySettingsInput{ID: g.ID, Version: g.Version, Provider: g.Provider, Name: g.Name, Active: g.Active, MinToman: commerce.Toman(g.Min), MaxToman: maxValue, AllCategories: g.AllCategories, AllowedCategories: append([]string{}, g.AllowedCategories...), ExcludedCategories: append([]string{}, g.ExcludedCategories...), Instructions: g.Instructions, MaxAutomaticRetries: g.MaxAutomaticRetries, AllowWalletTopup: g.AllowWalletTopup, AllowWalletTopupWithdrawal: g.AllowWalletTopupWithdrawal, Values: gatewayNonCredentialValues(provider, g.Values), LogoID: g.LogoID, LogoURL: paymentLogoURL(g.Provider, g.LogoID),
 		ShippingMethodIDs: append([]string{}, g.ShippingMethodIDs...)}, ConfiguredCredentials: append([]string{}, g.CredentialNames...), ExecutionReady: false}
 }
 func (s *Service) ReadGatewaySettings(ctx context.Context, a identity.User) (GatewaySettingsDirectory, error) {
@@ -461,6 +462,7 @@ func (s *Service) SaveGatewaySettings(ctx context.Context, a identity.User, in G
 		g.Instructions = strings.TrimSpace(in.Instructions)
 		g.MaxAutomaticRetries = in.MaxAutomaticRetries
 		g.AllowWalletTopup = in.AllowWalletTopup
+		g.AllowWalletTopupWithdrawal = in.AllowWalletTopupWithdrawal
 		g.LogoID = in.LogoID
 		g.ShippingMethodIDs = append([]string{}, in.ShippingMethodIDs...)
 		g.Values = values

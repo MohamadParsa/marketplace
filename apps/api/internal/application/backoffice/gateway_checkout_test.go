@@ -261,11 +261,14 @@ func TestVerifiedGatewayFundsSurviveSalesSuspension(t *testing.T) {
 
 func TestStandaloneGatewayWalletCharge(t *testing.T) {
 	for _, provider := range []string{"zibal", "zarinpal"} {
-		t.Run(provider, func(t *testing.T) { checkStandaloneGatewayWalletCharge(t, provider) })
+		t.Run(provider, func(t *testing.T) {
+			t.Run("purchase-only", func(t *testing.T) { checkStandaloneGatewayWalletCharge(t, provider, false) })
+			t.Run("withdrawable", func(t *testing.T) { checkStandaloneGatewayWalletCharge(t, provider, true) })
+		})
 	}
 }
 
-func checkStandaloneGatewayWalletCharge(t *testing.T, provider string) {
+func checkStandaloneGatewayWalletCharge(t *testing.T, provider string, withdrawable bool) {
 	t.Helper()
 	h := newCommerceHarness(t)
 	configureGatewayKey(t, h)
@@ -288,8 +291,12 @@ func checkStandaloneGatewayWalletCharge(t *testing.T, provider string) {
 		t.Fatal("disabled gateway wallet switch admitted a payment", err)
 	}
 	draft.AllowWalletTopup = true
+	draft.AllowWalletTopupWithdrawal = withdrawable
 	raw, err = h.s.SaveGatewaySettings(ctx, h.admin, draft, h.key())
-	decodeCommerce[backoffice.GatewaySettingsView](t, raw, err)
+	draft = decodeCommerce[backoffice.GatewaySettingsView](t, raw, err).GatewaySettingsInput
+	if draft.AllowWalletTopupWithdrawal != withdrawable {
+		t.Fatal("gateway withdrawal setting was not saved")
+	}
 	view, err := h.s.ReadWallet(ctx, h.buyer)
 	if err != nil || len(view.OnlineTopupMethods) != 1 || view.OnlineTopupMethods[0].ID != input.MethodID {
 		t.Fatal("wallet offers wrong gateways", err)
@@ -314,6 +321,9 @@ func checkStandaloneGatewayWalletCharge(t *testing.T, provider string) {
 	if got := h.wallet(t, h.buyer); got.BalanceToman != "0" || got.GatewayTopups[0].Status != "failed" {
 		t.Fatal("declined wallet attempt was credited")
 	}
+	draft.AllowWalletTopupWithdrawal = !withdrawable
+	raw, err = h.s.SaveGatewaySettings(ctx, h.admin, draft, h.key())
+	decodeCommerce[backoffice.GatewaySettingsView](t, raw, err)
 	f.sessions[0].paid = true
 	for i := 0; i < 2; i++ {
 		result, e := h.s.CompleteGatewayPayment(ctx, provider, a.AttemptID, f.sessions[0].token)
@@ -322,8 +332,20 @@ func checkStandaloneGatewayWalletCharge(t *testing.T, provider string) {
 		}
 	}
 	got := h.wallet(t, h.buyer)
-	if got.BalanceToman != "1200" || got.WithdrawableToman != "0" || len(got.Entries) != 1 || got.GatewayTopups[0].Status != "paid" {
-		t.Fatal("verified sandbox wallet credit not isolated or exactly once", got)
+	wantWithdrawable := "0"
+	if withdrawable {
+		wantWithdrawable = "1200"
+	}
+	if got.BalanceToman != "1200" || got.WithdrawableToman != wantWithdrawable || len(got.Entries) != 1 || got.GatewayTopups[0].Status != "paid" {
+		t.Fatal("verified wallet charge did not honor the original setting exactly once", got)
+	}
+	withdrawal := backoffice.RefundInput{AmountToman: "1200", Instructions: "برداشت آزمایشی"}
+	_, err = h.s.RequestRefund(ctx, h.buyer, withdrawal, h.key())
+	if withdrawable && err != nil {
+		t.Fatal("wallet charge could not be withdrawn", err)
+	}
+	if !withdrawable && err != backoffice.ErrWithdrawalUnavailable {
+		t.Fatal("purchase-only wallet charge was not blocked from withdrawal", err)
 	}
 	other := h.wallet(t, h.other)
 	if other.BalanceToman != "0" || len(other.GatewayTopups) != 0 {
