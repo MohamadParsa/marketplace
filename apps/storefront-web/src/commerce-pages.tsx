@@ -390,8 +390,84 @@ function RequireLogin({ children }: { children: ReactNode }) {
     </section>
   );
 }
+type PendingGatewayPayment = {
+  purchase_id: string;
+  order_number: string;
+  attempt_id: string;
+  gateway_name: string;
+  amount_toman: string;
+  expires_at: string;
+};
+
+async function startGatewayPayment(token: string, purchaseID: string, attemptID: string, key: string) {
+  const result = await call<{payment_status: string; redirect_url?: string}>(
+    "/storefront/checkout/purchases/" + encodeURIComponent(purchaseID) + "/gateway-payment",
+    token, { attempt_id: attemptID }, undefined, key,
+  );
+  if (result.redirect_url) {
+    const link = document.createElement("a");
+    link.href = result.redirect_url;
+    link.referrerPolicy = "origin";
+    document.body.append(link);
+    link.click();
+    link.remove();
+  }
+  return result;
+}
+
+function PendingGatewayPayments({token}: {token: string}) {
+  const [rows, setRows] = useState<PendingGatewayPayment[]>([]);
+  const [clock, setClock] = useState(Date.now);
+  const action = useAction();
+  const access = usePurchaseAccess();
+  const load = useCallback(async () => {
+    const next = await call<PendingGatewayPayment[]>("/storefront/checkout/pending-payments", token);
+    setRows(next);
+    setClock(Date.now());
+  }, [token]);
+  useEffect(() => {
+    void load().catch(() => {});
+    const timer = window.setInterval(() => setClock(Date.now()), 15000);
+    window.addEventListener("pageshow", loadVisiblePayments);
+    function loadVisiblePayments() { void load().catch(() => {}); }
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pageshow", loadVisiblePayments);
+    };
+  }, [load]);
+  const pending = rows.filter(row => Date.parse(row.expires_at) > clock);
+  if (!pending.length && !action.error && !action.notice) return null;
+  return <section className="buy-panel" aria-label="پرداخت‌های نیمه‌تمام">
+    <h2>پرداخت‌های نیمه‌تمام</h2>
+    <Feedback action={action} />
+    {pending.map(row => <div className="buy-row" key={row.purchase_id}>
+      <div>
+        <a href={"/account/orders/" + row.order_number}>سفارش {persianDigits(row.order_number)}</a>
+        <p>{row.gateway_name} · {money(row.amount_toman)} · مهلت تا {new Date(row.expires_at).toLocaleTimeString("fa-IR", {hour: "2-digit", minute: "2-digit"})}</p>
+      </div>
+      <button className="buy-primary" disabled={action.busy || access?.allowed === false} onClick={() =>
+        void action.run(async key => {
+          try {
+            const result = await startGatewayPayment(token, row.purchase_id, row.attempt_id, key);
+            if (result.redirect_url) return;
+            if (result.payment_status === "paid") {
+              navigate("/account/orders/" + row.order_number);
+              return;
+            }
+            await load();
+            action.setNotice("اتصال به درگاه کامل نشد. پرداخت در انتظار است.");
+          } catch (error) {
+            await load().catch(() => {});
+            throw error;
+          }
+        }, "gateway:" + row.purchase_id + ":" + row.attempt_id)
+      }>پرداخت مجدد</button>
+    </div>)}
+  </section>;
+}
+
 export function CartPage() {
-  const { cart, cartError, refreshCart, mutate } = useCommerce(),
+  const { cart, cartError, refreshCart, mutate, token } = useCommerce(),
     action = useAction();
   useEffect(() => {
     void refreshCart().catch(() => {});
@@ -428,6 +504,7 @@ export function CartPage() {
   };
   return (
     <CommerceShell title="سبد خرید" checkPurchaseAccess>
+      {token && <PendingGatewayPayments key={token} token={token} />}
       <BusyRegion busy={action.busy}>
         <div className="buy-layout">
           <section>
@@ -1370,6 +1447,13 @@ function CheckoutForm() {
                                 shippingFailure(error);
                                 throw error;
                               });
+                              if (result.gateway_payment && result.status === "awaiting-confirmation") {
+                                const payment = await startGatewayPayment(token, result.id, result.gateway_attempt_id ?? "", key).catch(() => null);
+                                if (payment?.redirect_url) return;
+                                void refreshCart().catch(() => {});
+                                navigate("/account/orders/" + result.number + (payment?.payment_status === "paid" ? "" : "?payment=pending"));
+                                return;
+                              }
                               await refreshCart();
                               navigate("/account/orders/" + result.number);
                             }, "accept:" + quote.id)
@@ -1652,7 +1736,12 @@ function OrderContent({ id }: { id?: string }) {
                               دقیقه
                             </p>
                           )}
-                          {p.quote.payment_method.id &&
+                          {p.gateway_payment ? (
+                            <p className="buy-note">
+                              {p.payment_stage === "pending" && Date.parse(p.quote.reserved_until) > clock ?
+                                <a className="buy-secondary" href="/cart">پرداخت مجدد از سبد خرید</a> : "مهلت این پرداخت پایان یافته است."}
+                            </p>
+                          ) : p.quote.payment_method.id &&
                           p.quote.payment_method.kind !== "wallet" &&
                           (p.quote.contract_version !== 2 ||
                             p.shortfall_toman !== "0") ? (
@@ -1667,11 +1756,11 @@ function OrderContent({ id }: { id?: string }) {
                               شارژ مستقل کیف پول
                             </a>
                           )}
-                          <p className="buy-note">
+                          {!p.gateway_payment && <p className="buy-note">
                             پس از تأمین اعتبار، منتظر تأیید مستقل تیم بمانید.
                             ثبت رسید یا داشتن اعتبار، پرداخت سفارش محسوب
                             نمی‌شود.
-                          </p>
+                          </p>}
                         </>
                       )}
                       {p.confirmed_at && <CustomerRequests id={p.id} token={token} onChanged={load}/>}

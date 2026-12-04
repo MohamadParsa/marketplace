@@ -105,7 +105,7 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
       <TextField label={field.label} select={field.kind === "select"} type={secret ? "password" : "text"} fullWidth size="small" value={value} error={!!fields[path]} disabled={credential && !directory?.credentials_writable} autoComplete={credential ? "new-password" : "off"} helperText={fields[path] || (credential ? (configured ? "مقدار ذخیره شده است؛ برای حفظ آن این فیلد را خالی بگذارید. " : "") + field.helper : field.helper)} inputProps={{ readOnly: field.read_only, dir: credential || field.kind === "url" || field.kind === "decimal" ? "ltr" : undefined, inputMode: field.kind === "decimal" ? "decimal" : field.format === "positive-integer" ? "numeric" : undefined, maxLength: field.max_length || 2048 }} onChange={e => {
         if (credential) { patch({ credentials: { ...draft.credentials, [field.key]: e.target.value }, clear_credentials: draft.clear_credentials.filter(k => k !== field.key) }); return; }
         const values = { ...draft.values, [field.key]: e.target.value };
-        if (field.key === "environment") values.base_url = e.target.value === "production" ? "https://payment.zarinpal.com/pg/v4/payment" : "https://sandbox.zarinpal.com/pg/v4/payment";
+        if (field.key === "environment" && provider?.id === "zarinpal") values.base_url = e.target.value === "production" ? "https://payment.zarinpal.com/pg/v4/payment" : "https://sandbox.zarinpal.com/pg/v4/payment";
         if (field.kind === "decimal") values[field.key] = digits(e.target.value).replace(/٫/g, ".");
         patch({ values });
       }}>{field.options?.map(option => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}</TextField>
@@ -115,7 +115,7 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
   }
   return <section className="panel payment-gateway-settings" aria-label="تنظیمات درگاه‌های آنلاین" aria-busy={loading || busy}>
     <div className="page-toolbar"><div><h2>درگاه‌های بانکی و آنلاین</h2><p>تنظیمات همه درگاه‌های پشتیبانی‌شده همیشه در این بخش نمایش داده می‌شود.</p></div></div>
-    <Alert severity="info">در این مرحله فقط تنظیمات ذخیره می‌شود؛ اتصال زرین‌پال و اجرای پرداخت بعد از بررسی فرم پیاده‌سازی می‌شود.</Alert>
+    <Alert severity="info">درگاه‌های فعال و دارای اطلاعات اتصال در روش فروش نقدی استفاده می‌شوند.</Alert>
     {!draft && error && <Alert severity="error">{error}</Alert>}{notice && <Alert severity="success">{notice}</Alert>}
     {loading && !directory && <p role="status">دریافت تنظیمات درگاه‌ها…</p>}
     <Button disabled={loading || busy} onClick={() => void load()}>به‌روزرسانی درگاه‌ها</Button>
@@ -136,7 +136,7 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
       <DialogTitle>{draft ? "تنظیمات درگاه «" + draft.name + "»" : "تنظیمات درگاه"}</DialogTitle>
       <DialogContent>{draft && provider && <>
         {error && <Alert severity="error">{error}</Alert>}
-        <Alert severity="info">این درگاه هنوز برای مشتری فعال نمی‌شود؛ تغییر محیط یا ذخیره شناسه هیچ تراکنشی ایجاد نمی‌کند.</Alert>
+        <Alert severity="info">محیط پرداخت و اطلاعات پذیرنده را پیش از فعال‌سازی بررسی کنید.</Alert>
         <div className="gateway-settings-fieldset">
           <EditorTabs label="بخش‌های تنظیمات درگاه" value={tab} onChange={setTab} disabled={busy} panels={[
             { id: "general", label: "تنظیمات عمومی", content: <fieldset disabled={busy || !directory?.can_write} className="gateway-settings-fieldset"><div className="gateway-settings-grid">
@@ -148,7 +148,7 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
               <div className="gateway-settings-wide"><div className="gateway-switches">
                 <FormControlLabel control={<Switch checked={draft.active} onChange={event => patch({ active: event.target.checked })} />} label="فعال بودن درگاه در تنظیمات" />
                 <FormControlLabel control={<Switch checked={draft.allow_wallet_topup} onChange={event => patch({ allow_wallet_topup: event.target.checked })} />} label="امکان شارژ کیف پول" />
-              </div><p className="gateway-field-help">فعال‌سازی و اجازه شارژ مستقل کیف پول پس از پیاده‌سازی اتصال در پرداخت مشتری اعمال می‌شود.</p></div>
+              </div><p className="gateway-field-help">تنظیم شارژ مستقل کیف پول جدا از پرداخت سفارش است.</p></div>
               <div className="gateway-settings-wide"><FormControlLabel control={<Checkbox checked={draft.all_categories} onChange={e => patch({ all_categories: e.target.checked })} />} label="همه دسته‌ها به جز موارد مستثنا" /></div>
               {!draft.all_categories && <MultiChoiceField label="دسته‌های مجاز" value={draft.allowed_categories} options={categories} onChange={v => patch({ allowed_categories: v })} />}
               <MultiChoiceField label="دسته‌های مستثنا" value={draft.excluded_categories} options={categories} onChange={v => patch({ excluded_categories: v })} />

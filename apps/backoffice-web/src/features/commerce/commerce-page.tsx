@@ -48,6 +48,7 @@ import type {
   AdminView,
   Deposit,
   Purchase,
+  PaymentAttempt,
   Settings,
   Method,
   Refund,
@@ -97,6 +98,74 @@ async function request<T>(
   }
   return r.json();
 }
+function GatewayAttemptHistory({ purchase, attempt, token }: {purchase: Purchase; attempt: PaymentAttempt; token: string}) {
+  type Trace = {at: string; stage: string; curl: string; response?: string; http_status?: number};
+  const [dialog, setDialog] = useState<{rows?: Trace[]; error?: string} | null>(null);
+  const [copyStatus, setCopyStatus] = useState("");
+  const gateway = attempt.gateway;
+  if (!gateway) return null;
+  const show = async () => {
+    setDialog({});
+    setCopyStatus("");
+    try {
+      const rows = await request<Trace[]>("/backoffice/commerce/orders/" + encodeURIComponent(purchase.id) + "/gateway-attempts/" + encodeURIComponent(attempt.id), token);
+      setDialog(current => current ? {rows} : current);
+    } catch (error) {
+      setDialog(current => current ? {error: (error as Error).message} : current);
+    }
+  };
+  const labels: Record<string, string> = { request: "درخواست پرداخت", redirect: "هدایت به درگاه", verify: "تأیید پرداخت", inquiry: "استعلام پرداخت" };
+  const fields = [
+    ["شناسه پرداخت", attempt.id],
+    ["زمان ثبت", new Date(attempt.created_at).toLocaleString("fa-IR")],
+    ["درگاه", gateway.provider_name + " · " + attempt.method_name],
+    ["شماره سفارش", gateway.order_number],
+    ["توکن درخواست", gateway.request_token],
+    ["توکن پاسخ", gateway.response_token],
+    ["شماره مرجع", gateway.reference],
+    ["پیام درگاه", gateway.message],
+    ["علت بسته‌شدن تلاش", gateway.closed_reason],
+    ["خطای تلاش", attempt.failure_code],
+  ];
+  const copy = async () => {
+    if (!dialog?.rows?.length) return;
+    const metadata = fields.map(([name, value]) => name + " " + (value || "—")).join("\n");
+    const calls = dialog.rows.map(row => [labels[row.stage] ?? row.stage, row.curl, row.response].filter(Boolean).join("\n"));
+    try {
+      await navigator.clipboard.writeText([metadata, ...calls].join("\n\n"));
+      setCopyStatus("جزئیات کپی شد.");
+    } catch {
+      setCopyStatus("کپی انجام نشد. متن را از همین پنجره انتخاب کنید.");
+    }
+  };
+  return <>
+    <dl>{fields.map(([name, value]) => <div key={name}>
+      <dt>{name}</dt><dd><bdi>{value || "—"}</bdi></dd>
+    </div>)}</dl>
+    <Button size="small" variant="outlined" onClick={() => void show()}>درخواست‌ها و پاسخ‌های درگاه</Button>
+    <Dialog open={dialog !== null} onClose={() => setDialog(null)} fullWidth maxWidth="md">
+      <DialogTitle>جزئیات ارتباط با {gateway.provider_name}</DialogTitle>
+      <DialogContent dividers>
+        {dialog?.error && <Alert severity="error">{dialog.error}</Alert>}
+        {!dialog?.error && !dialog?.rows && <p role="status">دریافت اطلاعات…</p>}
+        {dialog?.rows?.length === 0 && <p>هنوز فراخوانی ثبت نشده است.</p>}
+        {dialog?.rows?.map((row, i) => <section key={row.at + row.stage + i}>
+          <h3>{labels[row.stage] ?? row.stage}</h3>
+          <p>{new Date(row.at).toLocaleString("fa-IR")}{row.http_status ? " · HTTP " + row.http_status : ""}</p>
+          <pre dir="ltr" style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{row.curl}</pre>
+          {row.response ? <pre dir="ltr" style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{row.response}</pre> :
+            <p>{row.stage === "redirect" ? "ادامه در مرورگر مشتری انجام می‌شود." : "پاسخ قابل خواندن ثبت نشد."}</p>}
+        </section>)}
+      </DialogContent>
+      <DialogActions>
+        <span role="status">{copyStatus}</span>
+        <Button onClick={() => void copy()} disabled={!dialog?.rows?.length}>کپی جزئیات</Button>
+        <Button onClick={() => setDialog(null)}>بستن</Button>
+      </DialogActions>
+    </Dialog>
+  </>;
+}
+
 function Receipt({ id, token }: { id: string; token: string }) {
   const [url, setURL] = useState(""),
     [error, setError] = useState("");
@@ -698,10 +767,13 @@ export function PurchaseReview({
       {!!p.payment_attempts?.length && (
         <section className="commerce-order-box" aria-label="سابقه تلاش‌های پرداخت">
           <h3>سابقه تلاش‌های پرداخت</h3>
-          {p.payment_attempts.map((attempt,index) => <div key={attempt.id} className="commerce-order-heading">
-            <span>تلاش {(index+1).toLocaleString("fa-IR")} · {attempt.purpose === "wallet-funding" ? "تأمین وجه کیف پول" : "پرداخت سفارش"} · {attempt.method_name}</span>
-            <span>{money(attempt.amount_toman)} · {label(attempt.status)}</span>
-          </div>)}
+          {p.payment_attempts.map((attempt,index) => <article key={attempt.id}>
+            <div className="commerce-order-heading">
+              <span>تلاش {(index+1).toLocaleString("fa-IR")} · {attempt.purpose === "wallet-funding" ? "تأمین وجه کیف پول" : "پرداخت سفارش"} · {attempt.method_name}</span>
+              <span>{money(attempt.amount_toman)} · {label(attempt.status)}</span>
+            </div>
+            {attempt.gateway && <GatewayAttemptHistory purchase={p} attempt={attempt} token={token} />}
+          </article>)}
           <small>تأیید تأمین وجه فقط کیف پول را شارژ می‌کند؛ پرداخت سفارش با مصرف جداگانه قطعی می‌شود.</small>
         </section>
       )}

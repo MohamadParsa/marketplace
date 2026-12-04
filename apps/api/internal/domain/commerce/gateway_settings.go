@@ -2,7 +2,7 @@ package commerce
 
 // GatewaySettings is private configuration. It is deliberately separate from
 // PaymentMethod, which is included in customer responses and order snapshots.
-// These drafts cannot initiate a payment until a provider adapter is implemented.
+// Orders retain the encrypted connection used to create each payment session.
 type GatewaySettings struct {
 	Active               bool              `json:"active"`
 	ID                   string            `json:"id"`

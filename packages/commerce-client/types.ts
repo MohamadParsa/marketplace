@@ -247,6 +247,8 @@ export interface Purchase {
   wallet_consumed_toman?: string;
   payment_stage?: string;
   payment_attempts?: PaymentAttempt[];
+  gateway_payment?: boolean;
+  gateway_attempt_id?: string;
   fulfillment_status?: string;
   discount_funding?: {
     platform_toman: string;
@@ -406,6 +408,7 @@ export const statuses: Record<string, string> = {
   "awaiting-supply": "در انتظار تأمین",
   unpaid: "پرداخت نشده",
   paid: "پرداخت شده",
+  "paid-credit": "واریز به اعتبار کیف پول",
   "returned-to-wallet": "برگشت به کیف پول",
   pending: "در انتظار بررسی",
   approved: "تأیید و شارژ شد",
@@ -436,7 +439,8 @@ export function money(value: string) {
 
 export interface PaymentAttempt {
   id: string;
-  purpose: "order-payment" | "wallet-funding";
+  purpose: "order-payment" | "wallet-funding" | "gateway-payment";
+  gateway?: { provider: string; provider_name: string; order_number: string; request_token: string; response_token?: string; reference?: string; message?: string; closed_reason?: string };
   method_name: string;
   amount_toman: string;
   status: string;

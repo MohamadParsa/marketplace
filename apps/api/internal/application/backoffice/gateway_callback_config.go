@@ -9,9 +9,9 @@ import (
 
 var ErrGatewayCallbackUnavailable = errors.New("gateway_callback_not_configured")
 
-// The route belongs to the application, never to administrator-entered gateway
-// settings. This step defines the URL; no callback HTTP handler exists yet.
+// Callback routes belong to the storefront and are derived from its configured origin.
 const ZarinpalCallbackPath = "/storefront/payments/zarinpal/callback"
+const ZibalCallbackPath = "/storefront/payments/zibal/callback"
 
 func (s *Service) ConfigureGatewayCallbackBase(base string, allowLocalHTTP bool) error {
 	base = strings.TrimRight(strings.TrimSpace(base), "/")
@@ -29,7 +29,13 @@ func (s *Service) GatewayCallbackURL(provider string) (string, error) {
 }
 
 func buildGatewayCallbackURL(provider, base string, allowLocalHTTP bool) (string, error) {
-	if provider != "zarinpal" {
+	var path string
+	switch provider {
+	case "zarinpal":
+		path = ZarinpalCallbackPath
+	case "zibal":
+		path = ZibalCallbackPath
+	default:
 		return "", ErrInvalid
 	}
 	if base == "" {
@@ -46,6 +52,6 @@ func buildGatewayCallbackURL(provider, base string, allowLocalHTTP bool) (string
 	if u.Scheme != "https" && !(allowLocalHTTP && loopback && u.Scheme == "http") {
 		return "", ErrGatewayCallbackUnavailable
 	}
-	u.Path = ZarinpalCallbackPath
+	u.Path = path
 	return u.String(), nil
 }

@@ -126,6 +126,9 @@ func (s *Service) ReadCommerceAdmin(ctx context.Context, a identity.User) (Comme
 				view.ShortfallToman = ""
 				view.CreditSources = nil
 			}
+			if v.Permissions[CommerceDepositsRead] {
+				addGatewayPaymentDetails(c, p, &view)
+			}
 			entry := AdminPurchaseView{PurchaseView: view, UserID: p.UserID, CustomerName: n, CustomerPhone: phone}
 			if q := findQuote(c, p.QuoteID); q != nil {
 				if q.Discount != nil && allowsAction(a, CouponsRead) {
@@ -261,9 +264,22 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 		recordPurchaseEvent(p, a, "order.reconfirmation-required", now)
 		return purchaseView(c, *p), nil
 	}
-	eligible := q.Total == 0 || q.PaymentMethod.ID == "" && q.ContractVersion == 2 && q.Credit != nil && q.Total == q.Credit.Requested
+	eligible := q.Total == 0 || q.ContractVersion == 2 && q.Credit != nil && q.Total == q.Credit.Requested && (q.PaymentMethod.ID == "" || q.PaymentMethod.Kind == gatewayMethodKind)
+	if q.PaymentMethod.Kind == gatewayMethodKind && gatewayFunds(q) > 0 {
+		verified := false
+		for _, attempt := range c.PaymentAttempts {
+			if attempt.QuoteID == q.ID && attempt.Gateway != nil && attempt.Gateway.VerifiedAt != nil && attempt.Status == "paid-credit" && attempt.Amount == gatewayFunds(q) {
+				verified = true
+				break
+			}
+		}
+		if !verified {
+			return nil, ErrInvalidMethod
+		}
+		eligible = salesPaymentStillAllowed(*w, *q)
+	}
 	for _, m := range c.Settings.Methods {
-		if m.ID == q.PaymentMethod.ID && methodEligible(*w, m, q.Lines, q.Total) && salesPaymentStillAllowed(*w, *q) {
+		if q.PaymentMethod.Kind != gatewayMethodKind && m.ID == q.PaymentMethod.ID && methodEligible(*w, m, q.Lines, q.Total) && salesPaymentStillAllowed(*w, *q) {
 			eligible = true
 		}
 	}
@@ -443,6 +459,7 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 		p.Status = "cancelled"
 		if p.ConfirmedAt == nil {
 			updateOrderPayment(c, p.QuoteID, "failed", "staff_cancelled", now)
+			closeGatewayAttempts(c, p.ID, "", "staff_cancelled", now)
 		}
 		p.CancelledAt = &now
 		p.Reason = in.Reason

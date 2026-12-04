@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+	"slices"
 	"strings"
 	"time"
 )
@@ -13,6 +14,30 @@ const SalesRead = "commerce.sales.read"
 const SalesWrite = "commerce.sales.write"
 
 func salesSettings(w Workspace) *commerce.SalesSettings {
+	base := baseSalesSettings(w)
+	gateways := gatewayPaymentMethods(w)
+	if len(gateways) == 0 {
+		return base
+	}
+	result := *base
+	result.Methods = append([]commerce.SalesMethod{}, base.Methods...)
+	for i := range result.Methods {
+		if result.Methods[i].ID != "cash" {
+			continue
+		}
+		m := &result.Methods[i]
+		m.PaymentMethodIDs = append([]string{}, m.PaymentMethodIDs...)
+		for _, g := range gateways {
+			if !slices.Contains(m.PaymentMethodIDs, g.ID) {
+				m.PaymentMethodIDs = append(m.PaymentMethodIDs, g.ID)
+			}
+		}
+		return &result
+	}
+	return base
+}
+
+func baseSalesSettings(w Workspace) *commerce.SalesSettings {
 	if w.Sales != nil {
 		return w.Sales
 	}
@@ -48,7 +73,7 @@ func (s *Service) ReadSales(ctx context.Context, a identity.User) (SalesDirector
 	}
 	actor, _ := currentActor(w, a)
 	out := SalesDirectory{SalesSettings: *salesSettings(w), CanWrite: allowsAction(actor, SalesWrite)}
-	for _, m := range commerceState(&w).Settings.Methods {
+	for _, m := range checkoutPaymentMethods(w) {
 		if m.Kind != "wallet" {
 			out.PaymentMethods = append(out.PaymentMethods, methodInput(m))
 		}
@@ -60,7 +85,7 @@ func validateSales(w Workspace, in commerce.SalesSettings) error {
 		return ErrInvalid
 	}
 	ids, paid := map[string]bool{}, map[string]bool{}
-	settings := commerceState(&w).Settings
+	methods := checkoutPaymentMethods(w)
 	for _, m := range in.Methods {
 		if m.ID == "" || len(m.ID) > 64 || strings.TrimSpace(m.ID) != m.ID || ids[m.ID] || strings.TrimSpace(m.Name) == "" || !textBound(m.Name, 100) || m.MarkupBPS < 0 || m.MarkupBPS > 10000 || len(m.PaymentMethodIDs) > 100 {
 			return ErrInvalid
@@ -71,8 +96,8 @@ func validateSales(w Workspace, in commerce.SalesSettings) error {
 				return ErrInvalid
 			}
 			valid := false
-			for _, pm := range settings.Methods {
-				valid = valid || (pm.ID == p && pm.Kind != "wallet")
+			for _, pm := range methods {
+				valid = valid || (pm.ID == p && pm.Kind != "wallet" && (pm.Kind != gatewayMethodKind || m.ID == "cash"))
 			}
 			if !valid {
 				return ErrInvalid
@@ -235,7 +260,7 @@ func (s *Service) SalesPrices(ctx context.Context, product, variant, offer strin
 			}
 			payments := w.SalesPayments
 			if w.Commerce != nil {
-				payments = w.Commerce.Settings.Methods
+				payments = checkoutPaymentMethods(w)
 			}
 			if payments == nil {
 				payments = commerce.DefaultSettings().Methods
@@ -281,11 +306,11 @@ func publicSalesSettings(w Workspace) *commerce.SalesSettings {
 	if w.Commerce == nil && w.Sales != nil {
 		return source
 	}
-	settings := commerceState(&w).Settings
+	methods := checkoutPaymentMethods(w)
 	for _, m := range source.Methods {
 		ids := []string{}
 		for _, id := range m.PaymentMethodIDs {
-			for _, p := range settings.Methods {
+			for _, p := range methods {
 				if p.ID == id && p.Active && p.Kind != "wallet" {
 					ids = append(ids, id)
 				}

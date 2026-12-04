@@ -66,7 +66,7 @@ func TestGatewayOAuthCredentialsWithoutMerchantPreserveOpaqueSecretAndIndependen
 	}
 	for _, p := range backoffice.GatewayProviders() {
 		for _, f := range p.Fields {
-			if f.Key == "merchant_id" && f.RequiredForActivation {
+			if p.ID == "zarinpal" && f.Key == "merchant_id" && f.RequiredForActivation {
 				t.Fatal("merchant ID still universally required")
 			}
 			if f.Key == "password" || f.Key == "description" || f.Key == "callback_url" {

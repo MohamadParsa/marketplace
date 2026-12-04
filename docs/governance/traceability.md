@@ -1,5 +1,7 @@
 # ردیابی قابلیت تا پذیرش
 
+DOM-PAYMENTS-001 → [FEAT-SF-PAY-GATEWAY-CHECKOUT-001 و پذیرش AC01 تا AC04](../delivery/gateway-checkout-2026-12-04.md) → [آزمون یکپارچهٔ درگاه](../../apps/api/internal/application/backoffice/gateway_checkout_test.go).
+
 [هویت](../domains/identity/README.md) → [API-NOTIFICATIONS-SMS-001، آداپتر OTP و آزمون با پاسخ ساختگی](../architecture/contracts/sms-ir-rest.md) → [Q-025، آزمون تحویل OTP و تصمیم‌های اعلان تراکنشی](../product/open-questions.md#q-025). قواعد اعلان‌های تراکنشی در [حوزه اطلاع‌رسانی](../domains/notifications/README.md) ثبت‌اند.
 
 DOM-SELLER-OFFER-CONTROLS-001-R01..R10، DOM-CATALOG-001-R22..R25 و PROD-ROLES-001-R12 → [بسته #187..196 و نگاشت F01..F14](../delivery/seller-review-2026-11-29/README.md) → [پذیرش ۹قابلیت](../delivery/seller-review-2026-11-29/task-index.json) → [BDD طراحی](../bdd/features/experiences/seller-review-planning.feature). فقط برنامه‌ریزی؛ هیچ تست محصول تازه، اصلاح کد یا تکمیل اجرایی ادعا نشده است.

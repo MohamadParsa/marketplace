@@ -55,7 +55,7 @@ type GatewayProvider struct {
 }
 
 func GatewayProviders() []GatewayProvider {
-	return []GatewayProvider{{ID: "zarinpal", Name: "زرین‌پال", ExecutionReady: false,
+	return []GatewayProvider{{ID: "zarinpal", Name: "زرین‌پال", ExecutionReady: true,
 		Sections: []GatewaySection{
 			{ID: "api", Label: "احراز هویت API زرین‌پال", Description: "راه‌اندازی حساب پذیرنده پیش از فعال‌سازی و توسط ادمین انجام می‌شود، نه در اولین پرداخت مشتری. در مرحله اتصال، دریافت کد و تأیید حساب در همین بخش اضافه می‌شود؛ فعلاً فقط مشخصات ذخیره می‌شوند. کد یک‌بارمصرف در تنظیمات ذخیره نمی‌شود."},
 			{ID: "payment", Label: "تنظیمات پرداخت", Description: "تنظیمات پرداخت V4؛ شناسه پذیرنده در این فرم اختیاری است و به‌عنوان credential مشترک همه درگاه‌ها الزام نمی‌شود."},
@@ -71,6 +71,14 @@ func GatewayProviders() []GatewayProvider {
 			{Key: "base_url", Label: "آدرس پایه سرویس پرداخت", Kind: "url", Section: "payment", Default: "https://sandbox.zarinpal.com/pg/v4/payment", MaxLength: 2048, Helper: "برای request.json و verify.json؛ با آدرس API حساب فرق دارد و باید متناسب با محیط پرداخت باشد."},
 			{Key: "currency", Label: "واحد مبلغ ارسالی به درگاه", Kind: "select", Section: "payment", Default: string(commerce.SiteCurrency), Options: []GatewayOption{{string(commerce.CurrencyToman), "تومان (IRT)"}, {string(commerce.CurrencyRial), "ریال (IRR)"}}, Helper: "واحد پیش‌فرض سایت تومان است؛ واحد ارسالی به این درگاه را انتخاب کنید."},
 			{Key: "auto_verify", Label: "آغاز تأیید تراکنش نزد بانک", Kind: "select", Section: "advanced", Default: "false", Options: []GatewayOption{{"false", "با verify سرور چریوا پس از callback (پیش‌فرض)"}, {"true", "خودکار توسط زرین‌پال"}}, Helper: "در حالت پیش‌فرض، verify چریوا تأیید نزد بانک را آغاز می‌کند. حالت خودکار فقط آغاز این کار را به زرین‌پال می‌سپارد؛ نتیجه در چریوا همچنان باید سروری بررسی و یک‌بار ثبت شود."},
+		}}, {ID: "zibal", Name: "زیبال", ExecutionReady: true,
+		Sections: []GatewaySection{{ID: "payment", Label: "اتصال به زیبال", Description: "پرداخت نقدی و تأیید سمت سرور. محیط آزمایشی از شناسه عمومی زیبال استفاده می‌کند.", Expanded: false}},
+		Fields: []GatewayField{
+			{Key: "merchant_id", Label: "کد مرچنت زیبال", Kind: "credential", Section: "payment", MaxLength: 80, RequiredForActivation: true, Format: "zibal-merchant", Helper: "برای پرداخت واقعی لازم است؛ رمزنگاری‌شده ذخیره می‌شود."},
+			{Key: "api_token", Label: "توکن API زیبال", Kind: "secret", Section: "payment", MaxLength: 4096, Helper: "برای سرویس‌های مدیریتی حساب. API پرداخت با کد مرچنت احراز هویت می‌شود."},
+			{Key: "environment", Label: "محیط پرداخت", Kind: "select", Section: "payment", Default: "sandbox", Options: []GatewayOption{{"sandbox", "آزمایشی (Sandbox)"}, {"production", "واقعی"}}},
+			{Key: "base_url", Label: "آدرس پایه سرویس پرداخت", Kind: "url", Section: "payment", Default: zibalBaseURL, ReadOnly: true},
+			{Key: "currency", Label: "واحد مبلغ ارسالی به درگاه", Kind: "select", Section: "payment", Default: string(commerce.CurrencyRial), ReadOnly: true, Options: []GatewayOption{{string(commerce.CurrencyRial), "ریال (IRR)"}}},
 		}}}
 }
 
@@ -137,7 +145,7 @@ func gatewaySettingsView(g commerce.GatewaySettings) GatewaySettingsView {
 		maxValue = commerce.Toman(g.Max)
 	}
 	provider, _ := gatewayProviderDefinition(g.Provider)
-	return GatewaySettingsView{GatewaySettingsInput: GatewaySettingsInput{ID: g.ID, Version: g.Version, Provider: g.Provider, Name: g.Name, Active: g.Active, MinToman: commerce.Toman(g.Min), MaxToman: maxValue, AllCategories: g.AllCategories, AllowedCategories: append([]string{}, g.AllowedCategories...), ExcludedCategories: append([]string{}, g.ExcludedCategories...), Instructions: g.Instructions, MaxAutomaticRetries: g.MaxAutomaticRetries, AllowWalletTopup: g.AllowWalletTopup, Values: gatewayNonCredentialValues(provider, g.Values)}, ConfiguredCredentials: append([]string{}, g.CredentialNames...)}
+	return GatewaySettingsView{GatewaySettingsInput: GatewaySettingsInput{ID: g.ID, Version: g.Version, Provider: g.Provider, Name: g.Name, Active: g.Active, MinToman: commerce.Toman(g.Min), MaxToman: maxValue, AllCategories: g.AllCategories, AllowedCategories: append([]string{}, g.AllowedCategories...), ExcludedCategories: append([]string{}, g.ExcludedCategories...), Instructions: g.Instructions, MaxAutomaticRetries: g.MaxAutomaticRetries, AllowWalletTopup: g.AllowWalletTopup, Values: gatewayNonCredentialValues(provider, g.Values)}, ConfiguredCredentials: append([]string{}, g.CredentialNames...), ExecutionReady: false}
 }
 func (s *Service) ReadGatewaySettings(ctx context.Context, a identity.User) (GatewaySettingsDirectory, error) {
 	w, err := s.repository.Snapshot(ctx)
@@ -150,7 +158,9 @@ func (s *Service) ReadGatewaySettings(ctx context.Context, a identity.User) (Gat
 	canWrite := requireCommerceAdmin(w, a, CommercePaymentWrite) == nil
 	out := GatewaySettingsDirectory{Providers: GatewayProviders(), Items: []GatewaySettingsView{}, CanWrite: canWrite, CredentialsWritable: canWrite && s.gatewayCipher != nil}
 	for _, g := range commerceState(&w).GatewaySettings {
-		out.Items = append(out.Items, gatewaySettingsView(g))
+		item := gatewaySettingsView(g)
+		item.ExecutionReady = s.gatewayAvailable(w, g.Provider)
+		out.Items = append(out.Items, item)
 	}
 	for _, p := range out.Providers {
 		found := false
@@ -214,6 +224,7 @@ func (s *Service) sealGatewayCredentials(g *commerce.GatewaySettings, values map
 }
 
 var merchantUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+var zibalMerchant = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,80}$`)
 var gatewayPositiveID = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 
 func gatewayNonCredentialValues(provider GatewayProvider, stored map[string]string) map[string]string {
@@ -266,6 +277,10 @@ func validateGatewayCredentials(provider GatewayProvider, in GatewaySettingsInpu
 				fields["credentials."+k] = "شناسه پذیرنده باید UUID با ۳۶ نویسه باشد."
 			}
 			v = strings.ToLower(v)
+		case "zibal-merchant":
+			if !zibalMerchant.MatchString(v) {
+				fields["credentials."+k] = "کد مرچنت زیبال معتبر نیست."
+			}
 		case "positive-integer":
 			v = normalizeDigits(v)
 			if !gatewayPositiveID.MatchString(v) {
@@ -304,6 +319,19 @@ func validateGatewayValues(provider GatewayProvider, in GatewaySettingsInput) (m
 			continue
 		}
 		values[k] = strings.TrimSpace(v)
+	}
+	if provider.ID == "zibal" {
+		if values["environment"] != "production" && values["environment"] != "sandbox" {
+			fields["values.environment"] = "محیط درگاه معتبر نیست."
+		}
+		if strings.TrimRight(values["base_url"], "/") != zibalBaseURL {
+			fields["values.base_url"] = "آدرس رسمی زیبال معتبر نیست."
+		}
+		if values["currency"] != string(commerce.CurrencyRial) {
+			fields["values.currency"] = "زیبال مبلغ را به ریال دریافت می‌کند."
+		}
+		values["base_url"] = zibalBaseURL
+		return values, fields
 	}
 	base := "https://sandbox.zarinpal.com/pg/v4/payment"
 	if values["environment"] == "production" {
@@ -430,6 +458,8 @@ func (s *Service) SaveGatewaySettings(ctx context.Context, a identity.User, in G
 			c.GatewaySettings[index] = g
 		}
 		commerceAudit(w, id, a, "gateway.settings.save", g.ID, "", now)
-		return gatewaySettingsView(g), nil
+		view := gatewaySettingsView(g)
+		view.ExecutionReady = s.gatewayAvailable(*w, g.Provider)
+		return view, nil
 	})
 }

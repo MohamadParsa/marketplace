@@ -1,0 +1,451 @@
+package backoffice
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+)
+
+const gatewayLease = 25 * time.Second
+
+type PendingGatewayPayment struct {
+	PurchaseID  string    `json:"purchase_id"`
+	OrderNumber string    `json:"order_number"`
+	AttemptID   string    `json:"attempt_id"`
+	GatewayName string    `json:"gateway_name"`
+	AmountToman string    `json:"amount_toman"`
+	ExpiresAt   time.Time `json:"expires_at"`
+}
+
+type GatewayStartInput struct {
+	AttemptID string `json:"attempt_id"`
+}
+type GatewayStartResult struct {
+	AttemptID     string `json:"attempt_id,omitempty"`
+	PaymentStatus string `json:"payment_status"`
+	RedirectURL   string `json:"redirect_url,omitempty"`
+}
+
+func gatewayFunds(q *commerce.Quote) commerce.Amount {
+	amount := q.Total
+	if q.Credit != nil {
+		amount -= q.Credit.Requested
+	}
+	return amount
+}
+
+func currentGatewayAttempt(c *commerce.State, quote string) *commerce.PaymentAttempt {
+	for i := len(c.PaymentAttempts) - 1; i >= 0; i-- {
+		a := &c.PaymentAttempts[i]
+		if a.QuoteID == quote && a.Gateway != nil {
+			return a
+		}
+	}
+	return nil
+}
+
+func gatewayAttempt(c *commerce.State, id string) *commerce.PaymentAttempt {
+	for i := range c.PaymentAttempts {
+		a := &c.PaymentAttempts[i]
+		if a.ID == id && a.Gateway != nil {
+			return a
+		}
+	}
+	return nil
+}
+
+func gatewayPendingQuote(c *commerce.State, p *commerce.Purchase, now time.Time) *commerce.Quote {
+	if p == nil || p.Status != "awaiting-confirmation" {
+		return nil
+	}
+	q := findQuote(c, p.QuoteID)
+	if q == nil || q.Status != "reserved" || !now.Before(q.ReservedUntil) || q.PaymentMethod.Kind != gatewayMethodKind || gatewayFunds(q) <= 0 {
+		return nil
+	}
+	return q
+}
+
+func (s *Service) PendingGatewayPayments(ctx context.Context, actor identity.User) ([]PendingGatewayPayment, error) {
+	w, err := s.repository.Snapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err = customerActor(w, actor); err != nil {
+		return nil, err
+	}
+	out := []PendingGatewayPayment{}
+	c := commerceState(&w)
+	now := s.clock.Now()
+	for i := len(c.Purchases) - 1; i >= 0; i-- {
+		p := &c.Purchases[i]
+		if p.UserID != actor.ID {
+			continue
+		}
+		q := gatewayPendingQuote(c, p, now)
+		if q == nil || !s.gatewayAvailable(w, q.PaymentMethod.GatewayProvider) {
+			continue
+		}
+		row := PendingGatewayPayment{PurchaseID: p.ID, OrderNumber: strconv.FormatInt(p.Number, 10), GatewayName: q.PaymentMethod.Name, AmountToman: commerce.Toman(gatewayFunds(q)), ExpiresAt: q.ReservedUntil}
+		if a := currentGatewayAttempt(c, q.ID); a != nil {
+			row.AttemptID = a.ID
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+func closeGatewayAttempts(c *commerce.State, purchase, except, reason string, now time.Time) {
+	for i := range c.PaymentAttempts {
+		a := &c.PaymentAttempts[i]
+		if a.PurchaseID == purchase && a.ID != except && a.Gateway != nil && a.Status == "pending" {
+			a.Status = "cancelled"
+			a.Gateway.ClosedReason = reason
+			if a.FailureCode == "" {
+				a.FailureCode = reason
+			}
+			a.UpdatedAt = now
+		}
+	}
+}
+
+func (s *Service) makeGatewayAttempt(w *Workspace, p *commerce.Purchase, q *commerce.Quote, id string, now time.Time) (commerce.PaymentAttempt, error) {
+	g, _ := configuredGateway(*w, q.PaymentMethod.GatewayProvider)
+	connection, err := s.paymentConnection(g)
+	if err != nil {
+		return commerce.PaymentAttempt{}, err
+	}
+	amount := gatewayFunds(q)
+	sent, err := commerce.GatewayAmount(amount, connection.Currency)
+	if err != nil {
+		return commerce.PaymentAttempt{}, ErrInvalidMethod
+	}
+	if connection.Provider == "zibal" && (sent < 1000 || sent > 4_000_000_000) {
+		return commerce.PaymentAttempt{}, ErrInvalidMethod
+	}
+	callback, err := s.GatewayCallbackURL(g.Provider)
+	if err != nil {
+		return commerce.PaymentAttempt{}, err
+	}
+	description, err := GatewayTransactionDescription("order-payment", strconv.FormatInt(p.Number, 10))
+	if err != nil {
+		return commerce.PaymentAttempt{}, err
+	}
+	query := url.Values{"attempt": {id}}
+	// ZarinPal limits the merchant order reference to 40 characters. The full ID still correlates the callback.
+	requestToken := hashToken("gateway-attempt:" + id)[:40]
+	gateway := &commerce.GatewayAttempt{Provider: g.Provider, RequestToken: requestToken, ProviderAmount: sent,
+		CallbackURL: callback + "?" + query.Encode(), Description: description, Connection: g}
+	return commerce.PaymentAttempt{ID: id, SourceID: id, PurchaseID: p.ID, QuoteID: q.ID, Purpose: "gateway-payment", MethodName: q.PaymentMethod.Name,
+		Amount: amount, Status: "pending", CreatedAt: now, UpdatedAt: now, Gateway: gateway}, nil
+}
+
+func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, purchaseID string, in GatewayStartInput, key string) (GatewayStartResult, error) {
+	ctx = s.observeContext(ctx)
+	// Recover a verified provider payment before replacing the current attempt.
+	if in.AttemptID != "" {
+		w, err := s.repository.Snapshot(ctx)
+		if err != nil {
+			return GatewayStartResult{}, err
+		}
+		if err = customerActor(w, actor); err != nil {
+			return GatewayStartResult{}, err
+		}
+		c := commerceState(&w)
+		p := findPurchase(c, purchaseID)
+		if p == nil || p.UserID != actor.ID {
+			return GatewayStartResult{}, ErrNotFound
+		}
+		if a := currentGatewayAttempt(c, p.QuoteID); a != nil && a.ID == in.AttemptID && a.Gateway.ResponseToken != "" && a.Status == "pending" {
+			if _, err = s.CompleteGatewayPayment(ctx, a.Gateway.Provider, a.ID, a.Gateway.ResponseToken); err != nil {
+				return GatewayStartResult{}, err
+			}
+		}
+	}
+	result, err := s.mutateCommerce(ctx, "gateway-start:"+actor.ID, key, struct {
+		PurchaseID string
+		Input      GatewayStartInput
+	}{purchaseID, in}, func(w Workspace) error { return customerActor(w, actor) }, func(w *Workspace, id string, now time.Time) (any, error) {
+		c := commerceState(w)
+		p := findPurchase(c, purchaseID)
+		if p == nil || p.UserID != actor.ID {
+			return nil, ErrNotFound
+		}
+		if p.Status == "confirmed" {
+			return GatewayStartResult{PaymentStatus: "paid"}, nil
+		}
+		q := gatewayPendingQuote(c, p, now)
+		if q == nil || !s.gatewayAvailable(*w, q.PaymentMethod.GatewayProvider) {
+			return nil, ErrInvalidMethod
+		}
+		if err := requirePurchaseAccess(*w, actor.ID); err != nil {
+			return nil, err
+		}
+		previous := currentGatewayAttempt(c, q.ID)
+		if previous != nil {
+			if previous.ID != in.AttemptID || gatewayBusy(previous.Gateway.StartedAt, !previous.Gateway.RequestFinished, now) ||
+				gatewayBusy(previous.Gateway.VerifyStartedAt, true, now) {
+				return nil, ErrConflict
+			}
+		} else if in.AttemptID != "" {
+			return nil, ErrConflict
+		}
+		a, err := s.makeGatewayAttempt(w, p, q, id, now)
+		if err != nil {
+			return nil, err
+		}
+		closeGatewayAttempts(c, p.ID, "", "replaced_by_retry", now)
+		c.PaymentAttempts = append(c.PaymentAttempts, a)
+		return GatewayStartResult{AttemptID: a.ID, PaymentStatus: "pending"}, nil
+	})
+	if err != nil {
+		return GatewayStartResult{}, err
+	}
+	var out GatewayStartResult
+	if err = json.Unmarshal(result, &out); err != nil || out.AttemptID == "" {
+		return out, err
+	}
+	return s.requestGatewaySession(ctx, actor, out)
+}
+
+func gatewayBusy(start *time.Time, incomplete bool, now time.Time) bool {
+	return incomplete && start != nil && now.Before(start.Add(gatewayLease))
+}
+
+func (s *Service) checkoutHTTP() *http.Client {
+	if s.gatewayHTTP != nil {
+		return s.gatewayHTTP
+	}
+	return gatewayClient
+}
+
+func appendGatewayCall(a *commerce.GatewayAttempt, call commerce.GatewayCall) {
+	next := call.Followup
+	call.Followup = nil
+	a.Calls = append(a.Calls, call)
+	if next != nil {
+		a.Calls = append(a.Calls, *next)
+	}
+	// Preserve the request/redirect and the latest diagnostics for a repeatedly delivered callback.
+	if len(a.Calls) > 32 {
+		a.Calls = append(a.Calls[:2], a.Calls[len(a.Calls)-30:]...)
+	}
+}
+
+func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User, out GatewayStartResult) (GatewayStartResult, error) {
+	var claim *commerce.GatewayAttempt
+	err := s.repository.Update(ctx, func(w *Workspace) error {
+		c := commerceState(w)
+		a := gatewayAttempt(c, out.AttemptID)
+		if a == nil {
+			return ErrNotFound
+		}
+		p := findPurchase(c, a.PurchaseID)
+		if p == nil || p.UserID != actor.ID {
+			return ErrNotFound
+		}
+		if p.Status == "confirmed" {
+			out.PaymentStatus = "paid"
+			return nil
+		}
+		if a.Status != "pending" || gatewayPendingQuote(c, p, s.clock.Now()) == nil {
+			return nil
+		}
+		g := a.Gateway
+		if g.ResponseToken != "" {
+			conn, e := s.paymentConnection(g.Connection)
+			if e != nil {
+				return e
+			}
+			out.RedirectURL = gatewayAdapters[g.Provider].redirect(conn, g.ResponseToken)
+			return nil
+		}
+		if g.StartedAt == nil && !g.RequestFinished {
+			now := s.clock.Now()
+			g.StartedAt = &now
+			copy := *g
+			claim = &copy
+		}
+		return nil
+	})
+	if err != nil || claim == nil {
+		return out, err
+	}
+	conn, err := s.paymentConnection(claim.Connection)
+	if err != nil {
+		return out, err
+	}
+	requestCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
+	defer cancel()
+	adapter := gatewayAdapters[claim.Provider]
+	token, call, remoteErr := adapter.request(requestCtx, s.checkoutHTTP(), conn, claim)
+	writeCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+	defer stop()
+	err = s.repository.Update(writeCtx, func(w *Workspace) error {
+		c := commerceState(w)
+		a := gatewayAttempt(c, out.AttemptID)
+		if a == nil {
+			return ErrNotFound
+		}
+		now := s.clock.Now()
+		appendGatewayCall(a.Gateway, call)
+		a.Gateway.RequestFinished = true
+		if remoteErr != nil {
+			a.FailureCode = remoteErr.Error()
+			a.UpdatedAt = now
+			return nil
+		}
+		for _, other := range c.PaymentAttempts {
+			if other.ID != a.ID && other.Gateway != nil && other.Gateway.Provider == claim.Provider && other.Gateway.ResponseToken == token {
+				a.FailureCode = "gateway_duplicate_session"
+				a.Gateway.StartedAt = nil
+				return nil
+			}
+		}
+		a.Gateway.ResponseToken = token
+		a.UpdatedAt = now
+		p := findPurchase(c, a.PurchaseID)
+		if p != nil && p.Status == "confirmed" {
+			out.PaymentStatus = "paid"
+			return nil
+		}
+		if a.Status == "pending" && gatewayPendingQuote(c, p, now) != nil {
+			out.RedirectURL = adapter.redirect(conn, token)
+			redirect := gatewayCall("redirect", http.MethodGet, out.RedirectURL, nil)
+			u, _ := url.Parse(claim.CallbackURL)
+			redirect.Curl += " --header " + shellArgument("Referer: "+u.Scheme+"://"+u.Host+"/")
+			appendGatewayCall(a.Gateway, redirect)
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, token string) (string, error) {
+	var claim *commerce.GatewayAttempt
+	var number string
+	err := s.repository.Update(ctx, func(w *Workspace) error {
+		c := commerceState(w)
+		a := gatewayAttempt(c, id)
+		if a == nil || token == "" || a.Gateway.ResponseToken != token || a.Gateway.Provider != provider {
+			return ErrNotFound
+		}
+		p := findPurchase(c, a.PurchaseID)
+		if p == nil {
+			return ErrNotFound
+		}
+		number = strconv.FormatInt(p.Number, 10)
+		g := a.Gateway
+		now := s.clock.Now()
+		if g.VerifiedAt == nil && !gatewayBusy(g.VerifyStartedAt, true, now) {
+			g.VerifyStartedAt = &now
+			copy := *g
+			claim = &copy
+		}
+		return nil
+	})
+	if err != nil || claim == nil {
+		return number, err
+	}
+	conn, err := s.paymentConnection(claim.Connection)
+	if err != nil {
+		return number, err
+	}
+	verifyCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer stop()
+	var calls []commerce.GatewayCall
+	var reference string
+	adapter := gatewayAdapters[provider]
+	for i := 0; i <= min(conn.VerifyRetries, 10); i++ {
+		ref, call, e := adapter.verify(verifyCtx, s.checkoutHTTP(), conn, claim)
+		calls = append(calls, call)
+		reference, err = ref, e
+		if !errors.Is(err, errGatewayTransport) || verifyCtx.Err() != nil {
+			break
+		}
+	}
+	verifyErr := err
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	err = s.repository.Update(writeCtx, func(w *Workspace) error {
+		c := commerceState(w)
+		a := gatewayAttempt(c, id)
+		if a == nil {
+			return ErrNotFound
+		}
+		g := a.Gateway
+		now := s.clock.Now()
+		for _, call := range calls {
+			appendGatewayCall(g, call)
+		}
+		g.VerifyStartedAt = nil
+		if g.VerifiedAt != nil {
+			return nil
+		}
+		a.UpdatedAt = now
+		if verifyErr != nil {
+			if a.Status == "pending" {
+				a.FailureCode = verifyErr.Error()
+			}
+			return nil
+		}
+		return finishGatewayPayment(w, a, reference, now)
+	})
+	return number, err
+}
+
+func finishGatewayPayment(w *Workspace, a *commerce.PaymentAttempt, reference string, now time.Time) error {
+	c := commerceState(w)
+	p := findPurchase(c, a.PurchaseID)
+	if p == nil {
+		return ErrNotFound
+	}
+	g := a.Gateway
+	g.Reference = reference
+	g.VerifiedAt = &now
+	a.FailureCode = ""
+	source := "gateway:" + g.Provider + ":" + g.Connection.Values["environment"] + ":" + g.ResponseToken
+	lotID := a.ID + ":credit"
+	if err := appendWallet(c, lotID, p.UserID, source, "gateway-credit", a.Amount, now); err != nil {
+		return err
+	}
+	if g.Connection.Values["environment"] == "sandbox" {
+		f := false
+		c.CreditLots[len(c.CreditLots)-1].Withdrawable = &f
+	}
+	a.Status = "paid-credit"
+	q := gatewayPendingQuote(c, p, now)
+	if q == nil || q.ID != a.QuoteID || q.ContractVersion != 2 || q.Credit == nil || q.Credit.Status != "held" ||
+		q.Total-q.Credit.Requested-creditSum(q.Credit.Funding) != a.Amount {
+		return nil
+	}
+	if err := requirePurchaseAccess(*w, p.UserID); err != nil {
+		releaseQuote(w, q, now)
+		q.Status = "invalidated"
+		p.Status = "requires-reconfirmation"
+		p.Reason = "وجه در کیف پول ثبت شد. شرایط فروش سفارش نیاز به بررسی دوباره دارد."
+		p.Version++
+		closeGatewayAttempts(c, p.ID, a.ID, "payment_credited", now)
+		recordPurchaseEvent(p, identity.User{}, "order.reconfirmation-required", now)
+		return nil
+	}
+	q.Credit.Funding = append(q.Credit.Funding, commerce.CreditAllocation{LotID: lotID, Amount: a.Amount})
+	before := messageEventIDs(*w)
+	if _, err := finalizePurchase(w, identity.User{}, PurchaseAdminInput{ID: p.ID, Version: p.Version}, a.ID+":paid", now); err != nil {
+		return err
+	}
+	if p.Status == "confirmed" {
+		a.Status = "paid"
+		closeGatewayAttempts(c, p.ID, a.ID, "order_paid", now)
+	} else {
+		closeGatewayAttempts(c, p.ID, a.ID, "payment_credited", now)
+	}
+	enqueueCommerceMessages(w, before, now)
+	return nil
+}
