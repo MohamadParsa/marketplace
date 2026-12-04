@@ -2,6 +2,7 @@ package httptransport
 
 import (
 	"net/http"
+	"net/url"
 
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 
@@ -57,6 +58,24 @@ func (h *CommerceHandler) StartGatewayPayment(w http.ResponseWriter, r *http.Req
 	}
 	in.RequestHost = r.Host
 	data, err := h.service.StartGatewayPayment(r.Context(), a, r.PathValue("id"), in, r.Header.Get("Idempotency-Key"))
+	h.gatewayStartResponse(w, r, data, err)
+}
+
+func (h *CommerceHandler) StartWalletGatewayPayment(w http.ResponseWriter, r *http.Request) {
+	actor, ok := h.actor(w, r, identity.SurfaceCustomer)
+	if !ok {
+		return
+	}
+	var in backoffice.WalletGatewayStartInput
+	if !commerceBody(w, r, &in) {
+		return
+	}
+	in.RequestHost = r.Host
+	data, err := h.service.StartWalletGatewayPayment(r.Context(), actor, in, r.Header.Get("Idempotency-Key"))
+	h.gatewayStartResponse(w, r, data, err)
+}
+
+func (h *CommerceHandler) gatewayStartResponse(w http.ResponseWriter, r *http.Request, data backoffice.GatewayStartResult, err error) {
 	if err == nil && data.RedirectURL != "" {
 		http.SetCookie(w, h.paymentSessionCookie(r, bearer(r.Header.Get("Authorization")), commerce.ReservationMinutes*60))
 	}
@@ -80,8 +99,8 @@ func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request
 		http.Redirect(w, r, "/cart?payment=pending", http.StatusSeeOther)
 		return
 	}
-	number, err := h.service.CompleteGatewayPayment(r.Context(), provider, query.Get("attempt"), query.Get(tokenKey))
-	if number == "" {
+	target, err := h.service.CompleteGatewayPayment(r.Context(), provider, query.Get("attempt"), query.Get(tokenKey))
+	if target.OrderNumber == "" && target.WalletAttemptID == "" {
 		http.Redirect(w, r, "/cart?payment=pending", http.StatusSeeOther)
 		return
 	}
@@ -89,7 +108,12 @@ func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		result = "verification-error"
 	}
-	http.Redirect(w, r, "/account/orders/"+number+"?payment="+result, http.StatusSeeOther)
+	if target.WalletAttemptID != "" {
+		query := url.Values{"payment": {result}, "attempt": {target.WalletAttemptID}}
+		http.Redirect(w, r, "/wallet?"+query.Encode(), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/account/orders/"+target.OrderNumber+"?payment="+result, http.StatusSeeOther)
 }
 
 func (h *CommerceHandler) GatewayDiagnostics(w http.ResponseWriter, r *http.Request) {

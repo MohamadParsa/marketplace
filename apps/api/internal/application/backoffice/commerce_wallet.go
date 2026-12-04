@@ -54,18 +54,20 @@ type RefundView struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 type WalletView struct {
-	WithdrawableToman string               `json:"withdrawable_toman"`
-	PurchaseOnlyToman string               `json:"purchase_only_toman"`
-	Credits           []CreditLotView      `json:"credits"`
-	BalanceToman      string               `json:"balance_toman"`
-	HeldToman         string               `json:"held_toman"`
-	AvailableToman    string               `json:"available_toman"`
-	Entries           []WalletEntryView    `json:"entries"`
-	Deposits          []DepositView        `json:"deposits"`
-	Refunds           []RefundView         `json:"refunds"`
-	Methods           []PaymentMethodInput `json:"funding_methods"`
-	Destination       commerce.Destination `json:"destination"`
-	Currency          string               `json:"currency"`
+	OnlineTopupMethods []PaymentMethodInput `json:"online_topup_methods"`
+	GatewayTopups      []WalletGatewayTopup `json:"gateway_topups"`
+	WithdrawableToman  string               `json:"withdrawable_toman"`
+	PurchaseOnlyToman  string               `json:"purchase_only_toman"`
+	Credits            []CreditLotView      `json:"credits"`
+	BalanceToman       string               `json:"balance_toman"`
+	HeldToman          string               `json:"held_toman"`
+	AvailableToman     string               `json:"available_toman"`
+	Entries            []WalletEntryView    `json:"entries"`
+	Deposits           []DepositView        `json:"deposits"`
+	Refunds            []RefundView         `json:"refunds"`
+	Methods            []PaymentMethodInput `json:"funding_methods"`
+	Destination        commerce.Destination `json:"destination"`
+	Currency           string               `json:"currency"`
 }
 type RefundInput struct {
 	AmountToman  string `json:"amount_toman"`
@@ -73,7 +75,7 @@ type RefundInput struct {
 }
 
 func depositView(d commerce.Deposit) DepositView {
-	return DepositView{ID: d.ID, PurchaseID: d.PurchaseID, MethodID: d.Method.ID, MethodName: d.Method.Name, AmountToman: commerce.Toman(d.Amount), Date: d.Date, Reference: d.Reference, Status: d.Status, Version: d.Version, ReceiptID: d.ReceiptID, Destination: d.Destination, Instructions: d.Method.Instructions, Reason: d.Reason, CreatedAt: d.CreatedAt}
+	return DepositView{ID: d.ID, PurchaseID: d.PurchaseID, MethodID: d.Method.ID, MethodName: paymentMethodName(d.Method), AmountToman: commerce.Toman(d.Amount), Date: d.Date, Reference: d.Reference, Status: d.Status, Version: d.Version, ReceiptID: d.ReceiptID, Destination: d.Destination, Instructions: d.Method.Instructions, Reason: d.Reason, CreatedAt: d.CreatedAt}
 }
 func refundView(r commerce.RefundRequest) RefundView {
 	return RefundView{PurchaseID: r.PurchaseID, RequestID: r.RequestID, ID: r.ID, AmountToman: commerce.Toman(r.Amount), Instructions: r.Instructions, Status: r.Status, Version: r.Version, Reference: r.Reference, Date: r.Date, Reason: r.Reason, CreatedAt: r.CreatedAt}
@@ -97,7 +99,7 @@ func walletView(c *commerce.State, user string) WalletView {
 		}
 	}
 	for _, m := range c.Settings.Methods {
-		if m.Active && m.Kind != "wallet" {
+		if m.Active && m.Kind != "wallet" && len(m.ShippingMethodIDs) == 0 {
 			v.Methods = append(v.Methods, methodInput(m))
 		}
 	}
@@ -121,7 +123,10 @@ func (s *Service) ReadWallet(ctx context.Context, a identity.User) (WalletView, 
 	if e = ensureCreditState(c, a.ID, s.clock.Now()); e != nil {
 		return WalletView{}, e
 	}
-	return walletView(c, a.ID), nil
+	v := walletView(c, a.ID)
+	v.OnlineTopupMethods = s.onlineWalletMethods(w)
+	v.GatewayTopups = walletGatewayTopups(c, a.ID)
+	return v, nil
 }
 func normalizeReference(s string) (string, error) {
 	s = strings.ToUpper(normalizeDigits(s))
@@ -175,7 +180,7 @@ func (s *Service) CreateDeposit(ctx context.Context, a identity.User, in Deposit
 				found = true
 			}
 		}
-		if !found {
+		if !found || (in.PurchaseID == "" && len(method.ShippingMethodIDs) > 0) {
 			return nil, ErrInvalidMethod
 		}
 		destination := c.Settings.Destination

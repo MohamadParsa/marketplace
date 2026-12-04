@@ -400,19 +400,31 @@ type PendingGatewayPayment = {
   expires_at: string;
 };
 
+function PaymentMethodName({method}: {method:Method}) {
+  const logo = method.logo_url ?? "/payment-logos/" + (method.id.startsWith("gateway:") ? method.id.slice("gateway:".length) : method.kind);
+  return <span className="buy-payment-method-name">
+    <img src={apiBase + logo} alt="" width={28} height={28} />
+    <b>{method.name}</b>
+  </span>;
+}
+
+type GatewayStartResponse = {payment_status: string; redirect_url?: string};
+
+function openPaymentGateway(url: string) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.referrerPolicy = "origin";
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
 async function startGatewayPayment(token: string, purchaseID: string, attemptID: string, key: string) {
-  const result = await call<{payment_status: string; redirect_url?: string}>(
+  const result = await call<GatewayStartResponse>(
     "/storefront/checkout/purchases/" + encodeURIComponent(purchaseID) + "/gateway-payment",
     token, { attempt_id: attemptID }, undefined, key,
   );
-  if (result.redirect_url) {
-    const link = document.createElement("a");
-    link.href = result.redirect_url;
-    link.referrerPolicy = "origin";
-    document.body.append(link);
-    link.click();
-    link.remove();
-  }
+  if (result.redirect_url) openPaymentGateway(result.redirect_url);
   return result;
 }
 
@@ -1329,8 +1341,7 @@ function CheckoutForm() {
                       <h2>روش پرداخت</h2>
                       {preview.quote.funding_toman === "0" && (
                         <p className="buy-notice">
-                          مبلغی برای تأمین وجه باقی نمانده؛ انتخاب روش پرداخت
-                          لازم نیست. سفارش پس از ثبت، منتظر تأیید تیم می‌ماند.
+                          {preview.quote.total_toman === "0" ? "مبلغ قابل پرداخت صفر است." : "با تأیید نهایی، کل مبلغ از اعتبار انتخاب‌شده پرداخت می‌شود."}
                         </p>
                       )}
                       {preview.quote.funding_toman !== "0" &&
@@ -1361,7 +1372,7 @@ function CheckoutForm() {
                               }}
                             />
                             <span>
-                              <b>{m.name}</b>
+                              <PaymentMethodName method={m} />
                               {m.sales_method && m.eligible && (
                                 <small>
                                   {m.sales_method.name} · مبلغ این روش:{" "}
@@ -1379,10 +1390,8 @@ function CheckoutForm() {
                             </span>
                           </label>
                         ))}
-                      <p className="buy-note">
-                        هر واریز ابتدا کیف پول را شارژ می‌کند. تیم پس از بررسی
-                        واریز، اعتبار و رزرو، سفارش را جداگانه تأیید می‌کند.
-                      </p>
+                      {preview.methods.some(m=>m.id===method && m.kind!=="online-gateway") &&
+                        <p className="buy-note">تأیید پرداخت دستی پس از بررسی رسید واریز انجام می‌شود.</p>}
                       <button
                         className="buy-primary"
                         disabled={
@@ -2024,7 +2033,7 @@ export function DepositForm({
             onChange={setMethod}
             options={methods
               .filter((m) => m.kind !== "wallet")
-              .map((m) => ({ value: m.id, label: m.name }))}
+              .map((m) => ({ value: m.id, label: <PaymentMethodName method={m} /> }))}
           />
           {chosen?.kind === "card-transfer" && (
             <div className="buy-destination">
@@ -2085,13 +2094,61 @@ export function WalletPage() {
     </CommerceShell>
   );
 }
+function OnlineWalletTopup({methods, token, onRefresh}: {methods:Method[];token:string;onRefresh:()=>Promise<void>}) {
+  const action = useAction();
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("");
+  const selected = methods.length === 1 ? methods[0] : methods.find(item => item.id === method);
+  const number = Number(amount);
+  const valid = /^\d+$/.test(amount) && Number.isSafeInteger(number) && number > 0;
+  const allowed = (item:Method) => valid && number >= Number(item.min_toman) && (!item.max_toman || number <= Number(item.max_toman));
+  return <BusyRegion busy={action.busy}>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (!selected || !allowed(selected)) return;
+      const input = {method_id:selected.id, amount_toman:amount};
+      void action.run(async key => {
+        const result = await call<GatewayStartResponse>("/storefront/wallet/gateway-payments", token, input, undefined, key);
+        if (result.redirect_url) { openPaymentGateway(result.redirect_url); return; }
+        await onRefresh();
+        if (result.payment_status === "paid") action.setNotice("کیف پول شارژ شد.");
+        else action.setError("اتصال به درگاه تکمیل نشد. دوباره تلاش کنید.");
+      }, JSON.stringify(input));
+    }}>
+      <fieldset disabled={action.busy}>
+        <label className="buy-field">
+          <span>مبلغ شارژ (تومان)</span>
+          <input required inputMode="numeric" value={amount} onChange={event => setAmount(digits(event.target.value).replace(/[,،٬\s]/g,""))} />
+        </label>
+        <fieldset>
+          <legend>درگاه پرداخت</legend>
+          {methods.map(item => <label key={item.id} className="buy-choice">
+            <input type="radio" name="wallet_gateway" checked={selected?.id === item.id}
+              onChange={() => setMethod(item.id)} disabled={valid && !allowed(item)} />
+            <span>
+              <PaymentMethodName method={item}/>
+              {valid && !allowed(item) && <small>این مبلغ در محدودهٔ مجاز درگاه نیست.</small>}
+            </span>
+          </label>)}
+        </fieldset>
+        <Feedback action={action} />
+        <button className="buy-primary" disabled={!selected || !allowed(selected)}>رفتن به درگاه</button>
+      </fieldset>
+    </form>
+  </BusyRegion>;
+}
+
 function WalletContent() {
   const purchaseAccess = usePurchaseAccess();
   const { token } = useCommerce(),
     action = useAction(),
     [wallet, setWallet] = useState<Wallet | null>(null),
     [topup, setTopup] = useState(false),
+    [manualDeposit, setManualDeposit] = useState(false),
     [refund, setRefund] = useState(false);
+  const onlineMethods = wallet?.online_topup_methods ?? [];
+  const attempt = new URLSearchParams(location.search).get("attempt");
+  const returnedTopup = wallet?.gateway_topups?.find(item => item.id === attempt);
   const load = useCallback(
     async () => setWallet(await call<Wallet>("/storefront/wallet", token)),
     [token],
@@ -2120,6 +2177,11 @@ function WalletContent() {
           <LoadingPlaceholder label="دریافت کیف پول" />
         ) : (
           <>
+            {returnedTopup && <p className={returnedTopup.status === "paid" ? "buy-notice" : "buy-alert"} role="status">
+              {returnedTopup.status === "paid" ? "کیف پول به مبلغ " + money(returnedTopup.amount_toman) + " شارژ شد." :
+                returnedTopup.status === "failed" ? "پرداخت شارژ کیف پول ناموفق بود." :
+                returnedTopup.status === "gateway-error" ? "در تأیید پرداخت شارژ کیف پول خطا رخ داد." : "نتیجهٔ شارژ کیف پول در انتظار تأیید است."}
+            </p>}
             <div className="buy-wallet-card">
               <span>اعتبار قابل استفاده</span>
               <strong>{money(wallet.available_toman)}</strong>
@@ -2138,10 +2200,11 @@ function WalletContent() {
                 <a className="buy-secondary" href="/wallet?view=transactions">مشاهده تراکنش‌ها</a>
                 <button
                   onClick={() => setTopup(true)}
-                  disabled={!wallet.funding_methods.length || purchaseAccess?.allowed === false}
+                  disabled={!onlineMethods.length || purchaseAccess?.allowed === false}
                 >
                   شارژ کیف پول
                 </button>
+                {wallet.funding_methods.length > 0 && <button className="buy-secondary" onClick={() => setManualDeposit(true)} disabled={purchaseAccess?.allowed === false}>ثبت رسید واریز</button>}
                 <button onClick={() => setRefund(true)}>
                   درخواست بازپرداخت
                 </button>
@@ -2215,12 +2278,17 @@ function WalletContent() {
               )}
             </section>
             {topup && purchaseAccess?.allowed !== false && (
-              <Modal title="شارژ کیف پول" onClose={() => setTopup(false)}>
+              <Modal title="شارژ آنلاین کیف پول" onClose={() => setTopup(false)}>
+                <OnlineWalletTopup methods={onlineMethods} token={token} onRefresh={load} />
+              </Modal>
+            )}
+            {manualDeposit && purchaseAccess?.allowed !== false && (
+              <Modal title="ثبت رسید واریز" onClose={() => setManualDeposit(false)}>
                 <DepositForm
                   methods={wallet.funding_methods}
                   destination={wallet.destination}
                   onDone={async () => {
-                    setTopup(false);
+                    setManualDeposit(false);
                     await load();
                   }}
                 />

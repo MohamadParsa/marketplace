@@ -167,7 +167,7 @@ func TestGatewayCheckoutRetryCallbackAndDiagnostics(t *testing.T) {
 				f.sessions[0].mismatch = false
 			}
 			for range 2 {
-				if number, e := h.s.CompleteGatewayPayment(ctx, provider, first.AttemptID, f.sessions[0].token); e != nil || number != p.Number {
+				if number, e := h.s.CompleteGatewayPayment(ctx, provider, first.AttemptID, f.sessions[0].token); e != nil || number.OrderNumber != p.Number {
 					t.Fatal("verified callback", number, e)
 				}
 			}
@@ -256,6 +256,82 @@ func TestVerifiedGatewayFundsSurviveSalesSuspension(t *testing.T) {
 	if err != nil || len(w.Commerce.Entries) != 1 || w.Commerce.PaymentAttempts[0].Status != "paid-credit" ||
 		w.Commerce.Purchases[0].Status != "requires-reconfirmation" || w.Offers[0].Reserved != 0 || w.Offers[0].Stock != 5 {
 		t.Fatal("suspension lost captured funds or changed stock", err)
+	}
+}
+
+func TestStandaloneGatewayWalletCharge(t *testing.T) {
+	for _, provider := range []string{"zibal", "zarinpal"} {
+		t.Run(provider, func(t *testing.T) { checkStandaloneGatewayWalletCharge(t, provider) })
+	}
+}
+
+func checkStandaloneGatewayWalletCharge(t *testing.T, provider string) {
+	t.Helper()
+	h := newCommerceHarness(t)
+	configureGatewayKey(t, h)
+	ctx := context.Background()
+	if err := h.s.ConfigureGatewayCallbackBase("http://localhost:5197", true); err != nil {
+		t.Fatal(err)
+	}
+	f := &gatewayFixture{t: t, provider: provider}
+	backoffice.SetGatewayHTTPForTest(h.s, &http.Client{Transport: f})
+	draft := backoffice.GatewaySettingsInput{Provider: provider, Name: "درگاه آزمون", MinToman: "100", MaxToman: "5000", Active: true, AllCategories: true}
+	expectedAmount := int64(12000)
+	if provider == "zarinpal" {
+		draft.Credentials = map[string]string{"merchant_id": gatewayTestMerchant}
+		expectedAmount = 1200
+	}
+	raw, err := h.s.SaveGatewaySettings(ctx, h.admin, draft, h.key())
+	draft = decodeCommerce[backoffice.GatewaySettingsView](t, raw, err).GatewaySettingsInput
+	input := backoffice.WalletGatewayStartInput{MethodID: "gateway:" + provider, AmountToman: "۱۲۰۰"}
+	if _, err = h.s.StartWalletGatewayPayment(ctx, h.buyer, input, h.key()); err != backoffice.ErrInvalidMethod {
+		t.Fatal("disabled gateway wallet switch admitted a payment", err)
+	}
+	draft.AllowWalletTopup = true
+	raw, err = h.s.SaveGatewaySettings(ctx, h.admin, draft, h.key())
+	decodeCommerce[backoffice.GatewaySettingsView](t, raw, err)
+	view, err := h.s.ReadWallet(ctx, h.buyer)
+	if err != nil || len(view.OnlineTopupMethods) != 1 || view.OnlineTopupMethods[0].ID != input.MethodID {
+		t.Fatal("wallet offers wrong gateways", err)
+	}
+	tooLarge := input
+	tooLarge.AmountToman = "5001"
+	if _, err = h.s.StartWalletGatewayPayment(ctx, h.buyer, tooLarge, h.key()); err != backoffice.ErrInvalidMethod {
+		t.Fatal("wallet accepted amount above gateway max", err)
+	}
+	key := h.key()
+	a, err := h.s.StartWalletGatewayPayment(ctx, h.buyer, input, key)
+	if err != nil || a.RedirectURL == "" || len(f.sessions) != 1 || f.sessions[0].amount != expectedAmount {
+		t.Fatal("toman conversion or wallet redirect", a, err)
+	}
+	replay, err := h.s.StartWalletGatewayPayment(ctx, h.buyer, input, key)
+	if err != nil || replay != a || len(f.sessions) != 1 {
+		t.Fatal("wallet start replay created another provider payment", replay, err)
+	}
+	if _, err = h.s.CompleteGatewayPayment(ctx, provider, a.AttemptID, f.sessions[0].token); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.wallet(t, h.buyer); got.BalanceToman != "0" || got.GatewayTopups[0].Status != "failed" {
+		t.Fatal("declined wallet attempt was credited")
+	}
+	f.sessions[0].paid = true
+	for i := 0; i < 2; i++ {
+		result, e := h.s.CompleteGatewayPayment(ctx, provider, a.AttemptID, f.sessions[0].token)
+		if e != nil || result.WalletAttemptID != a.AttemptID || result.OrderNumber != "" {
+			t.Fatal("wallet return path or verify", result, e)
+		}
+	}
+	got := h.wallet(t, h.buyer)
+	if got.BalanceToman != "1200" || got.WithdrawableToman != "0" || len(got.Entries) != 1 || got.GatewayTopups[0].Status != "paid" {
+		t.Fatal("verified sandbox wallet credit not isolated or exactly once", got)
+	}
+	other := h.wallet(t, h.other)
+	if other.BalanceToman != "0" || len(other.GatewayTopups) != 0 {
+		t.Fatal("another user observed the wallet payment")
+	}
+	state, _ := h.repo.Snapshot(ctx)
+	if len(state.Orders) != 0 || len(state.Commerce.Purchases) != 0 {
+		t.Fatal("standalone topup created an order")
 	}
 }
 

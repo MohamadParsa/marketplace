@@ -279,7 +279,7 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 		eligible = salesPaymentStillAllowed(*w, *q)
 	}
 	for _, m := range c.Settings.Methods {
-		if q.PaymentMethod.Kind != gatewayMethodKind && m.ID == q.PaymentMethod.ID && methodEligible(*w, m, q.Lines, q.Total) && salesPaymentStillAllowed(*w, *q) {
+		if q.PaymentMethod.Kind != gatewayMethodKind && m.ID == q.PaymentMethod.ID && checkoutMethodEligible(*w, m, *q) && salesPaymentStillAllowed(*w, *q) {
 			eligible = true
 		}
 	}

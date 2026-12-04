@@ -152,7 +152,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   );
   const [restoringPaymentSession, setRestoringPaymentSession] = useState(() =>
     !token && new URLSearchParams(window.location.search).has("payment") &&
-    (window.location.pathname === "/cart" || window.location.pathname.startsWith("/account/orders/")),
+    (window.location.pathname === "/cart" || window.location.pathname === "/wallet" || window.location.pathname.startsWith("/account/orders/")),
   );
   const paymentSessionRequest = useRef<Promise<string | undefined> | null>(null);
   const tokenRef = useRef(token);

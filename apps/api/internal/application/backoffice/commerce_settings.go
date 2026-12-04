@@ -25,6 +25,9 @@ const CommerceDepositsReview = "commerce.deposits.review"
 const CommerceRefundsResolve = "commerce.refunds.resolve"
 
 type PaymentMethodInput struct {
+	LogoID             string   `json:"logo_id,omitempty"`
+	LogoURL            string   `json:"logo_url,omitempty"`
+	ShippingMethodIDs  []string `json:"shipping_method_ids,omitempty"`
 	ID                 string   `json:"id"`
 	Name               string   `json:"name"`
 	Kind               string   `json:"kind"`
@@ -94,7 +97,13 @@ func methodInput(m commerce.PaymentMethod) PaymentMethodInput {
 	if m.Max > 0 {
 		max = commerce.Toman(m.Max)
 	}
-	return PaymentMethodInput{m.ID, m.Name, m.Kind, m.Active, commerce.Toman(m.Min), max, m.AllCategories, append([]string{}, m.AllowedCategories...), append([]string{}, m.ExcludedCategories...), m.Instructions}
+	fallback := m.Kind
+	if m.GatewayProvider != "" {
+		fallback = m.GatewayProvider
+	}
+	return PaymentMethodInput{ID: m.ID, Name: paymentMethodName(m), Kind: m.Kind, Active: m.Active, MinToman: commerce.Toman(m.Min), MaxToman: max,
+		AllCategories: m.AllCategories, AllowedCategories: append([]string{}, m.AllowedCategories...), ExcludedCategories: append([]string{}, m.ExcludedCategories...),
+		Instructions: m.Instructions, LogoID: m.LogoID, LogoURL: paymentLogoURL(fallback, m.LogoID), ShippingMethodIDs: append([]string{}, m.ShippingMethodIDs...)}
 }
 func settingsView(s commerce.Settings) CommerceSettingsView {
 	v := CommerceSettingsView{ShippingTiming: shippingTiming(s), Geography: append([]commerce.Province{}, s.Geography...), Version: s.Version, Methods: []PaymentMethodInput{}, Shipping: []ShippingMethodInput{}, ClosedWeekdays: s.ClosedWeekdays, Holidays: s.Holidays, Destination: s.Destination, Business: s.Business, Currency: "toman", ReservationMinutes: commerce.ReservationMinutes}
@@ -246,7 +255,14 @@ func parseMethods(w Workspace, inputs []PaymentMethodInput, d commerce.Destinati
 		if in.Active && in.Kind == "local" && strings.TrimSpace(in.Instructions) == "" {
 			return nil, ErrInvalid
 		}
-		out = append(out, commerce.PaymentMethod{ID: in.ID, Name: strings.TrimSpace(in.Name), Kind: in.Kind, Active: in.Active, Min: min, Max: max, AllCategories: in.AllCategories, AllowedCategories: in.AllowedCategories, ExcludedCategories: in.ExcludedCategories, Instructions: in.Instructions})
+		if !paymentLogoExists(w, in.LogoID) {
+			return nil, ErrInvalid
+		}
+		m := commerce.PaymentMethod{ID: in.ID, Name: strings.TrimSpace(in.Name), Kind: in.Kind, Active: in.Active, Min: min, Max: max, AllCategories: in.AllCategories,
+			AllowedCategories: in.AllowedCategories, ExcludedCategories: in.ExcludedCategories, Instructions: in.Instructions,
+			LogoID: in.LogoID, ShippingMethodIDs: in.ShippingMethodIDs}
+		m.Name = paymentMethodName(m)
+		out = append(out, m)
 	}
 	return out, nil
 }
@@ -393,6 +409,13 @@ func (s *Service) SaveCommerceSettings(ctx context.Context, a identity.User, in 
 				}
 			}
 			c.Settings.Business = b
+		}
+		if in.Payment != nil {
+			for _, m := range c.Settings.Methods {
+				if !validPaymentShippingIDs(c.Settings.Shipping, m.ShippingMethodIDs) {
+					return nil, ErrInvalid
+				}
+			}
 		}
 		c.Settings.Version++
 		commerceAudit(w, id, a, "settings.update", "settings", "", now)

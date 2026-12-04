@@ -53,6 +53,9 @@ export interface Address {
   postal_code: string;
 }
 export interface Method {
+  logo_id?: string;
+  logo_url?: string;
+  shipping_method_ids?: string[];
   total_toman?: string;
   sales_method?: { id: string; name: string; markup_bps: number };
   id: string;
@@ -325,6 +328,8 @@ export interface Wallet {
   deposits: Deposit[];
   refunds: Refund[];
   funding_methods: Method[];
+  online_topup_methods?: Method[];
+  gateway_topups?: {id:string;method_name:string;amount_toman:string;status:string;created_at:string}[];
   destination: Destination;
   currency: string;
 }

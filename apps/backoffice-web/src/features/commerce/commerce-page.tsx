@@ -3,6 +3,7 @@ import { AddressMapSettingsPanel } from "./address-map-settings-panel";
 import {IntegrationSettingsPanel} from "./integration-settings-panel";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { PaymentGatewaySettings } from "./payment-gateway-settings";
+import { PaymentLogoField } from "./payment-logo-field";
 import { normalizeTransferReference, transferReferenceError } from "../../../../../packages/commerce-client/transfer-reference";
 import { PersianDateField, PersianDatesField } from "../../../../../packages/date-controls/persian-date-field";
 import { tehranCapacityDate, persianCapacityDate, persianDigits, validISODate } from "../../../../../packages/date-controls/calendar";
@@ -1231,19 +1232,19 @@ function SettingsForm({
             label: "پرداخت و مقصد وجه",
             content: (
               <>
-                <PaymentGatewaySettings token={token} categories={categories} />
+                <PaymentGatewaySettings token={token} categories={categories} shipping={s.shipping} />
                 {section(
                   "روش‌های پرداخت و مقصد وجه",
                   <fieldset disabled={busy || !can("payment.settings.write")}>
                     <Alert severity="info">
                       تمام مبالغ تومان‌اند. سقف روی کل سفارش شامل ارسال سنجیده
                       می‌شود. استثنای یک دسته، همه زیرشاخه‌ها را پوشش می‌دهد.
-                      برای پرداخت محلی، ریشه طلای واقعی را در مستثناها انتخاب
+                      برای پرداخت در محل، ریشه طلای واقعی را در مستثناها انتخاب
                       کنید.
                     </Alert>
                     {methods.map((m, i) => (
                       <details className="commerce-setting-card" key={m.id}>
-                        <summary>{m.name}</summary>
+                        <summary><img src={base + (m.logo_url ?? "/payment-logos/" + m.kind)} alt="" width={24} height={24} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:8}} />{m.name}</summary>
                         <FormControlLabel
                           control={
                             <Switch
@@ -1307,6 +1308,14 @@ function SettingsForm({
                             patchMethod(i, { excluded_categories })
                           }
                         />
+                        <PaymentLogoField token={token} fallback={m.kind} value={m} onChange={logo => patchMethod(i,logo)} disabled={busy || !can("payment.settings.write")} />
+                        {m.kind !== "wallet" && <><Multiple
+                          caption="روش‌های ارسال مجاز"
+                          value={m.shipping_method_ids ?? []}
+                          options={s.shipping}
+                          onChange={(shipping_method_ids) => patchMethod(i,{shipping_method_ids})}
+                        />
+                        <small>خالی یعنی امکان پرداخت با همهٔ روش‌های ارسال.</small></>}
                         <Field
                           label="راهنمای پرداخت"
                           value={m.instructions}

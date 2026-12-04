@@ -67,6 +67,8 @@ type Settings struct {
 }
 type PaymentMethod struct {
 	GatewayProvider    string   `json:"gateway_provider,omitempty"`
+	LogoID             string   `json:"logo_id,omitempty"`
+	ShippingMethodIDs  []string `json:"shipping_method_ids,omitempty"`
 	ID                 string   `json:"id"`
 	Name               string   `json:"name"`
 	Kind               string   `json:"kind"`

@@ -93,6 +93,9 @@ func gatewayProviderDefinition(id string) (GatewayProvider, bool) {
 func gatewayCredentialField(f GatewayField) bool { return f.Kind == "secret" || f.Kind == "credential" }
 
 type GatewaySettingsInput struct {
+	LogoID              string            `json:"logo_id,omitempty"`
+	LogoURL             string            `json:"logo_url,omitempty"`
+	ShippingMethodIDs   []string          `json:"shipping_method_ids,omitempty"`
 	ID                  string            `json:"id"`
 	Version             int               `json:"version"`
 	Provider            string            `json:"provider"`
@@ -145,7 +148,8 @@ func gatewaySettingsView(g commerce.GatewaySettings) GatewaySettingsView {
 		maxValue = commerce.Toman(g.Max)
 	}
 	provider, _ := gatewayProviderDefinition(g.Provider)
-	return GatewaySettingsView{GatewaySettingsInput: GatewaySettingsInput{ID: g.ID, Version: g.Version, Provider: g.Provider, Name: g.Name, Active: g.Active, MinToman: commerce.Toman(g.Min), MaxToman: maxValue, AllCategories: g.AllCategories, AllowedCategories: append([]string{}, g.AllowedCategories...), ExcludedCategories: append([]string{}, g.ExcludedCategories...), Instructions: g.Instructions, MaxAutomaticRetries: g.MaxAutomaticRetries, AllowWalletTopup: g.AllowWalletTopup, Values: gatewayNonCredentialValues(provider, g.Values)}, ConfiguredCredentials: append([]string{}, g.CredentialNames...), ExecutionReady: false}
+	return GatewaySettingsView{GatewaySettingsInput: GatewaySettingsInput{ID: g.ID, Version: g.Version, Provider: g.Provider, Name: g.Name, Active: g.Active, MinToman: commerce.Toman(g.Min), MaxToman: maxValue, AllCategories: g.AllCategories, AllowedCategories: append([]string{}, g.AllowedCategories...), ExcludedCategories: append([]string{}, g.ExcludedCategories...), Instructions: g.Instructions, MaxAutomaticRetries: g.MaxAutomaticRetries, AllowWalletTopup: g.AllowWalletTopup, Values: gatewayNonCredentialValues(provider, g.Values), LogoID: g.LogoID, LogoURL: paymentLogoURL(g.Provider, g.LogoID),
+		ShippingMethodIDs: append([]string{}, g.ShippingMethodIDs...)}, ConfiguredCredentials: append([]string{}, g.CredentialNames...), ExecutionReady: false}
 }
 func (s *Service) ReadGatewaySettings(ctx context.Context, a identity.User) (GatewaySettingsDirectory, error) {
 	w, err := s.repository.Snapshot(ctx)
@@ -409,6 +413,12 @@ func (s *Service) SaveGatewaySettings(ctx context.Context, a identity.User, in G
 		if !categoryIDsValid(*w, in.AllowedCategories) || !categoryIDsValid(*w, in.ExcludedCategories) {
 			fields["categories"] = "دسته‌های انتخاب‌شده معتبر نیستند."
 		}
+		if !paymentLogoExists(*w, in.LogoID) {
+			fields["logo_id"] = "لوگوی پرداخت یافت نشد."
+		}
+		if !validPaymentShippingIDs(c.Settings.Shipping, in.ShippingMethodIDs) {
+			fields["shipping_method_ids"] = "روش ارسال انتخاب‌شده معتبر نیست."
+		}
 		minValue, err := commerce.ParseToman(in.MinToman)
 		if err != nil {
 			fields["min_toman"] = "حداقل مبلغ معتبر نیست."
@@ -451,6 +461,8 @@ func (s *Service) SaveGatewaySettings(ctx context.Context, a identity.User, in G
 		g.Instructions = strings.TrimSpace(in.Instructions)
 		g.MaxAutomaticRetries = in.MaxAutomaticRetries
 		g.AllowWalletTopup = in.AllowWalletTopup
+		g.LogoID = in.LogoID
+		g.ShippingMethodIDs = append([]string{}, in.ShippingMethodIDs...)
 		g.Values = values
 		if index < 0 {
 			c.GatewaySettings = append(c.GatewaySettings, g)

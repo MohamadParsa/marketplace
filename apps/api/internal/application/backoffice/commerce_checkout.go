@@ -494,7 +494,7 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 			if in.PaymentMethodID != "" {
 				valid := false
 				for _, m := range checkoutPaymentMethods(w) {
-					if m.ID == in.PaymentMethodID && m.Kind != "wallet" && methodEligible(w, m, q.Lines, q.Total) {
+					if m.ID == in.PaymentMethodID && m.Kind != "wallet" && checkoutMethodEligible(w, m, q) {
 						q.PaymentMethod = m
 						valid = true
 						break
@@ -511,7 +511,7 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 		return q, nil
 	}
 	for _, m := range checkoutPaymentMethods(w) {
-		if m.ID == in.PaymentMethodID && (in.ContractVersion != 2 || m.Kind != "wallet") && (m.Kind != gatewayMethodKind || in.ContractVersion == 2) && methodEligible(w, m, q.Lines, q.Total) {
+		if m.ID == in.PaymentMethodID && (in.ContractVersion != 2 || m.Kind != "wallet") && (m.Kind != gatewayMethodKind || in.ContractVersion == 2) && checkoutMethodEligible(w, m, q) {
 			q.PaymentMethod = m
 			return q, nil
 		}
@@ -534,7 +534,7 @@ func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (Prepare
 	balance, held := walletAmounts(c, a.ID)
 	methods := []PaymentMethodInput{}
 	for _, m := range checkoutPaymentMethods(w) {
-		if m.Active && (m.Kind != gatewayMethodKind || s.gatewayAvailable(w, m.GatewayProvider)) {
+		if m.Active && m.Kind != "wallet" && (m.Kind != gatewayMethodKind || s.gatewayAvailable(w, m.GatewayProvider)) {
 			methods = append(methods, methodInput(m))
 		}
 	}
@@ -589,6 +589,7 @@ func (s *Service) CreateQuote(ctx context.Context, a identity.User, in QuoteInpu
 }
 func qComparable(q commerce.Quote) string {
 	q.ID = ""
+	q.PaymentMethod.LogoID = ""
 	q.CreatedAt = time.Time{}
 	q.ExpiresAt = time.Time{}
 	q.ReservedUntil = time.Time{}
@@ -893,14 +894,14 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 		if !m.Active || (m.Kind == gatewayMethodKind && !s.gatewayAvailable(w, m.GatewayProvider)) {
 			continue
 		}
-		if in.ContractVersion == 2 && m.Kind == "wallet" {
+		if m.Kind == "wallet" {
 			continue
 		}
 		candidate := in
 		candidate.PaymentMethodID = m.ID
 		candidate.WalletToman = "0"
 		priced, err := buildQuote(w, a, candidate, "", s.clock.Now())
-		eligible := err == nil && methodEligible(w, m, priced.Lines, priced.Total)
+		eligible := err == nil && checkoutMethodEligible(w, m, priced)
 		if q.Credit != nil && q.Credit.Requested == q.Total {
 			eligible = false
 		}
@@ -912,6 +913,9 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 			}
 			if m.Max > 0 && q.Total > m.Max {
 				reason = "مبلغ کل سفارش از سقف این روش بیشتر است."
+			}
+			if !paymentAllowsShipping(m, q.Shipments) {
+				reason = "این روش پرداخت برای یکی از روش‌های ارسال انتخاب‌شده در دسترس نیست."
 			}
 		}
 		v.Methods = append(v.Methods, MethodEligibility{PaymentMethodInput: methodInput(m), Eligible: eligible, Reason: reason, TotalToman: commerce.Toman(priced.Total), SalesMethod: priced.SalesMethod})
@@ -936,7 +940,7 @@ func (s *Service) PublicCommerceConfig(ctx context.Context) (map[string]any, err
 	methods := []PaymentMethodInput{}
 	destination := commerce.Destination{}
 	for _, m := range settings.Methods {
-		if m.Active {
+		if m.Active && m.Kind != "wallet" {
 			methods = append(methods, methodInput(m))
 			if m.Kind == "card-transfer" {
 				destination = settings.Destination

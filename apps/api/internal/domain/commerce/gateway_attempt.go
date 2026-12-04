@@ -3,6 +3,7 @@ package commerce
 import "time"
 
 type GatewayAttempt struct {
+	WalletOwner     string          `json:"wallet_owner,omitempty"`
 	Provider        string          `json:"provider"`
 	RequestToken    string          `json:"request_token"`
 	ResponseToken   string          `json:"response_token,omitempty"`

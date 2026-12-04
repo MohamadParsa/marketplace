@@ -8,6 +8,8 @@ type GatewaySettings struct {
 	ID                   string            `json:"id"`
 	Version              int               `json:"version"`
 	Provider             string            `json:"provider"`
+	LogoID               string            `json:"logo_id,omitempty"`
+	ShippingMethodIDs    []string          `json:"shipping_method_ids,omitempty"`
 	Name                 string            `json:"name"`
 	Min                  Amount            `json:"min"`
 	Max                  Amount            `json:"max"`

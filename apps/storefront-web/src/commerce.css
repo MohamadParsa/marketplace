@@ -271,6 +271,17 @@
   margin-top: 6px;
   flex-shrink: 0;
 }
+.buy-payment-method-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.buy-payment-method-name img {
+  flex: 0 0 28px;
+  object-fit: contain;
+}
+
 .buy-choice small {
   display: block;
   font-size: 12px;

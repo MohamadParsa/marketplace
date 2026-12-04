@@ -31,6 +31,7 @@ func gatewayPaymentMethods(w Workspace) []commerce.PaymentMethod {
 			ID: "gateway:" + g.Provider, Name: g.Name, GatewayProvider: g.Provider, Kind: gatewayMethodKind,
 			Active: g.Active, Min: minimum, Max: maximum, AllCategories: g.AllCategories,
 			AllowedCategories: g.AllowedCategories, ExcludedCategories: g.ExcludedCategories, Instructions: g.Instructions,
+			LogoID: g.LogoID, ShippingMethodIDs: g.ShippingMethodIDs,
 		})
 	}
 	return methods

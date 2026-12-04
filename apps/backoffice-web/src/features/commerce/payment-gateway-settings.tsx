@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Switch, TextField } from "@mui/material";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { MultiChoiceField } from "../../shared/option-select";
+import { PaymentLogoField } from "./payment-logo-field";
 import { money } from "../../../../../packages/commerce-client/types";
 
 type ProviderField = { key: string; label: string; kind: string; section?: string; format?: string; max_length?: number; default: string; required_for_activation: boolean; read_only: boolean; helper: string; options?: { value: string; label: string }[] };
@@ -9,6 +10,7 @@ type ProviderSection = { id: string; label: string; description: string; expande
 type Provider = { id: string; name: string; execution_ready: boolean; fields: ProviderField[]; sections?: ProviderSection[] };
 type Gateway = {
   id: string; version: number; provider: string; name: string; active: boolean;
+  logo_id?: string; logo_url?: string; shipping_method_ids?: string[];
   min_toman: string; max_toman: string; all_categories: boolean; allowed_categories: string[]; excluded_categories: string[];
   instructions: string; max_automatic_retries: number; allow_wallet_topup: boolean;
   values: Record<string, string>; configured_credentials: string[]; execution_ready: boolean;
@@ -19,7 +21,7 @@ const base = import.meta.env.VITE_API_BASE_URL ?? "";
 const digits = (v: string) => v.replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632));
 const isCredential = (field: ProviderField) => field.kind === "secret" || field.kind === "credential";
 
-export function PaymentGatewaySettings({ token, categories }: { token: string; categories: { id: string; name: string }[] }) {
+export function PaymentGatewaySettings({ token, categories, shipping }: { token: string; categories: { id: string; name: string }[]; shipping: { id:string; name:string }[] }) {
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [loading, setLoading] = useState(false), [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null), [tab, setTab] = useState("general"), [fields, setFields] = useState<Record<string, string>>({});
@@ -72,7 +74,7 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
       }
       const saved = result as Gateway;
       setDirectory(data => data ? { ...data, items: data.items.map(g => g.provider === saved.provider ? saved : g) } : data);
-      setDraft(null); pending.current = null; setNotice("تنظیمات درگاه ذخیره شد؛ اجرای پرداخت در مرحله بعد پیاده‌سازی می‌شود.");
+      setDraft(null); pending.current = null; setNotice("تنظیمات درگاه ذخیره شد.");
     } catch (e) { if (current === generation.current) setError(e instanceof Error ? e.message : "ذخیره تنظیمات انجام نشد."); }
     finally { saving.current = false; setBusy(false); }
   }
@@ -120,7 +122,7 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
     {loading && !directory && <p role="status">دریافت تنظیمات درگاه‌ها…</p>}
     <Button disabled={loading || busy} onClick={() => void load()}>به‌روزرسانی درگاه‌ها</Button>
     {directory?.items.map(item => <details className="gateway-provider-section" key={item.provider}>
-      <summary><strong>{item.name}</strong><span>{item.active ? "فعال در تنظیمات" : "غیرفعال"}</span></summary>
+      <summary><img src={base + (item.logo_url ?? "/payment-logos/" + item.provider)} alt="" width={24} height={24} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:8}} /><strong>{item.name}</strong><span>{item.active ? "فعال در تنظیمات" : "غیرفعال"}</span></summary>
       <div className="gateway-setting-summary">
         <div><p>{directory.providers.find(p => p.id === item.provider)?.name} · {item.values.environment === "production" ? "محیط واقعی" : "محیط آزمایشی"}</p><p>تلاش مجدد: {item.max_automatic_retries.toLocaleString("fa-IR")} · شارژ مستقل کیف پول: {item.allow_wallet_topup ? "مجاز" : "غیرمجاز"}</p><p>حداقل: {money(item.min_toman)} · حداکثر: {item.max_toman ? money(item.max_toman) : "بدون سقف"}</p></div>
         <div className="gateway-setting-actions">
@@ -149,6 +151,13 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
                 <FormControlLabel control={<Switch checked={draft.active} onChange={event => patch({ active: event.target.checked })} />} label="فعال بودن درگاه در تنظیمات" />
                 <FormControlLabel control={<Switch checked={draft.allow_wallet_topup} onChange={event => patch({ allow_wallet_topup: event.target.checked })} />} label="امکان شارژ کیف پول" />
               </div><p className="gateway-field-help">تنظیم شارژ مستقل کیف پول جدا از پرداخت سفارش است.</p></div>
+              <PaymentLogoField token={token} fallback={provider.id} value={draft} onChange={patch} disabled={busy || !directory?.can_write} />
+              <div className="gateway-settings-wide">
+                <MultiChoiceField label="روش‌های ارسال مجاز برای پرداخت سفارش" value={draft.shipping_method_ids ?? []} options={shipping} onChange={shipping_method_ids => patch({shipping_method_ids})} />
+                <p className="gateway-field-help">خالی یعنی همهٔ روش‌های ارسال. این محدودیت برای شارژ مستقل کیف پول اعمال نمی‌شود.</p>
+                {fields.shipping_method_ids && <Alert severity="error">{fields.shipping_method_ids}</Alert>}
+                {fields.logo_id && <Alert severity="error">{fields.logo_id}</Alert>}
+              </div>
               <div className="gateway-settings-wide"><FormControlLabel control={<Checkbox checked={draft.all_categories} onChange={e => patch({ all_categories: e.target.checked })} />} label="همه دسته‌ها به جز موارد مستثنا" /></div>
               {!draft.all_categories && <MultiChoiceField label="دسته‌های مجاز" value={draft.allowed_categories} options={categories} onChange={v => patch({ allowed_categories: v })} />}
               <MultiChoiceField label="دسته‌های مستثنا" value={draft.excluded_categories} options={categories} onChange={v => patch({ excluded_categories: v })} />

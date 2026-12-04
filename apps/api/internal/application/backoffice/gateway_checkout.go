@@ -123,14 +123,12 @@ func closeGatewayAttempts(c *commerce.State, purchase, except, reason string, no
 	}
 }
 
-func (s *Service) makeGatewayAttempt(w *Workspace, p *commerce.Purchase, q *commerce.Quote, id, requestHost string, now time.Time) (commerce.PaymentAttempt, error) {
-	g, _ := configuredGateway(*w, q.PaymentMethod.GatewayProvider)
+func (s *Service) newGatewayAttempt(g commerce.GatewaySettings, a commerce.PaymentAttempt, requestHost, description string) (commerce.PaymentAttempt, error) {
 	connection, err := s.paymentConnection(g)
 	if err != nil {
 		return commerce.PaymentAttempt{}, err
 	}
-	amount := gatewayFunds(q)
-	sent, err := commerce.GatewayAmount(amount, connection.Currency)
+	sent, err := commerce.GatewayAmount(a.Amount, connection.Currency)
 	if err != nil {
 		return commerce.PaymentAttempt{}, ErrInvalidMethod
 	}
@@ -141,17 +139,12 @@ func (s *Service) makeGatewayAttempt(w *Workspace, p *commerce.Purchase, q *comm
 	if err != nil {
 		return commerce.PaymentAttempt{}, err
 	}
-	description, err := GatewayTransactionDescription("order-payment", strconv.FormatInt(p.Number, 10))
-	if err != nil {
-		return commerce.PaymentAttempt{}, err
-	}
-	query := url.Values{"attempt": {id}}
+	query := url.Values{"attempt": {a.ID}}
 	// ZarinPal limits the merchant order reference to 40 characters. The full ID still correlates the callback.
-	requestToken := hashToken("gateway-attempt:" + id)[:40]
-	gateway := &commerce.GatewayAttempt{Provider: g.Provider, RequestToken: requestToken, ProviderAmount: sent,
+	requestToken := hashToken("gateway-attempt:" + a.ID)[:40]
+	a.Gateway = &commerce.GatewayAttempt{Provider: g.Provider, RequestToken: requestToken, ProviderAmount: sent,
 		CallbackURL: callback + "?" + query.Encode(), Description: description, Connection: g}
-	return commerce.PaymentAttempt{ID: id, SourceID: id, PurchaseID: p.ID, QuoteID: q.ID, Purpose: "gateway-payment", MethodName: q.PaymentMethod.Name,
-		Amount: amount, Status: "pending", CreatedAt: now, UpdatedAt: now, Gateway: gateway}, nil
+	return a, nil
 }
 
 func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, purchaseID string, in GatewayStartInput, key string) (GatewayStartResult, error) {
@@ -204,7 +197,18 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 		} else if in.AttemptID != "" {
 			return nil, ErrConflict
 		}
-		a, err := s.makeGatewayAttempt(w, p, q, id, in.RequestHost, now)
+		g, _ := configuredGateway(*w, q.PaymentMethod.GatewayProvider)
+		method := q.PaymentMethod
+		method.ShippingMethodIDs = g.ShippingMethodIDs
+		if !paymentAllowsShipping(method, q.Shipments) {
+			return nil, ErrInvalidMethod
+		}
+		description, err := GatewayTransactionDescription("order-payment", strconv.FormatInt(p.Number, 10))
+		if err != nil {
+			return nil, err
+		}
+		a, err := s.newGatewayAttempt(g, commerce.PaymentAttempt{ID: id, SourceID: id, PurchaseID: p.ID, QuoteID: q.ID, Purpose: "gateway-payment",
+			MethodName: q.PaymentMethod.Name, Amount: gatewayFunds(q), Status: "pending", CreatedAt: now, UpdatedAt: now}, in.RequestHost, description)
 		if err != nil {
 			return nil, err
 		}
@@ -246,6 +250,16 @@ func appendGatewayCall(a *commerce.GatewayAttempt, call commerce.GatewayCall) {
 	}
 }
 
+func gatewayRedirectAllowed(c *commerce.State, a *commerce.PaymentAttempt, p *commerce.Purchase, now time.Time) bool {
+	if a.Status != "pending" {
+		return false
+	}
+	if a.Purpose == walletGatewayTopup {
+		return now.Before(a.CreatedAt.Add(commerce.ReservationMinutes * time.Minute))
+	}
+	return gatewayPendingQuote(c, p, now) != nil
+}
+
 func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User, out GatewayStartResult) (GatewayStartResult, error) {
 	var claim *commerce.GatewayAttempt
 	err := s.repository.Update(ctx, func(w *Workspace) error {
@@ -255,14 +269,20 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 			return ErrNotFound
 		}
 		p := findPurchase(c, a.PurchaseID)
-		if p == nil || p.UserID != actor.ID {
-			return ErrNotFound
+		if a.Purpose == walletGatewayTopup {
+			if a.Gateway.WalletOwner != actor.ID {
+				return ErrNotFound
+			}
+		} else {
+			if p == nil || p.UserID != actor.ID {
+				return ErrNotFound
+			}
+			if p.Status == "confirmed" {
+				out.PaymentStatus = "paid"
+				return nil
+			}
 		}
-		if p.Status == "confirmed" {
-			out.PaymentStatus = "paid"
-			return nil
-		}
-		if a.Status != "pending" || gatewayPendingQuote(c, p, s.clock.Now()) == nil {
+		if !gatewayRedirectAllowed(c, a, p, s.clock.Now()) {
 			out.PaymentStatus = a.Status
 			return nil
 		}
@@ -331,7 +351,7 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 			out.PaymentStatus = "paid"
 			return nil
 		}
-		if a.Status == "pending" && gatewayPendingQuote(c, p, now) != nil {
+		if gatewayRedirectAllowed(c, a, p, now) {
 			out.RedirectURL = adapter.redirect(conn, token)
 			redirect := gatewayCall("redirect", http.MethodGet, out.RedirectURL, nil)
 			u, _ := url.Parse(claim.CallbackURL)
@@ -343,20 +363,29 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 	return out, err
 }
 
-func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, token string) (string, error) {
+type GatewayReturn struct {
+	OrderNumber     string
+	WalletAttemptID string
+}
+
+func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, token string) (GatewayReturn, error) {
 	var claim *commerce.GatewayAttempt
-	var number string
+	var result GatewayReturn
 	err := s.repository.Update(ctx, func(w *Workspace) error {
 		c := commerceState(w)
 		a := gatewayAttempt(c, id)
 		if a == nil || token == "" || a.Gateway.ResponseToken != token || a.Gateway.Provider != provider {
 			return ErrNotFound
 		}
-		p := findPurchase(c, a.PurchaseID)
-		if p == nil {
-			return ErrNotFound
+		if a.Purpose == walletGatewayTopup && a.Gateway.WalletOwner != "" {
+			result.WalletAttemptID = a.ID
+		} else {
+			p := findPurchase(c, a.PurchaseID)
+			if p == nil {
+				return ErrNotFound
+			}
+			result.OrderNumber = strconv.FormatInt(p.Number, 10)
 		}
-		number = strconv.FormatInt(p.Number, 10)
 		g := a.Gateway
 		now := s.clock.Now()
 		if g.VerifiedAt == nil && !gatewayBusy(g.VerifyStartedAt, true, now) {
@@ -367,11 +396,11 @@ func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, toke
 		return nil
 	})
 	if err != nil || claim == nil {
-		return number, err
+		return result, err
 	}
 	conn, err := s.paymentConnection(claim.Connection)
 	if err != nil {
-		return number, err
+		return result, err
 	}
 	verifyCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer stop()
@@ -443,27 +472,37 @@ func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, toke
 			return nil
 		})
 	}
-	return number, err
+	return result, err
 }
 
 func finishGatewayPayment(w *Workspace, a *commerce.PaymentAttempt, reference string, now time.Time) error {
 	c := commerceState(w)
 	p := findPurchase(c, a.PurchaseID)
-	if p == nil {
+	g := a.Gateway
+	userID := g.WalletOwner
+	if a.Purpose != walletGatewayTopup {
+		if p == nil {
+			return ErrNotFound
+		}
+		userID = p.UserID
+	} else if userID == "" {
 		return ErrNotFound
 	}
-	g := a.Gateway
 	g.Reference = reference
 	g.VerifiedAt = &now
 	a.FailureCode = ""
 	source := "gateway:" + g.Provider + ":" + g.Connection.Values["environment"] + ":" + g.ResponseToken
 	lotID := a.ID + ":credit"
-	if err := appendWallet(c, lotID, p.UserID, source, "gateway-credit", a.Amount, now); err != nil {
+	if err := appendWallet(c, lotID, userID, source, "gateway-credit", a.Amount, now); err != nil {
 		return err
 	}
 	if g.Connection.Values["environment"] == "sandbox" {
 		f := false
 		c.CreditLots[len(c.CreditLots)-1].Withdrawable = &f
+	}
+	if a.Purpose == walletGatewayTopup {
+		a.Status = "paid"
+		return nil
 	}
 	a.Status = "paid-credit"
 	q := gatewayPendingQuote(c, p, now)
