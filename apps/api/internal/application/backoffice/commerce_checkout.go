@@ -483,9 +483,6 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 		if selected > balance-held+ownCredit {
 			return q, ErrInsufficientWallet
 		}
-		if selected > 0 && !walletEligible(w, q.Lines, q.Total) {
-			return q, ErrInvalidMethod
-		}
 		q.Credit = &commerce.CreditUsage{Requested: selected, Existing: []commerce.CreditAllocation{}, Funding: []commerce.CreditAllocation{}}
 		if e := couponFundingIntent(q); e != nil {
 			return q, e
@@ -914,7 +911,7 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 			if m.Max > 0 && q.Total > m.Max {
 				reason = "مبلغ کل سفارش از سقف این روش بیشتر است."
 			}
-			if !paymentAllowsShipping(m, q.Shipments) {
+			if !paymentAllowsShipping(m.ShippingMethodIDs, q.Shipments) {
 				reason = "این روش پرداخت برای یکی از روش‌های ارسال انتخاب‌شده در دسترس نیست."
 			}
 		}

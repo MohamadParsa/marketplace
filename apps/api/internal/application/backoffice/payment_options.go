@@ -30,15 +30,15 @@ func validPaymentShippingIDs(methods []commerce.ShippingMethod, ids []string) bo
 	return true
 }
 
-func paymentAllowsShipping(m commerce.PaymentMethod, shipments []commerce.ShipmentSnapshot) bool {
-	if len(m.ShippingMethodIDs) == 0 {
+func paymentAllowsShipping(ids []string, shipments []commerce.ShipmentSnapshot) bool {
+	if len(ids) == 0 {
 		return true
 	}
 	if len(shipments) == 0 {
 		return false
 	}
 	for _, shipment := range shipments {
-		if !slices.Contains(m.ShippingMethodIDs, shipment.Method.ID) {
+		if !slices.Contains(ids, shipment.Method.ID) {
 			return false
 		}
 	}
@@ -46,5 +46,5 @@ func paymentAllowsShipping(m commerce.PaymentMethod, shipments []commerce.Shipme
 }
 
 func checkoutMethodEligible(w Workspace, m commerce.PaymentMethod, q commerce.Quote) bool {
-	return paymentAllowsShipping(m, q.Shipments) && methodEligible(w, m, q.Lines, q.Total)
+	return paymentAllowsShipping(m.ShippingMethodIDs, q.Shipments) && methodEligible(w, m, q.Lines, q.Total)
 }

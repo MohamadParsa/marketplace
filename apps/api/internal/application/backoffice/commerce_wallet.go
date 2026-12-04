@@ -196,7 +196,7 @@ func (s *Service) CreateDeposit(ctx context.Context, a identity.User, in Deposit
 			if q == nil {
 				return nil, ErrConflict
 			}
-			if q.PaymentMethod.Kind != "wallet" && q.PaymentMethod.ID != method.ID {
+			if (q.PaymentMethod.Kind != "wallet" && q.PaymentMethod.ID != method.ID) || !paymentAllowsShipping(method.ShippingMethodIDs, q.Shipments) {
 				return nil, ErrInvalidMethod
 			}
 			if q.PaymentMethod.ID == method.ID {

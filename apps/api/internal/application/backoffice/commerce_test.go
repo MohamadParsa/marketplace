@@ -94,6 +94,36 @@ func newCommerceHarness(t *testing.T) *commerceHarness {
 	h.s = backoffice.NewService(h.repo, h.clock, &commerceIDs{})
 	return h
 }
+func TestPaymentSettingsExposeOrderMethodsOnly(t *testing.T) {
+	ctx := context.Background()
+	h := newCommerceHarness(t)
+	settings, err := h.s.ReadCommerceSettings(ctx, h.admin)
+	if err != nil || len(settings.Methods) != 2 {
+		t.Fatal("expected only the two manual payment methods", settings.Methods, err)
+	}
+	for i := range settings.Methods {
+		if settings.Methods[i].Kind == "wallet" {
+			t.Fatal("legacy wallet method was exposed")
+		}
+		settings.Methods[i].ShippingMethodIDs = []string{"post"}
+	}
+	in := backoffice.CommerceSettingsInput{
+		Version: settings.Version,
+		Payment: &backoffice.PaymentSettingsInput{Methods: settings.Methods, Destination: settings.Destination},
+	}
+	raw, err := h.s.SaveCommerceSettings(ctx, h.admin, in, h.key())
+	saved := decodeCommerce[backoffice.CommerceSettingsView](t, raw, err)
+	for _, m := range saved.Methods {
+		if len(m.ShippingMethodIDs) != 1 || m.ShippingMethodIDs[0] != "post" {
+			t.Fatal("manual method shipping restrictions were not saved", m)
+		}
+	}
+	h.add(t, h.buyer, "offer1", 1)
+	if q := h.quote(t, h.buyer, "wallet"); q.PaymentMethod.Kind != "wallet" {
+		t.Fatal("legacy checkout lost its wallet payment method")
+	}
+}
+
 func (h *commerceHarness) key() string { h.seq++; return fmt.Sprintf("test-%d", h.seq) }
 func decodeCommerce[T any](t *testing.T, b json.RawMessage, e error) T {
 	t.Helper()

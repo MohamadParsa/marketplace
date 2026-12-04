@@ -276,7 +276,8 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 		if !verified {
 			return nil, ErrInvalidMethod
 		}
-		eligible = salesPaymentStillAllowed(*w, *q)
+		g, ok := configuredGateway(*w, q.PaymentMethod.GatewayProvider)
+		eligible = ok && paymentAllowsShipping(g.ShippingMethodIDs, q.Shipments) && salesPaymentStillAllowed(*w, *q)
 	}
 	for _, m := range c.Settings.Methods {
 		if q.PaymentMethod.Kind != gatewayMethodKind && m.ID == q.PaymentMethod.ID && checkoutMethodEligible(*w, m, *q) && salesPaymentStillAllowed(*w, *q) {
@@ -284,9 +285,6 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 		}
 	}
 	eligible = eligible && storePoliciesStillAllowed(*w, *q) && shippingStillAllowed(*w, *q)
-	if q.ContractVersion == 2 && q.Credit != nil && q.Credit.Requested > 0 && !walletEligible(*w, q.Lines, q.Total) {
-		eligible = false
-	}
 	if !eligible {
 		releaseQuote(w, q, now)
 		q.Status = "invalidated"

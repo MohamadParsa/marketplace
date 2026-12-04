@@ -100,6 +100,10 @@ func (s *Service) PendingGatewayPayments(ctx context.Context, actor identity.Use
 		if q == nil || !s.gatewayAvailable(w, q.PaymentMethod.GatewayProvider) {
 			continue
 		}
+		g, _ := configuredGateway(w, q.PaymentMethod.GatewayProvider)
+		if !paymentAllowsShipping(g.ShippingMethodIDs, q.Shipments) {
+			continue
+		}
 		row := PendingGatewayPayment{PurchaseID: p.ID, OrderNumber: strconv.FormatInt(p.Number, 10), GatewayName: q.PaymentMethod.Name, AmountToman: commerce.Toman(gatewayFunds(q)), ExpiresAt: q.ReservedUntil}
 		if a := currentGatewayAttempt(c, q.ID); a != nil {
 			row.AttemptID = a.ID
@@ -198,9 +202,7 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 			return nil, ErrConflict
 		}
 		g, _ := configuredGateway(*w, q.PaymentMethod.GatewayProvider)
-		method := q.PaymentMethod
-		method.ShippingMethodIDs = g.ShippingMethodIDs
-		if !paymentAllowsShipping(method, q.Shipments) {
+		if !paymentAllowsShipping(g.ShippingMethodIDs, q.Shipments) {
 			return nil, ErrInvalidMethod
 		}
 		description, err := GatewayTransactionDescription("order-payment", strconv.FormatInt(p.Number, 10))

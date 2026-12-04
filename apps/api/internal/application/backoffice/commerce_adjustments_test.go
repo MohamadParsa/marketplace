@@ -337,7 +337,7 @@ func TestWalletCoverageLimitsExpiryAndFreeOrder(t *testing.T) {
 			t.Fatal("quota restored after confirmation")
 		}
 	})
-	t.Run("wallet-and-funding-rules-on-full-order", func(t *testing.T) {
+	t.Run("wallet-credit-independent-of-legacy-payment-policy", func(t *testing.T) {
 		h := newCommerceHarness(t)
 		h.approve(t, h.deposit(t, h.buyer, "", "card-transfer", "200000", "32345004"))
 		h.repo.Update(context.Background(), func(w *backoffice.Workspace) error {
@@ -352,10 +352,16 @@ func TestWalletCoverageLimitsExpiryAndFreeOrder(t *testing.T) {
 		in := h.v2Input(t, h.buyer)
 		in.WalletToman = "120000"
 		in.PaymentMethodID = ""
-		if _, e := h.s.CreateQuote(context.Background(), h.buyer, in, h.key()); !errors.Is(e, backoffice.ErrInvalidMethod) {
-			t.Fatal(e)
+		full := h.v2Quote(t, h.buyer, in)
+		if full.WalletSelectedToman != "120000" {
+			t.Fatal("legacy wallet method limited wallet credit", full)
 		}
-		in.WalletToman = "0"
+		in.WalletToman = "1000"
+		in.PaymentMethodID = "card-transfer"
+		partial := h.v2Quote(t, h.buyer, in)
+		if partial.WalletSelectedToman != "1000" || partial.PaymentMethod.ID != "card-transfer" {
+			t.Fatal("wallet credit did not combine with the payment method", partial)
+		}
 		in.PaymentMethodID = "local"
 		if _, e := h.s.CreateQuote(context.Background(), h.buyer, in, h.key()); !errors.Is(e, backoffice.ErrInvalidMethod) {
 			t.Fatal(e)

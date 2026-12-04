@@ -122,7 +122,14 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
     {loading && !directory && <p role="status">دریافت تنظیمات درگاه‌ها…</p>}
     <Button disabled={loading || busy} onClick={() => void load()}>به‌روزرسانی درگاه‌ها</Button>
     {directory?.items.map(item => <details className="gateway-provider-section" key={item.provider}>
-      <summary><img src={base + (item.logo_url ?? "/payment-logos/" + item.provider)} alt="" width={40} height={40} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:10}} /><strong>{item.name}</strong><span>{item.active ? "فعال در تنظیمات" : "غیرفعال"}</span></summary>
+      <summary>
+        <img src={base + (item.logo_url ?? "/payment-logos/" + item.provider)} alt="" width={40} height={40} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:10}} />
+        <strong>{item.name}</strong>
+        <span>{item.active ? "فعال در تنظیمات" : "غیرفعال"}</span>
+        <span>روش‌های ارسال مجاز: {item.shipping_method_ids?.length
+          ? item.shipping_method_ids.map(id => shipping.find(method => method.id === id)?.name ?? id).join("، ")
+          : "همهٔ روش‌ها"}</span>
+      </summary>
       <div className="gateway-setting-summary">
         <div><p>{directory.providers.find(p => p.id === item.provider)?.name} · {item.values.environment === "production" ? "محیط واقعی" : "محیط آزمایشی"}</p><p>تلاش مجدد: {item.max_automatic_retries.toLocaleString("fa-IR")} · شارژ مستقل کیف پول: {item.allow_wallet_topup ? "مجاز" : "غیرمجاز"}</p><p>حداقل: {money(item.min_toman)} · حداکثر: {item.max_toman ? money(item.max_toman) : "بدون سقف"}</p></div>
         <div className="gateway-setting-actions">
@@ -163,7 +170,7 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
               </div><p className="gateway-field-help">تنظیم شارژ مستقل کیف پول جدا از پرداخت سفارش است.</p></div>
               <PaymentLogoField token={token} fallback={provider.id} value={draft} onChange={patch} disabled={busy || !directory?.can_write} />
               <div className="gateway-settings-wide">
-                <MultiChoiceField label="روش‌های ارسال مجاز برای پرداخت سفارش" value={draft.shipping_method_ids ?? []} options={shipping} onChange={shipping_method_ids => patch({shipping_method_ids})} />
+                <MultiChoiceField label="روش‌های ارسال مجاز" value={draft.shipping_method_ids ?? []} options={shipping} disabled={busy || !directory?.can_write} onChange={shipping_method_ids => patch({shipping_method_ids})} />
                 <p className="gateway-field-help">خالی یعنی همهٔ روش‌های ارسال. این محدودیت برای شارژ مستقل کیف پول اعمال نمی‌شود.</p>
                 {fields.shipping_method_ids && <Alert severity="error">{fields.shipping_method_ids}</Alert>}
                 {fields.logo_id && <Alert severity="error">{fields.logo_id}</Alert>}

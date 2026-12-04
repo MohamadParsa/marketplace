@@ -221,12 +221,3 @@ func combinedCredit(q *commerce.Quote) []commerce.CreditAllocation {
 	}
 	return result
 }
-
-func walletEligible(w Workspace, lines []commerce.LineSnapshot, total commerce.Amount) bool {
-	for _, m := range commerceState(&w).Settings.Methods {
-		if m.Kind == "wallet" && methodEligible(w, m, lines, total) {
-			return true
-		}
-	}
-	return false
-}

@@ -3,6 +3,7 @@ package backoffice_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -292,6 +293,7 @@ func checkStandaloneGatewayWalletCharge(t *testing.T, provider string, withdrawa
 	}
 	draft.AllowWalletTopup = true
 	draft.AllowWalletTopupWithdrawal = withdrawable
+	draft.ShippingMethodIDs = []string{"post"}
 	raw, err = h.s.SaveGatewaySettings(ctx, h.admin, draft, h.key())
 	draft = decodeCommerce[backoffice.GatewaySettingsView](t, raw, err).GatewaySettingsInput
 	if draft.AllowWalletTopupWithdrawal != withdrawable {
@@ -357,9 +359,103 @@ func checkStandaloneGatewayWalletCharge(t *testing.T, provider string, withdrawa
 	}
 }
 
-func placeGatewayFixture(t *testing.T, provider string) (*commerceHarness, *gatewayFixture, backoffice.PurchaseView) {
+func TestGatewayShippingRestrictions(t *testing.T) {
+	for _, provider := range []string{"zibal", "zarinpal"} {
+		t.Run(provider, func(t *testing.T) {
+			ctx := context.Background()
+			h := newCommerceHarness(t)
+			if err := h.repo.Update(ctx, func(w *backoffice.Workspace) error {
+				courier := w.Commerce.Settings.Shipping[0]
+				courier.ID = "courier"
+				courier.Name = "پیک آزمون"
+				w.Commerce.Settings.Shipping = append(w.Commerce.Settings.Shipping, courier)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			f, draft := configureCheckoutGateway(t, h, provider, []string{"courier"})
+			saveShipping := func(id string) {
+				t.Helper()
+				draft.ShippingMethodIDs = []string{id}
+				raw, err := h.s.SaveGatewaySettings(ctx, h.admin, draft, h.key())
+				draft = decodeCommerce[backoffice.GatewaySettingsView](t, raw, err).GatewaySettingsInput
+			}
+			h.approve(t, h.deposit(t, h.buyer, "", "card-transfer", "5000", "32345022"))
+			h.add(t, h.buyer, "offer1", 1)
+			in := h.v2Input(t, h.buyer)
+			in.PaymentMethodID = ""
+			in.WalletToman = "5000"
+			preview, err := h.s.PreviewCheckout(ctx, h.buyer, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			methodID := "gateway:" + provider
+			var found bool
+			for _, m := range preview.Methods {
+				if m.ID == methodID {
+					found = true
+					if m.Eligible || !strings.Contains(m.Reason, "ارسال") {
+						t.Fatal("gateway should be unavailable for post", m)
+					}
+				}
+			}
+			if !found {
+				t.Fatal("gateway missing from checkout preview")
+			}
+			in.PaymentMethodID = methodID
+			if _, err := h.s.CreateQuote(ctx, h.buyer, in, h.key()); !errors.Is(err, backoffice.ErrInvalidMethod) {
+				t.Fatal("gateway accepted an excluded shipment", err)
+			}
+			in.Shipping["store1"] = "courier"
+			q := h.v2Quote(t, h.buyer, in)
+			if q.WalletSelectedToman != "5000" || q.PaymentMethod.ID != methodID {
+				t.Fatal("eligible gateway could not combine with wallet credit", q)
+			}
+			p := h.v2Accept(t, h.buyer, q)
+			saveShipping("post")
+			if list, err := h.s.PendingGatewayPayments(ctx, h.buyer); err != nil || len(list) != 0 {
+				t.Fatal("excluded gateway appeared in retry options", list, err)
+			}
+			if _, err := h.s.StartGatewayPayment(ctx, h.buyer, p.ID, backoffice.GatewayStartInput{}, h.key()); !errors.Is(err, backoffice.ErrInvalidMethod) || len(f.sessions) != 0 {
+				t.Fatal("excluded gateway reached the provider", err)
+			}
+			saveShipping("courier")
+			start, err := h.s.StartGatewayPayment(ctx, h.buyer, p.ID, backoffice.GatewayStartInput{}, h.key())
+			if err != nil || start.RedirectURL == "" || len(f.sessions) != 1 {
+				t.Fatal("gateway was not started for an allowed shipment", start, err)
+			}
+			saveShipping("post")
+			f.sessions[0].paid = true
+			if _, err := h.s.CompleteGatewayPayment(ctx, provider, start.AttemptID, f.sessions[0].token); err != nil {
+				t.Fatal(err)
+			}
+			state, err := h.repo.Snapshot(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payments, err := h.s.ReadPurchases(ctx, h.buyer, p.ID)
+			if err != nil || len(payments) != 1 {
+				t.Fatal("could not load the purchase after callback", err)
+			}
+			var status string
+			for _, a := range state.Commerce.PaymentAttempts {
+				if a.ID == start.AttemptID {
+					status = a.Status
+					break
+				}
+			}
+			if len(state.Orders) != 1 || state.Orders[0].Payment != "unpaid" || payments[0].Status != "requires-reconfirmation" || status != "paid-credit" {
+				t.Fatalf("gateway credit was not retained for reconfirmation: %d orders, purchase %s, attempt %s", len(state.Orders), payments[0].Status, status)
+			}
+			if wallet := h.wallet(t, h.buyer); wallet.BalanceToman != q.TotalToman || wallet.HeldToman != "0" {
+				t.Fatal("wallet credit or released hold was incorrect", wallet.BalanceToman, wallet.HeldToman)
+			}
+		})
+	}
+}
+
+func configureCheckoutGateway(t *testing.T, h *commerceHarness, provider string, shippingIDs []string) (*gatewayFixture, backoffice.GatewaySettingsInput) {
 	t.Helper()
-	h := newCommerceHarness(t)
 	configureGatewayKey(t, h)
 	if err := h.s.ConfigureGatewayCallbackBase("http://localhost:5197", true); err != nil {
 		t.Fatal(err)
@@ -367,14 +463,22 @@ func placeGatewayFixture(t *testing.T, provider string) (*commerceHarness, *gate
 	f := &gatewayFixture{t: t, provider: provider}
 	backoffice.SetGatewayHTTPForTest(h.s, &http.Client{Transport: f})
 	ctx := context.Background()
-	in := backoffice.GatewaySettingsInput{Provider: provider, Name: "درگاه آزمون", MinToman: "0", Active: true, AllCategories: true}
+	in := backoffice.GatewaySettingsInput{Provider: provider, Name: "درگاه آزمون", MinToman: "0", Active: true, AllCategories: true, ShippingMethodIDs: shippingIDs}
 	if provider == "zarinpal" {
 		in.Credentials = map[string]string{"merchant_id": gatewayTestMerchant}
 	}
 	raw, err := h.s.SaveGatewaySettings(ctx, h.admin, in, h.key())
-	if saved := decodeCommerce[backoffice.GatewaySettingsView](t, raw, err); !saved.ExecutionReady {
+	saved := decodeCommerce[backoffice.GatewaySettingsView](t, raw, err)
+	if !saved.ExecutionReady {
 		t.Fatal("saved gateway not ready")
 	}
+	return f, saved.GatewaySettingsInput
+}
+
+func placeGatewayFixture(t *testing.T, provider string) (*commerceHarness, *gatewayFixture, backoffice.PurchaseView) {
+	t.Helper()
+	h := newCommerceHarness(t)
+	f, _ := configureCheckoutGateway(t, h, provider, nil)
 	h.add(t, h.buyer, "offer1", 1)
 	input := h.v2Input(t, h.buyer)
 	input.PaymentMethodID = "gateway:" + provider

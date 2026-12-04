@@ -108,7 +108,9 @@ func methodInput(m commerce.PaymentMethod) PaymentMethodInput {
 func settingsView(s commerce.Settings) CommerceSettingsView {
 	v := CommerceSettingsView{ShippingTiming: shippingTiming(s), Geography: append([]commerce.Province{}, s.Geography...), Version: s.Version, Methods: []PaymentMethodInput{}, Shipping: []ShippingMethodInput{}, ClosedWeekdays: s.ClosedWeekdays, Holidays: s.Holidays, Destination: s.Destination, Business: s.Business, Currency: "toman", ReservationMinutes: commerce.ReservationMinutes}
 	for _, m := range s.Methods {
-		v.Methods = append(v.Methods, methodInput(m))
+		if m.Kind != "wallet" {
+			v.Methods = append(v.Methods, methodInput(m))
+		}
 	}
 	for _, m := range s.Shipping {
 		v.Shipping = append(v.Shipping, shippingMethodInput(m))
@@ -225,16 +227,22 @@ func validCard(s string) bool {
 	return !allSame && sum%10 == 0
 }
 func parseMethods(w Workspace, inputs []PaymentMethodInput, d commerce.Destination) ([]commerce.PaymentMethod, error) {
-	if len(inputs) != 3 {
+	if len(inputs) < 2 || len(inputs) > 3 {
 		return nil, ErrInvalid
 	}
 	out := []commerce.PaymentMethod{}
 	seen := map[string]bool{}
 	for _, in := range inputs {
-		if seen[in.ID] || in.ID != in.Kind || (in.Kind != "wallet" && in.Kind != "card-transfer" && in.Kind != "local") || strings.TrimSpace(in.Name) == "" || !textBound(in.Name, 80) || !textBound(in.Instructions, 1000) || !categoryIDsValid(w, in.AllowedCategories) || !categoryIDsValid(w, in.ExcludedCategories) {
+		if seen[in.ID] || in.ID != in.Kind {
 			return nil, ErrInvalid
 		}
 		seen[in.ID] = true
+		if in.Kind == "wallet" {
+			continue
+		}
+		if (in.Kind != "card-transfer" && in.Kind != "local") || strings.TrimSpace(in.Name) == "" || !textBound(in.Name, 80) || !textBound(in.Instructions, 1000) || !categoryIDsValid(w, in.AllowedCategories) || !categoryIDsValid(w, in.ExcludedCategories) {
+			return nil, ErrInvalid
+		}
 		min, e := commerce.ParseToman(in.MinToman)
 		if e != nil {
 			return nil, ErrInvalid
@@ -263,6 +271,9 @@ func parseMethods(w Workspace, inputs []PaymentMethodInput, d commerce.Destinati
 			LogoID: in.LogoID, ShippingMethodIDs: in.ShippingMethodIDs}
 		m.Name = paymentMethodName(m)
 		out = append(out, m)
+	}
+	if len(out) != 2 {
+		return nil, ErrInvalid
 	}
 	return out, nil
 }
@@ -313,6 +324,12 @@ func (s *Service) SaveCommerceSettings(ctx context.Context, a identity.User, in 
 			}
 			c.Settings.Destination = d
 			oldMethods := c.Settings.Methods
+			// Retain the wallet method for legacy checkout and existing orders.
+			for _, m := range oldMethods {
+				if m.Kind == "wallet" {
+					methods = append(methods, m)
+				}
+			}
 			c.Settings.Methods = methods
 			if c.Sales != nil {
 				if err := validateSales(*w, *c.Sales); err != nil {
@@ -412,7 +429,7 @@ func (s *Service) SaveCommerceSettings(ctx context.Context, a identity.User, in 
 		}
 		if in.Payment != nil {
 			for _, m := range c.Settings.Methods {
-				if !validPaymentShippingIDs(c.Settings.Shipping, m.ShippingMethodIDs) {
+				if m.Kind != "wallet" && !validPaymentShippingIDs(c.Settings.Shipping, m.ShippingMethodIDs) {
 					return nil, ErrInvalid
 				}
 			}

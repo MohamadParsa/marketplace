@@ -1309,13 +1309,14 @@ function SettingsForm({
                           }
                         />
                         <PaymentLogoField token={token} fallback={m.kind} value={m} onChange={logo => patchMethod(i,logo)} disabled={busy || !can("payment.settings.write")} />
-                        {m.kind !== "wallet" && <><Multiple
-                          caption="روش‌های ارسال مجاز"
+                        <MultiChoiceField
+                          label="روش‌های ارسال مجاز"
                           value={m.shipping_method_ids ?? []}
                           options={s.shipping}
-                          onChange={(shipping_method_ids) => patchMethod(i,{shipping_method_ids})}
+                          disabled={busy || !can("payment.settings.write")}
+                          onChange={(shipping_method_ids) => patchMethod(i, { shipping_method_ids })}
                         />
-                        <small>خالی یعنی امکان پرداخت با همهٔ روش‌های ارسال.</small></>}
+                        <small>خالی یعنی امکان پرداخت با همهٔ روش‌های ارسال.</small>
                         <Field
                           label="راهنمای پرداخت"
                           value={m.instructions}
