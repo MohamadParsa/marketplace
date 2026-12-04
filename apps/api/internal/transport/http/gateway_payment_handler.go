@@ -3,9 +3,39 @@ package httptransport
 import (
 	"net/http"
 
+	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
+
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
+
+const gatewaySessionCookie = "cherriva-payment-return"
+const gatewaySessionPath = "/storefront/payments/session"
+
+func (h *CommerceHandler) paymentSessionCookie(r *http.Request, token string, maxAge int) *http.Cookie {
+	return &http.Cookie{Name: gatewaySessionCookie, Value: token, Path: gatewaySessionPath,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || h.service.GatewaySessionCookieSecure(r.Host), MaxAge: maxAge}
+}
+
+func (h *CommerceHandler) RestoreGatewaySession(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	cookie, err := r.Cookie(gatewaySessionCookie)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	http.SetCookie(w, h.paymentSessionCookie(r, "", -1))
+	session, err := h.auth.Authenticate(r.Context(), cookie.Value, identity.SurfaceCustomer)
+	if err != nil {
+		writeSessionError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"token": session.Token})
+}
 
 func (h *CommerceHandler) PendingGatewayPayments(w http.ResponseWriter, r *http.Request) {
 	a, ok := h.actor(w, r, identity.SurfaceCustomer)
@@ -25,7 +55,11 @@ func (h *CommerceHandler) StartGatewayPayment(w http.ResponseWriter, r *http.Req
 	if !commerceBody(w, r, &in) {
 		return
 	}
+	in.RequestHost = r.Host
 	data, err := h.service.StartGatewayPayment(r.Context(), a, r.PathValue("id"), in, r.Header.Get("Idempotency-Key"))
+	if err == nil && data.RedirectURL != "" {
+		http.SetCookie(w, h.paymentSessionCookie(r, bearer(r.Header.Get("Authorization")), commerce.ReservationMinutes*60))
+	}
 	commerceResult(w, r, data, err)
 }
 
@@ -47,11 +81,15 @@ func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request
 		return
 	}
 	number, err := h.service.CompleteGatewayPayment(r.Context(), provider, query.Get("attempt"), query.Get(tokenKey))
-	if err != nil || number == "" {
+	if number == "" {
 		http.Redirect(w, r, "/cart?payment=pending", http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/account/orders/"+number+"?payment=returned", http.StatusSeeOther)
+	result := "returned"
+	if err != nil {
+		result = "verification-error"
+	}
+	http.Redirect(w, r, "/account/orders/"+number+"?payment="+result, http.StatusSeeOther)
 }
 
 func (h *CommerceHandler) GatewayDiagnostics(w http.ResponseWriter, r *http.Request) {

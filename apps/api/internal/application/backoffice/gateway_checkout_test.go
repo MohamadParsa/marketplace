@@ -147,7 +147,7 @@ func TestGatewayCheckoutRetryCallbackAndDiagnostics(t *testing.T) {
 				t.Fatal(err)
 			}
 			rows, err := h.s.ReadPurchases(ctx, h.buyer, p.ID)
-			if err != nil || rows[0].PaymentStatus != "pending" || rows[0].OrderStatus != "placed" || rows[0].PaymentAttempts[1].Gateway != nil {
+			if err != nil || rows[0].PaymentStatus != "failed" || rows[0].OrderStatus != "placed" || rows[0].PaymentAttempts[1].Gateway != nil {
 				t.Fatal("invalid/cancelled callback altered order or exposed tokens", err)
 			}
 			next, err := h.s.StartGatewayPayment(ctx, h.buyer, p.ID, backoffice.GatewayStartInput{AttemptID: first.AttemptID}, h.key())
@@ -173,7 +173,7 @@ func TestGatewayCheckoutRetryCallbackAndDiagnostics(t *testing.T) {
 			}
 			rows, err = h.s.ReadPurchases(ctx, h.buyer, p.ID)
 			if err != nil || rows[0].PaymentStatus != "paid" || rows[0].PaymentStage != "paid" || len(rows[0].PaymentAttempts) != 3 ||
-				rows[0].PaymentAttempts[2].FailureCode != "order_paid" || rows[0].PaymentAttempts[1].Status != "paid" || rows[0].PaymentAttempts[0].Status != "cancelled" {
+				rows[0].PaymentAttempts[2].FailureCode != "order_paid" || rows[0].PaymentAttempts[1].Status != "paid" || rows[0].PaymentAttempts[0].Status != "gateway-error" {
 				t.Fatal("successful older attempt must pay once and close newer session", rows, err)
 			}
 			w, _ := h.repo.Snapshot(ctx)

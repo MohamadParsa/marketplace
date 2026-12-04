@@ -127,7 +127,7 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 		if quote := findQuote(c, p.QuoteID); quote != nil {
 			row.TotalToman = commerce.Toman(quote.Total)
 			if quote.PaymentMethod.Kind == gatewayMethodKind && p.Status == "awaiting-confirmation" && gatewayFunds(quote) > 0 {
-				row.PaymentStatus = "pending"
+				row.PaymentStatus = gatewayOrderPaymentStatus(c, quote.ID)
 			}
 		}
 		if matches(row, ids, mobile) {

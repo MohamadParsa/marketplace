@@ -19,6 +19,8 @@ const zibalBaseURL = "https://gateway.zibal.ir"
 
 var errGatewayResponse = errors.New("gateway_invalid_response")
 var errGatewayTransport = errors.New("gateway_connection_failed")
+var errGatewayDeclined = errors.New("gateway_payment_declined")
+var errGatewayPending = errors.New("gateway_payment_pending")
 
 type gatewayConnection struct {
 	Provider, Environment, Merchant, BaseURL string
@@ -144,24 +146,47 @@ func (zibalAdapter) verify(ctx context.Context, client *http.Client, c gatewayCo
 		return "", call, err
 	}
 	meta := map[string]any{"result": r.Result, "status": r.Status, "amount": r.Amount, "refNumber": r.Reference, "orderId": safeProviderMessage(r.OrderID, c.Merchant)}
-	reference := string(r.Reference)
-	if (r.Result == 100 || r.Result == 201) && (r.Amount == 0 || reference == "") {
-		// An already-verified response may be shorthand; inquiry recovers the original immutable receipt.
+	recordGatewayReply(&call, meta, r.Message, c.Merchant)
+	if call.HTTPStatus != http.StatusOK {
+		return "", call, errGatewayResponse
+	}
+	if r.Result == 202 {
+		if r.Status == -1 {
+			return "", call, errGatewayPending
+		}
+		return "", call, errGatewayDeclined
+	}
+	if reference := zibalVerifiedReference(c, a, r); reference != "" {
+		return reference, call, nil
+	}
+	if (r.Result == 100 || r.Result == 201) && (r.Amount == 0 || r.Reference == "" || r.Reference == "0") {
+		// Verify can return an abbreviated receipt after the transaction was already verified.
 		var detail zibalReply
 		inquiry, detailErr := gatewayPost(ctx, client, "inquiry", c.BaseURL+"/v1/inquiry", payload, &detail)
 		recordGatewayReply(&inquiry, map[string]any{"result": detail.Result, "status": detail.Status, "amount": detail.Amount, "refNumber": detail.Reference, "orderId": safeProviderMessage(detail.OrderID, c.Merchant)}, detail.Message, c.Merchant)
 		call.Followup = &inquiry
-		if detailErr == nil && inquiry.HTTPStatus == 200 && detail.Result == 100 && detail.Status == 1 {
-			r = detail
-			reference = string(r.Reference)
+		if detailErr == nil && inquiry.HTTPStatus == http.StatusOK && detail.Result == 100 && detail.Status == 1 {
+			if reference := zibalVerifiedReference(c, a, detail); reference != "" {
+				return reference, call, nil
+			}
 		}
 	}
-	recordGatewayReply(&call, meta, r.Message, c.Merchant)
+	return "", call, errGatewayResponse
+}
+
+func zibalVerifiedReference(c gatewayConnection, a *commerce.GatewayAttempt, r zibalReply) string {
 	verified := r.Result == 100 && (r.Status == 1 || r.Status == 2) || r.Result == 201 && r.Status == 1
-	if call.HTTPStatus != 200 || !verified || r.Amount != a.ProviderAmount || r.OrderID != a.RequestToken || reference == "" {
-		return "", call, errGatewayResponse
+	if !verified || r.Amount != a.ProviderAmount || r.OrderID != a.RequestToken {
+		return ""
 	}
-	return reference, call, nil
+	if r.Reference != "" && r.Reference != "0" {
+		return r.Reference.String()
+	}
+	// The test merchant can confirm a payment without issuing a bank reference.
+	if c.Environment == "sandbox" && c.Merchant == "zibal" {
+		return a.ResponseToken
+	}
+	return ""
 }
 
 func (zibalAdapter) redirect(c gatewayConnection, token string) string {
@@ -188,17 +213,22 @@ type zarinpalReply struct {
 	Errors json.RawMessage `json:"errors"`
 }
 
-func recordZarinpalReply(call *commerce.GatewayCall, r zarinpalReply, merchant string) {
+func (r zarinpalReply) failure() (int, string) {
 	var failure struct {
 		Code    int
 		Message string
 	}
 	_ = json.Unmarshal(r.Errors, &failure)
+	return failure.Code, failure.Message
+}
+
+func recordZarinpalReply(call *commerce.GatewayCall, r zarinpalReply, merchant string) {
+	code, failureMessage := r.failure()
 	message := r.Data.Message
 	if message == "" {
-		message = failure.Message
+		message = failureMessage
 	}
-	recordGatewayReply(call, map[string]any{"code": r.Data.Code, "authority": safeProviderMessage(r.Data.Authority, merchant), "ref_id": r.Data.Reference, "error_code": failure.Code}, message, merchant)
+	recordGatewayReply(call, map[string]any{"code": r.Data.Code, "authority": safeProviderMessage(r.Data.Authority, merchant), "ref_id": r.Data.Reference, "error_code": code}, message, merchant)
 }
 
 func (zarinpalAdapter) request(ctx context.Context, client *http.Client, c gatewayConnection, a *commerce.GatewayAttempt) (string, commerce.GatewayCall, error) {
@@ -227,6 +257,9 @@ func (zarinpalAdapter) verify(ctx context.Context, client *http.Client, c gatewa
 		return "", call, err
 	}
 	recordZarinpalReply(&call, r, c.Merchant)
+	if code, _ := r.failure(); code == -51 {
+		return "", call, errGatewayDeclined
+	}
 	if call.HTTPStatus != 200 || (r.Data.Code != 100 && r.Data.Code != 101) || r.Data.Reference == "" {
 		return "", call, errGatewayResponse
 	}

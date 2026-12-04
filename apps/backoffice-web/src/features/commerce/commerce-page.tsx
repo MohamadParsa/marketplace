@@ -215,8 +215,9 @@ function States({ p }: { p: Purchase }) {
           <strong>{label(p.payment_status)}</strong>
         </div>
       </div>
-      <p>پیگیری: {label(p.status)}</p>
-      <details>
+      {(!p.gateway_payment || p.status !== "awaiting-confirmation") &&
+        <p>پیگیری: {label(p.status)}</p>}
+      {!!p.events?.length && <details>
         <summary>تاریخچه سفارش و پرداخت</summary>
         <ol>
           {p.events.map((e, i) => (
@@ -229,7 +230,7 @@ function States({ p }: { p: Purchase }) {
             </li>
           ))}
         </ol>
-      </details>
+      </details>}
     </>
   );
 }
@@ -754,6 +755,7 @@ export function PurchaseReview({
 }) {
   const [reason, setReason] = useState(""),
     [checked, setChecked] = useState(false);
+  const onlinePayment = p.quote.payment_method.kind === "online-gateway";
   return (
     <>
       <div className="commerce-order-heading">
@@ -765,8 +767,8 @@ export function PurchaseReview({
       </div>
       <States p={p} />
       {!!p.payment_attempts?.length && (
-        <section className="commerce-order-box" aria-label="سابقه تلاش‌های پرداخت">
-          <h3>سابقه تلاش‌های پرداخت</h3>
+        <details className="commerce-order-box">
+          <summary>سابقه تلاش‌های پرداخت ({p.payment_attempts.length.toLocaleString("fa-IR")})</summary>
           {p.payment_attempts.map((attempt,index) => <article key={attempt.id}>
             <div className="commerce-order-heading">
               <span>تلاش {(index+1).toLocaleString("fa-IR")} · {attempt.purpose === "wallet-funding" ? "تأمین وجه کیف پول" : "پرداخت سفارش"} · {attempt.method_name}</span>
@@ -774,8 +776,8 @@ export function PurchaseReview({
             </div>
             {attempt.gateway && <GatewayAttemptHistory purchase={p} attempt={attempt} token={token} />}
           </article>)}
-          <small>تأیید تأمین وجه فقط کیف پول را شارژ می‌کند؛ پرداخت سفارش با مصرف جداگانه قطعی می‌شود.</small>
-        </section>
+          {!onlinePayment && <small>تأیید رسید واریز با تأیید پرداخت سفارش مرحلهٔ جداگانه‌ای دارد.</small>}
+        </details>
       )}
       <div className="commerce-order-grid">
         <section
@@ -818,7 +820,7 @@ export function PurchaseReview({
                   <dd>{money(p.quote.wallet_selected_toman ?? "0")}</dd>
                 </div>
                 <div>
-                  <dt>نیاز به تأمین وجه</dt>
+                  <dt>{onlinePayment ? "سهم درگاه" : "نیاز به تأمین وجه"}</dt>
                   <dd>{money(p.quote.funding_toman ?? "0")}</dd>
                 </div>
               </>
@@ -827,6 +829,7 @@ export function PurchaseReview({
               <dt>مبلغ نهایی</dt>
               <dd>{money(p.quote.total_toman)}</dd>
             </div>
+            {!onlinePayment && <>
             <div>
               <dt>اعتبار قابل استفاده</dt>
               <dd>
@@ -839,6 +842,7 @@ export function PurchaseReview({
               <dt>کسری اعتبار</dt>
               <dd>{p.shortfall_toman ? money(p.shortfall_toman) : "—"}</dd>
             </div>
+            </>}
           </dl>
         </section>
         {p.discount_funding && (
@@ -957,15 +961,11 @@ export function PurchaseReview({
           </div>
         </section>
         </>}
-        <section
+        {!onlinePayment && canReadDeposits && p.deposits.length > 0 && <details
           className="commerce-order-box commerce-order-wide"
-          aria-label="واریزهای مرتبط"
         >
-          <h3>واریزهای مرتبط</h3>
-          {!canReadDeposits ? (
-            <p>مجوز مشاهده واریزها را ندارید.</p>
-          ) : p.deposits.length ? (
-            p.deposits.map((d) => (
+          <summary>رسیدهای واریز</summary>
+          {p.deposits.map((d) => (
               <article className="commerce-shipment-card" key={d.id}>
                 <div className="commerce-order-heading">
                   <strong>{money(d.amount_toman)}</strong>
@@ -982,13 +982,8 @@ export function PurchaseReview({
                 {d.reason && <p>{d.reason}</p>}
                 {d.receipt_id && <Receipt id={d.receipt_id} token={token} />}
               </article>
-            ))
-          ) : (
-            <p className="commerce-order-empty">
-              هنوز واریزی برای این سفارش ثبت نشده است.
-            </p>
-          )}
-        </section>
+            ))}
+        </details>}
       </div>
       {p.cancellation_requested && (
         <Alert severity="warning">
@@ -1002,7 +997,7 @@ export function PurchaseReview({
             value={reason}
             onChange={setReason}
           />
-          {p.status !== "confirmed" && (
+          {!onlinePayment && (
             <>
               <Alert severity="info">
                 تأیید نهایی، مبلغ را یک‌بار از کیف پول کم و موجودی رزروشده را

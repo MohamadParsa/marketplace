@@ -25,7 +25,8 @@ type PendingGatewayPayment struct {
 }
 
 type GatewayStartInput struct {
-	AttemptID string `json:"attempt_id"`
+	AttemptID   string `json:"attempt_id"`
+	RequestHost string `json:"-"`
 }
 type GatewayStartResult struct {
 	AttemptID     string `json:"attempt_id,omitempty"`
@@ -49,6 +50,13 @@ func currentGatewayAttempt(c *commerce.State, quote string) *commerce.PaymentAtt
 		}
 	}
 	return nil
+}
+
+func gatewayOrderPaymentStatus(c *commerce.State, quote string) string {
+	if a := currentGatewayAttempt(c, quote); a != nil && a.Status != "cancelled" {
+		return a.Status
+	}
+	return "pending"
 }
 
 func gatewayAttempt(c *commerce.State, id string) *commerce.PaymentAttempt {
@@ -115,7 +123,7 @@ func closeGatewayAttempts(c *commerce.State, purchase, except, reason string, no
 	}
 }
 
-func (s *Service) makeGatewayAttempt(w *Workspace, p *commerce.Purchase, q *commerce.Quote, id string, now time.Time) (commerce.PaymentAttempt, error) {
+func (s *Service) makeGatewayAttempt(w *Workspace, p *commerce.Purchase, q *commerce.Quote, id, requestHost string, now time.Time) (commerce.PaymentAttempt, error) {
 	g, _ := configuredGateway(*w, q.PaymentMethod.GatewayProvider)
 	connection, err := s.paymentConnection(g)
 	if err != nil {
@@ -129,7 +137,7 @@ func (s *Service) makeGatewayAttempt(w *Workspace, p *commerce.Purchase, q *comm
 	if connection.Provider == "zibal" && (sent < 1000 || sent > 4_000_000_000) {
 		return commerce.PaymentAttempt{}, ErrInvalidMethod
 	}
-	callback, err := s.GatewayCallbackURL(g.Provider)
+	callback, err := s.gatewayCallbackForRequest(g.Provider, requestHost)
 	if err != nil {
 		return commerce.PaymentAttempt{}, err
 	}
@@ -162,7 +170,7 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 		if p == nil || p.UserID != actor.ID {
 			return GatewayStartResult{}, ErrNotFound
 		}
-		if a := currentGatewayAttempt(c, p.QuoteID); a != nil && a.ID == in.AttemptID && a.Gateway.ResponseToken != "" && a.Status == "pending" {
+		if a := currentGatewayAttempt(c, p.QuoteID); a != nil && a.ID == in.AttemptID && a.Gateway.ResponseToken != "" && (a.Status == "pending" || a.Status == "gateway-error") {
 			if _, err = s.CompleteGatewayPayment(ctx, a.Gateway.Provider, a.ID, a.Gateway.ResponseToken); err != nil {
 				return GatewayStartResult{}, err
 			}
@@ -196,7 +204,7 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 		} else if in.AttemptID != "" {
 			return nil, ErrConflict
 		}
-		a, err := s.makeGatewayAttempt(w, p, q, id, now)
+		a, err := s.makeGatewayAttempt(w, p, q, id, in.RequestHost, now)
 		if err != nil {
 			return nil, err
 		}
@@ -255,6 +263,7 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 			return nil
 		}
 		if a.Status != "pending" || gatewayPendingQuote(c, p, s.clock.Now()) == nil {
+			out.PaymentStatus = a.Status
 			return nil
 		}
 		g := a.Gateway
@@ -297,13 +306,20 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 		appendGatewayCall(a.Gateway, call)
 		a.Gateway.RequestFinished = true
 		if remoteErr != nil {
-			a.FailureCode = remoteErr.Error()
+			if a.Status == "pending" {
+				a.Status = "gateway-error"
+				a.FailureCode = remoteErr.Error()
+			}
+			out.PaymentStatus = a.Status
 			a.UpdatedAt = now
 			return nil
 		}
 		for _, other := range c.PaymentAttempts {
 			if other.ID != a.ID && other.Gateway != nil && other.Gateway.Provider == claim.Provider && other.Gateway.ResponseToken == token {
 				a.FailureCode = "gateway_duplicate_session"
+				if a.Status == "pending" {
+					a.Status = "gateway-error"
+				}
 				a.Gateway.StartedAt = nil
 				return nil
 			}
@@ -390,13 +406,43 @@ func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, toke
 		}
 		a.UpdatedAt = now
 		if verifyErr != nil {
-			if a.Status == "pending" {
+			if a.Status != "cancelled" {
+				switch {
+				case errors.Is(verifyErr, errGatewayDeclined):
+					a.Status = "failed"
+				case errors.Is(verifyErr, errGatewayPending):
+					a.Status = "pending"
+				default:
+					a.Status = "gateway-error"
+				}
 				a.FailureCode = verifyErr.Error()
 			}
 			return nil
 		}
 		return finishGatewayPayment(w, a, reference, now)
 	})
+	if err != nil && verifyErr == nil {
+		// Preserve the provider receipt if the atomic purchase/ledger commit failed.
+		// A later callback or retry will recheck the same provider session.
+		recoveryCtx, stopRecovery := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer stopRecovery()
+		_ = s.repository.Update(recoveryCtx, func(w *Workspace) error {
+			a := gatewayAttempt(commerceState(w), id)
+			if a == nil || a.Gateway.VerifiedAt != nil {
+				return nil
+			}
+			for _, call := range calls {
+				appendGatewayCall(a.Gateway, call)
+			}
+			a.Gateway.VerifyStartedAt = nil
+			a.UpdatedAt = s.clock.Now()
+			if a.Status != "cancelled" {
+				a.Status = "gateway-error"
+				a.FailureCode = "gateway_settlement_failed"
+			}
+			return nil
+		})
+	}
 	return number, err
 }
 

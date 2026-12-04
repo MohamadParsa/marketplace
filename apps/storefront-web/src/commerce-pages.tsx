@@ -371,7 +371,8 @@ export function LoginPage() {
   );
 }
 function RequireLogin({ children }: { children: ReactNode }) {
-  const { token } = useCommerce();
+  const { token, restoringPaymentSession } = useCommerce();
+  if (restoringPaymentSession && !token) return <LoadingPlaceholder label="بازیابی نشست پرداخت" />;
   return token ? (
     <>{children}</>
   ) : (
@@ -1599,7 +1600,8 @@ export function PurchaseStatus({ purchase: p, showCreditSources = true }: { purc
           <strong>{label(p.payment_status)}</strong>
         </div>
       </div>
-      <p className="buy-note">پیگیری خرید: {label(p.status)}</p>
+      {(!p.gateway_payment || p.status !== "awaiting-confirmation") &&
+        <p className="buy-note">پیگیری خرید: {label(p.status)}</p>}
       {p.fulfillment_status&&<p className="buy-note">عملیات مرسوله‌ها: {label(p.fulfillment_status)}</p>}
       {p.reason && <p className="buy-alert">{p.reason}</p>}
     </>
@@ -1684,12 +1686,10 @@ function OrderContent({ id }: { id?: string }) {
                       <p>
                         {addressText(p.quote.address)} · کد پستی <bdi dir="ltr">{p.quote.address.postal_code}</bdi>
                       </p>
-                      <h3>اعلام واریزها</h3>
-                      <Deposits
-                        rows={p.deposits}
-                        token={token}
-                        onRefresh={load}
-                      />
+                      {p.quote.payment_method.kind !== "online-gateway" && p.deposits.length > 0 && <details className="buy-panel">
+                        <summary>رسیدهای واریز</summary>
+                        <Deposits rows={p.deposits} token={token} onRefresh={load} />
+                      </details>}
                     </section>
                     <aside>
                       <h3>
@@ -1698,13 +1698,15 @@ function OrderContent({ id }: { id?: string }) {
                       </h3>
                       {p.status !== "confirmed" && p.status !== "cancelled" && (
                         <>
-                          <p>
-                            موجودی قابل استفاده:{" "}
-                            <b>{money(p.wallet_available_toman)}</b>
-                          </p>
-                          <p>
-                            کسری اعتبار: <b>{money(p.shortfall_toman)}</b>
-                          </p>
+                          {!p.gateway_payment && <>
+                            <p>
+                              موجودی قابل استفاده:{" "}
+                              <b>{money(p.wallet_available_toman)}</b>
+                            </p>
+                            <p>
+                              کسری اعتبار: <b>{money(p.shortfall_toman)}</b>
+                            </p>
+                          </>}
                           {p.status === "requires-reconfirmation" ||
                           Date.parse(p.quote.reserved_until) <= clock ? (
                             <>
@@ -1738,7 +1740,7 @@ function OrderContent({ id }: { id?: string }) {
                           )}
                           {p.gateway_payment ? (
                             <p className="buy-note">
-                              {p.payment_stage === "pending" && Date.parse(p.quote.reserved_until) > clock ?
+                              {p.status === "awaiting-confirmation" && Date.parse(p.quote.reserved_until) > clock ?
                                 <a className="buy-secondary" href="/cart">پرداخت مجدد از سبد خرید</a> : "مهلت این پرداخت پایان یافته است."}
                             </p>
                           ) : p.quote.payment_method.id &&

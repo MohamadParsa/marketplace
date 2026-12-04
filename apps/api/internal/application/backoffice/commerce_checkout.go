@@ -245,9 +245,9 @@ func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 			if a := currentGatewayAttempt(c, q.ID); a != nil {
 				v.GatewayAttemptID = a.ID
 			}
-			if p.Status == "awaiting-confirmation" {
-				v.PaymentStatus = "pending"
-				v.PaymentStage = "pending"
+			if p.Status == "awaiting-confirmation" || (p.ConfirmedAt == nil && gatewayOrderPaymentStatus(c, q.ID) == "paid-credit") {
+				v.PaymentStatus = gatewayOrderPaymentStatus(c, q.ID)
+				v.PaymentStage = v.PaymentStatus
 			}
 		}
 		v.CreditSources = creditSourceViews(c, q)

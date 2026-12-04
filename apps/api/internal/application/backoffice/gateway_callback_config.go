@@ -28,6 +28,38 @@ func (s *Service) GatewayCallbackURL(provider string) (string, error) {
 	return buildGatewayCallbackURL(provider, s.gatewayPublicBaseURL, s.gatewayLocalCallback)
 }
 
+// Only a loopback alias of the configured development origin may come from the request.
+func (s *Service) localGatewayReturnOrigin(host string) string {
+	if !s.gatewayLocalCallback {
+		return ""
+	}
+	base, err := url.Parse(s.gatewayPublicBaseURL)
+	if err != nil || base.Scheme != "http" || !gatewayLoopbackHost(base.Hostname()) {
+		return ""
+	}
+	candidate, err := url.Parse("http://" + host)
+	if err != nil || candidate.User != nil || candidate.Path != "" || candidate.RawQuery != "" || candidate.ForceQuery ||
+		candidate.Fragment != "" || candidate.Port() != base.Port() || !gatewayLoopbackHost(candidate.Hostname()) {
+		return ""
+	}
+	return candidate.String()
+}
+
+func gatewayLoopbackHost(host string) bool {
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
+}
+
+func (s *Service) GatewaySessionCookieSecure(host string) bool {
+	return s.localGatewayReturnOrigin(host) == ""
+}
+
+func (s *Service) gatewayCallbackForRequest(provider, host string) (string, error) {
+	if local := s.localGatewayReturnOrigin(host); local != "" {
+		return buildGatewayCallbackURL(provider, local, true)
+	}
+	return s.GatewayCallbackURL(provider)
+}
+
 func buildGatewayCallbackURL(provider, base string, allowLocalHTTP bool) (string, error) {
 	var path string
 	switch provider {

@@ -72,6 +72,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /storefront/cart", h.Cart)
 		mux.HandleFunc("POST /storefront/cart", h.Cart)
 		mux.HandleFunc("GET /storefront/payments/{provider}/callback", h.GatewayCallback)
+		mux.HandleFunc("POST /storefront/payments/session", h.RestoreGatewaySession)
 		mux.HandleFunc("GET /storefront/checkout/pending-payments", h.PendingGatewayPayments)
 		mux.HandleFunc("POST /storefront/checkout/purchases/{id}/gateway-payment", h.StartGatewayPayment)
 		if !cfg.StorefrontSurface {
