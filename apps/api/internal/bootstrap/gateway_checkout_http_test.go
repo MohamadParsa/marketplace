@@ -85,10 +85,15 @@ func TestGatewayCheckoutHTTPRoutesAndCustomerOwnership(t *testing.T) {
 	}
 	commerceHTTP(t, h, buyer, "", "POST", "/storefront/checkout/purchases/order-of-another-buyer/gateway-payment", backoffice.GatewayStartInput{}, "fixture-mismatch", 404)
 	commerceHTTP(t, h, buyer, "", "GET", "/backoffice/commerce/orders/"+p.ID+"/gateway-attempts/fake", nil, "", 401)
-	for _, path := range []string{"/storefront/payments/zibal/callback?attempt=wrong&trackId=1&success=1", "/storefront/payments/zarinpal/callback?attempt=wrong&Authority=none&Status=OK"} {
+	for _, path := range []string{
+		"/payments/zibal/callback?attempt=wrong&trackId=1&success=1",
+		"/payments/zarinpal/callback?attempt=wrong&Authority=none&Status=OK",
+		"/storefront/payments/zibal/callback?attempt=wrong&trackId=1&success=1",
+		"/storefront/payments/zarinpal/callback?attempt=wrong&Authority=none&Status=OK",
+	} {
 		r := httptest.NewRecorder()
 		h.ServeHTTP(r, httptest.NewRequest(http.MethodGet, path, nil))
-		if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/cart?payment=pending" || r.Header().Get("Cache-Control") != "no-store" {
+		if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/cart?payment=pending" || r.Header().Get("Cache-Control") != "no-store" || r.Header().Get("Referrer-Policy") != "no-referrer" {
 			t.Fatal("invalid correlation should return safely without a customer session", r.Code, r.Header())
 		}
 	}

@@ -15,8 +15,13 @@ async function fixture(t, surface, overrides = {}) {
     else if (path === '/login') { type = 'text/html'; body = '<script type="module" src="/assets/index-test.js"></script>'; }
     else if (path === '/assets/index-test.js') { type = 'text/javascript'; body = '// full bundle'; }
     else if (path !== '/storefront/commerce/config') status = 401;
+    const headers = {};
+    if (/^\/payments\/(zibal|zarinpal)\/callback$/.test(path)) {
+      status = 303;
+      Object.assign(headers, { location: '/cart?payment=pending', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+    }
     const change = overrides[path] ?? {};
-    res.writeHead(change.status ?? status, { 'content-type': change.type ?? type });
+    res.writeHead(change.status ?? status, { 'content-type': change.type ?? type, ...headers, ...change.headers });
     res.end(change.body ?? body);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -49,6 +54,12 @@ test('rejects missing wishlist and publicly accessible private routes', async t 
   for (const status of [404, 200]) {
     const { origin } = await fixture(t, 'storefront', { '/storefront/account/wishlist': { status } });
     await assert.rejects(verifyRelease(origin, 'storefront', commit), /wishlist/);
+  }
+});
+test('rejects a gateway callback with an unexpected redirect or cache policy', async t => {
+  for (const headers of [{ location: 'https://other.example.test/' }, { 'cache-control': 'public' }]) {
+    const { origin } = await fixture(t, 'storefront', { '/payments/zibal/callback': { headers } });
+    await assert.rejects(verifyRelease(origin, 'storefront', commit), /payments\/zibal\/callback/);
   }
 });
 test('does not follow redirects to another origin', async t => {

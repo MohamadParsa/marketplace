@@ -30,6 +30,15 @@ export async function verifyRelease(origin, surface, commit) {
   await get(asset, 200, 'javascript');
   if (surface === 'storefront') {
     await get('/storefront/commerce/config', 200, 'application/json');
+    for (const provider of ['zibal', 'zarinpal']) {
+      const url = new URL(`/payments/${provider}/callback`, base);
+      url.searchParams.set('release', commit);
+      const response = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'manual' });
+      if (response.status !== 303 || response.headers.get('location') !== '/cart?payment=pending' ||
+          !response.headers.get('cache-control')?.includes('no-store') || response.headers.get('referrer-policy') !== 'no-referrer') {
+        throw new Error(`${url.pathname}: callback did not return the expected private redirect`);
+      }
+    }
     for (const path of ['/storefront/account/me', '/storefront/account/wishlist', '/storefront/account/orders', '/storefront/checkout/shipping-options']) {
       await get(path, 401, 'application/json');
     }

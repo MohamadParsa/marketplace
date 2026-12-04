@@ -75,7 +75,7 @@ func (f *gatewayFixture) RoundTrip(req *http.Request) (*http.Response, error) {
 			}
 		}
 		u, err := url.Parse(callback)
-		if err != nil || u.Host != "localhost:5197" || u.Path != "/storefront/payments/"+f.provider+"/callback" || len(u.Query().Get("attempt")) < 40 || len(order) != 40 {
+		if err != nil || u.Host != "localhost:5197" || u.Path != "/payments/"+f.provider+"/callback" || len(u.Query().Get("attempt")) < 40 || len(order) != 40 {
 			t.Fatal("invalid correlation or origin", callback)
 		}
 		f.sessions = append(f.sessions, &gatewayFixtureSession{token: token, order: order, amount: in.Amount})

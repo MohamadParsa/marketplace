@@ -71,6 +71,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /storefront/cart/guest", h.CreateGuest)
 		mux.HandleFunc("GET /storefront/cart", h.Cart)
 		mux.HandleFunc("POST /storefront/cart", h.Cart)
+		mux.HandleFunc("GET /payments/{provider}/callback", h.GatewayCallback)
+		// In-flight attempts still return to the URL registered with the provider.
 		mux.HandleFunc("GET /storefront/payments/{provider}/callback", h.GatewayCallback)
 		mux.HandleFunc("POST /storefront/payments/session", h.RestoreGatewaySession)
 		mux.HandleFunc("POST /storefront/wallet/gateway-payments", h.StartWalletGatewayPayment)
@@ -292,5 +294,6 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 func privateRoute(path string) bool {
-	return strings.HasPrefix(path, "/backoffice/") || strings.HasPrefix(path, "/seller/") || strings.HasPrefix(path, "/storefront/")
+	return strings.HasPrefix(path, "/backoffice/") || strings.HasPrefix(path, "/seller/") ||
+		strings.HasPrefix(path, "/storefront/") || strings.HasPrefix(path, "/payments/")
 }

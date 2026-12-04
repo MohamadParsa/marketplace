@@ -20,9 +20,11 @@ func TestGatewayCallbackUsesEnvironmentOriginAndCodeOwnedPath(t *testing.T) {
 			if err := h.s.ConfigureGatewayCallbackBase(tc.base+"/", tc.local); err != nil {
 				t.Fatal(err)
 			}
-			got, err := h.s.GatewayCallbackURL("zarinpal")
-			if err != nil || got != tc.base+backoffice.ZarinpalCallbackPath {
-				t.Fatal(got, err)
+			for _, provider := range []string{"zarinpal", "zibal"} {
+				got, err := h.s.GatewayCallbackURL(provider)
+				if err != nil || got != tc.base+"/payments/"+provider+"/callback" {
+					t.Fatal(got, err)
+				}
 			}
 		})
 	}
