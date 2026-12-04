@@ -371,7 +371,8 @@ export function LoginPage() {
   );
 }
 function RequireLogin({ children }: { children: ReactNode }) {
-  const { token } = useCommerce();
+  const { token, restoringPaymentSession } = useCommerce();
+  if (restoringPaymentSession && !token) return <LoadingPlaceholder label="بازیابی نشست پرداخت" />;
   return token ? (
     <>{children}</>
   ) : (
@@ -390,8 +391,96 @@ function RequireLogin({ children }: { children: ReactNode }) {
     </section>
   );
 }
+type PendingGatewayPayment = {
+  purchase_id: string;
+  order_number: string;
+  attempt_id: string;
+  gateway_name: string;
+  amount_toman: string;
+  expires_at: string;
+};
+
+function PaymentMethodName({method}: {method:Method}) {
+  const logo = method.logo_url ?? "/payment-logos/" + (method.id.startsWith("gateway:") ? method.id.slice("gateway:".length) : method.kind);
+  return <span className="buy-payment-method-name">
+    <img src={apiBase + logo} alt="" width={44} height={44} />
+    <b>{method.name}</b>
+  </span>;
+}
+
+type GatewayStartResponse = {payment_status: string; redirect_url?: string};
+
+function openPaymentGateway(url: string) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.referrerPolicy = "origin";
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+async function startGatewayPayment(token: string, purchaseID: string, attemptID: string, key: string) {
+  const result = await call<GatewayStartResponse>(
+    "/storefront/checkout/purchases/" + encodeURIComponent(purchaseID) + "/gateway-payment",
+    token, { attempt_id: attemptID }, undefined, key,
+  );
+  if (result.redirect_url) openPaymentGateway(result.redirect_url);
+  return result;
+}
+
+function PendingGatewayPayments({token}: {token: string}) {
+  const [rows, setRows] = useState<PendingGatewayPayment[]>([]);
+  const [clock, setClock] = useState(Date.now);
+  const action = useAction();
+  const access = usePurchaseAccess();
+  const load = useCallback(async () => {
+    const next = await call<PendingGatewayPayment[]>("/storefront/checkout/pending-payments", token);
+    setRows(next);
+    setClock(Date.now());
+  }, [token]);
+  useEffect(() => {
+    void load().catch(() => {});
+    const timer = window.setInterval(() => setClock(Date.now()), 15000);
+    window.addEventListener("pageshow", loadVisiblePayments);
+    function loadVisiblePayments() { void load().catch(() => {}); }
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pageshow", loadVisiblePayments);
+    };
+  }, [load]);
+  const pending = rows.filter(row => Date.parse(row.expires_at) > clock);
+  if (!pending.length && !action.error && !action.notice) return null;
+  return <section className="buy-panel" aria-label="پرداخت‌های نیمه‌تمام">
+    <h2>پرداخت‌های نیمه‌تمام</h2>
+    <Feedback action={action} />
+    {pending.map(row => <div className="buy-row" key={row.purchase_id}>
+      <div>
+        <a href={"/account/orders/" + row.order_number}>سفارش {persianDigits(row.order_number)}</a>
+        <p>{row.gateway_name} · {money(row.amount_toman)} · مهلت تا {new Date(row.expires_at).toLocaleTimeString("fa-IR", {hour: "2-digit", minute: "2-digit"})}</p>
+      </div>
+      <button className="buy-primary" disabled={action.busy || access?.allowed === false} onClick={() =>
+        void action.run(async key => {
+          try {
+            const result = await startGatewayPayment(token, row.purchase_id, row.attempt_id, key);
+            if (result.redirect_url) return;
+            if (result.payment_status === "paid") {
+              navigate("/account/orders/" + row.order_number);
+              return;
+            }
+            await load();
+            action.setNotice("اتصال به درگاه کامل نشد. پرداخت در انتظار است.");
+          } catch (error) {
+            await load().catch(() => {});
+            throw error;
+          }
+        }, "gateway:" + row.purchase_id + ":" + row.attempt_id)
+      }>پرداخت مجدد</button>
+    </div>)}
+  </section>;
+}
+
 export function CartPage() {
-  const { cart, cartError, refreshCart, mutate } = useCommerce(),
+  const { cart, cartError, refreshCart, mutate, token } = useCommerce(),
     action = useAction();
   useEffect(() => {
     void refreshCart().catch(() => {});
@@ -428,6 +517,7 @@ export function CartPage() {
   };
   return (
     <CommerceShell title="سبد خرید" checkPurchaseAccess>
+      {token && <PendingGatewayPayments key={token} token={token} />}
       <BusyRegion busy={action.busy}>
         <div className="buy-layout">
           <section>
@@ -1251,8 +1341,7 @@ function CheckoutForm() {
                       <h2>روش پرداخت</h2>
                       {preview.quote.funding_toman === "0" && (
                         <p className="buy-notice">
-                          مبلغی برای تأمین وجه باقی نمانده؛ انتخاب روش پرداخت
-                          لازم نیست. سفارش پس از ثبت، منتظر تأیید تیم می‌ماند.
+                          {preview.quote.total_toman === "0" ? "مبلغ قابل پرداخت صفر است." : "با تأیید نهایی، کل مبلغ از اعتبار انتخاب‌شده پرداخت می‌شود."}
                         </p>
                       )}
                       {preview.quote.funding_toman !== "0" &&
@@ -1283,7 +1372,7 @@ function CheckoutForm() {
                               }}
                             />
                             <span>
-                              <b>{m.name}</b>
+                              <PaymentMethodName method={m} />
                               {m.sales_method && m.eligible && (
                                 <small>
                                   {m.sales_method.name} · مبلغ این روش:{" "}
@@ -1301,10 +1390,8 @@ function CheckoutForm() {
                             </span>
                           </label>
                         ))}
-                      <p className="buy-note">
-                        هر واریز ابتدا کیف پول را شارژ می‌کند. تیم پس از بررسی
-                        واریز، اعتبار و رزرو، سفارش را جداگانه تأیید می‌کند.
-                      </p>
+                      {preview.methods.some(m=>m.id===method && m.kind!=="online-gateway") &&
+                        <p className="buy-note">تأیید پرداخت دستی پس از بررسی رسید واریز انجام می‌شود.</p>}
                       <button
                         className="buy-primary"
                         disabled={
@@ -1370,6 +1457,13 @@ function CheckoutForm() {
                                 shippingFailure(error);
                                 throw error;
                               });
+                              if (result.gateway_payment && result.status === "awaiting-confirmation") {
+                                const payment = await startGatewayPayment(token, result.id, result.gateway_attempt_id ?? "", key).catch(() => null);
+                                if (payment?.redirect_url) return;
+                                void refreshCart().catch(() => {});
+                                navigate("/account/orders/" + result.number + (payment?.payment_status === "paid" ? "" : "?payment=pending"));
+                                return;
+                              }
                               await refreshCart();
                               navigate("/account/orders/" + result.number);
                             }, "accept:" + quote.id)
@@ -1515,7 +1609,8 @@ export function PurchaseStatus({ purchase: p, showCreditSources = true }: { purc
           <strong>{label(p.payment_status)}</strong>
         </div>
       </div>
-      <p className="buy-note">پیگیری خرید: {label(p.status)}</p>
+      {(!p.gateway_payment || p.status !== "awaiting-confirmation") &&
+        <p className="buy-note">پیگیری خرید: {label(p.status)}</p>}
       {p.fulfillment_status&&<p className="buy-note">عملیات مرسوله‌ها: {label(p.fulfillment_status)}</p>}
       {p.reason && <p className="buy-alert">{p.reason}</p>}
     </>
@@ -1600,12 +1695,10 @@ function OrderContent({ id }: { id?: string }) {
                       <p>
                         {addressText(p.quote.address)} · کد پستی <bdi dir="ltr">{p.quote.address.postal_code}</bdi>
                       </p>
-                      <h3>اعلام واریزها</h3>
-                      <Deposits
-                        rows={p.deposits}
-                        token={token}
-                        onRefresh={load}
-                      />
+                      {p.quote.payment_method.kind !== "online-gateway" && p.deposits.length > 0 && <details className="buy-panel">
+                        <summary>رسیدهای واریز</summary>
+                        <Deposits rows={p.deposits} token={token} onRefresh={load} />
+                      </details>}
                     </section>
                     <aside>
                       <h3>
@@ -1614,13 +1707,15 @@ function OrderContent({ id }: { id?: string }) {
                       </h3>
                       {p.status !== "confirmed" && p.status !== "cancelled" && (
                         <>
-                          <p>
-                            موجودی قابل استفاده:{" "}
-                            <b>{money(p.wallet_available_toman)}</b>
-                          </p>
-                          <p>
-                            کسری اعتبار: <b>{money(p.shortfall_toman)}</b>
-                          </p>
+                          {!p.gateway_payment && <>
+                            <p>
+                              موجودی قابل استفاده:{" "}
+                              <b>{money(p.wallet_available_toman)}</b>
+                            </p>
+                            <p>
+                              کسری اعتبار: <b>{money(p.shortfall_toman)}</b>
+                            </p>
+                          </>}
                           {p.status === "requires-reconfirmation" ||
                           Date.parse(p.quote.reserved_until) <= clock ? (
                             <>
@@ -1652,7 +1747,12 @@ function OrderContent({ id }: { id?: string }) {
                               دقیقه
                             </p>
                           )}
-                          {p.quote.payment_method.id &&
+                          {p.gateway_payment ? (
+                            <p className="buy-note">
+                              {p.status === "awaiting-confirmation" && Date.parse(p.quote.reserved_until) > clock ?
+                                <a className="buy-secondary" href="/cart">پرداخت مجدد از سبد خرید</a> : "مهلت این پرداخت پایان یافته است."}
+                            </p>
+                          ) : p.quote.payment_method.id &&
                           p.quote.payment_method.kind !== "wallet" &&
                           (p.quote.contract_version !== 2 ||
                             p.shortfall_toman !== "0") ? (
@@ -1667,11 +1767,11 @@ function OrderContent({ id }: { id?: string }) {
                               شارژ مستقل کیف پول
                             </a>
                           )}
-                          <p className="buy-note">
+                          {!p.gateway_payment && <p className="buy-note">
                             پس از تأمین اعتبار، منتظر تأیید مستقل تیم بمانید.
                             ثبت رسید یا داشتن اعتبار، پرداخت سفارش محسوب
                             نمی‌شود.
-                          </p>
+                          </p>}
                         </>
                       )}
                       {p.confirmed_at && <CustomerRequests id={p.id} token={token} onChanged={load}/>}
@@ -1933,7 +2033,7 @@ export function DepositForm({
             onChange={setMethod}
             options={methods
               .filter((m) => m.kind !== "wallet")
-              .map((m) => ({ value: m.id, label: m.name }))}
+              .map((m) => ({ value: m.id, label: <PaymentMethodName method={m} /> }))}
           />
           {chosen?.kind === "card-transfer" && (
             <div className="buy-destination">
@@ -1994,13 +2094,61 @@ export function WalletPage() {
     </CommerceShell>
   );
 }
+function OnlineWalletTopup({methods, token, onRefresh}: {methods:Method[];token:string;onRefresh:()=>Promise<void>}) {
+  const action = useAction();
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("");
+  const selected = methods.length === 1 ? methods[0] : methods.find(item => item.id === method);
+  const number = Number(amount);
+  const valid = /^\d+$/.test(amount) && Number.isSafeInteger(number) && number > 0;
+  const allowed = (item:Method) => valid && number >= Number(item.min_toman) && (!item.max_toman || number <= Number(item.max_toman));
+  return <BusyRegion busy={action.busy}>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (!selected || !allowed(selected)) return;
+      const input = {method_id:selected.id, amount_toman:amount};
+      void action.run(async key => {
+        const result = await call<GatewayStartResponse>("/storefront/wallet/gateway-payments", token, input, undefined, key);
+        if (result.redirect_url) { openPaymentGateway(result.redirect_url); return; }
+        await onRefresh();
+        if (result.payment_status === "paid") action.setNotice("کیف پول شارژ شد.");
+        else action.setError("اتصال به درگاه تکمیل نشد. دوباره تلاش کنید.");
+      }, JSON.stringify(input));
+    }}>
+      <fieldset disabled={action.busy}>
+        <label className="buy-field">
+          <span>مبلغ شارژ (تومان)</span>
+          <input required inputMode="numeric" value={amount} onChange={event => setAmount(digits(event.target.value).replace(/[,،٬\s]/g,""))} />
+        </label>
+        <fieldset>
+          <legend>درگاه پرداخت</legend>
+          {methods.map(item => <label key={item.id} className="buy-choice">
+            <input type="radio" name="wallet_gateway" checked={selected?.id === item.id}
+              onChange={() => setMethod(item.id)} disabled={valid && !allowed(item)} />
+            <span>
+              <PaymentMethodName method={item}/>
+              {valid && !allowed(item) && <small>این مبلغ در محدودهٔ مجاز درگاه نیست.</small>}
+            </span>
+          </label>)}
+        </fieldset>
+        <Feedback action={action} />
+        <button className="buy-primary" disabled={!selected || !allowed(selected)}>رفتن به درگاه</button>
+      </fieldset>
+    </form>
+  </BusyRegion>;
+}
+
 function WalletContent() {
   const purchaseAccess = usePurchaseAccess();
   const { token } = useCommerce(),
     action = useAction(),
     [wallet, setWallet] = useState<Wallet | null>(null),
     [topup, setTopup] = useState(false),
+    [manualDeposit, setManualDeposit] = useState(false),
     [refund, setRefund] = useState(false);
+  const onlineMethods = wallet?.online_topup_methods ?? [];
+  const attempt = new URLSearchParams(location.search).get("attempt");
+  const returnedTopup = wallet?.gateway_topups?.find(item => item.id === attempt);
   const load = useCallback(
     async () => setWallet(await call<Wallet>("/storefront/wallet", token)),
     [token],
@@ -2029,6 +2177,11 @@ function WalletContent() {
           <LoadingPlaceholder label="دریافت کیف پول" />
         ) : (
           <>
+            {returnedTopup && <p className={returnedTopup.status === "paid" ? "buy-notice" : "buy-alert"} role="status">
+              {returnedTopup.status === "paid" ? "کیف پول به مبلغ " + money(returnedTopup.amount_toman) + " شارژ شد." :
+                returnedTopup.status === "failed" ? "پرداخت شارژ کیف پول ناموفق بود." :
+                returnedTopup.status === "gateway-error" ? "در تأیید پرداخت شارژ کیف پول خطا رخ داد." : "نتیجهٔ شارژ کیف پول در انتظار تأیید است."}
+            </p>}
             <div className="buy-wallet-card">
               <span>اعتبار قابل استفاده</span>
               <strong>{money(wallet.available_toman)}</strong>
@@ -2047,10 +2200,11 @@ function WalletContent() {
                 <a className="buy-secondary" href="/wallet?view=transactions">مشاهده تراکنش‌ها</a>
                 <button
                   onClick={() => setTopup(true)}
-                  disabled={!wallet.funding_methods.length || purchaseAccess?.allowed === false}
+                  disabled={!onlineMethods.length || purchaseAccess?.allowed === false}
                 >
                   شارژ کیف پول
                 </button>
+                {wallet.funding_methods.length > 0 && <button className="buy-secondary" onClick={() => setManualDeposit(true)} disabled={purchaseAccess?.allowed === false}>ثبت رسید واریز</button>}
                 <button onClick={() => setRefund(true)}>
                   درخواست بازپرداخت
                 </button>
@@ -2124,12 +2278,17 @@ function WalletContent() {
               )}
             </section>
             {topup && purchaseAccess?.allowed !== false && (
-              <Modal title="شارژ کیف پول" onClose={() => setTopup(false)}>
+              <Modal title="شارژ آنلاین کیف پول" onClose={() => setTopup(false)}>
+                <OnlineWalletTopup methods={onlineMethods} token={token} onRefresh={load} />
+              </Modal>
+            )}
+            {manualDeposit && purchaseAccess?.allowed !== false && (
+              <Modal title="ثبت رسید واریز" onClose={() => setManualDeposit(false)}>
                 <DepositForm
                   methods={wallet.funding_methods}
                   destination={wallet.destination}
                   onDone={async () => {
-                    setTopup(false);
+                    setManualDeposit(false);
                     await load();
                   }}
                 />

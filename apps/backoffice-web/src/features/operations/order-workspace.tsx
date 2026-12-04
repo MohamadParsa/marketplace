@@ -39,7 +39,7 @@ export function OrderWorkspaceList(){
    <TextField label="موبایل مشتری" placeholder="شماره کامل موبایل" value={draft.mobile} inputProps={{dir:"ltr",inputMode:"tel",maxLength:30}} onChange={e=>setDraft({...draft,mobile:e.target.value})}/>
    <ChoiceField label="فروشگاه" value={draft.store} clearLabel="همه فروشگاه‌ها" options={data.data?.stores??[]} onChange={store=>setDraft({...draft,store})}/>
    <ChoiceField label="وضعیت سفارش" value={draft.order} clearLabel="همه وضعیت‌ها" options={choices(["placed","processing","completed","cancelled"])} onChange={order=>setDraft({...draft,order})}/>
-   <ChoiceField label="وضعیت پرداخت" value={draft.payment} clearLabel="همه وضعیت‌ها" options={choices(["unpaid","paid","returned-to-wallet","authorized","failed"])} onChange={payment=>setDraft({...draft,payment})}/>
+   <ChoiceField label="وضعیت پرداخت" value={draft.payment} clearLabel="همه وضعیت‌ها" options={choices(["unpaid","pending","paid","paid-credit","returned-to-wallet","authorized","failed","gateway-error"])} onChange={payment=>setDraft({...draft,payment})}/>
    <ChoiceField label="وضعیت عملیات" value={draft.fulfillment} clearLabel="همه مراحل" options={choices(["awaiting-payment","awaiting-supply","supplied","packing","shipped","delivered","cancelled","mixed","on-hold"])} onChange={fulfillment=>setDraft({...draft,fulfillment})}/>
   </div></FilterPanel>
   {data.error&&<Alert severity="error" action={<Button onClick={()=>void data.refetch()}>تلاش مجدد</Button>}>{data.error.message}</Alert>}

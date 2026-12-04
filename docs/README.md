@@ -1,5 +1,7 @@
 # نقشه مستندات
 
+[پرداخت نقدی زیبال و زرین‌پال، تلاش مجدد سفارش و جزئیات مالی](delivery/gateway-checkout-2026-12-04.md)
+
 [صف پیام‌ها، بله، توقف فروش و تنظیمات نقشه — #208 تا #211](delivery/operations-messaging-2026-12-01/README.md)
 
 [راهنمای تصویری فروشنده و ادمین؛ HTML مستقل نسخه پذیرش](user-guides/README.md) · [گزارش نهایی ۹ اصلاح، سه خرید و چهار مرسوله](delivery/seller-review-2026-11-29/issue-196-verification.md)

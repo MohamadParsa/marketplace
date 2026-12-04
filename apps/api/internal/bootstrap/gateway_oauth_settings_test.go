@@ -50,14 +50,23 @@ func TestGatewayOAuthPostgresRestartEditWithoutMerchantAndPrivateResponses(t *te
 	a2 := login(t, h2, "09000000001")
 	var directory backoffice.GatewaySettingsDirectory
 	read := commerceHTTP(t, h2, a2, "", "GET", "/backoffice/commerce/gateways", nil, "", 200)
-	json.Unmarshal(read, &directory)
-	if len(directory.Items) != 1 || len(directory.Items[0].ConfiguredCredentials) != 2 || strings.Contains(string(read), secret) {
+	if err := json.Unmarshal(read, &directory); err != nil {
+		t.Fatal(err)
+	}
+	var zarinpal backoffice.GatewaySettingsView
+	for _, gateway := range directory.Items {
+		if gateway.Provider == "zarinpal" {
+			zarinpal = gateway
+			break
+		}
+	}
+	if zarinpal.ID != saved.ID || len(zarinpal.ConfiguredCredentials) != 2 || strings.Contains(string(read), secret) {
 		t.Fatal("restart lost or exposed OAuth settings")
 	}
-	if directory.Items[0].Values["currency"] != "IRR" || directory.Items[0].Values["exchange_rate"] != "" {
+	if zarinpal.Values["currency"] != "IRR" || zarinpal.Values["exchange_rate"] != "" {
 		t.Fatal("restart lost currency or exposed retired rate")
 	}
-	edit := directory.Items[0].GatewaySettingsInput
+	edit := zarinpal.GatewaySettingsInput
 	edit.Name = "اصلاح زنده تنظیمات بدون build"
 	edit.Credentials = map[string]string{"client_secret": ""}
 	commerceHTTP(t, h2, a2, "", "POST", "/backoffice/commerce/gateways", edit, "oauth-preserve", 200)

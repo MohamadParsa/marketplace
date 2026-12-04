@@ -126,6 +126,9 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 		}
 		if quote := findQuote(c, p.QuoteID); quote != nil {
 			row.TotalToman = commerce.Toman(quote.Total)
+			if quote.PaymentMethod.Kind == gatewayMethodKind && p.Status == "awaiting-confirmation" && gatewayFunds(quote) > 0 {
+				row.PaymentStatus = gatewayOrderPaymentStatus(c, quote.ID)
+			}
 		}
 		if matches(row, ids, mobile) {
 			rows = append(rows, row)
@@ -163,6 +166,9 @@ func workspacePurchase(w *Workspace, a identity.User, p commerce.Purchase) Admin
 		v.PaymentAttempts = nil
 		v.Quote.Destination = commerce.Destination{}
 		v.Quote.PaymentMethod.Instructions = ""
+	}
+	if allowsAction(a, CommerceDepositsRead) {
+		addGatewayPaymentDetails(c, p, &v)
 	}
 	if !allowsAction(a, CommerceOrdersConfirm) {
 		v.WalletBalanceToman = ""

@@ -126,6 +126,12 @@ func finalizeCouponFunding(c *commerce.State, q *commerce.Quote) error {
 		if a.Amount <= 0 {
 			continue
 		}
+		for _, attempt := range c.PaymentAttempts {
+			if a.LotID == attempt.ID+":credit" && attempt.QuoteID == q.ID && attempt.PurchaseID == q.PurchaseID &&
+				attempt.Gateway != nil && attempt.Gateway.VerifiedAt != nil && attempt.Gateway.Provider == q.PaymentMethod.GatewayProvider && couponMethodMatches(q.Discount.Coupon, q.PaymentMethod) {
+				evidence = append(evidence, commerce.CouponPaymentEvidence{AttemptID: attempt.ID, MethodID: q.PaymentMethod.ID, GatewayProvider: attempt.Gateway.Provider, Amount: a.Amount})
+			}
+		}
 		for _, lot := range c.CreditLots {
 			if lot.ID != a.LotID || lot.UserID != q.UserID || !strings.HasPrefix(lot.Source, "deposit:") {
 				continue

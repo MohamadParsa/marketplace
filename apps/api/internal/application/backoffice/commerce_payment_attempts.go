@@ -7,14 +7,15 @@ import (
 )
 
 type PaymentAttemptView struct {
-	ID          string    `json:"id"`
-	Purpose     string    `json:"purpose"`
-	MethodName  string    `json:"method_name"`
-	AmountToman string    `json:"amount_toman"`
-	Status      string    `json:"status"`
-	FailureCode string    `json:"failure_code,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	Gateway     *GatewayPaymentDetails `json:"gateway,omitempty"`
+	ID          string                 `json:"id"`
+	Purpose     string                 `json:"purpose"`
+	MethodName  string                 `json:"method_name"`
+	AmountToman string                 `json:"amount_toman"`
+	Status      string                 `json:"status"`
+	FailureCode string                 `json:"failure_code,omitempty"`
+	CreatedAt   time.Time              `json:"created_at"`
+	UpdatedAt   time.Time              `json:"updated_at"`
 }
 
 func requestOrderPayment(c *commerce.State, p *commerce.Purchase, q *commerce.Quote, now time.Time) {

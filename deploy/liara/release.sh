@@ -62,7 +62,7 @@ publish() {
     return
   fi
   # محیط، دیتابیس، SMS و دیسک‌ها از تنظیمات برنامه در لیارا می‌آیند.
-  # این فرمان migration اجرا نمی‌کند و APP_ENV=test را تزریق نمی‌کند.
+  # image پروداکشن قبل از سرویس‌دهی migrationهای نسخه را اعمال می‌کند.
   liara_cli deploy --path "$source_dir" --app "$app" --platform docker --port 8080 \
     --dockerfile deploy/liara/Dockerfile --liara-json "deploy/liara/$surface.json" \
     --build-arg "WEB_SURFACE=$surface" --build-arg "RELEASE_COMMIT=$main" \

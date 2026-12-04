@@ -9,6 +9,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/application/operationlog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ type Service struct {
 	identifiers          Identifier
 	publicCache          *PublicCache
 	gatewayCipher        cipher.AEAD
+	gatewayHTTP          *http.Client
 	gatewayPublicBaseURL string
 	gatewayLocalCallback bool
 	addressMapEnv        AddressMapRuntime

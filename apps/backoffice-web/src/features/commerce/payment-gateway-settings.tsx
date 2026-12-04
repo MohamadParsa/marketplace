@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Switch, TextField } from "@mui/material";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { MultiChoiceField } from "../../shared/option-select";
+import { PaymentLogoField } from "./payment-logo-field";
 import { money } from "../../../../../packages/commerce-client/types";
 
 type ProviderField = { key: string; label: string; kind: string; section?: string; format?: string; max_length?: number; default: string; required_for_activation: boolean; read_only: boolean; helper: string; options?: { value: string; label: string }[] };
@@ -9,8 +10,9 @@ type ProviderSection = { id: string; label: string; description: string; expande
 type Provider = { id: string; name: string; execution_ready: boolean; fields: ProviderField[]; sections?: ProviderSection[] };
 type Gateway = {
   id: string; version: number; provider: string; name: string; active: boolean;
+  logo_id?: string; logo_url?: string; shipping_method_ids?: string[];
   min_toman: string; max_toman: string; all_categories: boolean; allowed_categories: string[]; excluded_categories: string[];
-  instructions: string; max_automatic_retries: number; allow_wallet_topup: boolean;
+  instructions: string; max_automatic_retries: number; allow_wallet_topup: boolean; allow_wallet_topup_withdrawal: boolean;
   values: Record<string, string>; configured_credentials: string[]; execution_ready: boolean;
 };
 type Directory = { providers: Provider[]; items: Gateway[]; can_write: boolean; credentials_writable: boolean };
@@ -19,7 +21,7 @@ const base = import.meta.env.VITE_API_BASE_URL ?? "";
 const digits = (v: string) => v.replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632));
 const isCredential = (field: ProviderField) => field.kind === "secret" || field.kind === "credential";
 
-export function PaymentGatewaySettings({ token, categories }: { token: string; categories: { id: string; name: string }[] }) {
+export function PaymentGatewaySettings({ token, categories, shipping }: { token: string; categories: { id: string; name: string }[]; shipping: { id:string; name:string }[] }) {
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [loading, setLoading] = useState(false), [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null), [tab, setTab] = useState("general"), [fields, setFields] = useState<Record<string, string>>({});
@@ -41,7 +43,7 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
     const selected = directory?.providers.find(p => p.id === item?.provider) ?? directory?.providers[0];
     if (!selected) return;
     const values = Object.fromEntries(selected.fields.filter(f => !isCredential(f)).map(f => [f.key, f.default]));
-    setDraft({ id: "", version: 0, provider: selected.id, name: selected.name, active: false, min_toman: "0", max_toman: "", all_categories: true, allowed_categories: [], excluded_categories: [], instructions: "", max_automatic_retries: 0, allow_wallet_topup: false, values, configured_credentials: [], execution_ready: false, ...item, credentials: {}, clear_credentials: [], retryText: String(item?.max_automatic_retries ?? 0) });
+    setDraft({ id: "", version: 0, provider: selected.id, name: selected.name, active: false, min_toman: "0", max_toman: "", all_categories: true, allowed_categories: [], excluded_categories: [], instructions: "", max_automatic_retries: 0, allow_wallet_topup: false, allow_wallet_topup_withdrawal: false, values, configured_credentials: [], execution_ready: false, ...item, credentials: {}, clear_credentials: [], retryText: String(item?.max_automatic_retries ?? 0) });
     setFields({}); setOpenSections({}); setTab("general"); setError(""); setNotice(""); pending.current = null;
   };
   const patch = (next: Partial<Draft>) => {
@@ -72,11 +74,11 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
       }
       const saved = result as Gateway;
       setDirectory(data => data ? { ...data, items: data.items.map(g => g.provider === saved.provider ? saved : g) } : data);
-      setDraft(null); pending.current = null; setNotice("تنظیمات درگاه ذخیره شد؛ اجرای پرداخت در مرحله بعد پیاده‌سازی می‌شود.");
+      setDraft(null); pending.current = null; setNotice("تنظیمات درگاه ذخیره شد.");
     } catch (e) { if (current === generation.current) setError(e instanceof Error ? e.message : "ذخیره تنظیمات انجام نشد."); }
     finally { saving.current = false; setBusy(false); }
   }
-  async function toggleSetting(item: Gateway, changes: Partial<Pick<Gateway, "active" | "allow_wallet_topup">>) {
+  async function toggleSetting(item: Gateway, changes: Partial<Pick<Gateway, "active" | "allow_wallet_topup" | "allow_wallet_topup_withdrawal">>) {
     if (saving.current || !directory?.can_write) return;
     const { configured_credentials: _configured, execution_ready: _ready, ...input } = item;
     Object.assign(input, changes);
@@ -105,7 +107,7 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
       <TextField label={field.label} select={field.kind === "select"} type={secret ? "password" : "text"} fullWidth size="small" value={value} error={!!fields[path]} disabled={credential && !directory?.credentials_writable} autoComplete={credential ? "new-password" : "off"} helperText={fields[path] || (credential ? (configured ? "مقدار ذخیره شده است؛ برای حفظ آن این فیلد را خالی بگذارید. " : "") + field.helper : field.helper)} inputProps={{ readOnly: field.read_only, dir: credential || field.kind === "url" || field.kind === "decimal" ? "ltr" : undefined, inputMode: field.kind === "decimal" ? "decimal" : field.format === "positive-integer" ? "numeric" : undefined, maxLength: field.max_length || 2048 }} onChange={e => {
         if (credential) { patch({ credentials: { ...draft.credentials, [field.key]: e.target.value }, clear_credentials: draft.clear_credentials.filter(k => k !== field.key) }); return; }
         const values = { ...draft.values, [field.key]: e.target.value };
-        if (field.key === "environment") values.base_url = e.target.value === "production" ? "https://payment.zarinpal.com/pg/v4/payment" : "https://sandbox.zarinpal.com/pg/v4/payment";
+        if (field.key === "environment" && provider?.id === "zarinpal") values.base_url = e.target.value === "production" ? "https://payment.zarinpal.com/pg/v4/payment" : "https://sandbox.zarinpal.com/pg/v4/payment";
         if (field.kind === "decimal") values[field.key] = digits(e.target.value).replace(/٫/g, ".");
         patch({ values });
       }}>{field.options?.map(option => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}</TextField>
@@ -115,18 +117,31 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
   }
   return <section className="panel payment-gateway-settings" aria-label="تنظیمات درگاه‌های آنلاین" aria-busy={loading || busy}>
     <div className="page-toolbar"><div><h2>درگاه‌های بانکی و آنلاین</h2><p>تنظیمات همه درگاه‌های پشتیبانی‌شده همیشه در این بخش نمایش داده می‌شود.</p></div></div>
-    <Alert severity="info">در این مرحله فقط تنظیمات ذخیره می‌شود؛ اتصال زرین‌پال و اجرای پرداخت بعد از بررسی فرم پیاده‌سازی می‌شود.</Alert>
+    <Alert severity="info">درگاه‌های فعال و دارای اطلاعات اتصال در روش فروش نقدی استفاده می‌شوند.</Alert>
     {!draft && error && <Alert severity="error">{error}</Alert>}{notice && <Alert severity="success">{notice}</Alert>}
     {loading && !directory && <p role="status">دریافت تنظیمات درگاه‌ها…</p>}
     <Button disabled={loading || busy} onClick={() => void load()}>به‌روزرسانی درگاه‌ها</Button>
     {directory?.items.map(item => <details className="gateway-provider-section" key={item.provider}>
-      <summary><strong>{item.name}</strong><span>{item.active ? "فعال در تنظیمات" : "غیرفعال"}</span></summary>
+      <summary>
+        <img src={base + (item.logo_url ?? "/payment-logos/" + item.provider)} alt="" width={40} height={40} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:10}} />
+        <strong>{item.name}</strong>
+        <span>{item.active ? "فعال در تنظیمات" : "غیرفعال"}</span>
+        <span>روش‌های ارسال مجاز: {item.shipping_method_ids?.length
+          ? item.shipping_method_ids.map(id => shipping.find(method => method.id === id)?.name ?? id).join("، ")
+          : "همهٔ روش‌ها"}</span>
+      </summary>
       <div className="gateway-setting-summary">
         <div><p>{directory.providers.find(p => p.id === item.provider)?.name} · {item.values.environment === "production" ? "محیط واقعی" : "محیط آزمایشی"}</p><p>تلاش مجدد: {item.max_automatic_retries.toLocaleString("fa-IR")} · شارژ مستقل کیف پول: {item.allow_wallet_topup ? "مجاز" : "غیرمجاز"}</p><p>حداقل: {money(item.min_toman)} · حداکثر: {item.max_toman ? money(item.max_toman) : "بدون سقف"}</p></div>
         <div className="gateway-setting-actions">
           <div className="gateway-switches">
             <FormControlLabel control={<Switch checked={item.active} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { active: event.target.checked })} inputProps={{ "aria-label": "فعال بودن درگاه " + item.name }} />} label="فعال بودن درگاه" />
             <FormControlLabel control={<Switch checked={item.allow_wallet_topup} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { allow_wallet_topup: event.target.checked })} inputProps={{ "aria-label": "امکان شارژ کیف پول با " + item.name }} />} label="امکان شارژ کیف پول" />
+            {item.allow_wallet_topup && <FormControlLabel
+              control={<Switch checked={item.allow_wallet_topup_withdrawal ?? false} disabled={!directory.can_write || loading || busy}
+                onChange={event => void toggleSetting(item, { allow_wallet_topup_withdrawal: event.target.checked })}
+                inputProps={{ "aria-label": "امکان برداشت از شارژ " + item.name }} />}
+              label="امکان برداشت از شارژ این درگاه"
+            />}
           </div>
           <Button variant="outlined" disabled={loading || busy} onClick={() => open(item)}>{directory.can_write ? "ویرایش تنظیمات" : "مشاهده تنظیمات"}</Button>
         </div>
@@ -136,7 +151,7 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
       <DialogTitle>{draft ? "تنظیمات درگاه «" + draft.name + "»" : "تنظیمات درگاه"}</DialogTitle>
       <DialogContent>{draft && provider && <>
         {error && <Alert severity="error">{error}</Alert>}
-        <Alert severity="info">این درگاه هنوز برای مشتری فعال نمی‌شود؛ تغییر محیط یا ذخیره شناسه هیچ تراکنشی ایجاد نمی‌کند.</Alert>
+        <Alert severity="info">محیط پرداخت و اطلاعات پذیرنده را پیش از فعال‌سازی بررسی کنید.</Alert>
         <div className="gateway-settings-fieldset">
           <EditorTabs label="بخش‌های تنظیمات درگاه" value={tab} onChange={setTab} disabled={busy} panels={[
             { id: "general", label: "تنظیمات عمومی", content: <fieldset disabled={busy || !directory?.can_write} className="gateway-settings-fieldset"><div className="gateway-settings-grid">
@@ -148,7 +163,18 @@ export function PaymentGatewaySettings({ token, categories }: { token: string; c
               <div className="gateway-settings-wide"><div className="gateway-switches">
                 <FormControlLabel control={<Switch checked={draft.active} onChange={event => patch({ active: event.target.checked })} />} label="فعال بودن درگاه در تنظیمات" />
                 <FormControlLabel control={<Switch checked={draft.allow_wallet_topup} onChange={event => patch({ allow_wallet_topup: event.target.checked })} />} label="امکان شارژ کیف پول" />
-              </div><p className="gateway-field-help">فعال‌سازی و اجازه شارژ مستقل کیف پول پس از پیاده‌سازی اتصال در پرداخت مشتری اعمال می‌شود.</p></div>
+                {draft.allow_wallet_topup && <FormControlLabel
+                  control={<Switch checked={draft.allow_wallet_topup_withdrawal ?? false} onChange={event => patch({ allow_wallet_topup_withdrawal: event.target.checked })} />}
+                  label="امکان برداشت از شارژ این درگاه"
+                />}
+              </div><p className="gateway-field-help">تنظیم شارژ مستقل کیف پول جدا از پرداخت سفارش است.</p></div>
+              <PaymentLogoField token={token} fallback={provider.id} value={draft} onChange={patch} disabled={busy || !directory?.can_write} />
+              <div className="gateway-settings-wide">
+                <MultiChoiceField label="روش‌های ارسال مجاز" value={draft.shipping_method_ids ?? []} options={shipping} disabled={busy || !directory?.can_write} onChange={shipping_method_ids => patch({shipping_method_ids})} />
+                <p className="gateway-field-help">خالی یعنی همهٔ روش‌های ارسال. این محدودیت برای شارژ مستقل کیف پول اعمال نمی‌شود.</p>
+                {fields.shipping_method_ids && <Alert severity="error">{fields.shipping_method_ids}</Alert>}
+                {fields.logo_id && <Alert severity="error">{fields.logo_id}</Alert>}
+              </div>
               <div className="gateway-settings-wide"><FormControlLabel control={<Checkbox checked={draft.all_categories} onChange={e => patch({ all_categories: e.target.checked })} />} label="همه دسته‌ها به جز موارد مستثنا" /></div>
               {!draft.all_categories && <MultiChoiceField label="دسته‌های مجاز" value={draft.allowed_categories} options={categories} onChange={v => patch({ allowed_categories: v })} />}
               <MultiChoiceField label="دسته‌های مستثنا" value={draft.excluded_categories} options={categories} onChange={v => patch({ excluded_categories: v })} />

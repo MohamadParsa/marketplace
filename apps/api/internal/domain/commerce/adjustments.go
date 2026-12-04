@@ -102,7 +102,8 @@ type CouponPaymentTarget struct {
 }
 
 type CouponPaymentEvidence struct {
-	DepositID       string `json:"deposit_id"`
+	DepositID       string `json:"deposit_id,omitempty"`
+	AttemptID       string `json:"attempt_id,omitempty"`
 	MethodID        string `json:"method_id"`
 	GatewayProvider string `json:"gateway_provider,omitempty"`
 	Amount          Amount `json:"amount"`

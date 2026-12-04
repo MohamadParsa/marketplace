@@ -128,7 +128,8 @@ func collectUnusedIcons(state *Workspace) {
 	}
 	kept := make([]catalog.IconMedia, 0, len(state.IconMedia))
 	for _, x := range state.IconMedia {
-		if used[x.ID] {
+		// Payment logos are content addressed and can appear on historical orders or unsaved settings.
+		if used[x.ID] || isUploadedPaymentLogo(x.ID) {
 			kept = append(kept, x)
 		}
 	}

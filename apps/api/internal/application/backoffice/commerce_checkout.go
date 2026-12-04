@@ -97,6 +97,8 @@ type QuoteView struct {
 	Currency               string                `json:"currency"`
 }
 type PurchaseView struct {
+	GatewayPayment        bool                 `json:"gateway_payment,omitempty"`
+	GatewayAttemptID      string               `json:"gateway_attempt_id,omitempty"`
 	WalletConsumedToman   string               `json:"wallet_consumed_toman"`
 	PaymentAttempts       []PaymentAttemptView `json:"payment_attempts,omitempty"`
 	PaymentStage          string               `json:"payment_stage"`
@@ -238,6 +240,16 @@ func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 	v.WalletAvailableToman = commerce.Toman(balance - held)
 	if q != nil {
 		v.Quote = quoteView(*q)
+		v.GatewayPayment = q.PaymentMethod.Kind == gatewayMethodKind && gatewayFunds(q) > 0
+		if v.GatewayPayment {
+			if a := currentGatewayAttempt(c, q.ID); a != nil {
+				v.GatewayAttemptID = a.ID
+			}
+			if p.Status == "awaiting-confirmation" || (p.ConfirmedAt == nil && gatewayOrderPaymentStatus(c, q.ID) == "paid-credit") {
+				v.PaymentStatus = gatewayOrderPaymentStatus(c, q.ID)
+				v.PaymentStage = v.PaymentStatus
+			}
+		}
 		v.CreditSources = creditSourceViews(c, q)
 		short := q.Total - (balance - held)
 		if q.ContractVersion == 2 && q.Credit != nil {
@@ -444,7 +456,7 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 				}
 			}
 		}
-		for _, method := range c.Settings.Methods {
+		for _, method := range checkoutPaymentMethods(w) {
 			if method.ID == in.PaymentMethodID {
 				q.PaymentMethod = method
 				break
@@ -471,9 +483,6 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 		if selected > balance-held+ownCredit {
 			return q, ErrInsufficientWallet
 		}
-		if selected > 0 && !walletEligible(w, q.Lines, q.Total) {
-			return q, ErrInvalidMethod
-		}
 		q.Credit = &commerce.CreditUsage{Requested: selected, Existing: []commerce.CreditAllocation{}, Funding: []commerce.CreditAllocation{}}
 		if e := couponFundingIntent(q); e != nil {
 			return q, e
@@ -481,8 +490,8 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 		if q.Total == selected {
 			if in.PaymentMethodID != "" {
 				valid := false
-				for _, m := range c.Settings.Methods {
-					if m.ID == in.PaymentMethodID && m.Kind != "wallet" && methodEligible(w, m, q.Lines, q.Total) {
+				for _, m := range checkoutPaymentMethods(w) {
+					if m.ID == in.PaymentMethodID && m.Kind != "wallet" && checkoutMethodEligible(w, m, q) {
 						q.PaymentMethod = m
 						valid = true
 						break
@@ -498,8 +507,8 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 	if in.PaymentMethodID == "" {
 		return q, nil
 	}
-	for _, m := range c.Settings.Methods {
-		if m.ID == in.PaymentMethodID && (in.ContractVersion != 2 || m.Kind != "wallet") && methodEligible(w, m, q.Lines, q.Total) {
+	for _, m := range checkoutPaymentMethods(w) {
+		if m.ID == in.PaymentMethodID && (in.ContractVersion != 2 || m.Kind != "wallet") && (m.Kind != gatewayMethodKind || in.ContractVersion == 2) && checkoutMethodEligible(w, m, q) {
 			q.PaymentMethod = m
 			return q, nil
 		}
@@ -513,7 +522,6 @@ func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (Prepare
 	}
 	cart := buildCart(w, currentCart)
 	c := w.Commerce
-	settings := settingsView(c.Settings)
 	addresses := []commerce.Address{}
 	for _, v := range c.Addresses {
 		if v.UserID == a.ID {
@@ -522,9 +530,9 @@ func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (Prepare
 	}
 	balance, held := walletAmounts(c, a.ID)
 	methods := []PaymentMethodInput{}
-	for _, m := range settings.Methods {
-		if m.Active {
-			methods = append(methods, m)
+	for _, m := range checkoutPaymentMethods(w) {
+		if m.Active && m.Kind != "wallet" && (m.Kind != gatewayMethodKind || s.gatewayAvailable(w, m.GatewayProvider)) {
+			methods = append(methods, methodInput(m))
 		}
 	}
 	shipping := []ShippingMethodInput{}
@@ -565,6 +573,9 @@ func (s *Service) CreateQuote(ctx context.Context, a identity.User, in QuoteInpu
 		if e != nil {
 			return nil, e
 		}
+		if q.PaymentMethod.Kind == gatewayMethodKind && !s.gatewayAvailable(*w, q.PaymentMethod.GatewayProvider) {
+			return nil, ErrInvalidMethod
+		}
 		if q.PaymentMethod.ID == "" && (q.ContractVersion != 2 || q.Credit == nil || q.Total != q.Credit.Requested) {
 			return nil, ErrInvalidMethod
 		}
@@ -575,6 +586,7 @@ func (s *Service) CreateQuote(ctx context.Context, a identity.User, in QuoteInpu
 }
 func qComparable(q commerce.Quote) string {
 	q.ID = ""
+	q.PaymentMethod.LogoID = ""
 	q.CreatedAt = time.Time{}
 	q.ExpiresAt = time.Time{}
 	q.ReservedUntil = time.Time{}
@@ -682,6 +694,9 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 			}
 			return nil, e
 		}
+		if q.PaymentMethod.Kind == gatewayMethodKind && !s.gatewayAvailable(*w, q.PaymentMethod.GatewayProvider) {
+			return nil, ErrInvalidMethod
+		}
 		if qComparable(current) != qComparable(*q) {
 			return nil, ErrCheckoutChanged
 		}
@@ -696,6 +711,7 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 				releaseQuote(w, old, now)
 				old.Status = "replaced"
 			}
+			closeGatewayAttempts(c, p.ID, "", "quote_replaced", now)
 			p.PreviousQuotes = append(p.PreviousQuotes, p.QuoteID)
 			p.QuoteID = q.ID
 			p.Status = "awaiting-confirmation"
@@ -703,7 +719,7 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 		} else {
 			pending := 0
 			for _, v := range c.Purchases {
-				if v.UserID == a.ID && v.Status != "confirmed" && v.Status != "cancelled" {
+				if v.UserID == a.ID && v.Status == "awaiting-confirmation" {
 					pending++
 				}
 			}
@@ -753,7 +769,9 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 			}
 		}
 		syncPurchaseOrders(w, p, *q, now)
-		requestOrderPayment(c, p, q, now)
+		if q.PaymentMethod.Kind != gatewayMethodKind || gatewayFunds(q) == 0 {
+			requestOrderPayment(c, p, q, now)
+		}
 		recordPurchaseEvent(p, a, "order.accepted", now)
 		commerceAudit(w, id+":audit", a, "purchase.accept", p.ID, "", now)
 		if q.Total == 0 || q.ContractVersion == 2 && q.Credit != nil && q.Credit.Requested == q.Total {
@@ -828,6 +846,7 @@ func (s *Service) CancelPurchase(ctx context.Context, a identity.User, id, reaso
 		}
 		p.Status = "cancelled"
 		updateOrderPayment(c, p.QuoteID, "failed", "customer_cancelled", now)
+		closeGatewayAttempts(c, p.ID, "", "customer_cancelled", now)
 		p.Reason = strings.TrimSpace(reason)
 		p.CancelledAt = &now
 		p.Version++
@@ -868,18 +887,18 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 		return CheckoutPreview{}, e
 	}
 	v := CheckoutPreview{Quote: quoteView(q), Methods: []MethodEligibility{}}
-	for _, m := range commerceState(&w).Settings.Methods {
-		if !m.Active {
+	for _, m := range checkoutPaymentMethods(w) {
+		if !m.Active || (m.Kind == gatewayMethodKind && !s.gatewayAvailable(w, m.GatewayProvider)) {
 			continue
 		}
-		if in.ContractVersion == 2 && m.Kind == "wallet" {
+		if m.Kind == "wallet" {
 			continue
 		}
 		candidate := in
 		candidate.PaymentMethodID = m.ID
 		candidate.WalletToman = "0"
 		priced, err := buildQuote(w, a, candidate, "", s.clock.Now())
-		eligible := err == nil && methodEligible(w, m, priced.Lines, priced.Total)
+		eligible := err == nil && checkoutMethodEligible(w, m, priced)
 		if q.Credit != nil && q.Credit.Requested == q.Total {
 			eligible = false
 		}
@@ -891,6 +910,9 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 			}
 			if m.Max > 0 && q.Total > m.Max {
 				reason = "مبلغ کل سفارش از سقف این روش بیشتر است."
+			}
+			if !paymentAllowsShipping(m.ShippingMethodIDs, q.Shipments) {
+				reason = "این روش پرداخت برای یکی از روش‌های ارسال انتخاب‌شده در دسترس نیست."
 			}
 		}
 		v.Methods = append(v.Methods, MethodEligibility{PaymentMethodInput: methodInput(m), Eligible: eligible, Reason: reason, TotalToman: commerce.Toman(priced.Total), SalesMethod: priced.SalesMethod})
@@ -915,7 +937,7 @@ func (s *Service) PublicCommerceConfig(ctx context.Context) (map[string]any, err
 	methods := []PaymentMethodInput{}
 	destination := commerce.Destination{}
 	for _, m := range settings.Methods {
-		if m.Active {
+		if m.Active && m.Kind != "wallet" {
 			methods = append(methods, methodInput(m))
 			if m.Kind == "card-transfer" {
 				destination = settings.Destination

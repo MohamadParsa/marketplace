@@ -53,6 +53,9 @@ export interface Address {
   postal_code: string;
 }
 export interface Method {
+  logo_id?: string;
+  logo_url?: string;
+  shipping_method_ids?: string[];
   total_toman?: string;
   sales_method?: { id: string; name: string; markup_bps: number };
   id: string;
@@ -247,6 +250,8 @@ export interface Purchase {
   wallet_consumed_toman?: string;
   payment_stage?: string;
   payment_attempts?: PaymentAttempt[];
+  gateway_payment?: boolean;
+  gateway_attempt_id?: string;
   fulfillment_status?: string;
   discount_funding?: {
     platform_toman: string;
@@ -323,6 +328,8 @@ export interface Wallet {
   deposits: Deposit[];
   refunds: Refund[];
   funding_methods: Method[];
+  online_topup_methods?: Method[];
+  gateway_topups?: {id:string;method_name:string;amount_toman:string;status:string;created_at:string}[];
   destination: Destination;
   currency: string;
 }
@@ -406,6 +413,8 @@ export const statuses: Record<string, string> = {
   "awaiting-supply": "در انتظار تأمین",
   unpaid: "پرداخت نشده",
   paid: "پرداخت شده",
+  "paid-credit": "واریز به اعتبار کیف پول",
+  "gateway-error": "خطا در پرداخت یا تأیید آن",
   "returned-to-wallet": "برگشت به کیف پول",
   pending: "در انتظار بررسی",
   approved: "تأیید و شارژ شد",
@@ -413,6 +422,7 @@ export const statuses: Record<string, string> = {
   completed: "تکمیل شده",
   "admin-credit": "شارژ مدیریتی",
   "deposit-credit": "شارژ کیف پول",
+  "gateway-credit": "واریز درگاه پرداخت",
   "order-payment": "پرداخت سفارش",
   "order-cancel-credit": "بازگشت وجه سفارش",
   "manual-refund": "بازپرداخت دستی",
@@ -436,7 +446,8 @@ export function money(value: string) {
 
 export interface PaymentAttempt {
   id: string;
-  purpose: "order-payment" | "wallet-funding";
+  purpose: "order-payment" | "wallet-funding" | "gateway-payment";
+  gateway?: { provider: string; provider_name: string; order_number: string; request_token: string; response_token?: string; reference?: string; message?: string; closed_reason?: string };
   method_name: string;
   amount_toman: string;
   status: string;

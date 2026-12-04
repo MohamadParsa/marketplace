@@ -66,6 +66,6 @@ func DefaultSettings() Settings {
 	return Settings{Version: 1, ClosedWeekdays: []int{4, 5}, Holidays: []string{}, Shipping: []ShippingMethod{}, Methods: []PaymentMethod{
 		{ID: "wallet", Name: "کیف پول", Kind: "wallet", Active: true, AllCategories: true},
 		{ID: "card-transfer", Name: "کارت‌به‌کارت", Kind: "card-transfer", Max: 150000000, AllCategories: true},
-		{ID: "local", Name: "پرداخت محلی", Kind: "local", Max: 300000000, AllCategories: true},
+		{ID: "local", Name: "پرداخت در محل", Kind: "local", Max: 300000000, AllCategories: true},
 	}}
 }

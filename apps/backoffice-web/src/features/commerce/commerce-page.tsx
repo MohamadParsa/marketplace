@@ -3,6 +3,7 @@ import { AddressMapSettingsPanel } from "./address-map-settings-panel";
 import {IntegrationSettingsPanel} from "./integration-settings-panel";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { PaymentGatewaySettings } from "./payment-gateway-settings";
+import { PaymentLogoField } from "./payment-logo-field";
 import { normalizeTransferReference, transferReferenceError } from "../../../../../packages/commerce-client/transfer-reference";
 import { PersianDateField, PersianDatesField } from "../../../../../packages/date-controls/persian-date-field";
 import { tehranCapacityDate, persianCapacityDate, persianDigits, validISODate } from "../../../../../packages/date-controls/calendar";
@@ -48,6 +49,7 @@ import type {
   AdminView,
   Deposit,
   Purchase,
+  PaymentAttempt,
   Settings,
   Method,
   Refund,
@@ -97,6 +99,74 @@ async function request<T>(
   }
   return r.json();
 }
+function GatewayAttemptHistory({ purchase, attempt, token }: {purchase: Purchase; attempt: PaymentAttempt; token: string}) {
+  type Trace = {at: string; stage: string; curl: string; response?: string; http_status?: number};
+  const [dialog, setDialog] = useState<{rows?: Trace[]; error?: string} | null>(null);
+  const [copyStatus, setCopyStatus] = useState("");
+  const gateway = attempt.gateway;
+  if (!gateway) return null;
+  const show = async () => {
+    setDialog({});
+    setCopyStatus("");
+    try {
+      const rows = await request<Trace[]>("/backoffice/commerce/orders/" + encodeURIComponent(purchase.id) + "/gateway-attempts/" + encodeURIComponent(attempt.id), token);
+      setDialog(current => current ? {rows} : current);
+    } catch (error) {
+      setDialog(current => current ? {error: (error as Error).message} : current);
+    }
+  };
+  const labels: Record<string, string> = { request: "درخواست پرداخت", redirect: "هدایت به درگاه", verify: "تأیید پرداخت", inquiry: "استعلام پرداخت" };
+  const fields = [
+    ["شناسه پرداخت", attempt.id],
+    ["زمان ثبت", new Date(attempt.created_at).toLocaleString("fa-IR")],
+    ["درگاه", gateway.provider_name + " · " + attempt.method_name],
+    ["شماره سفارش", gateway.order_number],
+    ["توکن درخواست", gateway.request_token],
+    ["توکن پاسخ", gateway.response_token],
+    ["شماره مرجع", gateway.reference],
+    ["پیام درگاه", gateway.message],
+    ["علت بسته‌شدن تلاش", gateway.closed_reason],
+    ["خطای تلاش", attempt.failure_code],
+  ];
+  const copy = async () => {
+    if (!dialog?.rows?.length) return;
+    const metadata = fields.map(([name, value]) => name + " " + (value || "—")).join("\n");
+    const calls = dialog.rows.map(row => [labels[row.stage] ?? row.stage, row.curl, row.response].filter(Boolean).join("\n"));
+    try {
+      await navigator.clipboard.writeText([metadata, ...calls].join("\n\n"));
+      setCopyStatus("جزئیات کپی شد.");
+    } catch {
+      setCopyStatus("کپی انجام نشد. متن را از همین پنجره انتخاب کنید.");
+    }
+  };
+  return <>
+    <dl>{fields.map(([name, value]) => <div key={name}>
+      <dt>{name}</dt><dd><bdi>{value || "—"}</bdi></dd>
+    </div>)}</dl>
+    <Button size="small" variant="outlined" onClick={() => void show()}>درخواست‌ها و پاسخ‌های درگاه</Button>
+    <Dialog open={dialog !== null} onClose={() => setDialog(null)} fullWidth maxWidth="md">
+      <DialogTitle>جزئیات ارتباط با {gateway.provider_name}</DialogTitle>
+      <DialogContent dividers>
+        {dialog?.error && <Alert severity="error">{dialog.error}</Alert>}
+        {!dialog?.error && !dialog?.rows && <p role="status">دریافت اطلاعات…</p>}
+        {dialog?.rows?.length === 0 && <p>هنوز فراخوانی ثبت نشده است.</p>}
+        {dialog?.rows?.map((row, i) => <section key={row.at + row.stage + i}>
+          <h3>{labels[row.stage] ?? row.stage}</h3>
+          <p>{new Date(row.at).toLocaleString("fa-IR")}{row.http_status ? " · HTTP " + row.http_status : ""}</p>
+          <pre dir="ltr" style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{row.curl}</pre>
+          {row.response ? <pre dir="ltr" style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{row.response}</pre> :
+            <p>{row.stage === "redirect" ? "ادامه در مرورگر مشتری انجام می‌شود." : "پاسخ قابل خواندن ثبت نشد."}</p>}
+        </section>)}
+      </DialogContent>
+      <DialogActions>
+        <span role="status">{copyStatus}</span>
+        <Button onClick={() => void copy()} disabled={!dialog?.rows?.length}>کپی جزئیات</Button>
+        <Button onClick={() => setDialog(null)}>بستن</Button>
+      </DialogActions>
+    </Dialog>
+  </>;
+}
+
 function Receipt({ id, token }: { id: string; token: string }) {
   const [url, setURL] = useState(""),
     [error, setError] = useState("");
@@ -146,8 +216,9 @@ function States({ p }: { p: Purchase }) {
           <strong>{label(p.payment_status)}</strong>
         </div>
       </div>
-      <p>پیگیری: {label(p.status)}</p>
-      <details>
+      {(!p.gateway_payment || p.status !== "awaiting-confirmation") &&
+        <p>پیگیری: {label(p.status)}</p>}
+      {!!p.events?.length && <details>
         <summary>تاریخچه سفارش و پرداخت</summary>
         <ol>
           {p.events.map((e, i) => (
@@ -160,7 +231,7 @@ function States({ p }: { p: Purchase }) {
             </li>
           ))}
         </ol>
-      </details>
+      </details>}
     </>
   );
 }
@@ -685,6 +756,7 @@ export function PurchaseReview({
 }) {
   const [reason, setReason] = useState(""),
     [checked, setChecked] = useState(false);
+  const onlinePayment = p.quote.payment_method.kind === "online-gateway";
   return (
     <>
       <div className="commerce-order-heading">
@@ -696,14 +768,17 @@ export function PurchaseReview({
       </div>
       <States p={p} />
       {!!p.payment_attempts?.length && (
-        <section className="commerce-order-box" aria-label="سابقه تلاش‌های پرداخت">
-          <h3>سابقه تلاش‌های پرداخت</h3>
-          {p.payment_attempts.map((attempt,index) => <div key={attempt.id} className="commerce-order-heading">
-            <span>تلاش {(index+1).toLocaleString("fa-IR")} · {attempt.purpose === "wallet-funding" ? "تأمین وجه کیف پول" : "پرداخت سفارش"} · {attempt.method_name}</span>
-            <span>{money(attempt.amount_toman)} · {label(attempt.status)}</span>
-          </div>)}
-          <small>تأیید تأمین وجه فقط کیف پول را شارژ می‌کند؛ پرداخت سفارش با مصرف جداگانه قطعی می‌شود.</small>
-        </section>
+        <details className="commerce-order-box">
+          <summary>سابقه تلاش‌های پرداخت ({p.payment_attempts.length.toLocaleString("fa-IR")})</summary>
+          {p.payment_attempts.map((attempt,index) => <article key={attempt.id}>
+            <div className="commerce-order-heading">
+              <span>تلاش {(index+1).toLocaleString("fa-IR")} · {attempt.purpose === "wallet-funding" ? "تأمین وجه کیف پول" : "پرداخت سفارش"} · {attempt.method_name}</span>
+              <span>{money(attempt.amount_toman)} · {label(attempt.status)}</span>
+            </div>
+            {attempt.gateway && <GatewayAttemptHistory purchase={p} attempt={attempt} token={token} />}
+          </article>)}
+          {!onlinePayment && <small>تأیید رسید واریز با تأیید پرداخت سفارش مرحلهٔ جداگانه‌ای دارد.</small>}
+        </details>
       )}
       <div className="commerce-order-grid">
         <section
@@ -746,7 +821,7 @@ export function PurchaseReview({
                   <dd>{money(p.quote.wallet_selected_toman ?? "0")}</dd>
                 </div>
                 <div>
-                  <dt>نیاز به تأمین وجه</dt>
+                  <dt>{onlinePayment ? "سهم درگاه" : "نیاز به تأمین وجه"}</dt>
                   <dd>{money(p.quote.funding_toman ?? "0")}</dd>
                 </div>
               </>
@@ -755,6 +830,7 @@ export function PurchaseReview({
               <dt>مبلغ نهایی</dt>
               <dd>{money(p.quote.total_toman)}</dd>
             </div>
+            {!onlinePayment && <>
             <div>
               <dt>اعتبار قابل استفاده</dt>
               <dd>
@@ -767,6 +843,7 @@ export function PurchaseReview({
               <dt>کسری اعتبار</dt>
               <dd>{p.shortfall_toman ? money(p.shortfall_toman) : "—"}</dd>
             </div>
+            </>}
           </dl>
         </section>
         {p.discount_funding && (
@@ -885,15 +962,11 @@ export function PurchaseReview({
           </div>
         </section>
         </>}
-        <section
+        {!onlinePayment && canReadDeposits && p.deposits.length > 0 && <details
           className="commerce-order-box commerce-order-wide"
-          aria-label="واریزهای مرتبط"
         >
-          <h3>واریزهای مرتبط</h3>
-          {!canReadDeposits ? (
-            <p>مجوز مشاهده واریزها را ندارید.</p>
-          ) : p.deposits.length ? (
-            p.deposits.map((d) => (
+          <summary>رسیدهای واریز</summary>
+          {p.deposits.map((d) => (
               <article className="commerce-shipment-card" key={d.id}>
                 <div className="commerce-order-heading">
                   <strong>{money(d.amount_toman)}</strong>
@@ -910,13 +983,8 @@ export function PurchaseReview({
                 {d.reason && <p>{d.reason}</p>}
                 {d.receipt_id && <Receipt id={d.receipt_id} token={token} />}
               </article>
-            ))
-          ) : (
-            <p className="commerce-order-empty">
-              هنوز واریزی برای این سفارش ثبت نشده است.
-            </p>
-          )}
-        </section>
+            ))}
+        </details>}
       </div>
       {p.cancellation_requested && (
         <Alert severity="warning">
@@ -930,7 +998,7 @@ export function PurchaseReview({
             value={reason}
             onChange={setReason}
           />
-          {p.status !== "confirmed" && (
+          {!onlinePayment && (
             <>
               <Alert severity="info">
                 تأیید نهایی، مبلغ را یک‌بار از کیف پول کم و موجودی رزروشده را
@@ -1164,19 +1232,19 @@ function SettingsForm({
             label: "پرداخت و مقصد وجه",
             content: (
               <>
-                <PaymentGatewaySettings token={token} categories={categories} />
+                <PaymentGatewaySettings token={token} categories={categories} shipping={s.shipping} />
                 {section(
                   "روش‌های پرداخت و مقصد وجه",
                   <fieldset disabled={busy || !can("payment.settings.write")}>
                     <Alert severity="info">
                       تمام مبالغ تومان‌اند. سقف روی کل سفارش شامل ارسال سنجیده
                       می‌شود. استثنای یک دسته، همه زیرشاخه‌ها را پوشش می‌دهد.
-                      برای پرداخت محلی، ریشه طلای واقعی را در مستثناها انتخاب
+                      برای پرداخت در محل، ریشه طلای واقعی را در مستثناها انتخاب
                       کنید.
                     </Alert>
                     {methods.map((m, i) => (
                       <details className="commerce-setting-card" key={m.id}>
-                        <summary>{m.name}</summary>
+                        <summary><img src={base + (m.logo_url ?? "/payment-logos/" + m.kind)} alt="" width={40} height={40} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:10}} />{m.name}</summary>
                         <FormControlLabel
                           control={
                             <Switch
@@ -1240,6 +1308,15 @@ function SettingsForm({
                             patchMethod(i, { excluded_categories })
                           }
                         />
+                        <PaymentLogoField token={token} fallback={m.kind} value={m} onChange={logo => patchMethod(i,logo)} disabled={busy || !can("payment.settings.write")} />
+                        <MultiChoiceField
+                          label="روش‌های ارسال مجاز"
+                          value={m.shipping_method_ids ?? []}
+                          options={s.shipping}
+                          disabled={busy || !can("payment.settings.write")}
+                          onChange={(shipping_method_ids) => patchMethod(i, { shipping_method_ids })}
+                        />
+                        <small>خالی یعنی امکان پرداخت با همهٔ روش‌های ارسال.</small>
                         <Field
                           label="راهنمای پرداخت"
                           value={m.instructions}

@@ -67,6 +67,8 @@ type Settings struct {
 }
 type PaymentMethod struct {
 	GatewayProvider    string   `json:"gateway_provider,omitempty"`
+	LogoID             string   `json:"logo_id,omitempty"`
+	ShippingMethodIDs  []string `json:"shipping_method_ids,omitempty"`
 	ID                 string   `json:"id"`
 	Name               string   `json:"name"`
 	Kind               string   `json:"kind"`
@@ -323,15 +325,16 @@ type OrderEvent struct {
 }
 
 type PaymentAttempt struct {
-	ID          string    `json:"id"`
-	PurchaseID  string    `json:"purchase_id,omitempty"`
-	QuoteID     string    `json:"quote_id,omitempty"`
-	Purpose     string    `json:"purpose"`
-	MethodName  string    `json:"method_name"`
-	SourceID    string    `json:"source_id"`
-	Amount      Amount    `json:"amount"`
-	Status      string    `json:"status"`
-	FailureCode string    `json:"failure_code,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	Gateway     *GatewayAttempt `json:"gateway,omitempty"`
+	ID          string          `json:"id"`
+	PurchaseID  string          `json:"purchase_id,omitempty"`
+	QuoteID     string          `json:"quote_id,omitempty"`
+	Purpose     string          `json:"purpose"`
+	MethodName  string          `json:"method_name"`
+	SourceID    string          `json:"source_id"`
+	Amount      Amount          `json:"amount"`
+	Status      string          `json:"status"`
+	FailureCode string          `json:"failure_code,omitempty"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
 }

@@ -29,6 +29,15 @@ export function checkEnvironment(rows, surface) {
       if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error();
     } catch { errors.push('PAYMENT_PUBLIC_BASE_URL must be an HTTPS origin'); }
   } else warnings.push('PAYMENT_PUBLIC_BASE_URL missing: future gateway callback unavailable');
+  const zibalMerchant = env.ZIBAL_PRODUCTION_MERCHANT_ID?.trim();
+  if (zibalMerchant) {
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(zibalMerchant) || /^zibal$/i.test(zibalMerchant)) {
+      errors.push('ZIBAL_PRODUCTION_MERCHANT_ID must be a live merchant code');
+    }
+    if (!env.PAYMENT_GATEWAY_ENCRYPTION_KEY || !env.PAYMENT_PUBLIC_BASE_URL) {
+      errors.push('Zibal provisioning requires PAYMENT_GATEWAY_ENCRYPTION_KEY and PAYMENT_PUBLIC_BASE_URL');
+    }
+  }
   if (errors.length) throw new Error(errors.join('; '));
   return warnings;
 }

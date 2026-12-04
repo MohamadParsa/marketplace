@@ -111,6 +111,7 @@ export async function call<T>(
 }
 interface Context {
   token: string;
+  restoringPaymentSession: boolean;
   cart: Cart | null;
   config: Config | null;
   profile: CustomerInfo | null;
@@ -149,6 +150,11 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState(
     () => sessionStorage.getItem(tokenKey) ?? "",
   );
+  const [restoringPaymentSession, setRestoringPaymentSession] = useState(() =>
+    !token && new URLSearchParams(window.location.search).has("payment") &&
+    (window.location.pathname === "/cart" || window.location.pathname === "/wallet" || window.location.pathname.startsWith("/account/orders/")),
+  );
+  const paymentSessionRequest = useRef<Promise<string | undefined> | null>(null);
   const tokenRef = useRef(token);
   const [cart, setCart] = useState<Cart | null>(null),
     [config, setConfig] = useState<Config | null>(null),
@@ -276,8 +282,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     setProfile(next);
     return next;
   };
-  const login = async (next: string) => {
-    await mutation.current?.promise.catch(() => {});
+  const activateSession = useCallback((next: string) => {
     sessionStorage.setItem(tokenKey, next);
     tokenRef.current = next;
     pendingCartRead.current = null;
@@ -286,6 +291,27 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     setCartError("");
     setProfile(null);
     setToken(next);
+  }, []);
+  useEffect(() => {
+    if (!restoringPaymentSession) return;
+    let active = true;
+    paymentSessionRequest.current ??= fetch(apiBase + "/storefront/payments/session", {method:"POST", credentials:"same-origin", cache:"no-store"})
+      .then(async response => {
+        if (!response.ok) return;
+        const session: {token?: string} = await response.json();
+        return session.token;
+      })
+      .catch(() => undefined);
+    void paymentSessionRequest.current
+      .then(restored => {
+        if (active && !tokenRef.current && restored) activateSession(restored);
+      })
+      .finally(() => { if (active) setRestoringPaymentSession(false); });
+    return () => { active = false; };
+  }, [restoringPaymentSession, activateSession]);
+  const login = async (next: string) => {
+    await mutation.current?.promise.catch(() => {});
+    activateSession(next);
     const old = localStorage.getItem(guestKey);
     if (old) {
       void call("/storefront/cart/merge", next, { guest_token: old }).then(() => {
@@ -383,6 +409,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     <CommerceContext.Provider
       value={{
         token,
+        restoringPaymentSession,
         cart,
         config,
         profile,

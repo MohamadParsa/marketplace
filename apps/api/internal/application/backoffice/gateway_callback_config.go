@@ -9,9 +9,9 @@ import (
 
 var ErrGatewayCallbackUnavailable = errors.New("gateway_callback_not_configured")
 
-// The route belongs to the application, never to administrator-entered gateway
-// settings. This step defines the URL; no callback HTTP handler exists yet.
+// Callback routes belong to the storefront and are derived from its configured origin.
 const ZarinpalCallbackPath = "/storefront/payments/zarinpal/callback"
+const ZibalCallbackPath = "/storefront/payments/zibal/callback"
 
 func (s *Service) ConfigureGatewayCallbackBase(base string, allowLocalHTTP bool) error {
 	base = strings.TrimRight(strings.TrimSpace(base), "/")
@@ -28,8 +28,46 @@ func (s *Service) GatewayCallbackURL(provider string) (string, error) {
 	return buildGatewayCallbackURL(provider, s.gatewayPublicBaseURL, s.gatewayLocalCallback)
 }
 
+// Only a loopback alias of the configured development origin may come from the request.
+func (s *Service) localGatewayReturnOrigin(host string) string {
+	if !s.gatewayLocalCallback {
+		return ""
+	}
+	base, err := url.Parse(s.gatewayPublicBaseURL)
+	if err != nil || base.Scheme != "http" || !gatewayLoopbackHost(base.Hostname()) {
+		return ""
+	}
+	candidate, err := url.Parse("http://" + host)
+	if err != nil || candidate.User != nil || candidate.Path != "" || candidate.RawQuery != "" || candidate.ForceQuery ||
+		candidate.Fragment != "" || candidate.Port() != base.Port() || !gatewayLoopbackHost(candidate.Hostname()) {
+		return ""
+	}
+	return candidate.String()
+}
+
+func gatewayLoopbackHost(host string) bool {
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
+}
+
+func (s *Service) GatewaySessionCookieSecure(host string) bool {
+	return s.localGatewayReturnOrigin(host) == ""
+}
+
+func (s *Service) gatewayCallbackForRequest(provider, host string) (string, error) {
+	if local := s.localGatewayReturnOrigin(host); local != "" {
+		return buildGatewayCallbackURL(provider, local, true)
+	}
+	return s.GatewayCallbackURL(provider)
+}
+
 func buildGatewayCallbackURL(provider, base string, allowLocalHTTP bool) (string, error) {
-	if provider != "zarinpal" {
+	var path string
+	switch provider {
+	case "zarinpal":
+		path = ZarinpalCallbackPath
+	case "zibal":
+		path = ZibalCallbackPath
+	default:
 		return "", ErrInvalid
 	}
 	if base == "" {
@@ -46,6 +84,6 @@ func buildGatewayCallbackURL(provider, base string, allowLocalHTTP bool) (string
 	if u.Scheme != "https" && !(allowLocalHTTP && loopback && u.Scheme == "http") {
 		return "", ErrGatewayCallbackUnavailable
 	}
-	u.Path = ZarinpalCallbackPath
+	u.Path = path
 	return u.String(), nil
 }

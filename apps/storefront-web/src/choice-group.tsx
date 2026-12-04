@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import "./choice-group.css";
 export function ChoiceGroup({
   label,
@@ -12,7 +12,7 @@ export function ChoiceGroup({
   value: string;
   options: {
     value: string;
-    label: string;
+    label: ReactNode;
     detail?: string;
     disabled?: boolean;
   }[];
