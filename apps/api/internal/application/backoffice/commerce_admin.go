@@ -360,6 +360,7 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 			return nil, err
 		}
 	}
+	stockBefore := snapshotBaleStock(w)
 	for _, l := range q.Lines {
 		for i := range w.Offers {
 			if w.Offers[i].ID == l.OfferID {
@@ -369,6 +370,7 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 			}
 		}
 	}
+	enqueueBaleStockChanges(w, stockBefore, op, now)
 	q.Status = "consumed"
 	p.Status = "confirmed"
 	p.ConfirmedAt = &now

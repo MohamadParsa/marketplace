@@ -159,6 +159,7 @@ func applyReviewedSellerOffer(w *Workspace, a identity.User, c Command, id strin
 		if e.PriceReview || e.DiscountReview {
 			copy.Offers[i].Price, copy.Offers[i].RegularPrice = previousPrice, previousRegular
 			revision.State = "pending"
+			enqueueBaleOfferOutliers(w, candidate, e, id, true, now)
 		} else {
 			revision.ApprovedEvaluation, revision.ReviewedBy, revision.ReviewedAt = &e, "system", &now
 		}

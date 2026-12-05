@@ -328,6 +328,11 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 			}
 			event := Audit{Fingerprint: fingerprint, ID: command.IdempotencyKey, Actor: actor.ID, Action: command.Action, Target: command.Target, Reason: command.Reason}
 			messageBefore := messageEventIDs(*state)
+			var stockBefore baleStockLevels
+			if command.Offer != nil && command.Offer.Stock != nil && isProductAction(command.Action) {
+				stockBefore = snapshotBaleStock(state)
+			}
+			beforePrice := adminBalePriceBefore(state, current, command)
 			var applyErr error
 			if isOfferControlAction(command.Action) {
 				applyErr = applyOfferControl(state, current, command, s.clock.Now(), &event)
@@ -339,6 +344,8 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 			if applyErr != nil {
 				return applyErr
 			}
+			enqueueBaleStockChanges(state, stockBefore, id, s.clock.Now())
+			enqueueAdminBalePriceChange(state, beforePrice, command, id, s.clock.Now())
 			enqueueCommerceMessages(state, messageBefore, s.clock.Now())
 			event.At = s.clock.Now()
 			state.Audit = append(state.Audit, event)

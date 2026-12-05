@@ -1,256 +1,166 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
-import {
-  Alert,
-  Button,
-  Checkbox,
-  FormControlLabel,
-  Switch,
-  TextField,
-} from "@mui/material";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
+import { apiRequest, ApiError } from "../../shared/api";
 import { MultiChoiceField } from "../../shared/option-select";
-type Bale = {
-  enabled: boolean;
-  chat_id: string;
-  backoffice_url: string;
-  events: string[];
-  token_configured: boolean;
+import { baleEventOptions as options, baleEventName as eventName } from "./bale-events";
+
+type BaleGroup = { id: string; title: string; chat_id: string; events: string[]; enabled: boolean };
+type View = {
+  version: number;
+  bale: { backoffice_url: string; token_configured: boolean; groups: BaleGroup[] };
+  credentials_writable: boolean;
 };
-type View = { version: number; bale: Bale; credentials_writable: boolean };
-const options = [
-  { id: "order.accepted", name: "ثبت سفارش" },
-  { id: "order.paid", name: "پرداخت قطعی سفارش" },
-  { id: "supply.exception", name: "عدم تأمین" },
-  { id: "fulfillment.ship", name: "ارسال مرسوله" },
-  { id: "fulfillment.deliver", name: "تحویل مرسوله" },
-  { id: "request.created", name: "درخواست لغو یا مرجوعی" },
-  { id: "support.ticket.created", name: "ثبت تیکت مشتری" },
-  { id: "support.ticket.customer-replied", name: "پاسخ مشتری نیازمند رسیدگی" },
-];
+type GroupMutation = { version: number; group: BaleGroup; removed?: boolean };
+
+const endpoint = "/backoffice/integrations";
+const newGroup = (): BaleGroup => ({ id: "", title: "", chat_id: "", events: [], enabled: false });
+
 export function IntegrationSettingsPanel({ token }: { token: string }) {
-  const [view, setView] = useState<View | null>(null),
-    [draft, setDraft] = useState<Bale | null>(null),
-    [secret, setSecret] = useState(""),
-    [clear, setClear] = useState(false),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState("");
-  const pending = useRef<{ fingerprint: string; key: string } | null>(null),
-    saving = useRef(false),
-    generation = useRef(0);
-  const base = import.meta.env.VITE_API_BASE_URL ?? "";
-  const load = useCallback(
-    async (signal?: AbortSignal) => {
-      try {
-        const r = await fetch(base + "/backoffice/integrations", {
-          headers: { Authorization: "Bearer " + token },
-          cache: "no-store",
-          signal,
-        });
-        if (!r.ok)
-          throw Error(
-            r.status === 403
-              ? "تنظیمات ارتباطات فقط در دسترس ادمین است."
-              : "دریافت تنظیمات انجام نشد.",
-          );
-        const v = (await r.json()) as View;
-        if (!signal?.aborted) {
-          setView(v);
-          setDraft({
-            ...v.bale,
-            backoffice_url: v.bale.backoffice_url || window.location.origin,
-          });
-          setSecret("");
-          setClear(false);
-          setError("");
-        }
-      } catch (e) {
-        if (!signal?.aborted) setError((e as Error).message);
-      }
-    },
-    [base, token],
-  );
-  useEffect(() => {
-    generation.current++;
-    const c = new AbortController();
-    setView(null);
-    setDraft(null);
+  const [view, setView] = useState<View>();
+  const [origin, setOrigin] = useState("");
+  const [secret, setSecret] = useState("");
+  const [clear, setClear] = useState(false);
+  const [draft, setDraft] = useState<BaleGroup>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const attempt = useRef({ fingerprint: "", key: "" });
+
+  const acceptView = useCallback((v: View) => {
+    setView(v);
+    setOrigin(v.bale.backoffice_url || window.location.origin);
     setSecret("");
     setClear(false);
-    pending.current = null;
-    void load(c.signal);
-    return () => {
-      generation.current++;
-      c.abort();
-    };
-  }, [load]);
-  async function save(e: FormEvent) {
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    setError("");
+    void apiRequest<View>(endpoint, token)
+      .then(v => { if (current) acceptView(v); })
+      .catch(e => { if (current) setError(e instanceof Error ? e.message : "دریافت تنظیمات بله ممکن نشد."); });
+    return () => { current = false; };
+  }, [token, refresh, acceptView]);
+
+  const groups = view?.bale.groups ?? [];
+  const groupEventsNotAvailable = new Set(groups.filter(g => g.id !== draft?.id).flatMap(g => g.events));
+  const available = options.filter(o => !groupEventsNotAvailable.has(o.id) || draft?.events.includes(o.id));
+  const anyActive = groups.some(g => g.enabled);
+
+  function mutationKey(path: string, payload: unknown) {
+    const fingerprint = path + JSON.stringify(payload);
+    if (attempt.current.fingerprint !== fingerprint) attempt.current = { fingerprint, key: crypto.randomUUID() };
+    return attempt.current.key;
+  }
+
+  async function saveShared(e: FormEvent) {
     e.preventDefault();
-    if (!view || !draft || saving.current) return;
-    const { token_configured: _configured, ...bale } = draft;
-    const input = {
-      version: view.version,
-      bale: { ...bale, token: secret, clear_token: clear },
-    };
-    const fingerprint = JSON.stringify(input);
-    if (pending.current?.fingerprint !== fingerprint)
-      pending.current = { fingerprint, key: crypto.randomUUID() };
-    const current = generation.current;
-    saving.current = true;
+    if (!view || busy) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const r = await fetch(base + "/backoffice/integrations", {
-        method: "POST",
-        cache: "no-store",
-        headers: {
-          Authorization: "Bearer " + token,
-          "Content-Type": "application/json",
-          "Idempotency-Key": pending.current.key,
-        },
-        body: fingerprint,
-      });
-      if (current !== generation.current) return;
-      if (!r.ok) {
-        const v = await r.json();
-        throw Error(
-          v.code === "gateway_key_unavailable"
-            ? "کلید پایدار رمزنگاری سرور برای ذخیره توکن در دسترس نیست."
-            : r.status === 409
-              ? "تنظیمات تغییر کرده است؛ پیش‌نویس را نگه دارید و پس از بررسی دوباره بارگذاری کنید."
-              : "تنظیمات معتبر نیست؛ توکن، شناسه گروه، آدرس پنل و رویدادها را بررسی کنید.",
-        );
-      }
-      const v = (await r.json()) as View;
-      setView(v);
-      setDraft(v.bale);
-      setSecret("");
-      setClear(false);
-      pending.current = null;
-      setNotice(
-        "تنظیمات بله ذخیره شد؛ فقط رویدادهای جدید و منتخب وارد صف می‌شوند.",
-      );
+      const body = { version: view.version, bale: { shared: true, backoffice_url: origin, token: secret, clear_token: clear } };
+      const saved = await apiRequest<View>(endpoint, token, body, mutationKey(endpoint, body));
+      acceptView({ ...saved, bale: { ...saved.bale, groups } });
+      setNotice("تنظیمات مشترک بازو ذخیره شد.");
     } catch (e) {
-      if (current === generation.current) setError((e as Error).message);
-    } finally {
-      saving.current = false;
-      if (current === generation.current) setBusy(false);
-    }
+      setError(e instanceof ApiError && e.status === 409
+        ? "تنظیمات هم‌زمان تغییر کرده‌اند. داده‌ها را دوباره بارگذاری کنید."
+        : e instanceof Error ? e.message : "ذخیرهٔ بازو ممکن نشد.");
+    } finally { setBusy(false); }
   }
-  return (
-    <section className="panel">
-      <h2>ارتباطات و سرویس‌ها</h2>
-      {error && <Alert severity="error">{error}</Alert>}
-      {notice && <Alert severity="success">{notice}</Alert>}
-      {!view && !error && <p role="status">دریافت تنظیمات…</p>}
-      {view && draft && (
-        <details className="gateway-provider-section">
-          <summary>
-            <strong>اطلاع‌رسانی تیم در بله</strong>
-            <span>{draft.enabled ? "فعال" : "غیرفعال"}</span>
-          </summary>
-          <form onSubmit={(e) => void save(e)}>
-            {!view.credentials_writable && (
-              <Alert severity="warning">
-                کلید پایدار رمزنگاری سرور در دسترس نیست؛ ویرایش توکن و ارسال
-                واقعی نیازمند تنظیم آن است.
-              </Alert>
-            )}
-            <Alert severity="info">
-              بازو را به گروه تیم اضافه کنید و اجازه ارسال بدهید. فقط شماره
-              سفارش، فروشگاه، مبلغ و پیوند پنل ارسال می‌شود؛ موبایل، نشانی، کد
-              ملی و OTP ارسال نمی‌شوند.
-            </Alert>
-            <fieldset disabled={busy} className="gateway-settings-fieldset">
-              <div className="gateway-settings-grid">
-                <div className="gateway-settings-wide">
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={draft.enabled}
-                        onChange={(e) =>
-                          setDraft({ ...draft, enabled: e.target.checked })
-                        }
-                      />
-                    }
-                    label="ارسال رویدادهای منتخب به گروه بله"
-                  />
-                </div>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="شناسه عددی گروه بله"
-                  value={draft.chat_id}
-                  inputProps={{ dir: "ltr", maxLength: 21 }}
-                  onChange={(e) =>
-                    setDraft({ ...draft, chat_id: e.target.value })
-                  }
-                />
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="آدرس اصلی بک‌آفیس"
-                  value={draft.backoffice_url}
-                  helperText="آدرس پنل همین محیط؛ مانند https://backoffice.example.com"
-                  inputProps={{ dir: "ltr", maxLength: 2048 }}
-                  onChange={(e) =>
-                    setDraft({ ...draft, backoffice_url: e.target.value })
-                  }
-                />
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="توکن بازوی بله"
-                  type="password"
-                  autoComplete="new-password"
-                  value={secret}
-                  disabled={!view.credentials_writable}
-                  helperText={
-                    draft.token_configured
-                      ? "توکن ذخیره شده است؛ برای حفظ آن خالی بگذارید."
-                      : "توکن دریافتی از BotFather بله؛ محرمانه و رمز‌شده ذخیره می‌شود."
-                  }
-                  onChange={(e) => {
-                    setSecret(e.target.value);
-                    setClear(false);
-                  }}
-                  inputProps={{ dir: "ltr", maxLength: 300 }}
-                />
-                <MultiChoiceField
-                  label="رویدادهای گروه"
-                  value={draft.events}
-                  options={options}
-                  onChange={(events) => setDraft({ ...draft, events })}
-                />
-                {draft.token_configured && (
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        checked={clear}
-                        disabled={!view.credentials_writable}
-                        onChange={(e) => {
-                          setClear(e.target.checked);
-                          setSecret("");
-                        }}
-                      />
-                    }
-                    label="توکن ذخیره‌شده حذف شود؛ ابتدا ارسال را غیرفعال کنید"
-                  />
-                )}
-              </div>
-              <Button type="submit" variant="contained" disabled={busy}>
-                {busy ? "در حال ذخیره…" : "ذخیره تنظیمات بله"}
-              </Button>
-            </fieldset>
-          </form>
-        </details>
-      )}
-    </section>
-  );
+
+  async function saveGroup(e: FormEvent, remove = false) {
+    e.preventDefault();
+    if (!view || !draft || busy) return;
+    if (remove && (!draft.id || !window.confirm("این گروه از مسیر ارسال اعلان‌ها حذف شود؟"))) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const path = endpoint + "/bale-groups";
+      const body = { version: view.version, group: draft, remove };
+      const saved = await apiRequest<GroupMutation>(path, token, body, mutationKey(path, body));
+      const next = groups.some(g => g.id === draft.id)
+        ? groups.flatMap(g => g.id === draft.id ? saved.removed ? [] : [saved.group] : [g])
+        : [...groups, saved.group];
+      setView({ ...view, version: saved.version, bale: { ...view.bale, groups: next } });
+      setDraft(undefined);
+      setNotice(saved.removed ? "گروه حذف شد و اعلان‌هایش برای گروه‌های دیگر آزاد شدند." : "گروه و مسیر اعلان‌های آن ذخیره شد.");
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 409
+        ? "این شناسه یا یکی از اعلان‌ها در گروه دیگری ثبت شده، یا تنظیمات هم‌زمان تغییر کرده‌اند. داده‌ها را دوباره بارگذاری کنید."
+        : e instanceof Error ? e.message : "ذخیرهٔ گروه ممکن نشد.");
+    } finally { setBusy(false); }
+  }
+
+  return <section className="panel">
+    <h2>ارتباطات و سرویس‌ها</h2>
+    <details className="gateway-provider-section">
+      <summary><strong>اطلاع‌رسانی تیم در بله</strong><span>{groups.filter(g => g.enabled).length.toLocaleString("fa-IR")} گروه فعال</span></summary>
+      <Stack spacing={2} sx={{ py: 2 }}>
+        {error && <Alert severity="error" action={<Button disabled={busy} onClick={() => setRefresh(n => n + 1)}>بارگذاری دوباره</Button>}>{error}</Alert>}
+        {notice && <Alert severity="success">{notice}</Alert>}
+        {!view ? (!error && <Typography role="status">دریافت تنظیمات…</Typography>) : <>
+          <Alert severity="info">بازوی مشترک را به هر گروهی که تعریف می‌کنید اضافه کنید. هر اعلان فقط به یک گروه اختصاص می‌یابد. گروه خاموش اعلان نمی‌فرستد، ولی انتخاب‌هایش را حفظ می‌کند.</Alert>
+          <details>
+            <summary><strong>تنظیمات مشترک بازو</strong> · {view.bale.token_configured ? "توکن ذخیره شده" : "بدون توکن"}</summary>
+            <Stack component="form" onSubmit={saveShared} spacing={1.5} sx={{ mt: 2, maxWidth: 720 }}>
+              {!view.credentials_writable && <Alert severity="warning">کلید رمزنگاری سرور برای ذخیرهٔ توکن در دسترس نیست.</Alert>}
+              <TextField fullWidth required size="small" label="آدرس اصلی بک‌آفیس" value={origin}
+                onChange={e => setOrigin(e.target.value)} inputProps={{ dir: "ltr", maxLength: 2048 }} />
+              <TextField fullWidth size="small" label="توکن بازوی بله" type="password" autoComplete="new-password"
+                disabled={!view.credentials_writable} value={secret} onChange={e => { setSecret(e.target.value); setClear(false); }}
+                helperText={view.bale.token_configured ? "برای حفظ توکن قبلی خالی بگذارید." : "توکن یک بازوی مشترک برای گروه‌ها"}
+                inputProps={{ dir: "ltr", maxLength: 300 }} />
+              {view.bale.token_configured && <FormControlLabel label="حذف توکن ذخیره‌شده"
+                control={<Checkbox checked={clear} disabled={anyActive || busy} onChange={e => { setClear(e.target.checked); setSecret(""); }} />} />}
+              <Button type="submit" variant="contained" sx={{ alignSelf: "start" }} disabled={busy}>ذخیره تنظیمات بازو</Button>
+            </Stack>
+          </details>
+          <Stack direction="row" gap={1} alignItems="center" justifyContent="space-between" flexWrap="wrap">
+            <Typography component="h3" variant="h6">گروه‌های اعلان</Typography>
+            <Button type="button" variant="outlined" disabled={busy || Boolean(draft)} onClick={() => { setDraft(newGroup()); setNotice(""); }}>افزودن گروه</Button>
+          </Stack>
+          {!groups.length && <Typography variant="body2">هنوز گروهی تعریف نشده است.</Typography>}
+          {groups.map(g => <Stack key={g.id} spacing={1} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
+            <Stack direction="row" gap={1} alignItems="center" justifyContent="space-between" flexWrap="wrap">
+              <Typography component="h4" sx={{ overflowWrap: "anywhere" }}>{g.title} <small dir="ltr">({g.chat_id})</small></Typography>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Chip size="small" color={g.enabled ? "success" : "default"} label={g.enabled ? "فعال" : "خاموش"} />
+                <Button type="button" disabled={busy || Boolean(draft)} onClick={() => { setDraft({ ...g }); setNotice(""); }}>ویرایش</Button>
+              </Stack>
+            </Stack>
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: .75 }}>
+              {g.events.length ? g.events.map(event => <Chip key={event} size="small" variant="outlined" label={eventName(event)} />)
+                : <Typography variant="body2">اعلانی انتخاب نشده است.</Typography>}
+            </Box>
+          </Stack>)}
+          {draft && <Stack component="form" aria-label="ویرایش گروه بله" onSubmit={saveGroup} spacing={1.5} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
+            <Typography variant="h6" component="h4">{draft.id ? "ویرایش گروه" : "افزودن گروه تازه"}</Typography>
+            <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "repeat(2,minmax(0,1fr))" } }}>
+              <TextField required fullWidth size="small" label="نام گروه" value={draft.title}
+                onChange={e => setDraft({ ...draft, title: e.target.value })} inputProps={{ maxLength: 100 }} />
+              <TextField required fullWidth size="small" label="شناسه عددی گروه بله" value={draft.chat_id}
+                onChange={e => setDraft({ ...draft, chat_id: e.target.value })} inputProps={{ dir: "ltr", maxLength: 21, pattern: "-?[1-9][0-9]{0,19}" }} />
+            </Box>
+            <MultiChoiceField label="اعلان‌های آزاد و انتخاب‌شدهٔ همین گروه" value={draft.events} options={available}
+              onChange={events => setDraft({ ...draft, events })} />
+            <Typography variant="body2" color="text.secondary">
+              {available.length ? "برای انتقال یک اعلان، ابتدا آن را از گروه فعلی بردارید." : "همهٔ اعلان‌ها در گروه‌های دیگر انتخاب شده‌اند."}
+            </Typography>
+            <FormControlLabel label="ارسال اعلان به این گروه" control={<Switch checked={draft.enabled}
+              disabled={!view.bale.token_configured || busy} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} />} />
+            <Stack direction="row" gap={1} flexWrap="wrap">
+              <Button type="submit" variant="contained" disabled={busy || (draft.enabled && !draft.events.length)}>ذخیره گروه</Button>
+              <Button type="button" disabled={busy} onClick={() => setDraft(undefined)}>انصراف</Button>
+              {draft.id && <Button type="button" color="error" disabled={busy} onClick={e => void saveGroup(e, true)}>حذف گروه</Button>}
+            </Stack>
+          </Stack>}
+        </>}
+      </Stack>
+    </details>
+  </section>;
 }

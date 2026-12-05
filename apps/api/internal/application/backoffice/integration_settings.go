@@ -16,9 +16,10 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
-var BaleEventTypes = []string{"order.accepted", "order.paid", "supply.exception", "fulfillment.ship", "fulfillment.deliver", "request.created", "support.ticket.created", "support.ticket.customer-replied"}
+var BaleEventTypes = []string{"order.accepted", "order.paid", "supply.exception", "fulfillment.ship", "fulfillment.deliver", "request.created", BaleGeneralTicket, BaleOrderTicket, BaleGeneralReply, BaleOrderReply, BaleStockStoreZero, BaleStockGlobalZero, BalePriceHigh, BalePriceLow, BaleDiscountOutlier}
 
 type BaleSettingsInput struct {
+	Shared        bool     `json:"shared,omitempty"`
 	Enabled       bool     `json:"enabled"`
 	ChatID        string   `json:"chat_id"`
 	BackofficeURL string   `json:"backoffice_url"`
@@ -31,11 +32,12 @@ type IntegrationSettingsInput struct {
 	Bale    *BaleSettingsInput `json:"bale,omitempty"`
 }
 type BaleSettingsView struct {
-	Enabled         bool     `json:"enabled"`
-	ChatID          string   `json:"chat_id"`
-	BackofficeURL   string   `json:"backoffice_url"`
-	Events          []string `json:"events"`
-	TokenConfigured bool     `json:"token_configured"`
+	Groups          []commerce.BaleGroup `json:"groups"`
+	Enabled         bool                 `json:"enabled"`
+	ChatID          string               `json:"chat_id"`
+	BackofficeURL   string               `json:"backoffice_url"`
+	Events          []string             `json:"events"`
+	TokenConfigured bool                 `json:"token_configured"`
 }
 type IntegrationSettingsView struct {
 	Version             int              `json:"version"`
@@ -62,7 +64,7 @@ func integrations(w *Workspace) *commerce.Integrations {
 }
 func (s *Service) integrationView(v commerce.Integrations) IntegrationSettingsView {
 	b := v.Bale
-	return IntegrationSettingsView{Version: v.Version, CredentialsWritable: s.gatewayCipher != nil, Bale: BaleSettingsView{b.Enabled, b.ChatID, b.BackofficeURL, append([]string{}, b.Events...), b.EncryptedToken != ""}}
+	return IntegrationSettingsView{Version: v.Version, CredentialsWritable: s.gatewayCipher != nil, Bale: BaleSettingsView{Groups: effectiveBaleGroups(&v), Enabled: b.Enabled, ChatID: b.ChatID, BackofficeURL: b.BackofficeURL, Events: append([]string{}, b.Events...), TokenConfigured: b.EncryptedToken != ""}}
 }
 func (s *Service) ReadIntegrationSettings(ctx context.Context, a identity.User) (IntegrationSettingsView, error) {
 	w, e := s.repository.Snapshot(ctx)
@@ -123,16 +125,18 @@ func (s *Service) SaveIntegrationSettings(ctx context.Context, a identity.User, 
 		}
 		input := in.Bale
 		b := v.Bale
-		b.ChatID = strings.TrimSpace(input.ChatID)
-		b.BackofficeURL = strings.TrimRight(strings.TrimSpace(input.BackofficeURL), "/")
-		b.Enabled = input.Enabled
-		b.Events = []string{}
-		for _, event := range input.Events {
-			if !slices.Contains(BaleEventTypes, event) || slices.Contains(b.Events, event) {
+		if !input.Shared {
+			if v.BaleGroups != nil {
+				return nil, ErrConflict
+			}
+			b.ChatID = strings.TrimSpace(input.ChatID)
+			b.Enabled = input.Enabled
+			if !validBaleEvents(input.Events) {
 				return nil, ErrInvalid
 			}
-			b.Events = append(b.Events, event)
+			b.Events = append([]string{}, input.Events...)
 		}
+		b.BackofficeURL = strings.TrimRight(strings.TrimSpace(input.BackofficeURL), "/")
 		if input.ClearToken && input.Token != "" {
 			return nil, ErrInvalid
 		}
@@ -155,13 +159,25 @@ func (s *Service) SaveIntegrationSettings(ctx context.Context, a identity.User, 
 		if !textBound(b.BackofficeURL, 2048) || b.BackofficeURL != "" && !s.validIntegrationOrigin(b.BackofficeURL) {
 			return nil, ErrInvalid
 		}
-		if b.Enabled && (b.EncryptedToken == "" || b.ChatID == "" || b.BackofficeURL == "" || len(b.Events) == 0) {
+		if !input.Shared && b.Enabled && b.ChatID == "" {
 			return nil, ErrInvalid
 		}
+		next := *v
+		next.Bale = b
+		for _, group := range effectiveBaleGroups(&next) {
+			if group.Enabled && (b.EncryptedToken == "" || group.ChatID == "" || b.BackofficeURL == "" || len(group.Events) == 0) {
+				return nil, ErrInvalid
+			}
+		}
 		v.Bale = b
+		cancelObsoleteBaleMessages(w.Commerce.Messages, v, now)
 		v.Version++
 		w.Audit = append(w.Audit, Audit{ID: id, Actor: a.ID, Action: "integrations.bale.settings", At: now})
-		return s.integrationView(*v), nil
+		view := s.integrationView(*v)
+		if input.Shared {
+			view.Bale.Groups = nil // The unbounded list is returned only by GET.
+		}
+		return view, nil
 	})
 }
 
@@ -174,19 +190,15 @@ func (s *Service) BaleMessageCredentials(ctx context.Context, m commerce.Message
 	if w.Commerce == nil || w.Commerce.Integrations == nil {
 		return "", false, nil
 	}
-	b := w.Commerce.Integrations.Bale
-	if !b.Enabled || b.EncryptedToken == "" || b.ChatID != m.Recipient || !slices.Contains(b.Events, m.Event) {
+	v := w.Commerce.Integrations
+	if v.Bale.EncryptedToken == "" || !validBaleMessage(v, m) {
 		return "", false, nil
 	}
-	token, e := s.openIntegrationSecret("bale-token", b.EncryptedToken)
+	token, e := s.openIntegrationSecret("bale-token", v.Bale.EncryptedToken)
 	return token, true, e
 }
 func enqueueBaleEvent(w *Workspace, p commerce.Purchase, eventID, event, storeID string, now time.Time) {
-	if w.Commerce == nil || w.Commerce.Integrations == nil {
-		return
-	}
-	b := w.Commerce.Integrations.Bale
-	if !b.Enabled || !slices.Contains(b.Events, event) {
+	if !baleEventEnabled(w, event) {
 		return
 	}
 	amount := "0"
@@ -232,8 +244,8 @@ func enqueueBaleEvent(w *Workspace, p commerce.Purchase, eventID, event, storeID
 	if len([]rune(storeSummary)) > 1000 {
 		storeSummary = string([]rune(storeSummary)[:1000]) + "…"
 	}
-	text := fmt.Sprintf("چریوا\nسفارش: %d\nفروشگاه: %s\nمبلغ کل سفارش: %s تومان\n%s\n%s/orders/%s", p.Number, storeSummary, amount, label, b.BackofficeURL, url.PathEscape(p.ID))
-	enqueueMessage(w, commerce.Message{ID: hashToken(eventID + ":bale:" + b.ChatID), Event: event, PurchaseNumber: p.Number, Channel: "bale", Recipient: b.ChatID, Text: text, CreatedAt: now})
+	message := fmt.Sprintf("چریوا\nسفارش: %d\nفروشگاه: %s\nمبلغ کل سفارش: %s تومان\n%s", p.Number, storeSummary, amount, label)
+	enqueueBaleNotice(w, eventID, event, message, "/orders/"+url.PathEscape(p.ID), p.Number, now)
 }
 
 func enqueueCaseMessages(w *Workspace, before map[string]bool, now time.Time) {

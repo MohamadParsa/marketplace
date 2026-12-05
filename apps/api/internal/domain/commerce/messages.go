@@ -6,6 +6,7 @@ const MessageRetries = 3
 
 // Message is private durable outbox data, never a storefront/workspace projection.
 type Message struct {
+	BaleGroupID     string           `json:"bale_group_id,omitempty"`
 	RecipientUserID string           `json:"recipient_user_id,omitempty"`
 	StoreID         string           `json:"store_id,omitempty"`
 	ID              string           `json:"id"`
