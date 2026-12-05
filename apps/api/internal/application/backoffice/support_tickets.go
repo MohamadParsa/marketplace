@@ -307,7 +307,7 @@ func (s *Service) CreateTicket(ctx context.Context, a identity.User, in CreateTi
 		t.Messages = []support.TicketMessage{{ID: id, Author: "customer", Body: in.Body, CreatedAt: now}}
 		w.Commerce.SupportTickets = append(w.Commerce.SupportTickets, t)
 		commerceAudit(w, id, a, "support.ticket.created", t.ID, "", now)
-		enqueueTicketNotice(w, t, id, "support.ticket.created", now)
+		enqueueTicketNotice(w, t, id, false, now)
 		return TicketMutationResult{TicketSummary: ticketSummary(&t, a)}, nil
 	}, nil, false)
 }
@@ -345,7 +345,7 @@ func (s *Service) ReplyTicket(ctx context.Context, a identity.User, ticket strin
 				author = "customer"
 				if t.Status == support.TicketWaiting {
 					t.Status = support.TicketInProgress
-					enqueueTicketNotice(w, *t, id, "support.ticket.customer-replied", now)
+					enqueueTicketNotice(w, *t, id, true, now)
 				}
 			} else {
 				t.Status = support.TicketWaiting
@@ -383,21 +383,17 @@ func (s *Service) UpdateTicket(ctx context.Context, a identity.User, ticket stri
 	}, nil, false)
 }
 
-func enqueueTicketNotice(w *Workspace, t support.Ticket, eventID, event string, now time.Time) {
-	if w.Commerce.Integrations == nil {
-		return
+func enqueueTicketNotice(w *Workspace, t support.Ticket, eventID string, reply bool, now time.Time) {
+	event, title := BaleGeneralTicket, "تیکت جدید پشتیبانی"
+	if t.Kind == support.TicketOrder {
+		event, title = BaleOrderTicket, "تیکت جدید پیگیری سفارش"
 	}
-	b := w.Commerce.Integrations.Bale
-	if !b.Enabled || !slices.Contains(b.Events, event) {
-		return
+	if reply {
+		if t.Kind == support.TicketOrder {
+			event, title = BaleOrderReply, "پاسخ مشتری در پیگیری سفارش"
+		} else {
+			event, title = BaleGeneralReply, "پاسخ مشتری در تیکت پشتیبانی"
+		}
 	}
-	message := "تیکت جدید مشتری"
-	if event == "support.ticket.customer-replied" {
-		message = "پاسخ جدید مشتری؛ نیازمند رسیدگی"
-	}
-	enqueueMessage(w, commerce.Message{
-		ID: hashToken(eventID + ":bale:" + b.ChatID), Event: event, Channel: "bale", Recipient: b.ChatID,
-		Text:      "چریوا\n" + message + "\nتیکت: " + t.ID + "\n" + b.BackofficeURL + "/support-tickets/" + url.PathEscape(t.ID),
-		CreatedAt: now,
-	})
+	enqueueBaleNotice(w, eventID, event, "چریوا\n"+title+"\nتیکت: "+t.ID, "/support-tickets/"+url.PathEscape(t.ID), 0, now)
 }
