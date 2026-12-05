@@ -28,7 +28,7 @@ func salesSettings(w Workspace) *commerce.SalesSettings {
 		m := &result.Methods[i]
 		m.PaymentMethodIDs = append([]string{}, m.PaymentMethodIDs...)
 		for _, g := range gateways {
-			if !slices.Contains(m.PaymentMethodIDs, g.ID) {
+			if g.GatewayPlan == "" && !slices.Contains(m.PaymentMethodIDs, g.ID) {
 				m.PaymentMethodIDs = append(m.PaymentMethodIDs, g.ID)
 			}
 		}
@@ -97,7 +97,7 @@ func validateSales(w Workspace, in commerce.SalesSettings) error {
 			}
 			valid := false
 			for _, pm := range methods {
-				valid = valid || (pm.ID == p && pm.Kind != "wallet" && (pm.Kind != gatewayMethodKind || m.ID == "cash"))
+				valid = valid || (pm.ID == p && pm.Kind != "wallet" && (pm.Kind != gatewayMethodKind || pm.GatewayPlan != "" || m.ID == "cash"))
 			}
 			if !valid {
 				return ErrInvalid

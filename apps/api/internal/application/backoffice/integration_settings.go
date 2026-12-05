@@ -45,6 +45,13 @@ type IntegrationSettingsView struct {
 	CredentialsWritable bool             `json:"credentials_writable"`
 }
 
+// The editor response is separate from the settings mutation view, which is kept in the idempotency ledger.
+type IntegrationSettingsEditorView struct {
+	IntegrationSettingsView
+	BaleToken           string `json:"bale_token,omitempty"`
+	CredentialReadError bool   `json:"credential_read_error,omitempty"`
+}
+
 func integrationAdmin(w Workspace, a identity.User) error {
 	if a.Surface != identity.SurfaceBackoffice {
 		return ErrForbidden
@@ -66,15 +73,17 @@ func (s *Service) integrationView(v commerce.Integrations) IntegrationSettingsVi
 	b := v.Bale
 	return IntegrationSettingsView{Version: v.Version, CredentialsWritable: s.gatewayCipher != nil, Bale: BaleSettingsView{Groups: effectiveBaleGroups(&v), Enabled: b.Enabled, ChatID: b.ChatID, BackofficeURL: b.BackofficeURL, Events: append([]string{}, b.Events...), TokenConfigured: b.EncryptedToken != ""}}
 }
-func (s *Service) ReadIntegrationSettings(ctx context.Context, a identity.User) (IntegrationSettingsView, error) {
+func (s *Service) ReadIntegrationSettings(ctx context.Context, a identity.User) (IntegrationSettingsEditorView, error) {
 	w, e := s.repository.Snapshot(ctx)
 	if e != nil {
-		return IntegrationSettingsView{}, e
+		return IntegrationSettingsEditorView{}, e
 	}
 	if e = integrationAdmin(w, a); e != nil {
-		return IntegrationSettingsView{}, e
+		return IntegrationSettingsEditorView{}, e
 	}
-	return s.integrationView(*integrations(&w)), nil
+	v := integrations(&w)
+	token, err := s.openIntegrationSecret("bale-token", v.Bale.EncryptedToken)
+	return IntegrationSettingsEditorView{IntegrationSettingsView: s.integrationView(*v), BaleToken: token, CredentialReadError: err != nil}, nil
 }
 func (s *Service) sealIntegrationSecret(name, value string) (string, error) {
 	if value == "" {
@@ -181,7 +190,7 @@ func (s *Service) SaveIntegrationSettings(ctx context.Context, a identity.User, 
 	})
 }
 
-// Credentials are resolved only inside the worker, never from a browser payload.
+// Delivery always resolves credentials from storage, never from a browser payload.
 func (s *Service) BaleMessageCredentials(ctx context.Context, m commerce.Message) (string, bool, error) {
 	w, e := s.repository.Snapshot(ctx)
 	if e != nil {
@@ -258,7 +267,7 @@ func enqueueCaseMessages(w *Workspace, before map[string]bool, now time.Time) {
 				continue
 			}
 			p := findPurchase(w.Commerce, o.PurchaseID)
-			if p == nil {
+			if p == nil || isLocalPaymentTestPurchase(w.Commerce, p) {
 				continue
 			}
 			eventID := "case:" + c.ID

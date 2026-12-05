@@ -100,7 +100,7 @@ async function request<T>(
   return r.json();
 }
 function GatewayAttemptHistory({ purchase, attempt, token }: {purchase: Purchase; attempt: PaymentAttempt; token: string}) {
-  type Trace = {at: string; stage: string; curl: string; response?: string; http_status?: number};
+  type Trace = {at: string; stage: string; curl: string; response?: string; http_status?: number; message?: string; customer_message?: string};
   const [dialog, setDialog] = useState<{rows?: Trace[]; error?: string} | null>(null);
   const [copyStatus, setCopyStatus] = useState("");
   const gateway = attempt.gateway;
@@ -115,7 +115,7 @@ function GatewayAttemptHistory({ purchase, attempt, token }: {purchase: Purchase
       setDialog(current => current ? {error: (error as Error).message} : current);
     }
   };
-  const labels: Record<string, string> = { request: "درخواست پرداخت", redirect: "هدایت به درگاه", verify: "تأیید پرداخت", inquiry: "استعلام پرداخت" };
+  const labels: Record<string, string> = { oauth: "احراز هویت API", request: "درخواست پرداخت", redirect: "هدایت به درگاه", callback: "بازگشت از درگاه", verify: "تأیید پرداخت", inquiry: "استعلام پرداخت" };
   const fields = [
     ["شناسه پرداخت", attempt.id],
     ["زمان ثبت", new Date(attempt.created_at).toLocaleString("fa-IR")],
@@ -128,10 +128,14 @@ function GatewayAttemptHistory({ purchase, attempt, token }: {purchase: Purchase
     ["علت بسته‌شدن تلاش", gateway.closed_reason],
     ["خطای تلاش", attempt.failure_code],
   ];
+  const showResponse = (raw?: string) => {
+    if (!raw) return "";
+    try { return JSON.stringify(JSON.parse(raw), null, 2); } catch { return raw; }
+  };
   const copy = async () => {
     if (!dialog?.rows?.length) return;
     const metadata = fields.map(([name, value]) => name + " " + (value || "—")).join("\n");
-    const calls = dialog.rows.map(row => [labels[row.stage] ?? row.stage, row.curl, row.response].filter(Boolean).join("\n"));
+    const calls = dialog.rows.map(row => [labels[row.stage] ?? row.stage, row.http_status && ("HTTP " + row.http_status), row.message, row.customer_message, row.curl, showResponse(row.response)].filter(Boolean).join("\n"));
     try {
       await navigator.clipboard.writeText([metadata, ...calls].join("\n\n"));
       setCopyStatus("جزئیات کپی شد.");
@@ -153,8 +157,10 @@ function GatewayAttemptHistory({ purchase, attempt, token }: {purchase: Purchase
         {dialog?.rows?.map((row, i) => <section key={row.at + row.stage + i}>
           <h3>{labels[row.stage] ?? row.stage}</h3>
           <p>{new Date(row.at).toLocaleString("fa-IR")}{row.http_status ? " · HTTP " + row.http_status : ""}</p>
+          {row.message && <p><strong>پیام درگاه:</strong> {row.message}</p>}
+          {row.customer_message && row.customer_message !== row.message && <Alert severity="warning">{row.customer_message}</Alert>}
           <pre dir="ltr" style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{row.curl}</pre>
-          {row.response ? <pre dir="ltr" style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{row.response}</pre> :
+          {row.response ? <pre dir="ltr" style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{showResponse(row.response)}</pre> :
             <p>{row.stage === "redirect" ? "ادامه در مرورگر مشتری انجام می‌شود." : "پاسخ قابل خواندن ثبت نشد."}</p>}
         </section>)}
       </DialogContent>

@@ -65,6 +65,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /backoffice/observability/funnel/query", h.OperationReports)
 		mux.HandleFunc("GET /backoffice/observability/stats", h.OperationReports)
 		mux.HandleFunc("GET /backoffice/commerce/gateways", h.GatewaySettings)
+		mux.HandleFunc("GET /backoffice/commerce/gateways/{provider}/credentials", h.GatewayCredentials)
+		mux.HandleFunc("POST /backoffice/commerce/gateways/digipay/test-connection", h.TestDigipayConnection)
 		mux.HandleFunc("POST /backoffice/commerce/gateways", h.GatewaySettings)
 		for _, route := range []string{"GET /backoffice/categories/{id}/axis-conversion", "POST /backoffice/axis-conversions/preview", "POST /backoffice/axis-conversions/prepare", "POST /backoffice/axis-conversions/apply"} {
 			mux.HandleFunc(route, h.AxisConversion)
@@ -86,6 +88,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /storefront/cart", h.Cart)
 		mux.HandleFunc("POST /storefront/cart", h.Cart)
 		mux.HandleFunc("GET /payments/{provider}/callback", h.GatewayCallback)
+		mux.HandleFunc("GET /payments/digipay/test", h.DigipaySimulator)
+		mux.HandleFunc("POST /payments/digipay/callback", h.DigipayCallback)
 		// In-flight attempts still return to the URL registered with the provider.
 		mux.HandleFunc("GET /storefront/payments/{provider}/callback", h.GatewayCallback)
 		mux.HandleFunc("POST /storefront/payments/session", h.RestoreGatewaySession)

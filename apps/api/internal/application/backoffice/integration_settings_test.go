@@ -24,6 +24,10 @@ func TestBaleSettingsPrivateEncryptedVersionedAndEvents(t *testing.T) {
 	if !saved.Bale.TokenConfigured || strings.Contains(string(raw), secret) {
 		t.Fatal("secret response")
 	}
+	editor, e := h.s.ReadIntegrationSettings(ctx, h.admin)
+	if e != nil || editor.CredentialReadError || editor.BaleToken != secret {
+		t.Fatal("Bale editor must show the exact saved token", e)
+	}
 	w, _ := h.repo.Snapshot(ctx)
 	blob, _ := json.Marshal(w)
 	if strings.Contains(string(blob), secret) || w.Commerce.Integrations.Bale.EncryptedToken == "" {

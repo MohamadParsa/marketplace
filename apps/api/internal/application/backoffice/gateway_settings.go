@@ -76,10 +76,10 @@ func GatewayProviders() []GatewayProvider {
 		Fields: []GatewayField{
 			{Key: "merchant_id", Label: "کد مرچنت زیبال", Kind: "credential", Section: "payment", MaxLength: 80, RequiredForActivation: true, Format: "zibal-merchant", Helper: "برای پرداخت واقعی لازم است؛ رمزنگاری‌شده ذخیره می‌شود."},
 			{Key: "api_token", Label: "توکن API زیبال", Kind: "secret", Section: "payment", MaxLength: 4096, Helper: "برای سرویس‌های مدیریتی حساب. API پرداخت با کد مرچنت احراز هویت می‌شود."},
-			{Key: "environment", Label: "محیط پرداخت", Kind: "select", Section: "payment", Default: "sandbox", Options: []GatewayOption{{"sandbox", "آزمایشی (Sandbox)"}, {"production", "واقعی"}}},
+			{Key: "environment", Label: "محیط پرداخت", Kind: "select", Section: "payment", Default: "sandbox", Options: []GatewayOption{{"sandbox", "آزمایشی (Sandbox)"}, {gatewayLocalLive, "پرداخت واقعی از لوکال"}, {"production", "واقعی (پروداکشن)"}}},
 			{Key: "base_url", Label: "آدرس پایه سرویس پرداخت", Kind: "url", Section: "payment", Default: zibalBaseURL, ReadOnly: true},
 			{Key: "currency", Label: "واحد مبلغ ارسالی به درگاه", Kind: "select", Section: "payment", Default: string(commerce.CurrencyRial), ReadOnly: true, Options: []GatewayOption{{string(commerce.CurrencyRial), "ریال (IRR)"}}},
-		}}}
+		}}, digipayProviderDefinition()}
 }
 
 func gatewayProviderDefinition(id string) (GatewayProvider, bool) {
@@ -123,6 +123,8 @@ type GatewaySettingsDirectory struct {
 	Providers           []GatewayProvider     `json:"providers"`
 	Items               []GatewaySettingsView `json:"items"`
 	CanWrite            bool                  `json:"can_write"`
+	CanReadCredentials  bool                  `json:"can_read_credentials"`
+	CanTestDigipay      bool                  `json:"can_test_digipay"`
 	CredentialsWritable bool                  `json:"credentials_writable"`
 }
 
@@ -161,7 +163,7 @@ func (s *Service) ReadGatewaySettings(ctx context.Context, a identity.User) (Gat
 		return GatewaySettingsDirectory{}, err
 	}
 	canWrite := requireCommerceAdmin(w, a, CommercePaymentWrite) == nil
-	out := GatewaySettingsDirectory{Providers: GatewayProviders(), Items: []GatewaySettingsView{}, CanWrite: canWrite, CredentialsWritable: canWrite && s.gatewayCipher != nil}
+	out := GatewaySettingsDirectory{Providers: GatewayProviders(), Items: []GatewaySettingsView{}, CanWrite: canWrite, CanReadCredentials: integrationAdmin(w, a) == nil, CanTestDigipay: s.gatewayLocalCallback && integrationAdmin(w, a) == nil, CredentialsWritable: canWrite && s.gatewayCipher != nil}
 	for _, g := range commerceState(&w).GatewaySettings {
 		item := gatewaySettingsView(g)
 		item.ExecutionReady = s.gatewayAvailable(w, g.Provider)
@@ -181,6 +183,34 @@ func (s *Service) ReadGatewaySettings(ctx context.Context, a identity.User) (Gat
 	}
 	return out, nil
 }
+
+type GatewayCredentialsView struct {
+	Version     int               `json:"version"`
+	Credentials map[string]string `json:"credentials"`
+}
+
+// ReadGatewayCredentialsForAdmin is only for the single-provider editor.
+// The directory, checkout, and persisted mutation responses remain redacted.
+func (s *Service) ReadGatewayCredentialsForAdmin(ctx context.Context, a identity.User, provider string) (GatewayCredentialsView, error) {
+	w, err := s.repository.Snapshot(ctx)
+	if err != nil {
+		return GatewayCredentialsView{}, err
+	}
+	if err = integrationAdmin(w, a); err != nil {
+		return GatewayCredentialsView{}, err
+	}
+	for _, g := range commerceState(&w).GatewaySettings {
+		if g.Provider == provider {
+			values, err := s.readGatewayCredentials(g)
+			if err != nil {
+				return GatewayCredentialsView{}, err
+			}
+			return GatewayCredentialsView{Version: g.Version, Credentials: values}, nil
+		}
+	}
+	return GatewayCredentialsView{}, ErrNotFound
+}
+
 func gatewayAAD(id, provider string) []byte {
 	return []byte("cherriva:gateway-settings:v1:" + id + ":" + provider)
 }
@@ -276,6 +306,9 @@ func validateGatewayCredentials(provider GatewayProvider, in GatewaySettingsInpu
 		if f.Kind != "secret" {
 			v = strings.TrimSpace(v)
 		}
+		if provider.ID == digipayProvider && k == "client_id" && strings.Contains(v, ":") {
+			fields["credentials."+k] = "شناسهٔ کلاینت نباید دونقطه داشته باشد."
+		}
 		switch f.Format {
 		case "uuid":
 			if !merchantUUID.MatchString(v) {
@@ -325,8 +358,11 @@ func validateGatewayValues(provider GatewayProvider, in GatewaySettingsInput) (m
 		}
 		values[k] = strings.TrimSpace(v)
 	}
+	if provider.ID == digipayProvider {
+		return validateDigipayValues(values, fields)
+	}
 	if provider.ID == "zibal" {
-		if values["environment"] != "production" && values["environment"] != "sandbox" {
+		if values["environment"] != "production" && values["environment"] != "sandbox" && values["environment"] != gatewayLocalLive {
 			fields["values.environment"] = "محیط درگاه معتبر نیست."
 		}
 		if strings.TrimRight(values["base_url"], "/") != zibalBaseURL {
@@ -402,6 +438,17 @@ func (s *Service) SaveGatewaySettings(ctx context.Context, a identity.User, in G
 			return nil, &GatewayFieldError{map[string]string{"provider": "ارائه‌دهنده درگاه پشتیبانی نمی‌شود."}}
 		}
 		values, fields := validateGatewayValues(provider, in)
+		if in.Provider == digipayProvider {
+			if in.AllowWalletTopup || in.AllowWalletTopupWithdrawal {
+				fields["allow_wallet_topup"] = "شارژ یا برداشت از کیف پول چریوا برای دیجی‌پی مجاز نیست."
+			}
+			if in.Active && !(values["environment"] == digipaySimulation && s.digipaySimulationAllowed() || values["environment"] == gatewayLocalLive && s.gatewayLocalCallback) {
+				fields["values.environment"] = "دیجی‌پی فعلاً فقط در محیط لوکال آمادهٔ اجراست."
+			}
+			if in.Active && values["environment"] == gatewayLocalLive && values["plan_loan"] != "true" {
+				fields["values.plan_loan"] = "برای تست واقعی دیجی‌پی، طرح وام را فعال کنید."
+			}
+		}
 		if in.MaxAutomaticRetries < 0 || in.MaxAutomaticRetries > 10 {
 			fields["max_automatic_retries"] = "تعداد تلاش مجدد باید از صفر تا ۱۰ باشد."
 		}
@@ -447,6 +494,26 @@ func (s *Service) SaveGatewaySettings(ctx context.Context, a identity.User, in G
 		}
 		for k, v := range updates {
 			credentials[k] = v
+		}
+		if in.Active && values["environment"] == gatewayLocalLive {
+			if !s.gatewayLocalLiveCallbackReady(in.Provider) {
+				fields["values.environment"] = "آدرس برگشت و محیط تست محلی را بررسی کنید."
+			}
+			switch in.Provider {
+			case digipayProvider:
+				for _, field := range digipayRequiredCredentials {
+					if credentials[field] == "" {
+						fields["credentials."+field] = "برای اتصال واقعی دیجی‌پی وارد کنید."
+					}
+				}
+			case "zibal":
+				if !zibalMerchant.MatchString(credentials["merchant_id"]) || strings.EqualFold(credentials["merchant_id"], "zibal") {
+					fields["credentials.merchant_id"] = "برای پرداخت واقعی، مرچنت واقعی زیبال الزامی است."
+				}
+			}
+			if len(fields) != 0 {
+				return nil, &GatewayFieldError{fields}
+			}
 		}
 		if err = s.sealGatewayCredentials(&g, credentials); err != nil {
 			return nil, err

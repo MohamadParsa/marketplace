@@ -237,6 +237,9 @@ func (s *Service) ConfirmPurchase(ctx context.Context, a identity.User, in Purch
 
 // Called inside the placement/confirmation transaction, after the caller's authority is checked.
 func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op string, now time.Time) (any, error) {
+	return finalizePurchaseWithExternal(w, a, in, op, now, 0)
+}
+func finalizePurchaseWithExternal(w *Workspace, a identity.User, in PurchaseAdminInput, op string, now time.Time, externalPaid commerce.Amount) (any, error) {
 	c := commerceState(w)
 	p := findPurchase(c, in.ID)
 	if p == nil {
@@ -266,7 +269,7 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 	}
 	eligible := q.Total == 0 || q.ContractVersion == 2 && q.Credit != nil && q.Total == q.Credit.Requested && (q.PaymentMethod.ID == "" || q.PaymentMethod.Kind == gatewayMethodKind)
 	if q.PaymentMethod.Kind == gatewayMethodKind && gatewayFunds(q) > 0 {
-		verified := false
+		verified := externalPaid > 0 && q.PaymentMethod.GatewayProvider == digipayProvider && externalPaid == gatewayFunds(q)
 		for _, attempt := range c.PaymentAttempts {
 			if attempt.QuoteID == q.ID && attempt.Gateway != nil && attempt.Gateway.VerifiedAt != nil && attempt.Status == "paid-credit" && attempt.Amount == gatewayFunds(q) {
 				verified = true
@@ -338,12 +341,13 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 			return nil, ErrConflict
 		}
 		allocations := combinedCredit(q)
-		if creditSum(allocations) != q.Total {
+		walletPaid := creditSum(allocations)
+		if walletPaid+externalPaid != q.Total {
 			return nil, ErrInsufficientWallet
 		}
 		q.Credit.Status = "posted"
-		if q.Total > 0 {
-			if e := appendWallet(c, op+":debit", p.UserID, "order:"+p.ID, "order-payment", -q.Total, now, allocations); e != nil {
+		if walletPaid > 0 {
+			if e := appendWallet(c, op+":debit", p.UserID, "order:"+p.ID, "order-payment", -walletPaid, now, allocations); e != nil {
 				return nil, e
 			}
 		}
@@ -360,7 +364,10 @@ func finalizePurchase(w *Workspace, a identity.User, in PurchaseAdminInput, op s
 			return nil, err
 		}
 	}
-	stockBefore := snapshotBaleStock(w)
+	var stockBefore baleStockLevels
+	if !q.PaymentMethod.GatewaySimulation && !q.PaymentMethod.GatewayLocalLive {
+		stockBefore = snapshotBaleStock(w)
+	}
 	for _, l := range q.Lines {
 		for i := range w.Offers {
 			if w.Offers[i].ID == l.OfferID {
@@ -427,6 +434,9 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 			return nil, ErrConflict
 		}
 		if p.Status == "confirmed" {
+			if digipayExternallyFunded(c, q.ID) {
+				return nil, ErrInvalidMethod
+			}
 			for _, order := range w.Orders {
 				if order.CheckoutID == p.ID && !beforeShipping(order.Status) {
 					return nil, ErrConflict

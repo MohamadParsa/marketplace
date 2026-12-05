@@ -15,7 +15,7 @@ type Gateway = {
   instructions: string; max_automatic_retries: number; allow_wallet_topup: boolean; allow_wallet_topup_withdrawal: boolean;
   values: Record<string, string>; configured_credentials: string[]; execution_ready: boolean;
 };
-type Directory = { providers: Provider[]; items: Gateway[]; can_write: boolean; credentials_writable: boolean };
+type Directory = { providers: Provider[]; items: Gateway[]; can_write: boolean; credentials_writable: boolean; can_read_credentials: boolean; can_test_digipay: boolean };
 type Draft = Gateway & { credentials: Record<string, string>; clear_credentials: string[]; retryText: string };
 const base = import.meta.env.VITE_API_BASE_URL ?? "";
 const digits = (v: string) => v.replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632));
@@ -26,6 +26,10 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [loading, setLoading] = useState(false), [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null), [tab, setTab] = useState("general"), [fields, setFields] = useState<Record<string, string>>({});
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const [storedCredentials, setStoredCredentials] = useState<Record<string, string>>({});
+  const [credentialLoading, setCredentialLoading] = useState(false);
+  const [credentialError, setCredentialError] = useState("");
+  const [connectionCheck, setConnectionCheck] = useState<{ connected: boolean; message: string; http_status?: number } | null>(null);
   const generation = useRef(0), saving = useRef(false), pending = useRef<{ fingerprint: string; key: string } | null>(null);
   const load = useCallback(async () => {
     const current = ++generation.current; setLoading(true); setError("");
@@ -37,14 +41,48 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
     } catch (e) { if (current === generation.current) setError(e instanceof Error ? e.message : "دریافت تنظیمات درگاه انجام نشد."); }
     finally { if (current === generation.current) setLoading(false); }
   }, [token]);
-  useEffect(() => { setDirectory(null); setDraft(null); pending.current = null; void load(); return () => { generation.current++; }; }, [load]);
+  useEffect(() => { setDirectory(null); setDraft(null); setConnectionCheck(null); pending.current = null; void load(); return () => { generation.current++; }; }, [load]);
   const provider = directory?.providers.find(item => item.id === draft?.provider);
+  const editProvider = draft?.provider;
+  const editVersion = draft?.version;
+  const hasSavedCredentials = !!draft?.configured_credentials.length;
+  const canReadCredentials = directory?.can_read_credentials;
+  useEffect(() => {
+    setStoredCredentials({}); setCredentialLoading(false); setCredentialError("");
+    if (!editProvider || !hasSavedCredentials || !canReadCredentials) return;
+    const controller = new AbortController();
+    setCredentialLoading(true);
+    void (async () => {
+      try {
+        const response = await fetch(base + "/backoffice/commerce/gateways/" + encodeURIComponent(editProvider) + "/credentials", {
+          cache: "no-store", headers: { Authorization: "Bearer " + token }, signal: controller.signal,
+        });
+        if (!response.ok) {
+          const failure = await response.json().catch(() => null);
+          throw Error(failure?.code === "gateway_key_unavailable"
+            ? "اطلاعات ذخیره‌شده با کلید فعلی سرور قابل خواندن نیست."
+            : "خواندن اطلاعات ذخیره‌شده ممکن نشد.");
+        }
+        const result = await response.json() as { version: number; credentials: Record<string, string> };
+        if (result.version !== editVersion) throw Error("تنظیمات درگاه تغییر کرده است. پنجره را ببندید و فهرست را به‌روزرسانی کنید.");
+        if (!controller.signal.aborted) setStoredCredentials(result.credentials);
+      } catch (e) {
+        if (!controller.signal.aborted) setCredentialError(e instanceof Error ? e.message : "خواندن اطلاعات ذخیره‌شده ممکن نشد.");
+      } finally {
+        if (!controller.signal.aborted) setCredentialLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [editProvider, editVersion, hasSavedCredentials, canReadCredentials, token]);
   const open = (item?: Gateway) => {
     const selected = directory?.providers.find(p => p.id === item?.provider) ?? directory?.providers[0];
     if (!selected) return;
     const values = Object.fromEntries(selected.fields.filter(f => !isCredential(f)).map(f => [f.key, f.default]));
     setDraft({ id: "", version: 0, provider: selected.id, name: selected.name, active: false, min_toman: "0", max_toman: "", all_categories: true, allowed_categories: [], excluded_categories: [], instructions: "", max_automatic_retries: 0, allow_wallet_topup: false, allow_wallet_topup_withdrawal: false, values, configured_credentials: [], execution_ready: false, ...item, credentials: {}, clear_credentials: [], retryText: String(item?.max_automatic_retries ?? 0) });
-    setFields({}); setOpenSections({}); setTab("general"); setError(""); setNotice(""); pending.current = null;
+    setFields({}); setConnectionCheck(null);
+    setStoredCredentials({}); setCredentialError("");
+    setOpenSections(Object.fromEntries(selected.fields.filter(isCredential).map(field => [field.section ?? "", true])));
+    setTab("general"); setError(""); setNotice(""); pending.current = null;
   };
   const patch = (next: Partial<Draft>) => {
     setDraft(current => current ? { ...current, ...next } : null);
@@ -56,6 +94,7 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
     const retry = digits(draft.retryText).trim();
     if (!/^\d+$/.test(retry) || Number(retry) > 10) { setFields({ max_automatic_retries: "تعداد تلاش مجدد باید از صفر تا ۱۰ باشد." }); setTab("general"); return; }
     const { configured_credentials: _configured, execution_ready: _ready, retryText: _retryText, ...input } = draft;
+    input.credentials = Object.fromEntries(Object.entries(input.credentials).filter(([key, value]) => value !== (storedCredentials[key] ?? "")));
     input.max_automatic_retries = Number(retry); input.min_toman = digits(input.min_toman); input.max_toman = digits(input.max_toman);
     const fingerprint = JSON.stringify(input);
     if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, key: crypto.randomUUID() };
@@ -78,7 +117,7 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
     } catch (e) { if (current === generation.current) setError(e instanceof Error ? e.message : "ذخیره تنظیمات انجام نشد."); }
     finally { saving.current = false; setBusy(false); }
   }
-  async function toggleSetting(item: Gateway, changes: Partial<Pick<Gateway, "active" | "allow_wallet_topup" | "allow_wallet_topup_withdrawal">>) {
+  async function toggleSetting(item: Gateway, changes: Partial<Pick<Gateway, "active" | "allow_wallet_topup" | "allow_wallet_topup_withdrawal" | "values">>) {
     if (saving.current || !directory?.can_write) return;
     const { configured_credentials: _configured, execution_ready: _ready, ...input } = item;
     Object.assign(input, changes);
@@ -97,27 +136,44 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
     } catch (e) { if (current === generation.current) setError(e instanceof Error ? e.message : "ذخیره وضعیت انجام نشد."); }
     finally { saving.current = false; setBusy(false); }
   }
+  async function checkDigipayConnection() {
+    if (saving.current || !directory?.can_test_digipay) return;
+    saving.current = true; setBusy(true); setConnectionCheck(null);
+    const current = generation.current;
+    try {
+      const result = await fetch(base + "/backoffice/commerce/gateways/digipay/test-connection", {
+        method: "POST", cache: "no-store", headers: { Authorization: "Bearer " + token },
+      });
+      const data = await result.json();
+      if (current !== generation.current) return;
+      if (!result.ok) throw Error(data.code === "gateway_key_unavailable" ? "اطلاعات اتصال با کلید فعلی سرور قابل خواندن نیست." : "تست اتصال دیجی‌پی از بک‌آفیس انجام نشد.");
+      setConnectionCheck(data);
+    } catch (e) {
+      if (current === generation.current) setConnectionCheck({ connected: false, message: e instanceof Error ? e.message : "تست اتصال انجام نشد." });
+    } finally { saving.current = false; setBusy(false); }
+  }
   function connectionField(field: ProviderField) {
     if (!draft) return null;
-    const credential = isCredential(field), secret = field.kind === "secret";
+    const credential = isCredential(field);
     const path = (credential ? "credentials." : "values.") + field.key;
     const configured = draft.configured_credentials.includes(field.key) && !draft.clear_credentials.includes(field.key);
-    const value = credential ? draft.credentials[field.key] ?? "" : draft.values[field.key] ?? field.default;
+    const value = credential ? draft.credentials[field.key] ?? storedCredentials[field.key] ?? "" : draft.values[field.key] ?? field.default;
+    const credentialDisabled = !directory?.credentials_writable || credentialLoading || !!credentialError;
     return <div key={field.key} className={field.kind === "url" ? "gateway-settings-wide" : undefined}>
-      <TextField label={field.label} select={field.kind === "select"} type={secret ? "password" : "text"} fullWidth size="small" value={value} error={!!fields[path]} disabled={credential && !directory?.credentials_writable} autoComplete={credential ? "new-password" : "off"} helperText={fields[path] || (credential ? (configured ? "مقدار ذخیره شده است؛ برای حفظ آن این فیلد را خالی بگذارید. " : "") + field.helper : field.helper)} inputProps={{ readOnly: field.read_only, dir: credential || field.kind === "url" || field.kind === "decimal" ? "ltr" : undefined, inputMode: field.kind === "decimal" ? "decimal" : field.format === "positive-integer" ? "numeric" : undefined, maxLength: field.max_length || 2048 }} onChange={e => {
+      <TextField label={field.label} select={field.kind === "select"} type="text" fullWidth size="small" value={value} error={!!fields[path]} disabled={credential && credentialDisabled} autoComplete="off" helperText={fields[path] || (credential && configured ? (canReadCredentials ? "مقدار ذخیره‌شده. برای حذف از دکمهٔ پاک‌کردن استفاده کنید." : "مقدار ذخیره شده است و فقط مدیر کل می‌تواند آن را ببیند.") : field.helper)} inputProps={{ readOnly: field.read_only, spellCheck: credential ? false : undefined, dir: credential || field.kind === "url" || field.kind === "decimal" ? "ltr" : undefined, inputMode: field.kind === "decimal" ? "decimal" : field.format === "positive-integer" ? "numeric" : undefined, maxLength: field.max_length || 2048 }} onChange={e => {
         if (credential) { patch({ credentials: { ...draft.credentials, [field.key]: e.target.value }, clear_credentials: draft.clear_credentials.filter(k => k !== field.key) }); return; }
         const values = { ...draft.values, [field.key]: e.target.value };
         if (field.key === "environment" && provider?.id === "zarinpal") values.base_url = e.target.value === "production" ? "https://payment.zarinpal.com/pg/v4/payment" : "https://sandbox.zarinpal.com/pg/v4/payment";
         if (field.kind === "decimal") values[field.key] = digits(e.target.value).replace(/٫/g, ".");
         patch({ values });
       }}>{field.options?.map(option => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}</TextField>
-      {credential && configured && <Button disabled={!directory?.credentials_writable} onClick={() => patch({ credentials: { ...draft.credentials, [field.key]: "" }, clear_credentials: [...draft.clear_credentials, field.key] })}>پاک‌کردن {field.label}</Button>}
+      {credential && configured && <Button disabled={credentialDisabled} onClick={() => patch({ credentials: { ...draft.credentials, [field.key]: "" }, clear_credentials: [...draft.clear_credentials, field.key] })}>پاک‌کردن {field.label}</Button>}
       {credential && draft.clear_credentials.includes(field.key) && <p className="gateway-field-help">این مقدار پس از ذخیره پاک می‌شود.</p>}
     </div>;
   }
   return <section className="panel payment-gateway-settings" aria-label="تنظیمات درگاه‌های آنلاین" aria-busy={loading || busy}>
     <div className="page-toolbar"><div><h2>درگاه‌های بانکی و آنلاین</h2><p>تنظیمات همه درگاه‌های پشتیبانی‌شده همیشه در این بخش نمایش داده می‌شود.</p></div></div>
-    <Alert severity="info">درگاه‌های فعال و دارای اطلاعات اتصال در روش فروش نقدی استفاده می‌شوند.</Alert>
+    <Alert severity="info">درگاه‌های نقدی به فروش نقدی وصل‌اند. طرح‌های دیجی‌پی را جداگانه فعال و در «روش‌های فروش» نگاشت کنید.</Alert>
     {!draft && error && <Alert severity="error">{error}</Alert>}{notice && <Alert severity="success">{notice}</Alert>}
     {loading && !directory && <p role="status">دریافت تنظیمات درگاه‌ها…</p>}
     <Button disabled={loading || busy} onClick={() => void load()}>به‌روزرسانی درگاه‌ها</Button>
@@ -131,11 +187,11 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
           : "همهٔ روش‌ها"}</span>
       </summary>
       <div className="gateway-setting-summary">
-        <div><p>{directory.providers.find(p => p.id === item.provider)?.name} · {item.values.environment === "production" ? "محیط واقعی" : "محیط آزمایشی"}</p><p>تلاش مجدد: {item.max_automatic_retries.toLocaleString("fa-IR")} · شارژ مستقل کیف پول: {item.allow_wallet_topup ? "مجاز" : "غیرمجاز"}</p><p>حداقل: {money(item.min_toman)} · حداکثر: {item.max_toman ? money(item.max_toman) : "بدون سقف"}</p></div>
+        <div><p>{directory.providers.find(p => p.id === item.provider)?.name} · {item.values.environment === "local-live" ? "پرداخت واقعی از لوکال" : item.values.environment === "production" ? "محیط واقعی" : item.provider === "digipay" ? "شبیه‌ساز محلی" : "محیط آزمایشی"}</p><p>تلاش مجدد: {item.max_automatic_retries.toLocaleString("fa-IR")} · شارژ مستقل کیف پول: {item.allow_wallet_topup ? "مجاز" : "غیرمجاز"}</p><p>حداقل: {money(item.min_toman)} · حداکثر: {item.max_toman ? money(item.max_toman) : "بدون سقف"}</p></div>
         <div className="gateway-setting-actions">
           <div className="gateway-switches">
             <FormControlLabel control={<Switch checked={item.active} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { active: event.target.checked })} inputProps={{ "aria-label": "فعال بودن درگاه " + item.name }} />} label="فعال بودن درگاه" />
-            <FormControlLabel control={<Switch checked={item.allow_wallet_topup} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { allow_wallet_topup: event.target.checked })} inputProps={{ "aria-label": "امکان شارژ کیف پول با " + item.name }} />} label="امکان شارژ کیف پول" />
+            {item.provider !== "digipay" && <FormControlLabel control={<Switch checked={item.allow_wallet_topup} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { allow_wallet_topup: event.target.checked })} inputProps={{ "aria-label": "امکان شارژ کیف پول با " + item.name }} />} label="امکان شارژ کیف پول" />}
             {item.allow_wallet_topup && <FormControlLabel
               control={<Switch checked={item.allow_wallet_topup_withdrawal ?? false} disabled={!directory.can_write || loading || busy}
                 onChange={event => void toggleSetting(item, { allow_wallet_topup_withdrawal: event.target.checked })}
@@ -144,14 +200,35 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
             />}
           </div>
           <Button variant="outlined" disabled={loading || busy} onClick={() => open(item)}>{directory.can_write ? "ویرایش تنظیمات" : "مشاهده تنظیمات"}</Button>
+          {item.provider === "digipay" && directory.can_test_digipay && <Button variant="outlined" disabled={loading || busy}
+            onClick={() => void checkDigipayConnection()}>تست اتصال API</Button>}
         </div>
       </div>
+      {item.provider === "digipay" && connectionCheck && <Alert severity={connectionCheck.connected ? "success" : "warning"}>
+        {connectionCheck.message} {connectionCheck.http_status ? <bdi>HTTP {connectionCheck.http_status}</bdi> : null}
+      </Alert>}
+      {item.provider === "digipay" && <div className="gateway-setting-summary">
+        <div>
+          <strong>فعال‌سازی مستقل طرح‌ها</strong>
+          <p>فقط طرح فعال و متصل به روش فروش فعال در خرید نمایش داده می‌شود. تست واقعی از لوکال فعلاً فقط برای طرح وام است.</p>
+          <a href="/sales-methods">تنظیم نگاشت و مارکاپ روش فروش</a>
+        </div>
+        <div className="gateway-switches">
+          {directory.providers.find(p => p.id === item.provider)?.fields.filter(f => f.section === "plans").map(f =>
+            <FormControlLabel key={f.key} label={f.label} control={
+              <Switch checked={item.values[f.key] === "true"} disabled={!directory.can_write || loading || busy}
+                inputProps={{ "aria-label": "فعال بودن طرح " + f.label }}
+                onChange={event => void toggleSetting(item, { values: { ...item.values, [f.key]: String(event.target.checked) } })} />
+            } />)}
+        </div>
+      </div>}
     </details>)}
     <Dialog open={!!draft} onClose={close} fullWidth maxWidth="md" PaperProps={{ component: "form", onSubmit: (event: FormEvent) => void save(event), noValidate: true }}>
       <DialogTitle>{draft ? "تنظیمات درگاه «" + draft.name + "»" : "تنظیمات درگاه"}</DialogTitle>
       <DialogContent>{draft && provider && <>
         {error && <Alert severity="error">{error}</Alert>}
         <Alert severity="info">محیط پرداخت و اطلاعات پذیرنده را پیش از فعال‌سازی بررسی کنید.</Alert>
+        {draft.values.environment === "local-live" && <Alert severity="warning">این حالت به صفحهٔ رسمی درگاه می‌رود و پرداخت می‌تواند واقعی باشد. {provider.id === "zibal" ? "اگر زیبال آدرس بازگشت یا مبدأ مرورگر را نپذیرد، تست را از دامنهٔ تأییدشدهٔ پذیرنده که به نسخهٔ لوکال متصل است انجام دهید." : "در صفحهٔ دیجی‌پی فقط طرح وام را انتخاب کنید."}</Alert>}
         <div className="gateway-settings-fieldset">
           <EditorTabs label="بخش‌های تنظیمات درگاه" value={tab} onChange={setTab} disabled={busy} panels={[
             { id: "general", label: "تنظیمات عمومی", content: <fieldset disabled={busy || !directory?.can_write} className="gateway-settings-fieldset"><div className="gateway-settings-grid">
@@ -162,7 +239,7 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
               <TextField label="آستانه تحمل خطا سفارشات" fullWidth size="small" value={draft.retryText} error={!!fields.max_automatic_retries} helperText={fields.max_automatic_retries || "تعداد retry اضافی خودکار: صفر تا ۱۰؛ صفر = خاموش. پیگیری همان تراکنش، بدون برداشت مجدد."} onChange={e => patch({ retryText: e.target.value })} inputProps={{ inputMode: "numeric", maxLength: 2 }} />
               <div className="gateway-settings-wide"><div className="gateway-switches">
                 <FormControlLabel control={<Switch checked={draft.active} onChange={event => patch({ active: event.target.checked })} />} label="فعال بودن درگاه در تنظیمات" />
-                <FormControlLabel control={<Switch checked={draft.allow_wallet_topup} onChange={event => patch({ allow_wallet_topup: event.target.checked })} />} label="امکان شارژ کیف پول" />
+                {provider.id !== "digipay" && <FormControlLabel control={<Switch checked={draft.allow_wallet_topup} onChange={event => patch({ allow_wallet_topup: event.target.checked })} />} label="امکان شارژ کیف پول" />}
                 {draft.allow_wallet_topup && <FormControlLabel
                   control={<Switch checked={draft.allow_wallet_topup_withdrawal ?? false} onChange={event => patch({ allow_wallet_topup_withdrawal: event.target.checked })} />}
                   label="امکان برداشت از شارژ این درگاه"
@@ -182,7 +259,9 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
               <TextField className="gateway-settings-wide" label="راهنمای پرداخت" fullWidth size="small" multiline minRows={2} maxRows={4} value={draft.instructions} error={!!fields.instructions} helperText={fields.instructions} onChange={e => patch({ instructions: e.target.value })} inputProps={{ maxLength: 1000 }} />
             </div></fieldset> },
             { id: "connection", label: "اتصال درگاه", content: <fieldset disabled={busy || !directory?.can_write} className="gateway-settings-fieldset">
-              {!directory?.credentials_writable && <Alert severity="warning">کلید امن سرور برای تغییر اطلاعات ورود در دسترس نیست؛ پیش‌نویس بدون credential قابل ذخیره است.</Alert>}
+              {credentialLoading && <p role="status">در حال خواندن اطلاعات اتصال…</p>}
+              {credentialError && <Alert severity="warning">{credentialError}</Alert>}
+              {!directory?.credentials_writable && <Alert severity="warning">تغییر اطلاعات اتصال در دسترس نیست.</Alert>}
               {(provider.sections ?? [{ id: "", label: "مشخصات اتصال", description: "", expanded: true }]).map(section => <details className="gateway-connection-section" key={section.id} open={openSections[section.id] ?? section.expanded} onToggle={event => { const expanded = event.currentTarget.open; setOpenSections(current => current[section.id] === expanded ? current : { ...current, [section.id]: expanded }); }}>
                 <summary>{section.label}</summary>{section.description && <p className="gateway-field-help">{section.description}</p>}
                 <div className="gateway-settings-grid">{provider.fields.filter(f => !provider.sections || f.section === section.id).map(connectionField)}</div>

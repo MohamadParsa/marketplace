@@ -18,11 +18,12 @@ type WalletGatewayStartInput struct {
 }
 
 type WalletGatewayTopup struct {
-	ID          string    `json:"id"`
-	MethodName  string    `json:"method_name"`
-	AmountToman string    `json:"amount_toman"`
-	Status      string    `json:"status"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID           string    `json:"id"`
+	MethodName   string    `json:"method_name"`
+	AmountToman  string    `json:"amount_toman"`
+	Status       string    `json:"status"`
+	ErrorMessage string    `json:"error_message,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 func walletGatewayTopups(c *commerce.State, user string) []WalletGatewayTopup {
@@ -32,7 +33,7 @@ func walletGatewayTopups(c *commerce.State, user string) []WalletGatewayTopup {
 		if a.Purpose != walletGatewayTopup || a.Gateway == nil || a.Gateway.WalletOwner != user {
 			continue
 		}
-		out = append(out, WalletGatewayTopup{ID: a.ID, MethodName: a.MethodName, AmountToman: commerce.Toman(a.Amount), Status: a.Status, CreatedAt: a.CreatedAt})
+		out = append(out, WalletGatewayTopup{ID: a.ID, MethodName: a.MethodName, AmountToman: commerce.Toman(a.Amount), Status: a.Status, ErrorMessage: gatewayCustomerMessage(a), CreatedAt: a.CreatedAt})
 	}
 	return out
 }
@@ -41,7 +42,7 @@ func (s *Service) onlineWalletMethods(w Workspace) []PaymentMethodInput {
 	out := []PaymentMethodInput{}
 	for _, m := range gatewayPaymentMethods(w) {
 		g, _ := configuredGateway(w, m.GatewayProvider)
-		if g.AllowWalletTopup && s.gatewayAvailable(w, g.Provider) {
+		if m.GatewayPlan == "" && g.AllowWalletTopup && s.gatewayAvailable(w, g.Provider) {
 			out = append(out, methodInput(m))
 		}
 	}
@@ -63,7 +64,7 @@ func (s *Service) StartWalletGatewayPayment(ctx context.Context, actor identity.
 				continue
 			}
 			g, _ := configuredGateway(*w, m.GatewayProvider)
-			if !g.AllowWalletTopup || !s.gatewayAvailable(*w, g.Provider) || amount < m.Min || (m.Max > 0 && amount > m.Max) {
+			if m.GatewayPlan != "" || !g.AllowWalletTopup || !s.gatewayAvailable(*w, g.Provider) || amount < m.Min || (m.Max > 0 && amount > m.Max) {
 				return nil, ErrInvalidMethod
 			}
 			description, err := GatewayTransactionDescription("wallet-topup", "")

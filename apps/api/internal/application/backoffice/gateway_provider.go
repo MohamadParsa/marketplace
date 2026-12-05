@@ -27,6 +27,7 @@ type gatewayConnection struct {
 	Currency                                 commerce.Currency
 	AutoVerify                               bool
 	VerifyRetries                            int
+	DigipayCredentials                       map[string]string
 }
 
 type gatewayAdapter interface {
@@ -38,7 +39,7 @@ type gatewayAdapter interface {
 type zibalAdapter struct{}
 type zarinpalAdapter struct{}
 
-var gatewayAdapters = map[string]gatewayAdapter{"zibal": zibalAdapter{}, "zarinpal": zarinpalAdapter{}}
+var gatewayAdapters = map[string]gatewayAdapter{"zibal": zibalAdapter{}, "zarinpal": zarinpalAdapter{}, digipayProvider: digipayAdapter{}}
 
 var gatewayClient = &http.Client{
 	Timeout:       8 * time.Second,
@@ -57,6 +58,8 @@ func gatewayCall(stage, method, endpoint string, payload map[string]any) commerc
 			switch k {
 			case "merchant_id", "merchant":
 				safe[k] = "<MERCHANT>"
+			case "cellNumber":
+				safe[k] = "<CUSTOMER_PHONE>"
 			default:
 				safe[k] = v
 			}
@@ -132,6 +135,7 @@ func (zibalAdapter) request(ctx context.Context, client *http.Client, c gatewayC
 	}
 	recordGatewayReply(&call, map[string]any{"result": r.Result, "trackId": r.TrackID}, r.Message, c.Merchant)
 	if call.HTTPStatus != 200 || r.Result != 100 || r.TrackID <= 0 {
+		call.CustomerMessage = zibalCustomerError(r.Result, r.Status, call.HTTPStatus)
 		return "", call, errGatewayResponse
 	}
 	return strconv.FormatInt(r.TrackID, 10), call, nil
@@ -147,11 +151,14 @@ func (zibalAdapter) verify(ctx context.Context, client *http.Client, c gatewayCo
 	}
 	meta := map[string]any{"result": r.Result, "status": r.Status, "amount": r.Amount, "refNumber": r.Reference, "orderId": safeProviderMessage(r.OrderID, c.Merchant)}
 	recordGatewayReply(&call, meta, r.Message, c.Merchant)
+	if call.HTTPStatus != http.StatusOK || r.Result != 100 {
+		call.CustomerMessage = zibalCustomerError(r.Result, r.Status, call.HTTPStatus)
+	}
 	if call.HTTPStatus != http.StatusOK {
 		return "", call, errGatewayResponse
 	}
 	if r.Result == 202 {
-		if r.Status == -1 {
+		if r.Status == -1 || r.Status == 16 || r.Status == 2 {
 			return "", call, errGatewayPending
 		}
 		return "", call, errGatewayDeclined
@@ -163,13 +170,19 @@ func (zibalAdapter) verify(ctx context.Context, client *http.Client, c gatewayCo
 		// Verify can return an abbreviated receipt after the transaction was already verified.
 		var detail zibalReply
 		inquiry, detailErr := gatewayPost(ctx, client, "inquiry", c.BaseURL+"/v1/inquiry", payload, &detail)
+		inquiry.CustomerMessage = zibalCustomerError(detail.Result, detail.Status, inquiry.HTTPStatus)
 		recordGatewayReply(&inquiry, map[string]any{"result": detail.Result, "status": detail.Status, "amount": detail.Amount, "refNumber": detail.Reference, "orderId": safeProviderMessage(detail.OrderID, c.Merchant)}, detail.Message, c.Merchant)
 		call.Followup = &inquiry
 		if detailErr == nil && inquiry.HTTPStatus == http.StatusOK && detail.Result == 100 && detail.Status == 1 {
 			if reference := zibalVerifiedReference(c, a, detail); reference != "" {
+				inquiry.CustomerMessage = ""
+				call.CustomerMessage = ""
 				return reference, call, nil
 			}
 		}
+	}
+	if r.Result == 100 || r.Result == 201 {
+		call.CustomerMessage = "زیبال رسید قابل تطبیق با مبلغ و شناسهٔ سفارش برنگرداند."
 	}
 	return "", call, errGatewayResponse
 }

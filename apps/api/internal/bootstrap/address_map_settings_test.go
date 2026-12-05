@@ -33,6 +33,8 @@ func TestAddressMapRuntimeSettingsHTTP(t *testing.T) {
 		call(handler, "", "GET", path, nil, "", 401)
 	}
 	call(handler, customer, "GET", adminPath, nil, "", 401)
+	viewer := login(t, handler, "09000000005")
+	call(handler, viewer, "GET", adminPath, nil, "", 403)
 	if initial := call(handler, customer, "GET", customerPath, nil, "", 200); !strings.Contains(initial, `"enabled":false`) {
 		t.Fatal("address map must start disabled without keys")
 	}
@@ -43,6 +45,9 @@ func TestAddressMapRuntimeSettingsHTTP(t *testing.T) {
 	}
 	call(handler, admin, "POST", adminPath, in, "stale-address-map-save", 409)
 	view := call(handler, admin, "GET", adminPath, nil, "", 200)
+	if !strings.Contains(view, `"web_key":"`+webKey+`"`) || !strings.Contains(view, `"service_key":"`+serviceKey+`"`) {
+		t.Fatal("authorized editor did not return both exact saved keys")
+	}
 	cfg.NeshanWebKey, cfg.NeshanServiceKey, cfg.AddressMapDailyLimit = "env-web", "env-api", 99
 	handler = bootstrap.NewHTTPHandlerWithRepository(cfg, repo)
 	customer = loginAt(t, handler, "storefront", "09000000003")["token"].(string)
@@ -59,7 +64,7 @@ func TestAddressMapRuntimeSettingsHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, value := range []string{saved, view, string(persisted)} {
+	for _, value := range []string{saved, string(persisted)} {
 		if strings.Contains(value, webKey) || strings.Contains(value, serviceKey) {
 			t.Fatal("raw keys escaped the settings write")
 		}

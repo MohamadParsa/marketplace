@@ -12,6 +12,7 @@ var ErrGatewayCallbackUnavailable = errors.New("gateway_callback_not_configured"
 // Callback routes belong to the storefront and are derived from its configured origin.
 const ZarinpalCallbackPath = "/payments/zarinpal/callback"
 const ZibalCallbackPath = "/payments/zibal/callback"
+const DigipayCallbackPath = "/payments/digipay/callback"
 
 func (s *Service) ConfigureGatewayCallbackBase(base string, allowLocalHTTP bool) error {
 	base = strings.TrimRight(strings.TrimSpace(base), "/")
@@ -67,6 +68,8 @@ func buildGatewayCallbackURL(provider, base string, allowLocalHTTP bool) (string
 		path = ZarinpalCallbackPath
 	case "zibal":
 		path = ZibalCallbackPath
+	case digipayProvider:
+		path = DigipayCallbackPath
 	default:
 		return "", ErrInvalid
 	}

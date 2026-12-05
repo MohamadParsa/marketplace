@@ -8,6 +8,7 @@ import (
 )
 
 const gatewayMethodKind = "online-gateway"
+const gatewayLocalLive = "local-live"
 
 func gatewayPaymentMethods(w Workspace) []commerce.PaymentMethod {
 	if w.Commerce == nil {
@@ -16,6 +17,10 @@ func gatewayPaymentMethods(w Workspace) []commerce.PaymentMethod {
 	var methods []commerce.PaymentMethod
 	for _, g := range w.Commerce.GatewaySettings {
 		if gatewayAdapters[g.Provider] == nil {
+			continue
+		}
+		if g.Provider == digipayProvider {
+			methods = append(methods, digipayCheckoutMethods(g)...)
 			continue
 		}
 		minimum, maximum := g.Min, g.Max
@@ -29,7 +34,7 @@ func gatewayPaymentMethods(w Workspace) []commerce.PaymentMethod {
 		}
 		methods = append(methods, commerce.PaymentMethod{
 			ID: "gateway:" + g.Provider, Name: g.Name, GatewayProvider: g.Provider, Kind: gatewayMethodKind,
-			Active: g.Active, Min: minimum, Max: maximum, AllCategories: g.AllCategories,
+			Active: g.Active, Min: minimum, Max: maximum, AllCategories: g.AllCategories, GatewayLocalLive: g.Values["environment"] == gatewayLocalLive,
 			AllowedCategories: g.AllowedCategories, ExcludedCategories: g.ExcludedCategories, Instructions: g.Instructions,
 			LogoID: g.LogoID, ShippingMethodIDs: g.ShippingMethodIDs,
 		})
@@ -63,8 +68,25 @@ func (s *Service) paymentConnection(g commerce.GatewaySettings) (gatewayConnecti
 	}
 	c := gatewayConnection{Provider: g.Provider, Environment: values["environment"], BaseURL: values["base_url"],
 		Currency: commerce.Currency(values["currency"]), AutoVerify: values["auto_verify"] == "true", VerifyRetries: g.MaxAutomaticRetries}
-	if c.Environment == "sandbox" && !s.gatewayLocalCallback {
+	if (c.Environment == "sandbox" || c.Environment == gatewayLocalLive) && !s.gatewayLocalCallback {
 		return c, ErrInvalidMethod
+	}
+	if c.Provider == digipayProvider {
+		if c.Environment == digipaySimulation && s.digipaySimulationAllowed() {
+			return c, nil
+		}
+		if c.Environment != gatewayLocalLive {
+			return c, ErrInvalidMethod
+		}
+		credentials, err := s.readGatewayCredentials(g)
+		if err != nil {
+			return c, err
+		}
+		if !digipayCredentialsReady(credentials) {
+			return c, ErrInvalidMethod
+		}
+		c.DigipayCredentials = credentials
+		return c, nil
 	}
 	if c.Provider == "zibal" && c.Environment == "sandbox" {
 		c.Merchant = "zibal"
@@ -75,10 +97,16 @@ func (s *Service) paymentConnection(g commerce.GatewaySettings) (gatewayConnecti
 		return c, err
 	}
 	c.Merchant = credentials["merchant_id"]
-	if c.Merchant == "" || (c.Environment == "production" && strings.EqualFold(c.Merchant, "zibal")) {
+	if c.Merchant == "" || ((c.Environment == "production" || c.Environment == gatewayLocalLive) && strings.EqualFold(c.Merchant, "zibal")) {
 		return c, ErrInvalidMethod
 	}
 	return c, nil
+}
+
+// The provider still applies its own callback and browser Referer policy.
+func (s *Service) gatewayLocalLiveCallbackReady(provider string) bool {
+	_, err := s.GatewayCallbackURL(provider)
+	return s.gatewayLocalCallback && err == nil
 }
 
 func (s *Service) gatewayAvailable(w Workspace, provider string) bool {
@@ -91,5 +119,6 @@ func (s *Service) gatewayAvailable(w Workspace, provider string) bool {
 		return false
 	}
 	c, err := s.paymentConnection(g)
-	return err == nil && (c.Environment != "production" || strings.HasPrefix(callback, "https://"))
+	return err == nil && (c.Environment != "production" || strings.HasPrefix(callback, "https://")) &&
+		(c.Environment != gatewayLocalLive || s.gatewayLocalLiveCallbackReady(provider))
 }

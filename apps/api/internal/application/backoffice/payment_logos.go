@@ -12,6 +12,8 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
+// The default Digipay wordmark is sourced from https://www.mydigipay.com/bck-assets/images/logos/logo.svg.
+//
 //go:embed paymentlogos/*.png
 var paymentLogos embed.FS
 
@@ -25,7 +27,7 @@ func isUploadedPaymentLogo(id string) bool { return paymentLogoID.MatchString(id
 func paymentLogoURL(fallback, id string) string {
 	if !isUploadedPaymentLogo(id) {
 		switch fallback {
-		case "zibal", "zarinpal", "wallet", "card-transfer", "local":
+		case "zibal", "zarinpal", digipayProvider, "wallet", "card-transfer", "local":
 			id = fallback
 		default:
 			id = "card-transfer"
