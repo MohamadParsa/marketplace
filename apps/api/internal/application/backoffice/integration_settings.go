@@ -16,7 +16,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
-var BaleEventTypes = []string{"order.accepted", "order.paid", "supply.exception", "fulfillment.ship", "fulfillment.deliver", "request.created"}
+var BaleEventTypes = []string{"order.accepted", "order.paid", "supply.exception", "fulfillment.ship", "fulfillment.deliver", "request.created", "support.ticket.created", "support.ticket.customer-replied"}
 
 type BaleSettingsInput struct {
 	Enabled       bool     `json:"enabled"`
@@ -206,6 +206,14 @@ func enqueueBaleEvent(w *Workspace, p commerce.Purchase, eventID, event, storeID
 		}
 	}
 	label := orderCustomerDescription(event)
+	if event == "order.accepted" {
+		_, payment := purchaseStatuses(p)
+		if payment == "paid" {
+			label = "سفارش ثبت شد؛ پرداخت تأیید شده است."
+		} else {
+			label = "سفارش ثبت شد؛ در انتظار تأیید پرداخت است."
+		}
+	}
 	if event == "request.created" {
 		for _, r := range w.Commerce.OrderRequests {
 			if r.PurchaseID == p.ID && hashToken(r.ID+":created") == eventID {

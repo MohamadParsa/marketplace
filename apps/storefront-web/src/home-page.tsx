@@ -789,6 +789,7 @@ export function SiteHeader() {
                     <a href="/account">پروفایل</a>
                     <a href="/account/addresses">آدرس‌ها</a>
                     <a href="/account/orders">سفارش‌ها</a>
+                    <a href="/account/support">پیام‌های پشتیبانی</a>
                     <a href="/wallet">کیف پول</a>
                     <a href="/account/wishlist">علاقه‌مندی‌ها</a>
                     <a href="/account/recently-viewed">بازدیدهای اخیر</a>

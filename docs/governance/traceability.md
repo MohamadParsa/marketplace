@@ -1,5 +1,7 @@
 # ردیابی قابلیت تا پذیرش
 
+[تیکت خصوصی مشتری و پیگیری سفارش](../experiences/backoffice/support.md#تیکت-خصوصی-مشتری) → [#246](https://github.com/MohamadParsa/marketplace/issues/246) و [#247](https://github.com/MohamadParsa/marketplace/issues/247) → [پذیرش HTTP و ماندگاری PostgreSQL](../../apps/api/internal/bootstrap/support_tickets_test.go). [اعلان بله #245](https://github.com/MohamadParsa/marketplace/issues/245) → [راهنمای راه‌اندازی](../delivery/operations-messaging-2026-12-01/bale-setup-guide.md) و [آزمون وضعیت پرداخت](../../apps/api/internal/application/backoffice/bale_order_payment_test.go).
+
 DOM-PAYMENTS-001 → [FEAT-SF-PAY-GATEWAY-CHECKOUT-001 و پذیرش AC01 تا AC04](../delivery/gateway-checkout-2026-12-04.md) → [آزمون یکپارچهٔ درگاه](../../apps/api/internal/application/backoffice/gateway_checkout_test.go).
 
 [هویت](../domains/identity/README.md) → [API-NOTIFICATIONS-SMS-001، آداپتر OTP و آزمون با پاسخ ساختگی](../architecture/contracts/sms-ir-rest.md) → [Q-025، آزمون تحویل OTP و تصمیم‌های اعلان تراکنشی](../product/open-questions.md#q-025). قواعد اعلان‌های تراکنشی در [حوزه اطلاع‌رسانی](../domains/notifications/README.md) ثبت‌اند.

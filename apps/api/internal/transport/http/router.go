@@ -39,6 +39,17 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	}
 	if h := cfg.Commerce; h != nil {
 		mux.HandleFunc("GET /backoffice/messages", h.MessageDelivery)
+		mux.HandleFunc("GET /storefront/account/support-tickets", h.CustomerTickets)
+		mux.HandleFunc("POST /storefront/account/support-tickets", h.CustomerTickets)
+		mux.HandleFunc("GET /storefront/account/support-tickets/{ticket}", h.CustomerTickets)
+		mux.HandleFunc("POST /storefront/account/support-tickets/{ticket}/reply", h.CustomerTickets)
+		mux.HandleFunc("GET /storefront/account/orders/{purchase}/support", h.CustomerTickets)
+		if !cfg.StorefrontSurface {
+			mux.HandleFunc("GET /backoffice/support-tickets", h.StaffTickets)
+			mux.HandleFunc("GET /backoffice/support-tickets/{ticket}", h.StaffTickets)
+			mux.HandleFunc("POST /backoffice/support-tickets/{ticket}/reply", h.StaffTickets)
+			mux.HandleFunc("PATCH /backoffice/support-tickets/{ticket}", h.StaffTickets)
+		}
 		mux.HandleFunc("GET /storefront/commerce/purchase-access", h.PurchaseAccess)
 		mux.HandleFunc("GET /backoffice/commerce/purchase-policy", h.PurchasePolicy)
 		mux.HandleFunc("POST /backoffice/commerce/purchase-policy", h.PurchasePolicy)

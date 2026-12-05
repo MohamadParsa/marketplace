@@ -40,7 +40,7 @@ func roleAllows(role identity.Role, action string) bool {
 	switch action {
 	case OrdersRequestsWrite:
 		return role == identity.RoleOperations || role == identity.RoleSupport
-	case OrdersRequestsReview:
+	case OrdersRequestsReview, SupportTicketsManage:
 		return role == identity.RoleSupport
 	case OrdersOperate:
 		return role == identity.RoleOperations
