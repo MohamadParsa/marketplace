@@ -29,6 +29,8 @@ const options = [
   { id: "fulfillment.ship", name: "ارسال مرسوله" },
   { id: "fulfillment.deliver", name: "تحویل مرسوله" },
   { id: "request.created", name: "درخواست لغو یا مرجوعی" },
+  { id: "support.ticket.created", name: "ثبت تیکت مشتری" },
+  { id: "support.ticket.customer-replied", name: "پاسخ مشتری نیازمند رسیدگی" },
 ];
 export function IntegrationSettingsPanel({ token }: { token: string }) {
   const [view, setView] = useState<View | null>(null),

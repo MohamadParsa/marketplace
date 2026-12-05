@@ -11,6 +11,7 @@ import {
   AccountPage,
   BusinessPage,
 } from "./commerce-pages";
+import { CustomerSupportPage } from "./support-page";
 import "./commerce.css";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -44,6 +45,8 @@ function App() {
   if (path === "/wallet") return <WalletPage />;
   if (path === "/account/orders" || path.startsWith("/account/orders/"))
     return <OrderPage key={path} id={path.split("/")[3]} />;
+  if (path === "/account/support" || path.startsWith("/account/support/"))
+    return <CustomerSupportPage key={url} ticketID={path.split("/")[3]} orderNumber={new URLSearchParams(url.split("?")[1]).get("order") ?? ""} />;
   if (path === "/account" || path === "/account/addresses")
     return <AccountPage key={path} addresses={path.endsWith("/addresses")} />;
   if (path.startsWith("/info/"))

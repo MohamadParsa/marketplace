@@ -74,6 +74,7 @@ import { can, WorkspaceContext } from "../shared/workspace";
 import { DashboardPage } from "../features/dashboard/dashboard-page";
 import { ManagementPage } from "../features/management/management-page";
 import { OperationsPage } from "../features/operations/operations-page";
+import { SupportTicketsPage } from "../features/operations/support-tickets-page";
 import { OperationReportsPage } from "../features/operations/operation-reports-page";
 import { OrderWorkspaceList, OrderWorkspaceDetail } from "../features/operations/order-workspace";
 import { ShipmentWorkspace, ShipmentWorkspaceDetail } from "../features/operations/shipment-workspace";
@@ -206,6 +207,7 @@ const menu = [
         label: "پشتیبانی و پرونده‌ها",
         icon: <SupportAgentOutlined />,
       },
+      { path: "/support-tickets", label: "تیکت‌های مشتریان", icon: <SupportAgentOutlined /> },
       {
         path: "/assignments",
         label: "تأمین جایگزین",
@@ -299,6 +301,8 @@ function Workspace({
     .find((i) => i.path === location.pathname);
   const role = session.user.Role;
   const permissions = session.user.Permissions ?? [];
+  const canTickets = session.user.Surface === "backoffice" &&
+    (role === "super-admin" || role === "support" || permissions.includes("support.tickets.manage"));
   const canCreditWallet =
     role === "super-admin" ||
     role === "finance" ||
@@ -318,6 +322,7 @@ function Workspace({
         session.user.Surface === "seller"
           ? ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores"].includes(i.path)
           : i.path === "/my-stores" ? false
+          : i.path === "/support-tickets" ? canTickets
           : i.path === "/wallet-operations" ? role === "super-admin" || role === "finance" || permissions.some(p=>["commerce.deposits.read","commerce.refunds.resolve"].includes(p))
           : i.path === "/users"
             ? canCreditWallet || permissions.includes("users.read")
@@ -422,7 +427,7 @@ function Workspace({
             <i>/</i>
             <strong>
               {current?.label ??
-                (location.pathname.startsWith("/products/")
+                (location.pathname.startsWith("/support-tickets/") ? "جزئیات تیکت" : location.pathname.startsWith("/products/")
                   ? "جزئیات محصول"
                   : "جزئیات سفارش")}
             </strong>
@@ -672,6 +677,8 @@ function Workspace({
                     )
                   }
                 />
+                <Route path="/support-tickets" element={canTickets ? <SupportTicketsPage token={session.token} /> : <Navigate to="/" replace />} />
+                <Route path="/support-tickets/:id" element={canTickets ? <SupportTicketsPage token={session.token} /> : <Navigate to="/" replace />} />
                 <Route path="/shipping" element={session.user.Surface === "seller" ? <Navigate to="/my-stores" replace /> : <ShippingMethodsPage />} />
                 {(["pricing"] as const).map((section) => (
                   <Route

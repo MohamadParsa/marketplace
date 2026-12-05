@@ -370,7 +370,7 @@ export function LoginPage() {
     </CommerceShell>
   );
 }
-function RequireLogin({ children }: { children: ReactNode }) {
+export function RequireLogin({ children, showCartNote = true }: { children: ReactNode; showCartNote?: boolean }) {
   const { token, restoringPaymentSession } = useCommerce();
   if (restoringPaymentSession && !token) return <LoadingPlaceholder label="بازیابی نشست پرداخت" />;
   return token ? (
@@ -378,7 +378,7 @@ function RequireLogin({ children }: { children: ReactNode }) {
   ) : (
     <section className="buy-panel">
       <h2>برای ادامه وارد حساب شوید</h2>
-      <p>سبد مهمان شما پس از ورود به حساب منتقل می‌شود.</p>
+      {showCartNote && <p>سبد مهمان شما پس از ورود به حساب منتقل می‌شود.</p>}
       <a
         className="buy-primary"
         href={
@@ -1674,7 +1674,7 @@ function OrderContent({ id }: { id?: string }) {
             .map((p) => (
               <article className="buy-panel" key={p.id}>
                 <div className="buy-order-list-heading"><h2>{id?"سفارش شما":"سفارش "+p.number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)])}</h2>
-                {!id&&<a className="buy-primary order-view-link" href={"/account/orders/"+p.number}>مشاهده جزئیات سفارش <span aria-hidden="true">←</span></a>}</div>
+                {id ? <a className="buy-secondary order-view-link" href={"/account/support?order="+encodeURIComponent(p.number)}>پیگیری این سفارش</a> : <a className="buy-primary order-view-link" href={"/account/orders/"+p.number}>مشاهده جزئیات سفارش <span aria-hidden="true">←</span></a>}</div>
                 <p className="buy-order-number">
                   شماره سفارش: <b>{p.number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)])}</b>
                 </p>
@@ -1775,7 +1775,7 @@ function OrderContent({ id }: { id?: string }) {
                         </>
                       )}
                       {p.confirmed_at && <CustomerRequests id={p.id} token={token} onChanged={load}/>}
-                      {p.status !== "cancelled" && p.status !== "confirmed" && !p.quote.lines.some(line=>line.cancellation?.blocked) && (
+                      {p.status !== "cancelled" && p.status !== "confirmed" && p.quote.lines && !p.quote.lines.some(line=>line.cancellation?.blocked) && (
                         <form
                           onSubmit={(e) => {
                             e.preventDefault();
@@ -2362,6 +2362,7 @@ export function AccountPage({ addresses = false }: { addresses?: boolean }) {
                 <a href="/account/wishlist">علاقه‌مندی‌ها</a>
                 <a href="/account/recently-viewed">بازدیدهای اخیر</a>
                 <a href="/account/orders">سفارش‌ها</a>
+                <a href="/account/support">پیام‌های پشتیبانی</a>
                 <a href="/account/addresses">آدرس‌ها</a>
                 <a href="/wallet">کیف پول</a>
                 <a href="/wallet?view=transactions">تراکنش‌های کیف پول</a>

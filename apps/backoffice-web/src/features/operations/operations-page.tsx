@@ -224,7 +224,10 @@ export function OperationsPage({
           {section === "support" && (
             <DataTable
               searchable={false}
-              rows={filter(state.cases ?? [])}
+              rows={filter((state.cases ?? []).filter(c => {
+                const target = new URLSearchParams(location.search).get("case");
+                return !target || c.id === target;
+              }))}
               columns={[
                 {
                   title: "پرونده",

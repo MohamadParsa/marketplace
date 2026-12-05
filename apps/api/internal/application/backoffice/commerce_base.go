@@ -76,7 +76,11 @@ func (s *Service) mutateCommerce(ctx context.Context, scope, key string, input a
 	return s.mutateCommerceWorkspace(ctx, scope, key, input, authorize, apply, nil)
 }
 
-func (s *Service) mutateCommerceWorkspace(ctx context.Context, scope, key string, input any, authorize func(Workspace) error, apply func(*Workspace, string, time.Time) (any, error), selection *CartSelection) (result json.RawMessage, err error) {
+func (s *Service) mutateCommerceWorkspace(ctx context.Context, scope, key string, input any, authorize func(Workspace) error, apply func(*Workspace, string, time.Time) (any, error), selection *CartSelection) (json.RawMessage, error) {
+	return s.mutateCommerceState(ctx, scope, key, input, authorize, apply, selection, true)
+}
+
+func (s *Service) mutateCommerceState(ctx context.Context, scope, key string, input any, authorize func(Workspace) error, apply func(*Workspace, string, time.Time) (any, error), selection *CartSelection, manageCheckout bool) (result json.RawMessage, err error) {
 	ctx = s.observeContext(ctx)
 	started := time.Now()
 	replayed := false
@@ -104,10 +108,15 @@ func (s *Service) mutateCommerceWorkspace(ctx context.Context, scope, key string
 			return e
 		}
 		c := w.Commerce
-		if selection == nil || c == nil {
-			c = commerceState(w)
+		if manageCheckout {
+			if selection == nil || c == nil {
+				c = commerceState(w)
+			}
+			expireCommerce(w, s.clock.Now())
+		} else if c == nil {
+			c = &commerce.State{Settings: commerce.DefaultSettings()}
+			w.Commerce = c
 		}
-		expireCommerce(w, s.clock.Now())
 		for _, op := range c.Operations {
 			if op.Scope == scope && op.Key == key {
 				if op.Fingerprint != fingerprint {
@@ -118,7 +127,10 @@ func (s *Service) mutateCommerceWorkspace(ctx context.Context, scope, key string
 				return nil
 			}
 		}
-		messageBefore := messageEventIDs(*w)
+		var messageBefore map[string]bool
+		if manageCheckout {
+			messageBefore = messageEventIDs(*w)
+		}
 		out, e := apply(w, id, s.clock.Now())
 		if e != nil {
 			return e
@@ -130,7 +142,9 @@ func (s *Service) mutateCommerceWorkspace(ctx context.Context, scope, key string
 		if len(result) > 128*1024 {
 			return ErrInvalid
 		}
-		enqueueCommerceMessages(w, messageBefore, s.clock.Now())
+		if manageCheckout {
+			enqueueCommerceMessages(w, messageBefore, s.clock.Now())
+		}
 		c.Operations = append(c.Operations, commerce.Operation{Scope: scope, Key: key, Fingerprint: fingerprint, Result: result, At: s.clock.Now()})
 		return nil
 	})
