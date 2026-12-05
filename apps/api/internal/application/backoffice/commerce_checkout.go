@@ -98,6 +98,7 @@ type QuoteView struct {
 }
 type PurchaseView struct {
 	GatewayPayment        bool                 `json:"gateway_payment,omitempty"`
+	GatewayErrorMessage   string               `json:"gateway_error_message,omitempty"`
 	GatewayAttemptID      string               `json:"gateway_attempt_id,omitempty"`
 	WalletConsumedToman   string               `json:"wallet_consumed_toman"`
 	PaymentAttempts       []PaymentAttemptView `json:"payment_attempts,omitempty"`
@@ -244,8 +245,9 @@ func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 		if v.GatewayPayment {
 			if a := currentGatewayAttempt(c, q.ID); a != nil {
 				v.GatewayAttemptID = a.ID
+				v.GatewayErrorMessage = gatewayCustomerMessage(*a)
 			}
-			if p.Status == "awaiting-confirmation" || (p.ConfirmedAt == nil && gatewayOrderPaymentStatus(c, q.ID) == "paid-credit") {
+			if p.Status == "awaiting-confirmation" || (p.ConfirmedAt == nil && (gatewayOrderPaymentStatus(c, q.ID) == "paid-credit" || gatewayOrderPaymentStatus(c, q.ID) == "paid-external-review")) {
 				v.PaymentStatus = gatewayOrderPaymentStatus(c, q.ID)
 				v.PaymentStage = v.PaymentStatus
 			}
@@ -531,7 +533,7 @@ func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (Prepare
 	balance, held := walletAmounts(c, a.ID)
 	methods := []PaymentMethodInput{}
 	for _, m := range checkoutPaymentMethods(w) {
-		if m.Active && m.Kind != "wallet" && (m.Kind != gatewayMethodKind || s.gatewayAvailable(w, m.GatewayProvider)) {
+		if m.Active && m.Kind != "wallet" && (m.Kind != gatewayMethodKind || s.gatewayMethodAvailable(w, m)) {
 			methods = append(methods, methodInput(m))
 		}
 	}
@@ -573,7 +575,7 @@ func (s *Service) CreateQuote(ctx context.Context, a identity.User, in QuoteInpu
 		if e != nil {
 			return nil, e
 		}
-		if q.PaymentMethod.Kind == gatewayMethodKind && !s.gatewayAvailable(*w, q.PaymentMethod.GatewayProvider) {
+		if q.PaymentMethod.Kind == gatewayMethodKind && !s.gatewayMethodAvailable(*w, q.PaymentMethod) {
 			return nil, ErrInvalidMethod
 		}
 		if q.PaymentMethod.ID == "" && (q.ContractVersion != 2 || q.Credit == nil || q.Total != q.Credit.Requested) {
@@ -694,7 +696,7 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 			}
 			return nil, e
 		}
-		if q.PaymentMethod.Kind == gatewayMethodKind && !s.gatewayAvailable(*w, q.PaymentMethod.GatewayProvider) {
+		if q.PaymentMethod.Kind == gatewayMethodKind && !s.gatewayMethodAvailable(*w, q.PaymentMethod) {
 			return nil, ErrInvalidMethod
 		}
 		if qComparable(current) != qComparable(*q) {
@@ -886,9 +888,12 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 	if e != nil {
 		return CheckoutPreview{}, e
 	}
+	if q.PaymentMethod.GatewayProvider == digipayProvider && !s.gatewayMethodAvailable(w, q.PaymentMethod) {
+		return CheckoutPreview{}, ErrInvalidMethod
+	}
 	v := CheckoutPreview{Quote: quoteView(q), Methods: []MethodEligibility{}}
 	for _, m := range checkoutPaymentMethods(w) {
-		if !m.Active || (m.Kind == gatewayMethodKind && !s.gatewayAvailable(w, m.GatewayProvider)) {
+		if !m.Active || (m.Kind == gatewayMethodKind && !s.gatewayMethodAvailable(w, m)) {
 			continue
 		}
 		if m.Kind == "wallet" {

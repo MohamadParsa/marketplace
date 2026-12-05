@@ -29,6 +29,7 @@ const errors: Record<string, string> = {
   checkout_changed:
     "قیمت یا شرایط سفارش تغییر کرده؛ مبلغ تازه را دوباره بررسی کنید.",
   insufficient_wallet: "موجودی قابل استفاده کیف پول کافی نیست.",
+  gateway_callback_not_configured: "درگاه از این آدرس قابل اجرا نیست. فروشگاه را از آدرس ثبت‌شدهٔ تست باز کنید.",
   payment_method_not_eligible: "این روش برای مبلغ یا دسته‌های سفارش مجاز نیست.",
   recipient_profile_incomplete:
     "نام و نام خانوادگی و کد ملی معتبر را در پروفایل تکمیل کنید.",

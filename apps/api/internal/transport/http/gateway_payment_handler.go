@@ -88,6 +88,9 @@ func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request
 	provider := r.PathValue("provider")
 	tokenKey := "Authority"
 	switch provider {
+	case "digipay":
+		h.DigipayCallback(w, r)
+		return
 	case "zibal":
 		tokenKey = "trackId"
 	case "zarinpal":
@@ -99,12 +102,18 @@ func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request
 		http.Redirect(w, r, "/cart?payment=pending", http.StatusSeeOther)
 		return
 	}
+	if provider == "zibal" {
+		h.service.RecordZibalBrowserReturn(r.Context(), query.Get("attempt"), query.Get(tokenKey), query.Get("status"), query.Get("success"))
+	}
 	target, err := h.service.CompleteGatewayPayment(r.Context(), provider, query.Get("attempt"), query.Get(tokenKey))
 	if target.OrderNumber == "" && target.WalletAttemptID == "" {
 		http.Redirect(w, r, "/cart?payment=pending", http.StatusSeeOther)
 		return
 	}
-	result := "returned"
+	result := target.Outcome
+	if result == "" {
+		result = "returned"
+	}
 	if err != nil {
 		result = "verification-error"
 	}

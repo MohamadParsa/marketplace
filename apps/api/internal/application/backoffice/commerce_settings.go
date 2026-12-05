@@ -25,6 +25,9 @@ const CommerceDepositsReview = "commerce.deposits.review"
 const CommerceRefundsResolve = "commerce.refunds.resolve"
 
 type PaymentMethodInput struct {
+	GatewayProvider    string   `json:"gateway_provider,omitempty"`
+	GatewayPlan        string   `json:"gateway_plan,omitempty"`
+	GatewayLocalLive   bool     `json:"gateway_local_live,omitempty"`
 	LogoID             string   `json:"logo_id,omitempty"`
 	LogoURL            string   `json:"logo_url,omitempty"`
 	ShippingMethodIDs  []string `json:"shipping_method_ids,omitempty"`
@@ -101,7 +104,7 @@ func methodInput(m commerce.PaymentMethod) PaymentMethodInput {
 	if m.GatewayProvider != "" {
 		fallback = m.GatewayProvider
 	}
-	return PaymentMethodInput{ID: m.ID, Name: paymentMethodName(m), Kind: m.Kind, Active: m.Active, MinToman: commerce.Toman(m.Min), MaxToman: max,
+	return PaymentMethodInput{GatewayProvider: m.GatewayProvider, GatewayPlan: m.GatewayPlan, GatewayLocalLive: m.GatewayLocalLive, ID: m.ID, Name: paymentMethodName(m), Kind: m.Kind, Active: m.Active, MinToman: commerce.Toman(m.Min), MaxToman: max,
 		AllCategories: m.AllCategories, AllowedCategories: append([]string{}, m.AllowedCategories...), ExcludedCategories: append([]string{}, m.ExcludedCategories...),
 		Instructions: m.Instructions, LogoID: m.LogoID, LogoURL: paymentLogoURL(fallback, m.LogoID), ShippingMethodIDs: append([]string{}, m.ShippingMethodIDs...)}
 }

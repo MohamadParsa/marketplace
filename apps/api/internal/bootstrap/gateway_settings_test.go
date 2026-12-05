@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -59,6 +60,21 @@ func TestGatewaySettingsHTTPPermissionsFieldErrorsAndPublicIsolation(t *testing.
 			t.Fatal("admin read leaked", path)
 		}
 	}
+	const credentialsPath = "/backoffice/commerce/gateways/zarinpal/credentials"
+	commerceHTTP(t, h, viewer, "", "GET", credentialsPath, nil, "", 403)
+	for _, token := range []string{"", seller} {
+		commerceHTTP(t, h, token, "", "GET", credentialsPath, nil, "", 401)
+	}
+	request := httptest.NewRequest("GET", credentialsPath, nil)
+	request.Header.Set("Authorization", "Bearer "+admin)
+	response := httptest.NewRecorder()
+	h.ServeHTTP(response, request)
+	var credentialView backoffice.GatewayCredentialsView
+	if response.Code != 200 || response.Header().Get("Cache-Control") != "private, no-store" ||
+		json.Unmarshal(response.Body.Bytes(), &credentialView) != nil || credentialView.Version != saved.Version ||
+		credentialView.Credentials["merchant_id"] != gatewayMerchantFixture {
+		t.Fatal("administrator must receive the saved credential only on the private editor route")
+	}
 	public := commerceHTTP(t, h, "", "", "GET", "/storefront/commerce/config", nil, "", 200)
 	if strings.Contains(string(public), "zarinpal") || strings.Contains(string(public), gatewayMerchantFixture) {
 		t.Fatal("public draft leak")
@@ -71,6 +87,7 @@ func TestGatewaySettingsHTTPPermissionsFieldErrorsAndPublicIsolation(t *testing.
 	json.Unmarshal(commerceHTTP(t, h, admin, "", "POST", "/backoffice/commerce/gateways", bad, "activate-settings", 200), &saved)
 	hNoKey := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)
 	adminNoKey := login(t, hNoKey, "09000000001")
+	commerceHTTP(t, hNoKey, adminNoKey, "", "GET", credentialsPath, nil, "", 503)
 	commerceHTTP(t, hNoKey, adminNoKey, "", "POST", "/backoffice/commerce/gateways", saved.GatewaySettingsInput, "missing-key", 503)
 }
 

@@ -117,6 +117,8 @@ func commerceError(w http.ResponseWriter, e error) {
 		status, code = 409, "checkout_changed"
 	case errors.Is(e, backoffice.ErrInsufficientWallet):
 		status, code = 409, "insufficient_wallet"
+	case errors.Is(e, backoffice.ErrGatewayCallbackUnavailable):
+		status, code = 409, "gateway_callback_not_configured"
 	case errors.Is(e, backoffice.ErrInvalidMethod):
 		status, code = 400, "payment_method_not_eligible"
 	case errors.Is(e, backoffice.ErrIconTooLarge):

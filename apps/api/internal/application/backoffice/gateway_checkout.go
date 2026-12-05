@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
@@ -32,6 +33,7 @@ type GatewayStartResult struct {
 	AttemptID     string `json:"attempt_id,omitempty"`
 	PaymentStatus string `json:"payment_status"`
 	RedirectURL   string `json:"redirect_url,omitempty"`
+	ErrorMessage  string `json:"error_message,omitempty"`
 }
 
 func gatewayFunds(q *commerce.Quote) commerce.Amount {
@@ -74,7 +76,7 @@ func gatewayPendingQuote(c *commerce.State, p *commerce.Purchase, now time.Time)
 		return nil
 	}
 	q := findQuote(c, p.QuoteID)
-	if q == nil || q.Status != "reserved" || !now.Before(q.ReservedUntil) || q.PaymentMethod.Kind != gatewayMethodKind || gatewayFunds(q) <= 0 {
+	if q == nil || q.Status != "reserved" || !now.Before(q.ReservedUntil) || q.PaymentMethod.Kind != gatewayMethodKind || gatewayFunds(q) <= 0 || gatewayOrderPaymentStatus(c, p.QuoteID) == "paid-external-review" {
 		return nil
 	}
 	return q
@@ -97,7 +99,7 @@ func (s *Service) PendingGatewayPayments(ctx context.Context, actor identity.Use
 			continue
 		}
 		q := gatewayPendingQuote(c, p, now)
-		if q == nil || !s.gatewayAvailable(w, q.PaymentMethod.GatewayProvider) {
+		if q == nil || !s.gatewayMethodAvailable(w, q.PaymentMethod) {
 			continue
 		}
 		g, _ := configuredGateway(w, q.PaymentMethod.GatewayProvider)
@@ -143,6 +145,12 @@ func (s *Service) newGatewayAttempt(g commerce.GatewaySettings, a commerce.Payme
 	if err != nil {
 		return commerce.PaymentAttempt{}, err
 	}
+	if connection.Environment == gatewayLocalLive {
+		u, _ := url.Parse(callback)
+		if u == nil || requestHost == "" || !strings.EqualFold(requestHost, u.Host) {
+			return commerce.PaymentAttempt{}, ErrGatewayCallbackUnavailable
+		}
+	}
 	query := url.Values{"attempt": {a.ID}}
 	// ZarinPal limits the merchant order reference to 40 characters. The full ID still correlates the callback.
 	requestToken := hashToken("gateway-attempt:" + a.ID)[:40]
@@ -167,9 +175,14 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 		if p == nil || p.UserID != actor.ID {
 			return GatewayStartResult{}, ErrNotFound
 		}
-		if a := currentGatewayAttempt(c, p.QuoteID); a != nil && a.ID == in.AttemptID && a.Gateway.ResponseToken != "" && (a.Status == "pending" || a.Status == "gateway-error") {
-			if _, err = s.CompleteGatewayPayment(ctx, a.Gateway.Provider, a.ID, a.Gateway.ResponseToken); err != nil {
-				return GatewayStartResult{}, err
+		if a := currentGatewayAttempt(c, p.QuoteID); a != nil && a.ID == in.AttemptID && a.Gateway.ResponseToken != "" && (a.Status == "pending" || a.Status == "gateway-error") &&
+			(a.Gateway.Provider != digipayProvider || a.Gateway.Connection.Values["environment"] != gatewayLocalLive || a.Gateway.TrackingCode != "") {
+			result, verifyErr := s.CompleteGatewayPayment(ctx, a.Gateway.Provider, a.ID, a.Gateway.ResponseToken)
+			if verifyErr != nil {
+				return GatewayStartResult{}, verifyErr
+			}
+			if a.Gateway.Provider == digipayProvider && a.Gateway.Connection.Values["environment"] == gatewayLocalLive && (result.Outcome == "pending" || result.Outcome == "verification-error") {
+				return GatewayStartResult{AttemptID: a.ID, PaymentStatus: "gateway-error", ErrorMessage: "نتیجه پرداخت دیجی‌پی هنوز قطعی نیست. پرداخت تازه انجام ندهید و وضعیت همین سفارش را بررسی کنید."}, nil
 			}
 		}
 	}
@@ -186,7 +199,7 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 			return GatewayStartResult{PaymentStatus: "paid"}, nil
 		}
 		q := gatewayPendingQuote(c, p, now)
-		if q == nil || !s.gatewayAvailable(*w, q.PaymentMethod.GatewayProvider) {
+		if q == nil || !s.gatewayMethodAvailable(*w, q.PaymentMethod) {
 			return nil, ErrInvalidMethod
 		}
 		if err := requirePurchaseAccess(*w, actor.ID); err != nil {
@@ -202,7 +215,8 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 			return nil, ErrConflict
 		}
 		g, _ := configuredGateway(*w, q.PaymentMethod.GatewayProvider)
-		if !paymentAllowsShipping(g.ShippingMethodIDs, q.Shipments) {
+		if !paymentAllowsShipping(g.ShippingMethodIDs, q.Shipments) ||
+			(q.PaymentMethod.GatewayProvider == digipayProvider && !salesPaymentStillAllowed(*w, *q)) {
 			return nil, ErrInvalidMethod
 		}
 		description, err := GatewayTransactionDescription("order-payment", strconv.FormatInt(p.Number, 10))
@@ -214,6 +228,7 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 		if err != nil {
 			return nil, err
 		}
+		a.Gateway.Plan = q.PaymentMethod.GatewayPlan
 		closeGatewayAttempts(c, p.ID, "", "replaced_by_retry", now)
 		c.PaymentAttempts = append(c.PaymentAttempts, a)
 		return GatewayStartResult{AttemptID: a.ID, PaymentStatus: "pending"}, nil
@@ -286,6 +301,7 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 		}
 		if !gatewayRedirectAllowed(c, a, p, s.clock.Now()) {
 			out.PaymentStatus = a.Status
+			out.ErrorMessage = gatewayCustomerMessage(*a)
 			return nil
 		}
 		g := a.Gateway
@@ -294,13 +310,41 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 			if e != nil {
 				return e
 			}
-			out.RedirectURL = gatewayAdapters[g.Provider].redirect(conn, g.ResponseToken)
+			out.RedirectURL = gatewayAttemptRedirect(conn, g)
 			return nil
 		}
 		if g.StartedAt == nil && !g.RequestFinished {
 			now := s.clock.Now()
 			g.StartedAt = &now
 			copy := *g
+			if copy.Provider == digipayProvider && copy.Connection.Values["environment"] == gatewayLocalLive {
+				for _, user := range w.Users {
+					if user.ID == actor.ID {
+						copy.DigipayPhone = normalizeDigits(strings.TrimSpace(user.Phone))
+						break
+					}
+				}
+				if q := findQuote(c, a.QuoteID); q != nil {
+					pt, _ := strconv.Atoi(copy.Connection.Values["product_type"])
+					for _, line := range q.Lines {
+						product, err := findProduct(w, line.ProductID)
+						if err != nil {
+							continue
+						}
+						code, brand := product.PublicCode, product.BrandID
+						if code == "" {
+							code = product.ID
+						}
+						if brand == "" {
+							brand = "unbranded"
+						}
+						copy.DigipayItems = append(copy.DigipayItems, commerce.GatewayBasketItem{ProcessCode: code, Brand: brand, ProductType: pt, Count: line.Quantity})
+					}
+					if len(copy.DigipayItems) != len(q.Lines) {
+						copy.DigipayItems = nil
+					}
+				}
+			}
 			claim = &copy
 		}
 		return nil
@@ -325,6 +369,7 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 			return ErrNotFound
 		}
 		now := s.clock.Now()
+		annotateGatewayError(&call, remoteErr)
 		appendGatewayCall(a.Gateway, call)
 		a.Gateway.RequestFinished = true
 		if remoteErr != nil {
@@ -333,6 +378,7 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 				a.FailureCode = remoteErr.Error()
 			}
 			out.PaymentStatus = a.Status
+			out.ErrorMessage = gatewayCustomerMessage(*a)
 			a.UpdatedAt = now
 			return nil
 		}
@@ -347,6 +393,7 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 			}
 		}
 		a.Gateway.ResponseToken = token
+		a.Gateway.ProviderRedirect = claim.ProviderRedirect
 		a.UpdatedAt = now
 		p := findPurchase(c, a.PurchaseID)
 		if p != nil && p.Status == "confirmed" {
@@ -354,8 +401,16 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 			return nil
 		}
 		if gatewayRedirectAllowed(c, a, p, now) {
-			out.RedirectURL = adapter.redirect(conn, token)
-			redirect := gatewayCall("redirect", http.MethodGet, out.RedirectURL, nil)
+			out.RedirectURL = gatewayAttemptRedirect(conn, a.Gateway)
+			redirectURL := out.RedirectURL
+			if claim.Provider == digipayProvider {
+				if conn.Environment == digipaySimulation {
+					redirectURL = "/payments/digipay/test"
+				} else if u, e := url.Parse(out.RedirectURL); e == nil {
+					redirectURL = u.Scheme + "://" + u.Host + "/<PAYMENT_PATH>"
+				}
+			}
+			redirect := gatewayCall("redirect", http.MethodGet, redirectURL, nil)
 			u, _ := url.Parse(claim.CallbackURL)
 			redirect.Curl += " --header " + shellArgument("Referer: "+u.Scheme+"://"+u.Host+"/")
 			appendGatewayCall(a.Gateway, redirect)
@@ -368,15 +423,22 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 type GatewayReturn struct {
 	OrderNumber     string
 	WalletAttemptID string
+	Outcome         string
 }
 
 func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, token string) (GatewayReturn, error) {
+	return s.completeGatewayPayment(ctx, provider, id, token, nil, "")
+}
+
+func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, token string, dg *DigipayLiveCallback, host string) (GatewayReturn, error) {
 	var claim *commerce.GatewayAttempt
 	var result GatewayReturn
 	err := s.repository.Update(ctx, func(w *Workspace) error {
 		c := commerceState(w)
 		a := gatewayAttempt(c, id)
-		if a == nil || token == "" || a.Gateway.ResponseToken != token || a.Gateway.Provider != provider {
+		if a == nil || a.Gateway.Provider != provider || a.Gateway.ResponseToken == "" ||
+			dg == nil && (token == "" || a.Gateway.ResponseToken != token) ||
+			dg != nil && (a.Gateway.Connection.Values["environment"] != gatewayLocalLive || !s.gatewayLocalCallback || !liveCallbackHostMatches(a.Gateway.CallbackURL, host)) {
 			return ErrNotFound
 		}
 		if a.Purpose == walletGatewayTopup && a.Gateway.WalletOwner != "" {
@@ -390,6 +452,29 @@ func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, toke
 		}
 		g := a.Gateway
 		now := s.clock.Now()
+		if g.Provider == digipayProvider && g.Connection.Values["environment"] == gatewayLocalLive {
+			if dg != nil {
+				if g.VerifiedAt != nil {
+					return nil
+				}
+				if !recordDigipayLiveCallback(g, a, *dg, &result, now) {
+					return nil
+				}
+				if gatewayBusy(g.VerifyStartedAt, true, now) {
+					return nil
+				}
+				g.TrackingCode = dg.Tracking
+			}
+			p := findPurchase(c, a.PurchaseID)
+			if g.TrackingCode == "" || g.VerifiedAt != nil {
+				return nil
+			}
+			if gatewayPendingQuote(c, p, now) == nil || a.Status == "cancelled" ||
+				currentGatewayAttempt(c, a.QuoteID) != a || requirePurchaseAccess(*w, p.UserID) != nil {
+				result.Outcome = "verification-error"
+				return nil
+			}
+		}
 		if g.VerifiedAt == nil && !gatewayBusy(g.VerifyStartedAt, true, now) {
 			g.VerifyStartedAt = &now
 			copy := *g
@@ -411,6 +496,7 @@ func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, toke
 	adapter := gatewayAdapters[provider]
 	for i := 0; i <= min(conn.VerifyRetries, 10); i++ {
 		ref, call, e := adapter.verify(verifyCtx, s.checkoutHTTP(), conn, claim)
+		annotateGatewayError(&call, e)
 		calls = append(calls, call)
 		reference, err = ref, e
 		if !errors.Is(err, errGatewayTransport) || verifyCtx.Err() != nil {
@@ -450,6 +536,9 @@ func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, toke
 			}
 			return nil
 		}
+		if g.Provider == digipayProvider {
+			return finishDigipayPayment(w, a, reference, now)
+		}
 		return finishGatewayPayment(w, a, reference, now)
 	})
 	if err != nil && verifyErr == nil {
@@ -473,6 +562,16 @@ func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, toke
 			}
 			return nil
 		})
+	}
+	if result.Outcome == "" && verifyErr != nil {
+		switch {
+		case errors.Is(verifyErr, errGatewayDeclined):
+			result.Outcome = "failed"
+		case errors.Is(verifyErr, errGatewayPending):
+			result.Outcome = "pending"
+		default:
+			result.Outcome = "verification-error"
+		}
 	}
 	return result, err
 }

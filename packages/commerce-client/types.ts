@@ -53,6 +53,9 @@ export interface Address {
   postal_code: string;
 }
 export interface Method {
+  gateway_provider?: string;
+  gateway_plan?: string;
+  gateway_local_live?: boolean;
   logo_id?: string;
   logo_url?: string;
   shipping_method_ids?: string[];
@@ -252,6 +255,7 @@ export interface Purchase {
   payment_attempts?: PaymentAttempt[];
   gateway_payment?: boolean;
   gateway_attempt_id?: string;
+  gateway_error_message?: string;
   fulfillment_status?: string;
   discount_funding?: {
     platform_toman: string;
@@ -329,7 +333,7 @@ export interface Wallet {
   refunds: Refund[];
   funding_methods: Method[];
   online_topup_methods?: Method[];
-  gateway_topups?: {id:string;method_name:string;amount_toman:string;status:string;created_at:string}[];
+  gateway_topups?: {id:string;method_name:string;amount_toman:string;status:string;error_message?:string;created_at:string}[];
   destination: Destination;
   currency: string;
 }
@@ -415,6 +419,7 @@ export const statuses: Record<string, string> = {
   paid: "پرداخت شده",
   "paid-credit": "واریز به اعتبار کیف پول",
   "gateway-error": "خطا در پرداخت یا تأیید آن",
+  "paid-external-review": "پرداخت تأییدشده، نیازمند بررسی سفارش",
   "returned-to-wallet": "برگشت به کیف پول",
   pending: "در انتظار بررسی",
   approved: "تأیید و شارژ شد",

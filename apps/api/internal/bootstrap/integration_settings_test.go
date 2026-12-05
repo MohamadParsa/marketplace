@@ -3,15 +3,18 @@ package bootstrap_test
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficememory"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/reviewpostgres"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/bootstrap"
-	"strings"
-	"testing"
 )
 
-func TestBaleSettingsHTTPAreAdminOnlyAndNeverLeakToken(t *testing.T) {
+func TestBaleSettingsHTTPExposeTokenOnlyInAdminEditor(t *testing.T) {
 	repo := backofficememory.New(commerceSeed())
 	h := bootstrap.NewHTTPHandlerWithRepository(gatewaySettingsConfig(), repo)
 	admin := login(t, h, "09000000001")
@@ -25,17 +28,28 @@ func TestBaleSettingsHTTPAreAdminOnlyAndNeverLeakToken(t *testing.T) {
 	if state.Commerce.Integrations.Bale.EncryptedToken == "" {
 		t.Fatal("not saved")
 	}
-	for _, path := range []string{"/storefront/commerce/config", "/storefront/home", "/backoffice/workspace"} {
-		expected := 200
-		if path == "/backoffice/workspace" {
-			continue
-		}
-		raw := commerceHTTP(t, h, "", "", "GET", path, nil, "", expected)
+	for _, path := range []string{"/storefront/commerce/config", "/storefront/home"} {
+		raw := commerceHTTP(t, h, "", "", "GET", path, nil, "", 200)
 		if strings.Contains(string(raw), secret) || strings.Contains(string(raw), "encrypted_token") {
 			t.Fatal("public integration secret")
 		}
 	}
+	workspace := commerceHTTP(t, h, admin, "", "GET", "/backoffice/workspace", nil, "", 200)
+	if strings.Contains(string(workspace), secret) || strings.Contains(string(workspace), "encrypted_token") {
+		t.Fatal("ordinary admin workspace exposed token")
+	}
 	commerceHTTP(t, h, "", "", "GET", "/backoffice/integrations", nil, "", 401)
+	viewer := login(t, h, "09000000005")
+	commerceHTTP(t, h, viewer, "", "GET", "/backoffice/integrations", nil, "", 403)
+	request := httptest.NewRequest(http.MethodGet, "/backoffice/integrations", nil)
+	request.Header.Set("Authorization", "Bearer "+admin)
+	response := httptest.NewRecorder()
+	h.ServeHTTP(response, request)
+	view := readJSON[backoffice.IntegrationSettingsEditorView](t, response.Body.Bytes())
+	if response.Code != 200 || response.Header().Get("Cache-Control") != "private, no-store" ||
+		view.BaleToken != secret || view.CredentialReadError || !view.Bale.TokenConfigured {
+		t.Fatal("expected a readable, non-cacheable token only in the authorized editor")
+	}
 }
 
 func TestBaleSettingsPostgresRestartKeepsEncryptedToken(t *testing.T) {
@@ -62,7 +76,8 @@ func TestBaleSettingsPostgresRestartKeepsEncryptedToken(t *testing.T) {
 	again := bootstrap.NewHTTPHandlerWithRepository(cfg, fresh)
 	a = login(t, again, "09000000001")
 	v := commerceHTTP(t, again, a, "", "GET", "/backoffice/integrations", nil, "", 200)
-	if !strings.Contains(string(v), "token_configured") || strings.Contains(string(v), secret) {
-		t.Fatal("restart view")
+	view := readJSON[backoffice.IntegrationSettingsEditorView](t, v)
+	if !view.Bale.TokenConfigured || view.BaleToken != secret || view.CredentialReadError {
+		t.Fatal("authorized editor did not recover the encrypted token after restart")
 	}
 }

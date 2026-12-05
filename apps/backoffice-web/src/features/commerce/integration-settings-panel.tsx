@@ -9,6 +9,8 @@ type View = {
   version: number;
   bale: { backoffice_url: string; token_configured: boolean; groups: BaleGroup[] };
   credentials_writable: boolean;
+  bale_token?: string;
+  credential_read_error?: boolean;
 };
 type GroupMutation = { version: number; group: BaleGroup; removed?: boolean };
 
@@ -30,13 +32,15 @@ export function IntegrationSettingsPanel({ token }: { token: string }) {
   const acceptView = useCallback((v: View) => {
     setView(v);
     setOrigin(v.bale.backoffice_url || window.location.origin);
-    setSecret("");
+    setSecret(v.bale_token ?? "");
     setClear(false);
   }, []);
 
   useEffect(() => {
     let current = true;
     setError("");
+    setView(undefined);
+    setSecret("");
     void apiRequest<View>(endpoint, token)
       .then(v => { if (current) acceptView(v); })
       .catch(e => { if (current) setError(e instanceof Error ? e.message : "دریافت تنظیمات بله ممکن نشد."); });
@@ -61,9 +65,14 @@ export function IntegrationSettingsPanel({ token }: { token: string }) {
     setError("");
     setNotice("");
     try {
-      const body = { version: view.version, bale: { shared: true, backoffice_url: origin, token: secret, clear_token: clear } };
+      const changedToken = !clear && secret !== (view.bale_token ?? "") ? secret : "";
+      const body = { version: view.version, bale: { shared: true, backoffice_url: origin, token: changedToken, clear_token: clear } };
       const saved = await apiRequest<View>(endpoint, token, body, mutationKey(endpoint, body));
-      acceptView({ ...saved, bale: { ...saved.bale, groups } });
+      acceptView({
+        ...saved, bale: { ...saved.bale, groups },
+        bale_token: clear ? "" : changedToken || view.bale_token,
+        credential_read_error: !clear && !changedToken && view.credential_read_error,
+      });
       setNotice("تنظیمات مشترک بازو ذخیره شد.");
     } catch (e) {
       setError(e instanceof ApiError && e.status === 409
@@ -111,12 +120,13 @@ export function IntegrationSettingsPanel({ token }: { token: string }) {
               {!view.credentials_writable && <Alert severity="warning">کلید رمزنگاری سرور برای ذخیرهٔ توکن در دسترس نیست.</Alert>}
               <TextField fullWidth required size="small" label="آدرس اصلی بک‌آفیس" value={origin}
                 onChange={e => setOrigin(e.target.value)} inputProps={{ dir: "ltr", maxLength: 2048 }} />
-              <TextField fullWidth size="small" label="توکن بازوی بله" type="password" autoComplete="new-password"
-                disabled={!view.credentials_writable} value={secret} onChange={e => { setSecret(e.target.value); setClear(false); }}
-                helperText={view.bale.token_configured ? "برای حفظ توکن قبلی خالی بگذارید." : "توکن یک بازوی مشترک برای گروه‌ها"}
-                inputProps={{ dir: "ltr", maxLength: 300 }} />
+              {view.credential_read_error && <Alert severity="warning">توکن ذخیره‌شده با کلید فعلی سرور قابل خواندن نیست.</Alert>}
+              <TextField fullWidth size="small" label="توکن بازوی بله" type="text" autoComplete="off"
+                disabled={!view.credentials_writable || busy || clear} value={secret} onChange={e => setSecret(e.target.value)}
+                helperText={view.bale.token_configured ? "برای حذف مقدار ذخیره‌شده، گزینهٔ حذف را انتخاب کنید." : "توکن یک بازوی مشترک برای گروه‌ها"}
+                inputProps={{ dir: "ltr", maxLength: 300, spellCheck: false }} />
               {view.bale.token_configured && <FormControlLabel label="حذف توکن ذخیره‌شده"
-                control={<Checkbox checked={clear} disabled={anyActive || busy} onChange={e => { setClear(e.target.checked); setSecret(""); }} />} />}
+                control={<Checkbox checked={clear} disabled={anyActive || busy} onChange={e => { setClear(e.target.checked); setSecret(e.target.checked ? "" : view.bale_token ?? ""); }} />} />}
               <Button type="submit" variant="contained" sx={{ alignSelf: "start" }} disabled={busy}>ذخیره تنظیمات بازو</Button>
             </Stack>
           </details>

@@ -48,6 +48,13 @@ type AddressMapSettingsView struct {
 	CredentialsWritable bool   `json:"credentials_writable"`
 }
 
+type AddressMapSettingsEditorView struct {
+	AddressMapSettingsView
+	WebKey              string `json:"web_key,omitempty"`
+	ServiceKey          string `json:"service_key,omitempty"`
+	CredentialReadError bool   `json:"credential_read_error,omitempty"`
+}
+
 func (s *Service) ConfigureAddressMap(webKey, serviceKey string, dailyLimit int) {
 	if dailyLimit < 1 || dailyLimit > mapMaxLimit {
 		dailyLimit = mapDefaultLimit
@@ -118,15 +125,17 @@ func (s *Service) addressMapView(v commerce.AddressMapSettings) AddressMapSettin
 	}
 }
 
-func (s *Service) ReadAddressMapSettings(ctx context.Context, a identity.User) (AddressMapSettingsView, error) {
+func (s *Service) ReadAddressMapSettings(ctx context.Context, a identity.User) (AddressMapSettingsEditorView, error) {
 	w, err := s.repository.Snapshot(ctx)
 	if err != nil {
-		return AddressMapSettingsView{}, err
+		return AddressMapSettingsEditorView{}, err
 	}
 	if err := integrationAdmin(w, a); err != nil {
-		return AddressMapSettingsView{}, err
+		return AddressMapSettingsEditorView{}, err
 	}
-	return s.addressMapView(s.currentAddressMap(w)), nil
+	v := s.currentAddressMap(w)
+	keys, readErr := s.resolveMapKeys(v)
+	return AddressMapSettingsEditorView{AddressMapSettingsView: s.addressMapView(v), WebKey: keys.WebKey, ServiceKey: keys.ServiceKey, CredentialReadError: readErr != nil}, nil
 }
 
 func (s *Service) updateMapKey(previous *string, label, value string, clear bool) (*string, error) {

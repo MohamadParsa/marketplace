@@ -80,7 +80,7 @@ func caseRefundPlan(w *Workspace, p *commerce.Purchase, r *commerce.OrderRequest
 		return f, ErrConflict
 	}
 	q := findQuote(c, p.QuoteID)
-	if q == nil {
+	if q == nil || digipayExternallyFunded(c, p.QuoteID) {
 		return f, ErrConflict
 	}
 	for _, e := range c.Entries {

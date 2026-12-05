@@ -6,6 +6,26 @@ import (
 	"net/http"
 )
 
+func (h *CommerceHandler) GatewayCredentials(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.actor(w, r, identity.SurfaceBackoffice)
+	if !ok {
+		return
+	}
+	view, err := h.service.ReadGatewayCredentialsForAdmin(r.Context(), a, r.PathValue("provider"))
+	commerceResult(w, r, view, err)
+}
+
+func (h *CommerceHandler) TestDigipayConnection(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.actor(w, r, identity.SurfaceBackoffice)
+	if !ok {
+		return
+	}
+	view, err := h.service.TestDigipayConnection(r.Context(), a)
+	commerceResult(w, r, view, err)
+}
+
 func (h *CommerceHandler) GatewaySettings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	a, ok := h.actor(w, r, identity.SurfaceBackoffice)

@@ -13,6 +13,9 @@ type MapSettings = {
   web_key_source: KeySource;
   service_key_source: KeySource;
   credentials_writable: boolean;
+  web_key?: string;
+  service_key?: string;
+  credential_read_error?: boolean;
 };
 type Draft = {
   enabled: boolean;
@@ -31,7 +34,7 @@ const sourceLabels: Record<KeySource, string> = {
 function draftFrom(settings: MapSettings): Draft {
   return {
     enabled: settings.enabled, dailyLimit: String(settings.daily_limit),
-    webKey: "", serviceKey: "", clearWebKey: false, clearServiceKey: false,
+    webKey: settings.web_key ?? "", serviceKey: settings.service_key ?? "", clearWebKey: false, clearServiceKey: false,
   };
 }
 
@@ -69,7 +72,8 @@ export function AddressMapSettingsPanel({ token }: { token: string }) {
     if (!settings || !draft || saving.current) return;
     const input = {
       version: settings.version, enabled: draft.enabled, daily_limit: Number(draft.dailyLimit),
-      web_key: draft.webKey.trim(), service_key: draft.serviceKey.trim(),
+      web_key: !draft.clearWebKey && draft.webKey.trim() !== (settings.web_key ?? "") ? draft.webKey.trim() : "",
+      service_key: !draft.clearServiceKey && draft.serviceKey.trim() !== (settings.service_key ?? "") ? draft.serviceKey.trim() : "",
       clear_web_key: draft.clearWebKey, clear_service_key: draft.clearServiceKey,
     };
     const body = JSON.stringify(input);
@@ -82,8 +86,14 @@ export function AddressMapSettingsPanel({ token }: { token: string }) {
     try {
       const value = await apiRequest<MapSettings>(endpoint, token, input, operation.current.key);
       if (current !== generation.current) return;
-      setSettings(value);
-      setDraft(draftFrom(value));
+      const updated = {
+        ...value,
+        web_key: draft.clearWebKey ? "" : input.web_key || settings.web_key,
+        service_key: draft.clearServiceKey ? "" : input.service_key || settings.service_key,
+        credential_read_error: settings.credential_read_error && !value.ready,
+      };
+      setSettings(updated);
+      setDraft(draftFrom(updated));
       operation.current = undefined;
       setNotice("تنظیمات نقشه ذخیره شد.");
     } catch (failure) {
@@ -119,6 +129,7 @@ export function AddressMapSettingsPanel({ token }: { token: string }) {
           {!settings.credentials_writable && (
             <Alert severity="warning">برای ذخیرهٔ کلید تازه، کلید رمزنگاری در محیط API باید تنظیم شود.</Alert>
           )}
+          {settings.credential_read_error && <Alert severity="warning">کلیدهای ذخیره‌شده با کلید فعلی سرور قابل خواندن نیستند.</Alert>}
           {settings.enabled && !settings.ready && (
             <Alert severity="warning">کلیدهای نقشه در محیط فعلی در دسترس نیستند.</Alert>
           )}
@@ -130,25 +141,25 @@ export function AddressMapSettingsPanel({ token }: { token: string }) {
                 label="نمایش نقشه در فرم نشانی مشتری"
               />
               <TextField
-                fullWidth size="small" label="کلید وب نشان" type="password" autoComplete="new-password"
+                fullWidth size="small" label="کلید وب نشان" type="text" autoComplete="off"
                 disabled={busy || !settings.credentials_writable || draft.clearWebKey}
                 value={draft.webKey} onChange={(event) => setDraft({ ...draft, webKey: event.target.value })}
-                inputProps={{ dir: "ltr", maxLength: 512 }}
+                inputProps={{ dir: "ltr", maxLength: 512, spellCheck: false }}
                 helperText={sourceLabels[settings.web_key_source] + " · ورودی خالی، مقدار قبلی را حفظ می‌کند."}
               />
               <TextField
-                fullWidth size="small" label="کلید خصوصی سرویس نشان" type="password" autoComplete="new-password"
+                fullWidth size="small" label="کلید خصوصی سرویس نشان" type="text" autoComplete="off"
                 disabled={busy || !settings.credentials_writable || draft.clearServiceKey}
                 value={draft.serviceKey} onChange={(event) => setDraft({ ...draft, serviceKey: event.target.value })}
-                inputProps={{ dir: "ltr", maxLength: 512 }}
+                inputProps={{ dir: "ltr", maxLength: 512, spellCheck: false }}
                 helperText={sourceLabels[settings.service_key_source] + " · ورودی خالی، مقدار قبلی را حفظ می‌کند."}
               />
               <FormControlLabel
-                control={<Checkbox disabled={busy} checked={draft.clearWebKey} onChange={(event) => setDraft({ ...draft, webKey: "", clearWebKey: event.target.checked })} />}
+                control={<Checkbox disabled={busy} checked={draft.clearWebKey} onChange={(event) => setDraft({ ...draft, webKey: event.target.checked ? "" : settings.web_key ?? "", clearWebKey: event.target.checked })} />}
                 label="پاک‌کردن کلید وب"
               />
               <FormControlLabel
-                control={<Checkbox disabled={busy} checked={draft.clearServiceKey} onChange={(event) => setDraft({ ...draft, serviceKey: "", clearServiceKey: event.target.checked })} />}
+                control={<Checkbox disabled={busy} checked={draft.clearServiceKey} onChange={(event) => setDraft({ ...draft, serviceKey: event.target.checked ? "" : settings.service_key ?? "", clearServiceKey: event.target.checked })} />}
                 label="پاک‌کردن کلید سرویس"
               />
               <TextField

@@ -1,0 +1,113 @@
+import type { Purchase } from "../../../packages/commerce-client/types";
+
+function failureDetails(raw: string | undefined) {
+  const text = raw?.trim() ?? "";
+  const parts = text.match(/\s*\(((?:کد|وضعیت|HTTP)\s+[-\d۰-۹٠-٩]+)\)\.?$/);
+  let reason = (parts ? text.slice(0, parts.index) : text).replace(/^(?:زیبال|دیجی‌پی)\s*:\s*/, "").trim();
+  if (/^طبق اعلام زیبال، پرداخت انجام نشده یا ناموفق بوده است\.?$/.test(reason)) {
+    reason = "زیبال علت دقیق ناموفق‌بودن پرداخت را اعلام نکرد.";
+  }
+  return { reason, code: parts?.[1] };
+}
+
+type Feedback = {
+  title: string;
+  description: string;
+  tone: "success" | "failure" | "warning" | "info";
+  next?: "retry" | "check" | "support" | "wallet" | "review";
+};
+
+export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
+  order: Purchase;
+  outcome: string | null;
+  now: number;
+  busy: boolean;
+  onRefresh: () => void;
+}) {
+  if (!order.gateway_payment) return null;
+  const status = order.payment_status;
+  const reserveEnded = Date.parse(order.quote.reserved_until) <= now;
+  const canRetry = order.status === "awaiting-confirmation" && !reserveEnded;
+  const supportLink = "/account/support?order=" + encodeURIComponent(order.number);
+  const reviewLink = "/checkout?purchase=" + encodeURIComponent(order.id);
+  const retryOrReview = canRetry ? "retry" : order.status === "cancelled" ? undefined : "review";
+  const { reason, code } = failureDetails(order.gateway_error_message);
+  let feedback: Feedback;
+  let showReason = false;
+
+  if (status === "paid") {
+    if (!outcome) return null;
+    feedback = { tone: "success", title: "پرداخت موفق بود", description: "پرداخت تأیید شد و سفارش برای پردازش ثبت شده است." };
+  } else if (status === "paid-credit") {
+    feedback = { tone: "info", title: "وجه به کیف پول منتقل شد", description: "مبلغ تأیید شد، اما سفارش با این پرداخت تکمیل نشد. موجودی کیف پول و وضعیت سفارش را بررسی کنید.", next: "wallet" };
+  } else if (status === "paid-external-review") {
+    feedback = { tone: "warning", title: "پرداخت تأیید شد، سفارش نیاز به بررسی دارد", description: "برای این سفارش دوباره پرداخت نکنید. وضعیت را با پشتیبانی پیگیری کنید.", next: "support" };
+  } else if (order.status === "cancelled") {
+    return null;
+  } else if (status === "failed" || outcome === "failed") {
+    showReason = true;
+    feedback = {
+      tone: "failure", title: "پرداخت ناموفق بود",
+      description: canRetry ? "سفارش ثبت شده و هنوز در انتظار پرداخت است. برای تلاش دوباره نیازی به ثبت سفارش جدید نیست."
+        : "پرداخت سفارش تأیید نشد. برای ادامه، قیمت و شرایط سفارش را دوباره بررسی کنید.",
+      next: retryOrReview,
+    };
+  } else if (outcome === "cancelled") {
+    feedback = {
+      tone: "info", title: "پرداخت را کامل نکردید",
+      description: "از صفحهٔ درگاه برگشتید و پرداختی برای این سفارش تأیید نشده است.",
+      next: retryOrReview,
+    };
+  } else if (outcome === "callback-origin") {
+    feedback = {
+      tone: "failure", title: "درگاه پرداخت باز نشد",
+      description: "از این آدرس نمی‌توان به درگاه متصل شد. سفارش هنوز در انتظار پرداخت است. آدرس فروشگاه را بررسی کنید یا با پشتیبانی تماس بگیرید.",
+      next: "support",
+    };
+  } else if (status === "gateway-error" || outcome === "verification-error" || (Boolean(outcome) && !!order.gateway_attempt_id)) {
+    showReason = true;
+    feedback = {
+      tone: "warning", title: "نتیجهٔ پرداخت هنوز قطعی نیست",
+      description: "اگر مبلغی از حسابتان کسر شده، دوباره پرداخت نکنید. ابتدا وضعیت همین سفارش را تازه‌سازی کنید یا از پشتیبانی کمک بگیرید.",
+      next: "check",
+    };
+  } else if (order.status === "requires-reconfirmation" || reserveEnded) {
+    feedback = {
+      tone: "info", title: "مهلت پرداخت این سفارش تمام شده است",
+      description: "پیش از پرداخت، قیمت و شرایط ارسال سفارش را دوباره بررسی کنید.",
+      next: "review",
+    };
+  } else if (canRetry) {
+    feedback = {
+      tone: "info", title: "سفارش در انتظار پرداخت است",
+      description: "پرداخت تأیید نشده است. می‌توانید از سبد خرید به همان سفارش برگردید و پرداخت را ادامه دهید.",
+      next: "retry",
+    };
+  } else {
+    return null;
+  }
+
+  return <section className="buy-payment-result" data-tone={feedback.tone} aria-label="نتیجهٔ پرداخت">
+    <div className="buy-payment-result-main">
+      <span className="buy-payment-result-icon" aria-hidden="true">{feedback.tone === "success" ? "✓" : feedback.tone === "info" ? "…": "!"}</span>
+      <div role={feedback.tone === "failure" || feedback.tone === "warning" ? "alert" : "status"}>
+        <h3>{feedback.title}</h3>
+        <p>{feedback.description}</p>
+        {showReason && reason && <p className="buy-payment-result-reason"><strong>پیام درگاه</strong> {reason}</p>}
+      </div>
+    </div>
+    {(feedback.next || (showReason && code)) && <div className="buy-payment-result-bottom">
+      <div className="buy-payment-result-actions">
+        {feedback.next === "retry" && <a className="buy-primary" href="/cart">پرداخت دوباره از سبد خرید</a>}
+        {feedback.next === "review" && <a className="buy-secondary" href={reviewLink}>بررسی دوبارهٔ سفارش</a>}
+        {feedback.next === "check" && <button className="buy-secondary" type="button" disabled={busy} onClick={onRefresh}>بررسی وضعیت پرداخت</button>}
+        {feedback.next === "wallet" && <a className="buy-secondary" href="/wallet">مشاهدهٔ کیف پول</a>}
+        {["check", "support"].includes(feedback.next ?? "") && <a className="buy-link" href={supportLink}>پیگیری از پشتیبانی</a>}
+      </div>
+      {showReason && code && <details className="buy-payment-result-code">
+        <summary>جزئیات فنی درگاه</summary>
+        <span>{order.quote.payment_method.name} · <bdi>{code}</bdi></span>
+      </details>}
+    </div>}
+  </section>;
+}

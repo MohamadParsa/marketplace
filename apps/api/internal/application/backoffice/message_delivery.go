@@ -89,6 +89,9 @@ func enqueueCommerceMessages(w *Workspace, before map[string]bool, now time.Time
 			if event.ID == "" || before[event.ID] {
 				continue
 			}
+			if isLocalPaymentTestPurchase(c, &p) {
+				break
+			}
 			storeID := ""
 			for _, o := range w.Orders {
 				if o.ID == event.OrderID {

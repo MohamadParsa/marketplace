@@ -14,6 +14,8 @@ import { usePublicBusiness, businessPages } from "./business-content";
 import {TemporaryPassword} from "../../../packages/identity-client/temporary-password";
 import { PasswordRecovery, PasswordSettings, type RecoveryChallenge } from "../../../packages/identity-client/password-forms";
 import { AddressEditor } from "./address-editor";
+import { CheckoutChoiceBadge, CheckoutChoiceCard } from "./checkout-choice-card";
+import { GatewayOrderFeedback } from "./checkout-payment-feedback";
 import { CatalogImage } from "./catalog-image";
 import {
   CheckoutAdjustmentBox,
@@ -408,7 +410,7 @@ function PaymentMethodName({method}: {method:Method}) {
   </span>;
 }
 
-type GatewayStartResponse = {payment_status: string; redirect_url?: string};
+type GatewayStartResponse = {payment_status: string; redirect_url?: string; error_message?: string};
 
 function openPaymentGateway(url: string) {
   const link = document.createElement("a");
@@ -468,7 +470,8 @@ function PendingGatewayPayments({token}: {token: string}) {
               return;
             }
             await load();
-            action.setNotice("اتصال به درگاه کامل نشد. پرداخت در انتظار است.");
+            if (result.error_message) action.setError(result.error_message);
+            else action.setNotice("درگاه هنوز نتیجه قطعی برنگردانده است.");
           } catch (error) {
             await load().catch(() => {});
             throw error;
@@ -517,6 +520,7 @@ export function CartPage() {
   };
   return (
     <CommerceShell title="سبد خرید" checkPurchaseAccess>
+      {["verification-error", "pending"].includes(new URLSearchParams(location.search).get("payment") ?? "") && <p className="buy-alert" role="status">برگشت درگاه به سفارش قابل تطبیق نبود. وضعیت سفارش را پیش از پرداخت مجدد بررسی کنید.</p>}
       {token && <PendingGatewayPayments key={token} token={token} />}
       <BusyRegion busy={action.busy}>
         <div className="buy-layout">
@@ -772,57 +776,39 @@ export function AddressBook({
         ) : !rows.length ? (
           <p className="buy-note">هنوز آدرسی ثبت نکرده‌اید.</p>
         ) : (
-          rows.map((a) => (
-            <article
-              key={a.id}
-              className={
-                "buy-panel buy-address " + (selected === a.id ? "selected" : "")
-              }
-            >
-              {onSelect && (
-                <label className="buy-address-choice">
-                  <input
-                    type="radio"
-                    name="address"
-                    value={a.id}
-                    checked={selected === a.id}
-                    aria-describedby={"address-details-" + a.id}
-                    disabled={
-                      !destinationAvailable(a, geography) ||
-                      a.detail_version !== 2
-                    }
-                    onChange={() => onSelect(a.id, a)}
-                  />
-                  <span className="buy-address-radio" aria-hidden="true" />
-                  <span>
-                    {a.title || a.recipient} · {a.city}
-                  </span>
-                </label>
-              )}
-              {a.detail_version !== 2 && (
-                <p className="buy-alert">
-                  این آدرس قدیمی است؛ پلاک و اطلاعات گیرنده را با ویرایش تکمیل
-                  کنید.
-                </p>
-              )}
-              {!destinationAvailable(a, geography) && (
-                <p className="buy-alert">
-                  مقصد این آدرس فعال نیست؛ استان و شهر را ویرایش کنید.
-                </p>
-              )}
-              {!onSelect && (
-                <h3>
-                  {a.title || a.recipient} · {a.city}
-                </h3>
-              )}
-              <p id={"address-details-" + a.id}>
-                {addressText(a)}
-              </p>
-              <p>
-                <bdi dir="ltr">{a.phone}</bdi> · کد پستی <bdi dir="ltr">{a.postal_code}</bdi>
-              </p>
-              <div className="buy-row">
-                <button className="buy-link" onClick={() => setDraft(a)}>
+          <div className={onSelect ? "buy-address-cards" : "buy-address-list"} role={onSelect ? "group" : undefined} aria-label={onSelect ? "انتخاب آدرس تحویل" : undefined}>
+            {rows.map((a) => {
+              const eligible = destinationAvailable(a, geography) && a.detail_version === 2;
+              const chosen = selected === a.id;
+              const title = <span className="buy-address-caption">
+                <span className="buy-address-pin" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" width="19" height="19">
+                    <path d="M19 10c0 5-7 9-7 9s-7-4-7-9a7 7 0 1 1 14 0Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+                    <circle cx="12" cy="10" r="2.2" stroke="currentColor" strokeWidth="1.7" />
+                  </svg>
+                </span>
+                {a.title || a.recipient} · {a.city}
+              </span>;
+              const details = <>
+                <span className="buy-address-street">{addressText(a)}</span>
+                <small className="buy-address-meta">
+                  {a.title && a.recipient && <span>گیرنده: {a.recipient}</span>}
+                  <span>تماس: <bdi dir="ltr">{a.phone}</bdi></span>
+                  <span>کد پستی: <bdi dir="ltr">{a.postal_code}</bdi></span>
+                </small>
+              </>;
+              return <article key={a.id} className={onSelect ? "buy-address-card" : "buy-panel buy-address"} data-selected={onSelect && chosen}>
+                {onSelect ? (
+                  <CheckoutChoiceCard title={title} selected={chosen} disabled={!eligible}
+                    chooserLabel={eligible ? "انتخاب آدرس" : "نیاز به ویرایش"}
+                    onChoose={() => { if (!chosen) onSelect(a.id, a); }}>
+                    {details}
+                  </CheckoutChoiceCard>
+                ) : <><h3>{title}</h3>{details}</>}
+                {a.detail_version !== 2 && <p className="buy-alert">پلاک و اطلاعات گیرنده را با ویرایش آدرس تکمیل کنید.</p>}
+                {!destinationAvailable(a, geography) && <p className="buy-alert">این مقصد برای ارسال فعال نیست. استان و شهر را بررسی کنید.</p>}
+                <div className={onSelect ? "buy-address-actions" : "buy-row"}>
+                <button type="button" className="buy-link" onClick={() => setDraft(a)}>
                   ویرایش
                 </button>
                 <button
@@ -844,9 +830,10 @@ export function AddressBook({
                 >
                   حذف آدرس
                 </button>
-              </div>
-            </article>
-          ))
+                </div>
+              </article>;
+            })}
+          </div>
         )}
         {draft && (
           <Modal
@@ -907,6 +894,7 @@ function CheckoutForm() {
     [shippingReload, setShippingReload] = useState(0),
     [preview, setPreview] = useState<Preview | null>(null),
     [method, setMethod] = useState(""),
+    [digipayOpen, setDigipayOpen] = useState(false),
     [quote, setQuote] = useState<Quote | null>(null),
     [consent, setConsent] = useState(false),
     [step, setStep] = useState<1 | 2>(1),
@@ -914,6 +902,8 @@ function CheckoutForm() {
     [couponCode, setCouponCode] = useState(""),
     [walletDraft, setWalletDraft] = useState("0"),
     [walletToman, setWalletToman] = useState("0");
+  const availableDigipayPlans = preview?.methods.filter(m => m.gateway_provider === "digipay" && m.eligible) ?? [];
+  const selectedDigipayPlan = availableDigipayPlans.find(m => m.id === method);
   const [consistencyNotice, setConsistencyNotice] = useState("");
   const [adjustmentFeedback, setAdjustmentFeedback] = useState<
     Partial<Record<"coupon" | "wallet", AdjustmentFeedback>>
@@ -1025,6 +1015,19 @@ function CheckoutForm() {
     setQuote(null);
     setConsent(false);
   };
+  const selectPayment = (id: string, digipay = false) => {
+    if (method === id) return;
+    void action.run(async () => {
+      const updated = await call<Preview>("/storefront/checkout/preview", token, { ...input, payment_method_id: id })
+        .then(checkedPreview).catch(shippingFailure);
+      setPreview(updated);
+      setMethod(id);
+      setDigipayOpen(digipay);
+      setQuote(null);
+      setConsent(false);
+    }, "select-payment:" + id);
+  };
+
   const adjust = (scope: "coupon" | "wallet", removing = false) => {
     const feedback = (kind: "success" | "error", text: string) =>
       setAdjustmentFeedback((old) => ({
@@ -1344,52 +1347,60 @@ function CheckoutForm() {
                           {preview.quote.total_toman === "0" ? "مبلغ قابل پرداخت صفر است." : "با تأیید نهایی، کل مبلغ از اعتبار انتخاب‌شده پرداخت می‌شود."}
                         </p>
                       )}
-                      {preview.quote.funding_toman !== "0" &&
-                        preview.methods.map((m) => (
-                          <label
-                            key={m.id}
-                            className={
-                              "buy-choice " + (!m.eligible ? "disabled" : "")
-                            }
-                          >
-                            <input
-                              type="radio"
-                              name="payment_method"
-                              checked={method === m.id}
-                              disabled={!m.eligible || action.busy}
-                              onChange={() => {
-                                void action.run(async () => {
-                                  const updated = await call<Preview>(
-                                    "/storefront/checkout/preview",
-                                    token,
-                                    { ...input, payment_method_id: m.id },
-                                  ).then(checkedPreview).catch(shippingFailure);
-                                  setPreview(updated);
-                                  setMethod(m.id);
-                                  setQuote(null);
-                                  setConsent(false);
-                                });
-                              }}
-                            />
-                            <span>
-                              <PaymentMethodName method={m} />
-                              {m.sales_method && m.eligible && (
-                                <small>
-                                  {m.sales_method.name} · مبلغ این روش:{" "}
-                                  {money(m.total_toman ?? "0")}
-                                </small>
-                              )}
-                              <small>
-                                {m.eligible ? m.instructions : m.reason}
-                              </small>
-                              {m.max_toman && (
-                                <small>
-                                  سقف کل سفارش: {money(m.max_toman)}
-                                </small>
-                              )}
-                            </span>
-                          </label>
-                        ))}
+                      {preview.quote.funding_toman !== "0" && (
+                        <div className="buy-payment-choices">
+                          <p className="buy-select-hint">برای انتخاب، روی کارت روش پرداخت بزنید.</p>
+                          {preview.methods.filter(m => !m.gateway_plan).map(m => (
+                            <CheckoutChoiceCard key={m.id} title={<PaymentMethodName method={m} />}
+                              selected={method === m.id} disabled={!m.eligible || action.busy}
+                              chooserLabel={m.eligible ? "انتخاب" : "در دسترس نیست"}
+                              onChoose={() => selectPayment(m.id)}>
+                              {m.eligible && m.total_toman && <span className="buy-method-price">
+                                {m.sales_method && <small>{m.sales_method.name}</small>}
+                                <strong>{money(m.total_toman)}</strong>
+                              </span>}
+                              {m.gateway_local_live && m.eligible && <small>پرداخت واقعی در صفحهٔ رسمی درگاه</small>}
+                              {(m.eligible ? m.instructions : m.reason) && <small>{m.eligible ? m.instructions : m.reason}</small>}
+                              {m.max_toman && m.eligible && <small>سقف سفارش: {money(m.max_toman)}</small>}
+                            </CheckoutChoiceCard>
+                          ))}
+                          {availableDigipayPlans.length > 0 && (
+                            <section className="buy-digipay-method" aria-label="درگاه دیجی‌پی">
+                              <button type="button" className="buy-select-card buy-choice-trigger" data-selected={Boolean(selectedDigipayPlan)}
+                                aria-expanded={digipayOpen} aria-controls="checkout-digipay-plans"
+                                disabled={action.busy} onClick={() => setDigipayOpen(open => !open)}>
+                                <span className="buy-select-card-top">
+                                  <strong className="buy-select-card-title buy-digipay-brand">
+                                    <img src={apiBase + (availableDigipayPlans[0]?.logo_url ?? "/payment-logos/digipay")} alt="" width={64} height={44} />
+                                    درگاه دیجی‌پی
+                                  </strong>
+                                  <span className="buy-choice-trigger-tools">
+                                    <CheckoutChoiceBadge selected={Boolean(selectedDigipayPlan)} idle="طرح‌ها" />
+                                    <svg className="buy-choice-chevron" viewBox="0 0 20 20" fill="none" width="17" height="17" aria-hidden="true">
+                                      <path d="m5 7 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                                    </svg>
+                                  </span>
+                                </span>
+                                <span className="buy-select-card-details">
+                                  {selectedDigipayPlan ? <span className="buy-method-price"><small>{selectedDigipayPlan.name}</small><strong>{money(selectedDigipayPlan.total_toman ?? "0")}</strong></span>
+                                    : <small>{availableDigipayPlans[0]?.gateway_local_live ? "صفحهٔ رسمی دیجی‌پی · در درگاه هم وام را انتخاب کنید" : "شبیه‌ساز محلی · یک طرح پرداخت را انتخاب کنید"}</small>}
+                                </span>
+                              </button>
+                              <div id="checkout-digipay-plans" className="buy-digipay-plans" hidden={!digipayOpen}>
+                                {availableDigipayPlans.map(m => (
+                                  <CheckoutChoiceCard key={m.id} title={m.name} selected={method === m.id} disabled={action.busy}
+                                    onChoose={() => selectPayment(m.id, true)}>
+                                    <span className="buy-method-price">
+                                      {m.sales_method && <small>{m.sales_method.name}</small>}
+                                      <strong>{money(m.total_toman ?? "0")}</strong>
+                                    </span>
+                                  </CheckoutChoiceCard>
+                                ))}
+                              </div>
+                            </section>
+                          )}
+                        </div>
+                      )}
                       {preview.methods.some(m=>m.id===method && m.kind!=="online-gateway") &&
                         <p className="buy-note">تأیید پرداخت دستی پس از بررسی رسید واریز انجام می‌شود.</p>}
                       <button
@@ -1458,10 +1469,16 @@ function CheckoutForm() {
                                 throw error;
                               });
                               if (result.gateway_payment && result.status === "awaiting-confirmation") {
-                                const payment = await startGatewayPayment(token, result.id, result.gateway_attempt_id ?? "", key).catch(() => null);
-                                if (payment?.redirect_url) return;
-                                void refreshCart().catch(() => {});
-                                navigate("/account/orders/" + result.number + (payment?.payment_status === "paid" ? "" : "?payment=pending"));
+                                try {
+                                  const payment = await startGatewayPayment(token, result.id, result.gateway_attempt_id ?? "", key);
+                                  if (payment.redirect_url) return;
+                                  void refreshCart().catch(() => {});
+                                  navigate("/account/orders/" + result.number + (payment.payment_status === "paid" ? "" : payment.payment_status === "pending" && !payment.error_message ? "?payment=pending" : "?payment=verification-error"));
+                                } catch (failure) {
+                                  void refreshCart().catch(() => {});
+                                  const outcome = failure instanceof CommerceError && failure.code === "gateway_callback_not_configured" ? "callback-origin" : "verification-error";
+                                  navigate("/account/orders/" + result.number + "?payment=" + outcome);
+                                }
                                 return;
                               }
                               await refreshCart();
@@ -1631,6 +1648,7 @@ function OrderContent({ id }: { id?: string }) {
     [deposit, setDeposit] = useState(false),
     [reason, setReason] = useState(""),
     [clock, setClock] = useState(Date.now());
+  const returnOutcome = new URLSearchParams(location.search).get("payment");
   const load = useCallback(async () => {
     const v = await call<Purchase[] | Purchase>(
       "/storefront/account/orders" + (id ? "/" + encodeURIComponent(id) : ""),
@@ -1678,6 +1696,8 @@ function OrderContent({ id }: { id?: string }) {
                 <p className="buy-order-number">
                   شماره سفارش: <b>{p.number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)])}</b>
                 </p>
+                {id && <GatewayOrderFeedback order={p} outcome={returnOutcome} now={clock} busy={action.busy}
+                  onRefresh={() => void action.run(load, "refresh-payment-status")} />}
                 <PurchaseStatus purchase={p} showCreditSources={false} />
                 {!id ? (
                   <strong>{money(p.quote.total_toman)}</strong>
@@ -1716,8 +1736,8 @@ function OrderContent({ id }: { id?: string }) {
                               کسری اعتبار: <b>{money(p.shortfall_toman)}</b>
                             </p>
                           </>}
-                          {p.status === "requires-reconfirmation" ||
-                          Date.parse(p.quote.reserved_until) <= clock ? (
+                          {!p.gateway_payment && (p.status === "requires-reconfirmation" ||
+                          Date.parse(p.quote.reserved_until) <= clock) ? (
                             <>
                               <p className="buy-alert">
                                 رزرو پایان یافته یا شرایط نیاز به بررسی دارد؛
@@ -1730,7 +1750,7 @@ function OrderContent({ id }: { id?: string }) {
                                 بررسی قیمت و تأیید دوباره
                               </a>
                             </>
-                          ) : (
+                          ) : p.status === "awaiting-confirmation" && Date.parse(p.quote.reserved_until) > clock ? (
                             <p className="buy-notice">
                               رزرو تا{" "}
                               {new Date(
@@ -1746,13 +1766,8 @@ function OrderContent({ id }: { id?: string }) {
                               )}{" "}
                               دقیقه
                             </p>
-                          )}
-                          {p.gateway_payment ? (
-                            <p className="buy-note">
-                              {p.status === "awaiting-confirmation" && Date.parse(p.quote.reserved_until) > clock ?
-                                <a className="buy-secondary" href="/cart">پرداخت مجدد از سبد خرید</a> : "مهلت این پرداخت پایان یافته است."}
-                            </p>
-                          ) : p.quote.payment_method.id &&
+                          ) : null}
+                          {p.gateway_payment ? null : p.quote.payment_method.id &&
                           p.quote.payment_method.kind !== "wallet" &&
                           (p.quote.contract_version !== 2 ||
                             p.shortfall_toman !== "0") ? (
@@ -2112,7 +2127,7 @@ function OnlineWalletTopup({methods, token, onRefresh}: {methods:Method[];token:
         if (result.redirect_url) { openPaymentGateway(result.redirect_url); return; }
         await onRefresh();
         if (result.payment_status === "paid") action.setNotice("کیف پول شارژ شد.");
-        else action.setError("اتصال به درگاه تکمیل نشد. دوباره تلاش کنید.");
+        else action.setError(result.error_message || "اتصال به درگاه کامل نشد. نتیجه را پیش از پرداخت مجدد بررسی کنید.");
       }, JSON.stringify(input));
     }}>
       <fieldset disabled={action.busy}>
@@ -2181,6 +2196,7 @@ function WalletContent() {
               {returnedTopup.status === "paid" ? "کیف پول به مبلغ " + money(returnedTopup.amount_toman) + " شارژ شد." :
                 returnedTopup.status === "failed" ? "پرداخت شارژ کیف پول ناموفق بود." :
                 returnedTopup.status === "gateway-error" ? "در تأیید پرداخت شارژ کیف پول خطا رخ داد." : "نتیجهٔ شارژ کیف پول در انتظار تأیید است."}
+              {returnedTopup.error_message && <small>{returnedTopup.error_message}</small>}
             </p>}
             <div className="buy-wallet-card">
               <span>اعتبار قابل استفاده</span>
