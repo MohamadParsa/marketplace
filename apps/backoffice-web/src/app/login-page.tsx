@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Button, TextField } from "@mui/material";
 import {
   LockOutlined,
   PersonOutline,
   StorefrontOutlined,
 } from "@mui/icons-material";
-import { api, showTestOTP } from "../shared/api";
+import { api, ApiError } from "../shared/api";
 import type { Session } from "../shared/types";
 import type { StaffLoginSurface } from "../shared/staff-login-surface";
 import { PasswordRecovery } from "../../../../packages/identity-client/password-forms";
+const resendSeconds = 60;
+const localTestHost = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 const normalize = (value: string) =>
   value
     .trim()
@@ -23,10 +25,25 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
   const [code, setCode] = useState("");
   const [challenge, setChallenge] = useState("");
   const [testCode, setTestCode] = useState("");
+  const [otpSurface, setOTPSurface] = useState<StaffLoginSurface>(surface);
+  const [retry, setRetry] = useState<{ phone: string; surface: StaffLoginSurface; until: number }>();
+  const [now, setNow] = useState(Date.now);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const isEmail = identifier.includes("@");
+  const resendWait = retry?.phone === normalize(identifier) && retry.surface === (stage === "otp" ? otpSurface : surface)
+    ? Math.max(0, Math.ceil((retry.until - now) / 1000))
+    : 0;
+  useEffect(() => {
+    if (!retry) return;
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= retry.until) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [retry]);
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -34,7 +51,11 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ارتباط با سرور برقرار نشد.");
+      if (e instanceof ApiError && e.code === "invalid_or_expired_otp") {
+        setError("کد واردشده نادرست یا منقضی شده است. در صورت نیاز کد تازه بگیرید.");
+      } else {
+        setError(e instanceof Error ? e.message : "ارتباط با سرور برقرار نشد.");
+      }
     } finally {
       setBusy(false);
     }
@@ -48,8 +69,30 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
     setTestCode("");
     setNotice("");
   }
+  function startCooldown(phone: string, target: StaffLoginSurface) {
+    const current = Date.now();
+    setNow(current);
+    setRetry({ phone, surface: target, until: current + resendSeconds * 1000 });
+  }
+  async function sendCode(phone: string, target: StaffLoginSurface) {
+    try {
+      const result = await api.requestCode(phone, target);
+      setChallenge(result.request_id);
+      setOTPSurface(target);
+      setTestCode(localTestHost ? result.test_code ?? "" : "");
+      setCode("");
+      setStage("otp");
+      startCooldown(phone, target);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 429) {
+        startCooldown(phone, target);
+        throw new Error("ارسال کد فعلاً محدود است. اگر کد قبلی هنوز معتبر است، همان را وارد کنید یا با رمز عبور وارد شوید.");
+      }
+      throw e;
+    }
+  }
   function choose(method: "password" | "otp") {
-    if (busy) return;
+    if (busy || (method === "otp" && resendWait > 0)) return;
     const value = normalize(identifier);
     const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
     if (!/^09\d{9}$/.test(value) && !email) {
@@ -77,12 +120,7 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
         onSurfaceChange(target);
       }
       if (method === "password") setStage("password");
-      else {
-        const result = await api.requestCode(normalized, target);
-        setChallenge(result.request_id);
-        setTestCode(showTestOTP ? result.test_code ?? "" : "");
-        setStage("otp");
-      }
+      else await sendCode(normalized, target);
     });
   }
   return (
@@ -220,10 +258,10 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
                 fullWidth
                 variant="outlined"
                 size="large"
-                disabled={busy || isEmail}
+                disabled={busy || isEmail || resendWait > 0}
                 onClick={() => choose("otp")}
               >
-                دریافت کد یک‌بارمصرف
+                {resendWait > 0 ? `دریافت دوباره تا ${resendWait.toLocaleString("fa-IR")} ثانیه` : "دریافت کد یک‌بارمصرف"}
               </Button>
             </form>
           )}
@@ -273,13 +311,13 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
               onSubmit={(e) => {
                 e.preventDefault();
                 void run(async () =>
-                  onLogin(await api.verify(challenge, normalize(code),surface)),
+                  onLogin(await api.verify(challenge, normalize(code), otpSurface)),
                 );
               }}
             >
               {testCode && (
                 <Alert severity="warning" sx={{ my: 2 }}>
-                  کد آزمون: {testCode}
+                  کد محیط آزمون <b dir="ltr">{testCode}</b>
                 </Alert>
               )}
               <TextField
@@ -306,6 +344,16 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
                 ورود به پنل
               </Button>
               <Button
+                type="button"
+                variant="outlined"
+                fullWidth
+                disabled={busy || resendWait > 0}
+                onClick={() => void run(() => sendCode(identifier, otpSurface))}
+              >
+                {resendWait > 0 ? `ارسال مجدد تا ${resendWait.toLocaleString("fa-IR")} ثانیه` : "ارسال مجدد کد"}
+              </Button>
+              <Button
+                type="button"
                 fullWidth
                 disabled={busy}
                 onClick={() => {

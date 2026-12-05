@@ -44,16 +44,60 @@ function TicketQueue({ token }: { token: string }) {
   return <Stack spacing={2}>
     <Typography variant="h5" component="h1">تیکت‌های مشتریان</Typography>
     <Paper variant="outlined" sx={{ p: 2 }}>
-      <Stack component="form" onSubmit={search} direction={{ xs: "column", md: "row" }} spacing={1.5}>
-        <TextField select value={status} label="وضعیت" size="small" sx={{ minWidth: 170 }} onChange={e => { setOffset(0); setStatus(e.target.value); }}>
-          <MenuItem value="">همه وضعیت‌ها</MenuItem>{Object.entries(ticketStatuses).map(([v, name]) => <MenuItem key={v} value={v}>{name}</MenuItem>)}
+      <Box
+        component="form"
+        aria-label="فیلترهای تیکت"
+        onSubmit={search}
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            sm: "repeat(2, minmax(0, 1fr))",
+            lg: "minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto",
+          },
+          alignItems: "end",
+          gap: 1.5,
+        }}
+      >
+        <TextField
+          id="ticket-search-query"
+          fullWidth
+          label="عنوان، شماره سفارش یا شناسه تیکت"
+          size="small"
+          value={draft}
+          inputProps={{ maxLength: 120 }}
+          onChange={e => setDraft(e.target.value)}
+        />
+        <TextField
+          id="ticket-search-status"
+          select
+          fullWidth
+          value={status}
+          label="وضعیت"
+          size="small"
+          SelectProps={{ displayEmpty: true }}
+          onChange={e => { setOffset(0); setStatus(e.target.value); }}
+        >
+          <MenuItem value="">همه وضعیت‌ها</MenuItem>
+          {Object.entries(ticketStatuses).map(([v, name]) => <MenuItem key={v} value={v}>{name}</MenuItem>)}
         </TextField>
-        <TextField select value={kind} label="نوع تیکت" size="small" sx={{ minWidth: 160 }} onChange={e => { setOffset(0); setKind(e.target.value); }}>
-          <MenuItem value="">همه نوع‌ها</MenuItem>{Object.entries(ticketKinds).map(([v, name]) => <MenuItem key={v} value={v}>{name}</MenuItem>)}
+        <TextField
+          id="ticket-search-kind"
+          select
+          fullWidth
+          value={kind}
+          label="نوع تیکت"
+          size="small"
+          SelectProps={{ displayEmpty: true }}
+          onChange={e => { setOffset(0); setKind(e.target.value); }}
+        >
+          <MenuItem value="">همه نوع‌ها</MenuItem>
+          {Object.entries(ticketKinds).map(([v, name]) => <MenuItem key={v} value={v}>{name}</MenuItem>)}
         </TextField>
-        <TextField label="عنوان، شماره سفارش یا شناسه تیکت" size="small" value={draft} inputProps={{ maxLength: 120 }} onChange={e => setDraft(e.target.value)} sx={{ flex: 1 }} />
-        <Button type="submit" variant="outlined">جست‌وجو</Button>
-      </Stack>
+        <Button type="submit" variant="outlined" sx={{ minHeight: 42, px: 2, whiteSpace: "nowrap" }}>
+          جست‌وجو
+        </Button>
+      </Box>
     </Paper>
     {error && <Alert severity="error" action={<Button onClick={() => setRefresh(v => v + 1)}>تلاش دوباره</Button>}>{error}</Alert>}
     {loading && <Typography role="status">در حال دریافت تیکت‌ها…</Typography>}
