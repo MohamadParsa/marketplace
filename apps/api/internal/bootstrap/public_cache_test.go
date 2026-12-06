@@ -145,8 +145,8 @@ func TestPublicCachePostgresCrossProcessInvalidationAndRollback(t *testing.T) {
 	}
 	before, _ := repo.CatalogStamp(ctx, "mobile")
 	unrelated, _ := repo.CatalogStamp(ctx, "earbuds")
-	price := int64(2500)
-	command := backoffice.Command{Action: "offer.price.update", Target: "mobile", Offer: &backoffice.OfferInput{Price: &price}, Version: 1, IdempotencyKey: "cache-price-change"}
+	price, cost := int64(2500), int64(1800)
+	command := backoffice.Command{Action: "offer.price.update", Target: "mobile", Offer: &backoffice.OfferInput{Price: &price, PurchaseCost: &cost}, Version: 1, IdempotencyKey: "cache-price-change"}
 	if r := productCall(t, admin, "POST", "/backoffice/commands", token, command, 204); r.Code != 204 {
 		t.Fatal(r.Code, r.Body.String())
 	}

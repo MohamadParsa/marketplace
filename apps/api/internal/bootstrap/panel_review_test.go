@@ -26,7 +26,7 @@ func TestPanelReviewPostgresNumberingSKUAndCombinedOfferRestart(t *testing.T) {
 	command := map[string]any{"action": "variant.create", "target": "mobile-sample", "version": 1, "idempotency_key": "pg-auto-sku", "variant": map[string]any{"product_id": "mobile-sample", "values": []map[string]string{{"attribute_id": "color", "value": "آبی"}, {"attribute_id": "warranty", "value": "۱۸ ماهه"}}}}
 	commerceHTTP(t, h, admin, "", "POST", "/backoffice/commands", command, "", 204)
 	commerceHTTP(t, h, admin, "", "POST", "/backoffice/commands", command, "", 204)
-	commerceHTTP(t, h, admin, "", "POST", "/backoffice/commands", map[string]any{"action": "offer.update", "target": "mob-a-black", "version": 1, "idempotency_key": "pg-combined", "offer": map[string]any{"price": 119000000, "stock": 8}}, "", 204)
+	commerceHTTP(t, h, admin, "", "POST", "/backoffice/commands", map[string]any{"action": "offer.update", "target": "mob-a-black", "version": 1, "idempotency_key": "pg-combined", "offer": map[string]any{"price": 119000000, "stock": 8, "purchase_cost_rial": 95000000}}, "", 204)
 	state, _ := repo.Snapshot(ctx)
 	if len(state.Variants) != len(before.Variants)+1 {
 		t.Fatal("duplicate variant")
