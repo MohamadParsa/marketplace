@@ -179,12 +179,3 @@
   padding: 4px 0;
   cursor: pointer;
 }
-.plp-attribute-options {
-  display: grid;
-  gap: 6px;
-}
-/* The sheet owns scrolling; each expanded filter must not create a second scroller. */
-.launch-home .plp-filter-sheet .plp-attribute {
-  max-height: none;
-  overflow: visible;
-}

@@ -212,7 +212,7 @@ func (s *Service) ReadOrderWorkspace(ctx context.Context, a identity.User, id st
 	if e != nil {
 		return result, e
 	}
-	for _, action := range []string{CommerceOrdersConfirm, CommerceDepositsRead, CommerceRefundsResolve} {
+	for _, action := range []string{CommerceOrdersConfirm, CommerceDepositsRead, CommerceRefundsResolve, ProcurementRead, ProcurementWrite} {
 		result.Permissions[action] = allowsAction(a, action)
 	}
 	p, e := requestPurchase(&w, id)

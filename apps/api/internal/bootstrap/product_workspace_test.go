@@ -81,7 +81,7 @@ func TestProductWorkspaceHTTPReadWriteResolveAndPrivacy(t *testing.T) {
 	}
 	productCall(t, h, "GET", "/seller/products/p2/workspace", seller, nil, 403)
 	productCall(t, h, "GET", "/seller/products/p2/workspace", sellerB, nil, 200)
-	price := `{"action":"offer.price.update","target":"mob-a-black","version":1,"idempotency_key":"seller-price","offer":{"price":123450000}}`
+	price := `{"action":"offer.price.update","target":"mob-a-black","version":1,"idempotency_key":"seller-price","offer":{"purchase_cost_rial":90000000,"price":123450000}}`
 	productCall(t, h, "POST", "/seller/commands", seller, price, 204)
 	productCall(t, h, "POST", "/seller/commands", seller, price, 204)
 	productCall(t, h, "POST", "/seller/commands", sellerB, price, 403)

@@ -535,6 +535,12 @@ export function ProductPage({ url }: { url: string }) {
                 <span className="pdp-buybox-tag">
                   {!data.active ? "محصول غیرفعال؛ غیرقابل خرید" : available ? "قیمت نقدی این انتخاب" : offer?.restricted ? "عرضه فعلاً قابل خرید نیست" : "این انتخاب موجود نیست"}
                 </span>
+                {!!selected?.values.length && <ul className="pdp-selected-details" aria-label="جزئیات انتخاب شما">
+                  {selected.values.map(value => {
+                    const axis = data.axes.find(item => item.id === value.attribute_id);
+                    return axis ? <li key={axis.id}>{axis.name} <bdi>{attributeLabel(axis.name, value.value)}</bdi></li> : null;
+                  })}
+                </ul>}
                 <h2>{offer?.store_name ?? "فروشنده فعالی ندارد"}</h2>
                 {offer?.cancellation?.blocked&&<p className="buy-alert" role="note">{cancellationNotice}</p>}
                 {offer && (

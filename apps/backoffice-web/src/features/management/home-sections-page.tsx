@@ -1,9 +1,9 @@
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from "@mui/material";
+import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, apiRequest } from "../../shared/api";
 import { DataTable, PageHeader } from "../../shared/components";
-import type { HomeSectionConfig, HomeSectionKind } from "../../shared/types";
+import type { HomePalette, HomeSectionConfig, HomeSectionKind } from "../../shared/types";
 import { useWorkspace } from "../../shared/workspace";
 
 type Section = { id: string; version: number; draft: HomeSectionConfig; published?: HomeSectionConfig };
@@ -17,8 +17,11 @@ export const sectionKinds: Record<HomeSectionKind, string> = {
   "banner-pair": "بنر دوتایی",
   "banner-four-row": "بنر چهارتایی یک‌سطری",
   "banner-four-grid": "بنر چهارتایی دوسَطری",
+  slideshow: "اسلایدشو",
   products: "کروسل محصولات",
   circles: "کروسل دایره‌ای",
+  "category-tiles": "کروسل مستطیلی دسته‌بندی‌ها",
+  "special-offers": "تخفیف ویژه",
 };
 
 function sectionDraft(kind: HomeSectionKind, title = "", description = ""): HomeSectionConfig {
@@ -26,8 +29,10 @@ function sectionDraft(kind: HomeSectionKind, title = "", description = ""): Home
   return {
     kind, title, description,
     ...(slots ? { banners: Array.from({ length: slots }, () => ({ desktop_id: "", mobile_id: "", link: "" })) } : {}),
+    ...(kind === "slideshow" ? { banners: [{ desktop_id: "", mobile_id: "", link: "" }], interval_seconds: 6 } : {}),
     ...(kind === "products" ? { products: { mode: "category", limit: 10, more_url: "" } as const } : {}),
-    ...(kind === "circles" ? { circles: [] } : {}),
+    ...(kind === "special-offers" ? { products: { mode: "special", limit: 10, more_url: "/offers" } as const } : {}),
+    ...(kind === "circles" || kind === "category-tiles" ? { circles: [] } : {}),
   };
 }
 
@@ -143,9 +148,18 @@ export function HomeSectionsPage() {
             </TextField>
             <TextField required label="عنوان" value={edit.draft.title} onChange={e => change({ ...edit.draft, title: e.target.value })} />
             <TextField required multiline minRows={2} label="شرح" value={edit.draft.description} onChange={e => change({ ...edit.draft, description: e.target.value })} />
+            {!edit.draft.legacy_source && <>
+              <PaletteFields title="ظاهر و رنگ سکشن" value={edit.draft.appearance} tone
+                onChange={appearance => change({ ...edit.draft, appearance })} />
+              <PaletteFields title="ظاهر پیش‌فرض آیتم‌های سکشن" value={edit.draft.item_appearance}
+                onChange={item_appearance => change({ ...edit.draft, item_appearance })} />
+              <FormControlLabel label="عنوان و شرح در سایت پنهان باشد"
+                control={<Checkbox checked={Boolean(edit.draft.hide_heading)}
+                  onChange={e => change({ ...edit.draft, hide_heading: e.target.checked })} />} />
+            </>}
             <HomeSectionFields draft={edit.draft} change={change} upload={!edit.readOnly && edit.id && list?.can_upload ? upload : undefined}
               saved={list?.items.find(row => row.id === edit.id)?.draft} />
-            {!edit.id && edit.draft.kind !== "products" && <p>برای بارگذاری تصویر، پیش‌نویس را ذخیره و دوباره ویرایش کنید.</p>}
+            {!edit.id && !edit.draft.products && <p>برای بارگذاری تصویر، پیش‌نویس را ذخیره و دوباره ویرایش کنید.</p>}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -157,33 +171,99 @@ export function HomeSectionsPage() {
   </>;
 }
 
+function PaletteFields({ title, value, tone = false, onChange }: { title: string; value?: HomePalette; tone?: boolean; onChange: (value: HomePalette) => void }) {
+  const colors = [["background","رنگ زمینه"],["background_end","رنگ دوم زمینه برای طیف"],["text","رنگ نوشته"],["accent","رنگ تأکید و حاشیه"]] as const;
+  return <details>
+    <summary>{title}</summary>
+    <Stack spacing={2} sx={{ py: 2 }}>
+      {tone && <TextField select label="قالب رنگ" value={value?.tone ?? ""} onChange={e =>
+        onChange({ ...value, tone: e.target.value === "cherry" ? "cherry" : undefined })}>
+        <MenuItem value="">پیش‌فرض روشن</MenuItem><MenuItem value="cherry">آلبالویی چریوا</MenuItem>
+      </TextField>}
+      {colors.map(([key,label]) => <TextField key={key} label={label} value={value?.[key] ?? ""} dir="ltr"
+        helperText="اختیاری، کد شش‌رقمی مانند #8B2450"
+        slotProps={{ htmlInput: { pattern: "#[0-9a-fA-F]{6}", maxLength: 7 } }}
+        onChange={e => onChange({ ...value, [key]: e.target.value || undefined })} />)}
+      <TextField label="گردی گوشه (پیکسل)" value={value?.radius ?? ""} type="number" slotProps={{ htmlInput: { min: 0, max: 48, step: 1 } }}
+        onChange={e => onChange({ ...value, radius: e.target.value === "" ? undefined : Number(e.target.value) })} />
+    </Stack>
+  </details>;
+}
+
 function HomeSectionFields({ draft, change, upload, saved }: { draft: HomeSectionConfig; change: (draft: HomeSectionConfig) => void; upload?: UploadMedia; saved?: HomeSectionConfig }) {
   if (draft.legacy_source) return <Alert severity="info" action={<Button onClick={() => {
-    const next = sectionDraft(draft.kind, draft.title, draft.description);
+    const kind = draft.legacy_source === "categories" ? "category-tiles" : draft.legacy_source === "special" ? "special-offers" : draft.kind;
+    const next = sectionDraft(kind, draft.title, draft.description);
     if (draft.banners) next.banners = draft.banners;
     if (draft.products?.mode === "category") next.products = draft.products;
     change(next);
   }}>تعریف محتوای تازه</Button>}>نمای فعلی از تنظیمات قبلی صفحهٔ اصلی استفاده می‌کند. محتوای تازه بعد از انتشار جایگزین می‌شود.</Alert>;
-  const banners = draft.banners;
+  const banners = draft.banners ?? [];
   const canUpload = saved?.legacy_source ? undefined : upload;
-  if (banners) return <>{saved?.legacy_source && <p>برای بارگذاری تصویر جدید، ابتدا پیش‌نویس این تغییر را ذخیره کنید.</p>}{banners.map((banner, index) => <Stack key={index} component="fieldset" spacing={2}>
-    <legend>بنر {index + 1}</legend>
-    <SectionMediaField title="تصویر دسکتاپ" id={banner.desktop_id} slot={`desktop-${index}`} upload={canUpload} />
-    <SectionMediaField title="تصویر موبایل" id={banner.mobile_id} slot={`mobile-${index}`} upload={canUpload} />
-    <TextField label={`لینک بنر ${index + 1}`} dir="ltr" value={banner.link}
-      onChange={e => change({ ...draft, banners: banners.map((item, i) => i === index ? { ...item, link: e.target.value } : item) })} />
-  </Stack>)}</>;
+  if (draft.kind === "slideshow" || draft.banners) {
+    const slideshow = draft.kind === "slideshow";
+    const label = slideshow ? "اسلاید" : "بنر";
+    const savedBanners = saved?.banners ?? [];
+    // The upload route addresses persisted slots by index. New/reordered slots must be saved first.
+    const slotsMatch = !slideshow || (banners.length === savedBanners.length && banners.every((item, index) => {
+      const previous = savedBanners[index];
+      return item.desktop_id === previous.desktop_id && item.mobile_id === previous.mobile_id &&
+        item.link === previous.link && (item.alt ?? "") === (previous.alt ?? "");
+    }));
+    function move(index: number, step: number) {
+      const next = [...banners];
+      [next[index], next[index + step]] = [next[index + step], next[index]];
+      change({ ...draft, banners: next });
+    }
+    return <>
+      {slideshow && <TextField label="زمان نمایش هر اسلاید (ثانیه)" type="number" required
+        value={draft.interval_seconds || ""} slotProps={{ htmlInput: { min: 3, max: 30, step: 1 } }}
+        onChange={e => change({ ...draft, interval_seconds: Number(e.target.value) })} />}
+      {(saved?.legacy_source || (canUpload && !slotsMatch)) &&
+        <p>برای بارگذاری تصویر در جایگاه درست، تغییرات پیش‌نویس را ذخیره و دوباره ویرایش کنید.</p>}
+      {banners.map((banner, index) => <Stack key={index} component="fieldset" spacing={2}>
+        <legend>{label} {index + 1}</legend>
+        <SectionMediaField lazy={slideshow} title="تصویر دسکتاپ" id={banner.desktop_id} slot={`desktop-${index}`} upload={slotsMatch ? canUpload : undefined} />
+        <SectionMediaField lazy={slideshow} title="تصویر موبایل" id={banner.mobile_id} slot={`mobile-${index}`} upload={slotsMatch ? canUpload : undefined} />
+        <TextField label={`لینک ${label} ${index + 1}`} dir="ltr" value={banner.link}
+          helperText={slideshow ? "مسیر داخلی فروشگاه، مثل ‎/category/mobile" : undefined}
+          onChange={e => change({ ...draft, banners: banners.map((item, i) => i === index ? { ...item, link: e.target.value } : item) })} />
+        <PaletteFields title="ظاهر این آیتم" value={banner.appearance} onChange={appearance =>
+          change({ ...draft, banners: banners.map((item, i) => i === index ? { ...item, appearance } : item) })} />
+        {slideshow && <>
+          <TextField label={`توضیح جایگزین تصویر ${index + 1}`} value={banner.alt ?? ""}
+            onChange={e => change({ ...draft, banners: banners.map((item, i) => i === index ? { ...item, alt: e.target.value } : item) })} />
+          <Stack direction="row">
+            <Button aria-label={`انتقال اسلاید ${index + 1} به بالا`} disabled={index === 0} onClick={() => move(index, -1)}>بالا</Button>
+            <Button aria-label={`انتقال اسلاید ${index + 1} به پایین`} disabled={index === banners.length - 1} onClick={() => move(index, 1)}>پایین</Button>
+            <Button aria-label={`حذف اسلاید ${index + 1}`} onClick={() => change({ ...draft, banners: banners.filter((_, i) => i !== index) })}>حذف</Button>
+          </Stack>
+        </>}
+      </Stack>)}
+      {slideshow && <Button onClick={() => change({ ...draft, banners: [...banners, { desktop_id: "", mobile_id: "", link: "" }] })}>افزودن اسلاید</Button>}
+    </>;
+  }
+  if (draft.products?.mode === "special") {
+    const products = draft.products;
+    return <>
+      <TextField required label="حداکثر تعداد کالاهای تخفیف‌دار" type="number" value={products.limit || ""}
+        slotProps={{ htmlInput: { min: 1, max: 100 } }}
+        onChange={e => change({ ...draft, products: { ...products, limit: Number(e.target.value) } })} />
+      <TextField required label="لینک مشاهدهٔ همهٔ تخفیف‌ها" dir="ltr" value={products.more_url}
+        onChange={e => change({ ...draft, products: { ...products, more_url: e.target.value } })} />
+    </>;
+  }
   if (draft.products) return <ProductFields
     value={draft.products}
     onChange={products => change({ ...draft, products })}
   />;
-  return <CircleFields items={draft.circles ?? []} saved={saved?.circles} upload={canUpload}
+  return <CircleFields items={draft.circles ?? []} saved={saved?.circles} upload={canUpload} tiles={draft.kind === "category-tiles"}
     onChange={circles => change({ ...draft, circles })} />;
 }
 
 type CircleItem = NonNullable<HomeSectionConfig["circles"]>[number];
 
-function CircleFields({ items, saved, upload, onChange }: { items: CircleItem[]; saved?: CircleItem[]; upload?: UploadMedia; onChange: (items: CircleItem[]) => void }) {
+function CircleFields({ items, saved, upload, onChange, tiles }: { items: CircleItem[]; saved?: CircleItem[]; upload?: UploadMedia; onChange: (items: CircleItem[]) => void; tiles?: boolean }) {
   const canUpload = Boolean(upload) && items.length === (saved?.length ?? 0) && items.every((item, index) => {
     const previous = saved?.[index];
     return previous?.title === item.title && previous.link === item.link && previous.asset_id === item.asset_id;
@@ -202,7 +282,15 @@ function CircleFields({ items, saved, upload, onChange }: { items: CircleItem[];
       <legend>آیتم {index + 1}</legend>
       <TextField label={`عنوان آیتم ${index + 1}`} value={item.title} onChange={e => update(index, { title: e.target.value })} />
       <TextField label={`لینک آیتم ${index + 1}`} dir="ltr" value={item.link} onChange={e => update(index, { link: e.target.value })} />
+      {tiles && <TextField select label={`آیکن آیتم ${index + 1}`} value={item.icon ?? ""}
+        onChange={e => update(index, { icon: e.target.value || undefined })}>
+        {Object.entries({ "": "فقط تصویر بارگذاری‌شده", mobile:"موبایل", earbuds:"هدفون", "power-bank":"لوازم جانبی",
+          smartwatch:"ساعت هوشمند", storage:"حافظه", jewelry:"طلا و جواهر", bag:"خرید", search:"جست‌وجو" }).map(([id,label]) =>
+          <MenuItem key={id} value={id}>{label}</MenuItem>)}
+      </TextField>}
       <SectionMediaField title="تصویر یا آیکن" id={item.asset_id} slot={`circle-${index}`} upload={canUpload ? upload : undefined} />
+      {tiles && item.asset_id && <Button onClick={() => update(index, { asset_id: "" })}>حذف تصویر بارگذاری‌شده</Button>}
+      <PaletteFields title="ظاهر این آیتم" value={item.appearance} onChange={appearance => update(index, { appearance })} />
       <Stack direction="row">
         <Button aria-label={`انتقال آیتم ${index + 1} به بالا`} disabled={index === 0} onClick={() => move(index, -1)}>بالا</Button>
         <Button aria-label={`انتقال آیتم ${index + 1} به پایین`} disabled={index === items.length - 1} onClick={() => move(index, 1)}>پایین</Button>
@@ -213,12 +301,22 @@ function CircleFields({ items, saved, upload, onChange }: { items: CircleItem[];
   </>;
 }
 
-function SectionMediaField({ title, id, slot, upload }: { title: string; id: string; slot: MediaSlot; upload?: UploadMedia }) {
+function SectionMediaField({ title, id, slot, upload, lazy = false }: { title: string; id: string; slot: MediaSlot; upload?: UploadMedia; lazy?: boolean }) {
   const { authToken } = useWorkspace();
   const [preview, setPreview] = useState("");
+  const [nearViewport, setNearViewport] = useState(false);
+  const field = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!lazy || nearViewport || !id || !field.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setNearViewport(true);
+    }, { rootMargin: "160px" });
+    observer.observe(field.current);
+    return () => observer.disconnect();
+  }, [id, lazy, nearViewport]);
   useEffect(() => {
     setPreview("");
-    if (!id || !authToken) return;
+    if (!id || !authToken || (lazy && !nearViewport)) return;
     let active = true;
     let url = "";
     void api.bannerAsset(authToken, id).then(blob => {
@@ -230,8 +328,8 @@ function SectionMediaField({ title, id, slot, upload }: { title: string; id: str
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [authToken, id]);
-  return <Stack direction="row" spacing={2} alignItems="center">
+  }, [authToken, id, lazy, nearViewport]);
+  return <Stack ref={field} direction="row" spacing={2} alignItems="center">
     {preview && <img src={preview} alt={title} style={{ maxWidth: 96, maxHeight: 64, objectFit: "contain" }} />}
     <Button component="label" disabled={!upload} variant="outlined">
       {id ? `تعویض ${title}` : `بارگذاری ${title}`}
@@ -288,7 +386,13 @@ function ProductFields({ value, onChange }: { value: NonNullable<HomeSectionConf
           <span>{names.get(id) ?? id}</span>
           <Button aria-label={`انتقال ${names.get(id) ?? id} به بالا`} disabled={index === 0} onClick={() => move(index, -1)}>بالا</Button>
           <Button aria-label={`انتقال ${names.get(id) ?? id} به پایین`} disabled={index === selected.length - 1} onClick={() => move(index, 1)}>پایین</Button>
-          <Button aria-label={`حذف ${names.get(id) ?? id}`} onClick={() => onChange({ ...value, product_ids: selected.filter(item => item !== id) })}>حذف</Button>
+          <Button aria-label={`حذف ${names.get(id) ?? id}`} onClick={() => {
+            const product_styles = { ...value.product_styles };
+            delete product_styles[id];
+            onChange({ ...value, product_styles, product_ids: selected.filter(item => item !== id) });
+          }}>حذف</Button>
+          <PaletteFields title="ظاهر این کارت محصول" value={value.product_styles?.[id]} onChange={appearance =>
+            onChange({ ...value, product_styles: { ...value.product_styles, [id]: appearance } })} />
         </li>)}
       </ol>}
     </>}

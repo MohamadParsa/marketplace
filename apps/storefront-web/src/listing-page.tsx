@@ -285,8 +285,12 @@ export function ListingPage({ url }: { url: string }) {
     current.pathname === "/offers"
       ? "تخفیف‌های ویژه"
       : (data?.title ?? "فهرست کالاها");
+  const activeAttributes = (data?.filters ?? []).flatMap(filter =>
+    [...new Set(params.getAll("attr." + filter.id))].map(value => ({ filter, value })),
+  );
+  const onlyStock = params.get("in_stock") === "1";
   return (
-    <div className="launch-home" dir="rtl">
+    <div className="launch-home cherriva-listing" dir="rtl">
       <a className="lh-skip" href="#main">
         رفتن به محتوا
       </a>
@@ -350,6 +354,7 @@ export function ListingPage({ url }: { url: string }) {
           <>
             <div className="plp-title">
               <div>
+                <p className="plp-brand-line">دنیای چریوا</p>
                 <h1>{heading}</h1>
               </div>
               <span>
@@ -385,17 +390,30 @@ export function ListingPage({ url }: { url: string }) {
                 )}
                 <section className="plp-results" aria-label="فهرست محصولات">
                   <div className="plp-toolbar">
-                    {!desktop && (
-                      <button
-                        className="plp-filter-toggle"
-                        ref={filterTrigger}
-                        onClick={() => setFiltersOpen(true)}
-                        disabled={!data}
-                        aria-expanded={filtersOpen}
-                      >
-                        فیلترها
+                    <div className="plp-quick-filters" aria-label="فیلترهای سریع">
+                      {!desktop && (
+                        <button className="plp-filter-toggle" ref={filterTrigger}
+                          onClick={() => setFiltersOpen(true)} disabled={!data} aria-expanded={filtersOpen}>
+                          فیلترها
+                        </button>
+                      )}
+                      <button type="button" className="plp-quick-chip" disabled={!data} aria-pressed={onlyStock}
+                        onClick={() => change(p => onlyStock ? p.delete("in_stock") : p.set("in_stock", "1"))}>
+                        فقط موجود
                       </button>
-                    )}
+                      {activeAttributes.map(({ filter, value }) =>
+                        <button type="button" key={filter.id + ":" + value} className="plp-quick-chip is-selected"
+                          aria-label={`حذف فیلتر ${filter.name}، ${value}`}
+                          onClick={() => change(p => {
+                            const key = "attr." + filter.id;
+                            const retained = p.getAll(key).filter(item => item !== value);
+                            p.delete(key);
+                            retained.forEach(item => p.append(key, item));
+                          })}>
+                          <bdi>{value}</bdi> <span aria-hidden="true">×</span>
+                        </button>,
+                      )}
+                    </div>
                     <ChoiceGroup
                       label="مرتب‌سازی کالاها"
                       appearance="chips"

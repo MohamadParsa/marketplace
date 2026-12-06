@@ -23,6 +23,7 @@ import { installNavigation } from "./navigation";
 import "./home.css";
 import "./listing.css";
 import "./catalog-density.css";
+import "./cherriva-catalog.css";
 function App() {
   const [url, setURL] = useState(location.pathname + location.search);
   useEffect(() => {

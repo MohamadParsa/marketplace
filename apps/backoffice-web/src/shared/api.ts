@@ -38,6 +38,8 @@ export class ApiError extends Error {
     public code?: string,
   ) {
     super(
+      code === "purchase_cost_required" ? "قیمت خرید معتبر برای این پیشنهاد لازم است." :
+      code === "procurement_incomplete" ? "ابتدا قیمت خرید همهٔ پیشنهادهای فعال را تکمیل کنید." :
       code === "sales_restricted"
         ? "امکان خرید برای این مشتری موقتاً محدود است؛ تنظیم کنترل فروش را بررسی کنید."
         : code === "invalid_credentials"

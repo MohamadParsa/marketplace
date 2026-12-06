@@ -76,6 +76,7 @@ import { ManagementPage } from "../features/management/management-page";
 import { OperationsPage } from "../features/operations/operations-page";
 import { SupportTicketsPage } from "../features/operations/support-tickets-page";
 import { OperationReportsPage } from "../features/operations/operation-reports-page";
+import { MissingProcurementReport } from "../features/operations/procurement";
 import { OrderWorkspaceList, OrderWorkspaceDetail } from "../features/operations/order-workspace";
 import { ShipmentWorkspace, ShipmentWorkspaceDetail } from "../features/operations/shipment-workspace";
 import { FinancePage } from "../features/finance/finance-page";
@@ -176,6 +177,7 @@ const menu = [
         label: "محصولات و محتوا",
         icon: <Inventory2Outlined />,
       },
+      { path: "/procurement-missing", label: "پیشنهادهای فاقد قیمت خرید", icon: <AssessmentOutlined /> },
       { path: "/product-reviews", label: "نظرات محصولات", icon: <RateReviewOutlined />, roles: ["super-admin"] },
       { path: "/product-questions", label: "پرسش و پاسخ محصولات", icon: <RateReviewOutlined />, roles: ["super-admin"] },
     ],
@@ -315,6 +317,7 @@ function Workspace({
     !roles ||
     roles.includes(role) ||
     (roles.includes("finance") && financeVisible);
+  const canReportProcurement = ["super-admin","operations","finance"].includes(role) || permissions.includes("procurement.report");
   const visibleMenu = menu
     .map((group) => ({
       ...group,
@@ -322,6 +325,7 @@ function Workspace({
         session.user.Surface === "seller"
           ? ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores"].includes(i.path)
           : i.path === "/my-stores" ? false
+          : i.path === "/procurement-missing" ? canReportProcurement
           : i.path === "/support-tickets" ? canTickets
           : i.path === "/wallet-operations" ? role === "super-admin" || role === "finance" || permissions.some(p=>["commerce.deposits.read","commerce.refunds.resolve"].includes(p))
           : i.path === "/users"
@@ -625,6 +629,7 @@ function Workspace({
                   ),
                 )}
                 <Route path="/products/:id" element={<ProductDetailsPage />} />
+                <Route path="/procurement-missing" element={session.user.Surface === "backoffice" && canReportProcurement ? <MissingProcurementReport/> : <Navigate to="/" replace/>} />
                 <Route path="/home-settings" element={<Navigate to="/home-section-layout" replace />} />
                 <Route path="/banners" element={<Navigate to="/home-sections" replace />} />
                 <Route path="/home-sections" element={session.user.Surface === "backoffice" ? <HomeSectionsPage /> : <Navigate to="/products" replace />} />

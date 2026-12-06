@@ -200,10 +200,30 @@
   background: #eff8f3;
   color: #2f6949;
 }
-.buy-auth {
-  max-width: 480px;
-  margin: 30px auto 60px;
+.sf-login-page {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+  padding: 28px 14px;
+  background: radial-gradient(ellipse at 50% 12%, #f8e5ee, #fff9fb 65%);
 }
+.sf-login-shell { min-inline-size: 0; inline-size: min(100%, 410px); }
+.sf-login-brand { display: block; width: fit-content; margin: 0 auto 15px; }
+.sf-login-brand img { display: block; object-fit: contain; }
+.sf-login-page :is(.buy-auth, .identity-temporary) {
+  margin: 0;
+  padding: clamp(17px, 5vw, 27px);
+  background: #fffcfd;
+  border: 1px solid #edd5e0;
+  border-top: 4px solid #9a2c56;
+  border-radius: 17px;
+  box-shadow: 0 12px 32px #7216380d;
+}
+.sf-login-page .buy-auth > h1 { margin: 0 0 5px; font-size: 21px; color: #692342; }
+.sf-login-page .buy-auth > p { margin: 0 0 13px; font-size: 13px; color: #715762; }
+.sf-login-page .buy-tabs { margin: 12px 0; background: #f6e8ef; }
+.sf-login-page .buy-tabs button { font-size: 12px; min-height: 42px; padding: 5px 8px; }
+.sf-login-page .buy-recovery-link { margin-top: 5px; }
 .buy-auth > .buy-primary,
 .buy-auth form > .buy-primary {
   width: 100%;
@@ -1098,12 +1118,17 @@
 .buy-select-card-details small { font-size:12px; }
 .buy-method-price { display:flex; gap:6px 12px; flex-wrap:wrap; align-items:baseline; }
 .buy-method-price strong { color:#32202a; font-size:.9375rem; }
-.buy-digipay-method { margin:0; min-width:0; }
+.buy-digipay-method { margin:0; min-width:0; border:1px solid #e8cdd9; border-radius:14px; background:#fff; }
+.buy-digipay-method[data-expanded="true"] { background:#fbebf3; }
+.buy-digipay-method[data-selected="true"] { border-color:#a63563; }
+.buy-digipay-method > .buy-choice-trigger { border:0; border-radius:13px; background:transparent; }
+.buy-digipay-method[data-expanded="true"] > .buy-choice-trigger { border-radius:13px 13px 0 0; }
+.buy-digipay-method > .buy-choice-trigger:focus-visible { outline-offset:-4px; }
 .buy-choice-trigger-tools { display:inline-flex; align-items:center; gap:7px; color:#703f57; }
 .buy-choice-trigger[aria-expanded="true"] .buy-choice-chevron { transform:rotate(180deg); }
 .buy-digipay-brand { display:inline-flex; align-items:center; gap:8px; }
 .buy-digipay-brand img { flex:none; object-fit:contain; height:35px; }
-.buy-digipay-plans { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,188px),1fr)); gap:8px; padding:9px 10px 0; }
+.buy-digipay-plans { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,188px),1fr)); gap:8px; padding:12px; border-top:1px solid #e9cbd9; }
 .buy-digipay-plans[hidden] { display:none; }
 .buy-digipay-plans .buy-select-card { padding:9px 10px; }
 

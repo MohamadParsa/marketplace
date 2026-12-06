@@ -1,5 +1,5 @@
 import "./attribute-filter.css";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { attributeLabel } from "./display-numbers";
 export type AttributeFilterDefinition = {
   id: string;
@@ -19,6 +19,7 @@ export function AttributeFilter({
 }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
+  const options = useRef<HTMLDivElement>(null);
   const choices = expanded ? f.options : f.options.slice(0, 5);
   const choose = (value: string, checked: boolean) =>
     change([
@@ -27,7 +28,7 @@ export function AttributeFilter({
     ]);
   return (
     <fieldset className="plp-attribute" data-filter-id={f.id}>
-      <legend>
+      <legend id={id + "-label"}>
         {f.name}
         {f.unit ? " (" + f.unit + ")" : ""}
       </legend>
@@ -51,7 +52,8 @@ export function AttributeFilter({
       {!f.options.length ? (
         <p>گزینه‌ای ثبت نشده است.</p>
       ) : (
-        <div id={id} className="plp-attribute-options">
+        <div id={id} ref={options} className="plp-attribute-options" data-expanded={expanded}
+          role="group" aria-labelledby={id + "-label"} tabIndex={expanded ? 0 : undefined}>
           {choices.map((value) => (
             <label key={value}>
               <input
@@ -71,7 +73,10 @@ export function AttributeFilter({
           className="plp-filter-more"
           aria-expanded={expanded}
           aria-controls={id}
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => {
+            if (expanded && options.current) options.current.scrollTop = 0;
+            setExpanded(!expanded);
+          }}
         >
           {expanded
             ? "موارد کمتر"

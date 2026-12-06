@@ -116,11 +116,11 @@ func TestSalesMarkupCouponWalletAndImmutableAcceptedPrice(t *testing.T) {
 	input := backoffice.QuoteInput{ContractVersion: 2, CartVersion: cart.Version, AddressID: address.ID, Shipping: map[string]string{"store1": "post"}, PaymentMethodID: "local", CouponCode: "SALE10", WalletToman: "0"}
 	raw, e = h.s.CreateQuote(ctx, h.buyer, input, h.key())
 	q := decodeCommerce[backoffice.QuoteView](t, raw, e)
-	if q.TotalToman != "936" || q.MarkupToman != "40" || q.DiscountToman != "104" || q.CashSubtotalToman != "1000" || q.DirectDiscountToman != "200" {
+	if q.TotalToman != "936" || q.MarkupToman != "40" || q.DiscountToman != "104" || q.CashSubtotalToman != "1000" || q.DirectDiscountToman != "200" || q.SalesDirectDiscountToman != "208" || q.Lines[0].UnitPriceToman != "1040" {
 		t.Fatalf("pricing %#v", q)
 	}
 	preview, e := h.s.PreviewCheckout(ctx, h.buyer, input)
-	if e != nil || preview.Quote.TotalToman != "936" {
+	if e != nil || preview.Quote.TotalToman != "936" || preview.Quote.SalesDirectDiscountToman != q.SalesDirectDiscountToman {
 		t.Fatal("preview", e)
 	}
 	// A policy change between quote and consent must be rejected.

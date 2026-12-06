@@ -467,16 +467,18 @@ func publicOffers(w Workspace, p catalog.Product) []PublicOffer {
 }
 
 type HomeCard struct {
-	RegularPrice    int64  `json:"regular_price,omitempty"`
-	DiscountPercent int    `json:"discount_percent,omitempty"`
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	CategoryName    string `json:"category_name"`
-	URL             string `json:"url"`
-	ImageURL        string `json:"image_url"`
-	Price           int64  `json:"price"`
-	OfferID         string `json:"offer_id"`
-	VariantID       string `json:"variant_id"`
+	Appearance      *HomePalette          `json:"appearance,omitempty"`
+	RegularPrice    int64                 `json:"regular_price,omitempty"`
+	DiscountPercent int                   `json:"discount_percent,omitempty"`
+	ID              string                `json:"id"`
+	Name            string                `json:"name"`
+	CategoryName    string                `json:"category_name"`
+	URL             string                `json:"url"`
+	ImageURL        string                `json:"image_url"`
+	Price           int64                 `json:"price"`
+	OfferID         string                `json:"offer_id"`
+	VariantID       string                `json:"variant_id"`
+	Features        []catalog.CardFeature `json:"features"`
 }
 type HomeSection struct {
 	Key         string     `json:"key"`
@@ -518,7 +520,9 @@ func buildManagedProductRail(w Workspace, id string, config HomeSectionConfig) H
 			continue
 		}
 		if offers := publicOffers(w, p); len(offers) != 0 {
-			rail.Products = append(rail.Products, makeHomeCard(p, *cat, offers[0]))
+			card := makeHomeCard(w, p, *cat, offers[0])
+			card.Appearance = source.ProductStyles[p.ID]
+			rail.Products = append(rail.Products, card)
 		}
 	}
 	return rail
@@ -541,17 +545,21 @@ type HomePage struct {
 }
 
 type ManagedHomeSection struct {
-	ID           string             `json:"id"`
-	Kind         HomeSectionKind    `json:"kind"`
-	Title        string             `json:"title"`
-	Description  string             `json:"description"`
-	Banners      []PublicHomeBanner `json:"banners,omitempty"`
-	Circles      []PublicHomeCircle `json:"circles,omitempty"`
-	Rail         *HomeSection       `json:"rail,omitempty"`
-	LegacySource string             `json:"legacy_source,omitempty"`
+	ID              string             `json:"id"`
+	Kind            HomeSectionKind    `json:"kind"`
+	Title           string             `json:"title"`
+	Description     string             `json:"description"`
+	Banners         []PublicHomeBanner `json:"banners,omitempty"`
+	IntervalSeconds int                `json:"interval_seconds,omitempty"`
+	Circles         []PublicHomeCircle `json:"circles,omitempty"`
+	Rail            *HomeSection       `json:"rail,omitempty"`
+	LegacySource    string             `json:"legacy_source,omitempty"`
+	Appearance      *HomePalette       `json:"appearance,omitempty"`
+	ItemAppearance  *HomePalette       `json:"item_appearance,omitempty"`
+	HideHeading     bool               `json:"hide_heading,omitempty"`
 }
 
-func buildManagedHome(w Workspace) *[]ManagedHomeSection {
+func buildManagedHome(w Workspace, specials []HomeCard) *[]ManagedHomeSection {
 	if w.HomeSections == nil || w.HomeSections.LayoutVersion == 0 {
 		return nil
 	}
@@ -562,7 +570,8 @@ func buildManagedHome(w Workspace) *[]ManagedHomeSection {
 			continue
 		}
 		config := *row.Published
-		item := ManagedHomeSection{ID: id, Kind: config.Kind, Title: config.Title, Description: config.Description, LegacySource: config.LegacySource}
+		item := ManagedHomeSection{ID: id, Kind: config.Kind, Title: config.Title, Description: config.Description, LegacySource: config.LegacySource,
+			Appearance: config.Appearance, ItemAppearance: config.ItemAppearance, HideHeading: config.HideHeading}
 		if config.LegacySource != "" {
 			out = append(out, item)
 			continue
@@ -571,8 +580,17 @@ func buildManagedHome(w Workspace) *[]ManagedHomeSection {
 		case HomeProducts:
 			rail := buildManagedProductRail(w, id, config)
 			item.Rail = &rail
-		case HomeCircles:
+		case HomeSpecialOffers:
+			if config.Products == nil {
+				continue
+			}
+			item.Rail = &HomeSection{Key: id, Title: config.Title, Description: config.Description,
+				URL: config.Products.MoreURL, Products: specials[:min(config.Products.Limit, len(specials))]}
+		case HomeCircles, HomeCategoryTiles:
 			item.Circles = publicHomeCircles(config.Circles)
+		case HomeSlideshow:
+			item.Banners = publicHomeBanners(config.Banners)
+			item.IntervalSeconds = config.IntervalSeconds
 		default:
 			item.Banners = publicHomeBanners(config.Banners)
 		}
@@ -584,6 +602,16 @@ func buildManagedHome(w Workspace) *[]ManagedHomeSection {
 func BuildHome(w Workspace) HomePage {
 	w = indexedCatalog(w)
 	result := HomePage{Rails: []HomeSection{}, Categories: []HomeCategory{}, SpecialOffers: []HomeCard{}, SpecialOffersURL: "/offers"}
+	specialLimit := 10
+	if w.HomeSections != nil {
+		for _, id := range w.HomeSections.Order {
+			if row := findHomeSection(&w, id); row != nil && row.Published != nil &&
+				row.Published.Kind == HomeSpecialOffers && row.Published.Products != nil {
+				specialLimit = max(specialLimit, min(100, row.Published.Products.Limit))
+			}
+		}
+	}
+	specials := make([]HomeCard, 0, specialLimit)
 	h := w.HomeSettings
 	if len(h.Rails) != 4 {
 		h = DefaultHomeSettings()
@@ -608,9 +636,8 @@ func BuildHome(w Workspace) HomePage {
 		}
 		counts[root.ID]++
 		images[root.ID] = "/catalog/icons/" + p.ImageID
-		card := makeHomeCard(p, *cat, offers[0])
-		if card.RegularPrice > card.Price && len(result.SpecialOffers) < 10 {
-			result.SpecialOffers = append(result.SpecialOffers, card)
+		if offers[0].RegularPrice > offers[0].Price && len(specials) < specialLimit {
+			specials = append(specials, makeHomeCard(w, p, *cat, offers[0]))
 		}
 	}
 	for _, cat := range w.Categories {
@@ -675,12 +702,13 @@ func BuildHome(w Workspace) HomePage {
 					continue
 				}
 				best := offers[0]
-				section.Products = append(section.Products, makeHomeCard(p, *cat, best))
+				section.Products = append(section.Products, makeHomeCard(w, p, *cat, best))
 			}
 		}
 		result.Rails = append(result.Rails, section)
 	}
-	result.Managed = buildManagedHome(w)
+	result.SpecialOffers = specials[:min(10, len(specials))]
+	result.Managed = buildManagedHome(w, specials)
 	return result
 }
 func (s *Service) PublicHome(ctx context.Context) (HomePage, error) {
@@ -712,8 +740,14 @@ func (s *Service) InvalidateHomeCache(ctx context.Context, actor identity.User, 
 	return repo.ReviseHomeCache(ctx, actor, key, s.clock.Now())
 }
 
-func makeHomeCard(p catalog.Product, c catalog.Category, o PublicOffer) HomeCard {
+func makeHomeCard(w Workspace, p catalog.Product, c catalog.Category, o PublicOffer) HomeCard {
 	card := HomeCard{ID: p.ID, Name: p.Name, CategoryName: c.Name, URL: ProductURL(p), ImageURL: "/catalog/icons/" + p.ImageID, Price: o.Price, OfferID: o.ID, VariantID: o.VariantID}
+	for _, v := range productVariants(w, p) {
+		if v.ID == o.VariantID {
+			card.Features = listingFeatures(w, p, v)
+			break
+		}
+	}
 	if o.RegularPrice > o.Price {
 		card.RegularPrice = o.RegularPrice
 		card.DiscountPercent = int((o.RegularPrice - o.Price) * 100 / o.RegularPrice)

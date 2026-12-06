@@ -3,6 +3,7 @@ package backoffice_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
@@ -110,6 +111,94 @@ func TestHomeSectionBannerSlotsAndPrivateDraftMedia(t *testing.T) {
 	}
 	if _, err := service.ReadBannerMedia(ctx, nil, desktop.AssetID); !errors.Is(err, backoffice.ErrNotFound) {
 		t.Fatalf("removed image remained public after replacement: %v", err)
+	}
+}
+
+func TestHomeSlideshowPublication(t *testing.T) {
+	service, _ := testService()
+	ctx := context.Background()
+	editor := actor(identity.RoleOperations)
+	config := backoffice.HomeSectionConfig{Kind: backoffice.HomeSlideshow, Title: "دسته‌ها", Description: "اسلایدهای دسته‌بندی", IntervalSeconds: 2}
+	save := backoffice.Command{Action: "home-section.save", HomeSection: &config, IdempotencyKey: "create-show"}
+	if err := service.Execute(ctx, editor, save); !errors.Is(err, backoffice.ErrInvalid) {
+		t.Fatalf("invalid interval: %v", err)
+	}
+	config.IntervalSeconds = 6
+	config.Banners = []backoffice.HomeBannerItem{{Link: "//other.example"}}
+	if err := service.Execute(ctx, editor, save); !errors.Is(err, backoffice.ErrInvalid) {
+		t.Fatalf("invalid destination: %v", err)
+	}
+	config.Banners = nil
+	if err := service.Execute(ctx, editor, save); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := service.ReadHomeSections(ctx, editor)
+	row := list.Items[0]
+	publish := backoffice.Command{Action: "home-section.publish", Target: row.ID, Version: row.Version, Value: "publish", IdempotencyKey: "publish-show"}
+	if err := service.Execute(ctx, editor, publish); !errors.Is(err, backoffice.ErrInvalid) {
+		t.Fatalf("published an empty slideshow: %v", err)
+	}
+	for range 5 {
+		config.Banners = append(config.Banners, backoffice.HomeBannerItem{Link: " /category/mobile ", Alt: " گوشی موبایل "})
+	}
+	save.Target, save.Version, save.IdempotencyKey = row.ID, row.Version, "edit-show"
+	if err := service.Execute(ctx, editor, save); err != nil {
+		t.Fatal(err)
+	}
+	row.Version++
+	img := bannerPNG(t, 24, 16)
+	for i := range config.Banners {
+		for _, device := range []string{"desktop", "mobile"} {
+			slot := fmt.Sprintf("%s-%d", device, i)
+			result, err := service.SetHomeSectionMedia(ctx, editor, row.ID, slot, row.Version, "show-"+slot, img)
+			if err != nil {
+				t.Fatal(err)
+			}
+			row.Version = result.Version
+		}
+	}
+	publish.Version = row.Version
+	if err := service.Execute(ctx, editor, publish); err != nil {
+		t.Fatal(err)
+	}
+	order := []string{row.ID}
+	if err := service.Execute(ctx, editor, backoffice.Command{Action: "home-section.layout", HomeOrder: &order, IdempotencyKey: "layout-show"}); err != nil {
+		t.Fatal(err)
+	}
+	home, err := service.PublicHome(ctx)
+	if err != nil || home.Managed == nil || len(*home.Managed) != 1 {
+		t.Fatalf("missing public slideshow: %+v, %v", home.Managed, err)
+	}
+	slideshow := (*home.Managed)[0]
+	if slideshow.Kind != backoffice.HomeSlideshow || slideshow.IntervalSeconds != 6 || len(slideshow.Banners) != 5 {
+		t.Fatalf("incorrect slideshow payload: %+v", slideshow)
+	}
+	last := slideshow.Banners[4]
+	if last.Link != "/category/mobile" || last.Alt != "گوشی موبایل" || last.DesktopURL == "" || last.MobileURL == "" {
+		t.Fatalf("incorrect last slide: %+v", last)
+	}
+}
+
+func TestHomeCategoryTilesUseSafeAppearanceAndPublishBuiltInIcon(t *testing.T) {
+	service, _ := testService()
+	ctx := context.Background()
+	editor := actor(identity.RoleOperations)
+	config := backoffice.HomeSectionConfig{Kind: backoffice.HomeCategoryTiles, Title: "دسته‌ها", Description: "شرح",
+		Appearance: &backoffice.HomePalette{Background: "url(/not-a-color)"},
+		Circles:    []backoffice.HomeCircleItem{{Title: "گوشی", Icon: "mobile", Link: "/category/mobile"}}}
+	save := backoffice.Command{Action: "home-section.save", HomeSection: &config, IdempotencyKey: "create-rectangular"}
+	if err := service.Execute(ctx, editor, save); !errors.Is(err, backoffice.ErrInvalid) {
+		t.Fatalf("non-color CSS was accepted: %v", err)
+	}
+	config.Appearance.Background = "#F5E1EB"
+	if err := service.Execute(ctx, editor, save); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := service.ReadHomeSections(ctx, editor)
+	row := list.Items[0]
+	if err := service.Execute(ctx, editor, backoffice.Command{Action: "home-section.publish", Target: row.ID, Version: row.Version,
+		Value: "publish", IdempotencyKey: "publish-rectangular"}); err != nil {
+		t.Fatalf("built-in icon should not require uploaded media: %v", err)
 	}
 }
 

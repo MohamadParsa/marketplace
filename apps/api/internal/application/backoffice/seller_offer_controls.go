@@ -28,6 +28,7 @@ type OfferEvaluation struct {
 }
 
 type OfferRevision struct {
+	PurchaseCost         *int64           `json:"purchase_cost_rial,omitempty"`
 	Stale                bool             `json:"stale,omitempty"`
 	ID                   string           `json:"id"`
 	OfferID              string           `json:"offer_id"`
@@ -215,6 +216,9 @@ func applyOfferControl(w *Workspace, a identity.User, c Command, now time.Time, 
 				if c.Value != e.Fingerprint {
 					return ErrConflict
 				}
+				if w.Procurement == nil || w.Procurement.Pending[r.ID] <= 0 {
+					return ErrPurchaseCostRequired
+				}
 				// Reuse mutation validation at approval; revoked store eligibility cannot be bypassed.
 				check := *w
 				check.Offers = slices.Clone(w.Offers)
@@ -249,6 +253,11 @@ func visibleOfferRevisions(w Workspace, a identity.User, productID string) []Off
 			}
 		} else if a.Role != identity.RoleSuperAdmin {
 			continue
+		}
+		if w.Procurement != nil && (a.Surface == identity.SurfaceBackoffice || canStore(w, a, r.StoreID, "price")) {
+			if n := w.Procurement.Pending[r.ID]; n > 0 {
+				r.PurchaseCost = &n
+			}
 		}
 		r.CurrentEvaluation = nil
 		if r.State == "pending" {

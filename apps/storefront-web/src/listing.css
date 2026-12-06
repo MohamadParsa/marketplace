@@ -446,10 +446,6 @@
   justify-content: center;
   margin: 20px 0 0;
 }
-.plp-filter-sheet .plp-attribute {
-  max-height: 250px;
-  overflow: auto;
-}
 .plp-results [aria-busy="true"] {
   opacity: 0.65;
 }

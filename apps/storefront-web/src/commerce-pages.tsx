@@ -7,6 +7,7 @@ import { tehranCapacityDate, persianCapacityDate, persianDigits } from "../../..
 import { CustomerOrderHistory, CustomerShipments } from "./order-shipments";
 import { CustomerPurchaseProgress, CustomerOrderFinance } from "./customer-order-details";
 import { OrderItems } from "./order-items";
+import { CheckoutSummary, checkoutReviewKey } from "./checkout-summary";
 import { WalletTransactions } from "./wallet-transactions";
 import { ShippingChoiceCards } from "./shipping-choice-cards";
 import { deliveryPromise, shippingCharge } from "../../../packages/commerce-client/shipping-presentation";
@@ -114,10 +115,12 @@ export function CommerceShell({
   title,
   children,
   checkPurchaseAccess = false,
+  checkoutStyle = false,
 }: {
   title: string;
   children: ReactNode;
   checkPurchaseAccess?: boolean;
+  checkoutStyle?: boolean;
 }) {
   const { token } = useCommerce();
   const purchaseAccess = usePurchaseAccessStatus(checkPurchaseAccess, token);
@@ -133,7 +136,7 @@ export function CommerceShell({
     meta.content = "noindex,nofollow";
   }, [title]);
   return (
-    <div className="launch-home">
+    <div className={`launch-home${checkoutStyle ? " cherriva-checkout" : ""}`}>
       <SiteHeader />
       <main className="lh-wrap buy-page">
         <nav className="buy-breadcrumb" aria-label="مسیر صفحه">
@@ -190,6 +193,27 @@ function safeReturn() {
     ? u
     : "/account";
 }
+function LoginShell({ title, children }: { title: string; children: ReactNode }) {
+  useEffect(() => {
+    document.title = title + " | Cherriva";
+    let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (!robots) {
+      robots = document.createElement("meta");
+      robots.name = "robots";
+      document.head.append(robots);
+    }
+    robots.content = "noindex,nofollow";
+    scrollTo(0, 0);
+  }, [title]);
+  return <main className="launch-home buy-page sf-login-page" dir="rtl">
+    <div className="sf-login-shell">
+      <a className="sf-login-brand" href="/" aria-label="بازگشت به فروشگاه چریوا">
+        <img src="/brand/cherriva-wordmark.svg" alt="چریوا" width="146" height="42" />
+      </a>
+      {children}
+    </div>
+  </main>;
+}
 export function LoginPage() {
   const [restricted,setRestricted]=useState<{token:string;user?:{PasswordChangeRequired?:boolean}}|null>(null);
   const returnTo = useRef(safeReturn()).current;
@@ -222,9 +246,9 @@ export function LoginPage() {
       setRequest(d);
       setResend(Date.now() + 60000);
     }, "otp:" + identifier);
-  if(restricted)return <CommerceShell title="تعیین رمز شخصی"><TemporaryPassword<{token:string}> token={restricted.token} surface="storefront" base={apiBase} onCancel={()=>setRestricted(null)} onComplete={r=>login(r.token).then(()=>navigate(returnTo))}/></CommerceShell>;
+  if(restricted)return <LoginShell title="تعیین رمز شخصی"><TemporaryPassword<{token:string}> token={restricted.token} surface="storefront" base={apiBase} onCancel={()=>setRestricted(null)} onComplete={r=>login(r.token).then(()=>navigate(returnTo))}/></LoginShell>;
   if (recover) return (
-    <CommerceShell title="ورود به چریوا">
+    <LoginShell title="ورود به چریوا">
       <div className="buy-panel buy-auth">
         <PasswordRecovery
           identifier={identifier}
@@ -234,14 +258,13 @@ export function LoginPage() {
           onDone={(phone) => { setIdentifier(phone); setMode("password"); setRecover(false); }}
         />
       </div>
-    </CommerceShell>
+    </LoginShell>
   );
   return (
-    <CommerceShell title="ورود به چریوا">
+    <LoginShell title="ورود به چریوا">
       <BusyRegion busy={action.busy}>
         <section className="buy-panel buy-auth">
-          <img src="/brand/cherriva-wordmark.svg" alt="Cherriva" width="174" />
-          <h2>خوش آمدید</h2>
+          <h1>ورود به چریوا</h1>
           <p>شماره موبایل یا ایمیل حساب خود را وارد کنید.</p>
           <Input
             name="identifier"
@@ -259,6 +282,7 @@ export function LoginPage() {
           {!email && (
             <div className="buy-tabs">
               <button
+                type="button" aria-pressed={mode === "password"}
                 className={mode === "password" ? "selected" : ""}
                 onClick={() => {
                   setMode("password");
@@ -268,6 +292,7 @@ export function LoginPage() {
                 ورود با رمز
               </button>
               <button
+                type="button" aria-pressed={mode === "otp"}
                 className={mode === "otp" ? "selected" : ""}
                 onClick={() => setMode("otp")}
               >
@@ -369,7 +394,7 @@ export function LoginPage() {
           <Feedback action={action} />
         </section>
       </BusyRegion>
-    </CommerceShell>
+    </LoginShell>
   );
 }
 export function RequireLogin({ children, showCartNote = true }: { children: ReactNode; showCartNote?: boolean }) {
@@ -583,7 +608,7 @@ export function CartPage() {
                     {item.price_changed && (
                       <p className="buy-alert">
                         قیمت از {money(item.previous_price_toman)} به‌روز شده؛
-                        مبلغ نهایی را در پرداخت تأیید کنید.
+                        مبلغ قابل پرداخت را در مرحلهٔ پرداخت تأیید کنید.
                       </p>
                     )}
                     {!item.available && (
@@ -875,7 +900,7 @@ export function AddressBook({
 export function CheckoutPage() {
   const { token } = useCommerce();
   return (
-    <CommerceShell title="تکمیل خرید" checkPurchaseAccess>
+    <CommerceShell title="تکمیل خرید" checkPurchaseAccess checkoutStyle>
       <RequireLogin>{token && <CheckoutForm />}</RequireLogin>
     </CommerceShell>
   );
@@ -896,7 +921,6 @@ function CheckoutForm() {
     [method, setMethod] = useState(""),
     [digipayOpen, setDigipayOpen] = useState(false),
     [quote, setQuote] = useState<Quote | null>(null),
-    [consent, setConsent] = useState(false),
     [step, setStep] = useState<1 | 2>(1),
     [couponDraft, setCouponDraft] = useState(""),
     [couponCode, setCouponCode] = useState(""),
@@ -910,6 +934,7 @@ function CheckoutForm() {
   >({});
   const adjustmentSequence = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  const purchaseAttempt = useRef<{quoteId: string; key: string} | null>(null);
   const purchaseID = new URLSearchParams(location.search).get("purchase") ?? "";
   const [oldPurchase, setOldPurchase] = useState<Purchase | null>(null);
   useEffect(() => {
@@ -936,7 +961,7 @@ function CheckoutForm() {
   useEffect(() => {
     if (purchaseID || !prepare || !cart || sameCart(prepare.cart, cart)) return;
     setPrepare(old => old ? { ...old, cart } : old);
-    setPreview(null); setQuote(null); setConsent(false); setStep(1);
+    setPreview(null); setQuote(null); setStep(1);
     setShippingChoices(null);
     setConsistencyNotice("سبد خرید تغییر کرد؛ اقلام تازه را بررسی و روش ارسال را دوباره تأیید کنید. اطلاعات واردشده حفظ شده است.");
   }, [cart, prepare, purchaseID]);
@@ -947,7 +972,6 @@ function CheckoutForm() {
     setPreview(null);
     setMethod("");
     setQuote(null);
-    setConsent(false);
     setStep(1);
     setCouponDraft("");
     setCouponCode("");
@@ -981,7 +1005,7 @@ function CheckoutForm() {
   });
   const shippingFailure = (error:unknown) => {
     if (error instanceof CommerceError && error.code === "checkout_changed") {
-      setPreview(null); setQuote(null); setConsent(false); setStep(1); setShippingChoices(null);
+      setPreview(null); setQuote(null); setStep(1); setShippingChoices(null);
       void refreshCart().catch(() => {}); setShippingReload(n=>n+1);
       throw error;
     }
@@ -1011,10 +1035,6 @@ function CheckoutForm() {
     payment_method_id: method,
     ...(purchaseID ? { purchase_id: oldPurchase?.id ?? purchaseID } : {}),
   };
-  const resetConsent = () => {
-    setQuote(null);
-    setConsent(false);
-  };
   const selectPayment = (id: string, digipay = false) => {
     if (method === id) return;
     void action.run(async () => {
@@ -1024,7 +1044,6 @@ function CheckoutForm() {
       setMethod(id);
       setDigipayOpen(digipay);
       setQuote(null);
-      setConsent(false);
     }, "select-payment:" + id);
   };
 
@@ -1055,7 +1074,7 @@ function CheckoutForm() {
       return;
     }
     void action.run(async () => {
-      resetConsent();
+      setQuote(null);
       setAdjustmentFeedback((old) => ({ ...old, [scope]: undefined }));
       const code =
         scope === "coupon" ? (removing ? "" : couponDraft.trim()) : couponCode;
@@ -1093,6 +1112,47 @@ function CheckoutForm() {
       }
     });
   };
+  const shownQuote = quoteReady && quote ? quote : preview?.quote;
+  const placeOrder = () => {
+    if (!shownQuote || !cartReady || !previewReady || purchaseAccess?.allowed === false ||
+      (!method && shownQuote.funding_toman !== "0")) return;
+    void action.run(async () => {
+      const frozen = quoteReady && quote ? checkedQuote(quote) : await call<Quote>(
+        "/storefront/checkout/quotes", token, input, undefined, operationKey(),
+      ).then(checkedQuote).catch(shippingFailure);
+      setQuote(frozen);
+      // Acknowledge changed terms in this summary before any purchase or gateway request.
+      if (checkoutReviewKey(frozen) !== checkoutReviewKey(shownQuote)) {
+        action.setNotice("قیمت یا جزئیات سفارش به‌روز شد. خلاصهٔ خرید را دوباره بررسی و سپس ثبت کنید.");
+        return;
+      }
+      if (purchaseAttempt.current?.quoteId !== frozen.id) {
+        purchaseAttempt.current = {quoteId:frozen.id,key:operationKey()};
+      }
+      const key = purchaseAttempt.current.key;
+      const result = await call<Purchase>("/storefront/checkout/purchases",token,{
+        quote_id:frozen.id,accepted_total_toman:frozen.total_toman,terms_digest:frozen.terms_digest,
+      },undefined,key).catch((error:unknown) => {
+        if (error instanceof CommerceError && [400,409].includes(error.status)) setQuote(null);
+        return shippingFailure(error);
+      });
+      if (result.gateway_payment && result.status === "awaiting-confirmation") {
+        try {
+          const payment = await startGatewayPayment(token,result.id,result.gateway_attempt_id ?? "",key);
+          if (payment.redirect_url) return;
+          void refreshCart().catch(() => {});
+          navigate("/account/orders/" + result.number + (payment.payment_status === "paid" ? "" : payment.payment_status === "pending" && !payment.error_message ? "?payment=pending" : "?payment=verification-error"));
+        } catch (failure) {
+          void refreshCart().catch(() => {});
+          const outcome = failure instanceof CommerceError && failure.code === "gateway_callback_not_configured" ? "callback-origin" : "verification-error";
+          navigate("/account/orders/" + result.number + "?payment=" + outcome);
+        }
+        return;
+      }
+      await refreshCart();
+      navigate("/account/orders/" + result.number);
+    }, "place-order");
+  };
   return (
     <BusyRegion busy={action.busy}>
       <>
@@ -1100,42 +1160,31 @@ function CheckoutForm() {
         {consistencyNotice && <p className="buy-note" role="status">{consistencyNotice}</p>}
         <nav aria-label="مراحل تکمیل خرید">
           <ol className="buy-steps">
-            <li
-              className={step === 1 ? "active" : "complete"}
-              aria-current={step === 1 ? "step" : undefined}
-            >
-              <button
-                type="button"
-                disabled={action.busy || step === 1}
-                onClick={change}
-              >
-                <span className="buy-step-number">
-                  {step === 2 ? "✓" : "۱"}
-                </span>
-                <span>
-                  آدرس و ارسال
-                  <small>
-                    {step === 2 ? "تأیید شد" : "انتخاب مقصد و تحویل"}
-                  </small>
-                </span>
-              </button>
-            </li>
-            <li
-              className={step === 2 ? "active" : ""}
-              aria-current={step === 2 ? "step" : undefined}
-            >
-              <span className="buy-step-number">۲</span>
-              <span>
-                پرداخت و ثبت سفارش
-                <small>{step === 2 ? "مرحله جاری" : "پس از تأیید ارسال"}</small>
-              </span>
-            </li>
+            {([
+              [1, "۱", "آدرس و ارسال", change],
+              [2, "۲", "پرداخت و ثبت سفارش", undefined],
+            ] as const).map(([number, digit, label, goBack]) => {
+              const complete = number < step;
+              const active = number === step;
+              const content = <>
+                <span className="buy-step-number" aria-hidden="true">{complete ? "✓" : digit}</span>
+                <span>{label}</span>
+              </>;
+              return (
+                <li key={number} className={active ? "active" : complete ? "complete" : undefined}
+                  aria-current={active ? "step" : undefined}>
+                  {complete && goBack
+                    ? <button type="button" disabled={action.busy} onClick={goBack}>{content}</button>
+                    : content}
+                </li>
+              );
+            })}
           </ol>
         </nav>
         <h2 ref={heading} tabIndex={-1} className="buy-step-title">
-          {step === 1 ? "آدرس و روش ارسال" : "روش پرداخت و تأیید سفارش"}
+          {step === 1 ? "آدرس و روش ارسال" : "پرداخت و ثبت سفارش"}
         </h2>
-        <Feedback action={action} />
+        <Feedback action={{...action,notice:step === 2 ? "" : action.notice}} />
         {!prepare ? (
           <LoadingPlaceholder label="دریافت شرایط خرید" />
         ) : (
@@ -1196,7 +1245,6 @@ function CheckoutForm() {
                           setPreview(result);
                           setMethod("");
                           setQuote(null);
-                          setConsent(false);
                           setStep(2);
                         })
                       }
@@ -1215,30 +1263,6 @@ function CheckoutForm() {
                     >
                       ← بازگشت به مرحله آدرس و ارسال
                     </button>
-                    <section className="buy-panel buy-delivery-confirmed">
-                      <div className="buy-heading">
-                        <h2>آدرس و ارسال تأییدشده</h2>
-                        <button
-                          className="buy-link"
-                          disabled={action.busy}
-                          onClick={change}
-                        >
-                          ویرایش آدرس و ارسال
-                        </button>
-                      </div>
-                      <p>
-                          {preview.quote.address.recipient} · {addressText(preview.quote.address)}
-                      </p>
-                      {preview.quote.shipments.map((s) => (
-                        <div className="buy-shipment" key={s.store_id}>
-                          <b>
-                            {s.store_name} · {s.method_name}
-                          </b>
-                          <p>{deliveryPromise(s.delivery,s.delivery_from,s.delivery_to)}</p>
-                          <small>{shippingCharge(s.collection_mode,s.fee_toman)}</small>
-                        </div>
-                      ))}
-                    </section>
                     <CheckoutAdjustmentBox
                       kind="coupon"
                       title="کد تخفیف"
@@ -1353,7 +1377,7 @@ function CheckoutForm() {
                           {preview.methods.filter(m => !m.gateway_plan).map(m => (
                             <CheckoutChoiceCard key={m.id} title={<PaymentMethodName method={m} />}
                               selected={method === m.id} disabled={!m.eligible || action.busy}
-                              chooserLabel={m.eligible ? "انتخاب" : "در دسترس نیست"}
+                              chooserLabel={m.eligible ? undefined : "در دسترس نیست"}
                               onChoose={() => selectPayment(m.id)}>
                               {m.eligible && m.total_toman && <span className="buy-method-price">
                                 {m.sales_method && <small>{m.sales_method.name}</small>}
@@ -1365,7 +1389,8 @@ function CheckoutForm() {
                             </CheckoutChoiceCard>
                           ))}
                           {availableDigipayPlans.length > 0 && (
-                            <section className="buy-digipay-method" aria-label="درگاه دیجی‌پی">
+                            <section className="buy-digipay-method" aria-label="درگاه دیجی‌پی"
+                              data-selected={Boolean(selectedDigipayPlan)} data-expanded={digipayOpen}>
                               <button type="button" className="buy-select-card buy-choice-trigger" data-selected={Boolean(selectedDigipayPlan)}
                                 aria-expanded={digipayOpen} aria-controls="checkout-digipay-plans"
                                 disabled={action.busy} onClick={() => setDigipayOpen(open => !open)}>
@@ -1403,106 +1428,29 @@ function CheckoutForm() {
                       )}
                       {preview.methods.some(m=>m.id===method && m.kind!=="online-gateway") &&
                         <p className="buy-note">تأیید پرداخت دستی پس از بررسی رسید واریز انجام می‌شود.</p>}
-                      <button
-                        className="buy-primary"
-                        disabled={
-                          action.busy ||
-                          !cartReady || !previewReady ||
-                          (!method && preview.quote.funding_toman !== "0")
-                        }
-                        onClick={() =>
-                          void action.run(async (key) => {
-                            setQuote(
-                              await call<Quote>(
-                                "/storefront/checkout/quotes",
-                                token,
-                                input,
-                                undefined,
-                                key,
-                              ).then(checkedQuote).catch(shippingFailure),
-                            );
-                            setConsent(false);
-                          }, JSON.stringify(input))
-                        }
-                      >
-                        بررسی نهایی سفارش
-                      </button>
                     </section>
-                    {quoteReady && quote && (
-                      <section className="buy-panel">
-                        <h2>بازبینی و تأیید مبلغ</h2>
-                        <OrderSummary quote={quote} />
-                        <label className="buy-choice">
-                          <ToggleSwitch
-                            checked={consent}
-                            onChange={setConsent}
-                          />
-                          <span>
-                            مبلغ {money(quote.total_toman)}، آدرس و شرایط ارسال
-                            را تأیید می‌کنم. رزرو ۳۰ دقیقه اعتبار دارد.
-                          </span>
-                        </label>
-                        <button
-                          className="buy-primary"
-                          disabled={action.busy || !consent || !cartReady || !quoteReady || purchaseAccess?.allowed === false}
-                          onClick={() =>
-                            void action.run(async (key) => {
-                              checkedQuote(quote);
-                              const result = await call<Purchase>(
-                                "/storefront/checkout/purchases",
-                                token,
-                                {
-                                  quote_id: quote.id,
-                                  accepted_total_toman: quote.total_toman,
-                                  terms_digest: quote.terms_digest,
-                                },
-                                undefined,
-                                key,
-                              ).catch((error: unknown) => {
-                                setConsent(false);
-                                if (
-                                  error instanceof CommerceError &&
-                                  [400, 409].includes(error.status)
-                                )
-                                  setQuote(null);
-                                shippingFailure(error);
-                                throw error;
-                              });
-                              if (result.gateway_payment && result.status === "awaiting-confirmation") {
-                                try {
-                                  const payment = await startGatewayPayment(token, result.id, result.gateway_attempt_id ?? "", key);
-                                  if (payment.redirect_url) return;
-                                  void refreshCart().catch(() => {});
-                                  navigate("/account/orders/" + result.number + (payment.payment_status === "paid" ? "" : payment.payment_status === "pending" && !payment.error_message ? "?payment=pending" : "?payment=verification-error"));
-                                } catch (failure) {
-                                  void refreshCart().catch(() => {});
-                                  const outcome = failure instanceof CommerceError && failure.code === "gateway_callback_not_configured" ? "callback-origin" : "verification-error";
-                                  navigate("/account/orders/" + result.number + "?payment=" + outcome);
-                                }
-                                return;
-                              }
-                              await refreshCart();
-                              navigate("/account/orders/" + result.number);
-                            }, "accept:" + quote.id)
-                          }
-                        >
-                          ثبت سفارش و ادامه پرداخت
-                        </button>
-                      </section>
-                    )}
                   </>
                 )
               )}
             </section>
-            <aside className="buy-panel buy-summary">
+            <aside className="buy-panel buy-summary buy-checkout-summary">
               <h2>خلاصه خرید</h2>
-              {previewReady && preview ? (
-                <OrderSummary quote={quoteReady && quote ? quote : preview.quote} />
+              {step === 2 && previewReady && shownQuote ? (
+                <>
+                  <CheckoutSummary quote={shownQuote} />
+                  {action.notice && <p className="buy-note" role="status">{action.notice}</p>}
+                  <button type="button" className="buy-primary buy-checkout-submit" onClick={placeOrder}
+                    disabled={action.busy || !cartReady || purchaseAccess?.allowed === false ||
+                      (!method && shownQuote.funding_toman !== "0")}>
+                    {shownQuote.payment_method?.kind === "online-gateway" && shownQuote.funding_toman !== "0"
+                      ? "ثبت سفارش و ادامه پرداخت" : "ثبت سفارش"}
+                  </button>
+                </>
               ) : (
                 <>
                   <OrderItems lines={(!purchaseID && cart ? cart : prepare.cart).items} />
                   <p>{persianDigits(String((!purchaseID && cart ? cart : prepare.cart).item_count))} کالا</p>
-                  <strong>{money((!purchaseID && cart ? cart : prepare.cart).subtotal_toman)}</strong>
+                  <strong className="buy-checkout-subtotal">{money((!purchaseID && cart ? cart : prepare.cart).subtotal_toman)}</strong>
                   <p>
                     هزینه ارسال پس از انتخاب آدرس و روش ارسال محاسبه می‌شود.
                   </p>
@@ -1514,75 +1462,6 @@ function CheckoutForm() {
         )}
       </>
     </BusyRegion>
-  );
-}
-export function OrderSummary({ quote, showTotals = true }: { quote: Quote; showTotals?:boolean }) {
-  return (
-    <div className="buy-order-summary">
-      <OrderItems lines={quote.lines} />
-      {quote.shipments.map((s) => (
-        <div className="buy-shipment" key={s.store_id}>
-          <b>
-            {s.store_name} · {s.method_name}
-          </b>
-          <p>{shippingCharge(s.collection_mode,s.fee_toman)}</p>
-          <p>{deliveryPromise(s.delivery,s.delivery_from,s.delivery_to)}</p>
-          <small>{dispatchTime(s.lead_days,s.lead_day_basis)}</small>
-        </div>
-      ))}
-      {showTotals && <><div className="buy-total">
-        <span>جمع کالاها</span>
-        <b>{money(quote.cash_subtotal_toman ?? quote.subtotal_toman)}</b>
-      </div>
-      {Number(quote.markup_toman ?? "0") > 0 && (
-        <p className="buy-row">
-          <span>مارکاپ {quote.sales_method?.name}</span>
-          <b>{money(quote.markup_toman!)}</b>
-        </p>
-      )}
-      {Number(quote.direct_discount_toman ?? "0") > 0 && (
-        <div className="buy-total buy-direct-saving">
-          <span title="این تخفیف قبلاً در قیمت کالاها منظور شده است">
-            سود شما از خرید
-          </span>
-          <b>{money(quote.direct_discount_toman!)}</b>
-        </div>
-      )}
-      <div className="buy-total">
-        <span>جمع ارسال</span>
-        <b>{money(quote.shipping_toman)}</b>
-      </div>
-      {quote.contract_version === 2 &&
-        Number(quote.discount_toman ?? "0") > 0 && (
-          <>
-            <div className="buy-total">
-              <span>
-                کد تخفیف {quote.coupon_code && <bdi>{quote.coupon_code}</bdi>}
-              </span>
-              <b>− {money(quote.discount_toman ?? "0")}</b>
-            </div>
-            {quote.coupon_scope_note&&<p className="buy-note">{quote.coupon_scope_note}</p>}
-          </>
-        )}
-      <div className="buy-total buy-grand">
-        <span>مبلغ نهایی</span>
-        <b>{money(quote.total_toman)}</b>
-      </div>
-      {quote.contract_version === 2 &&
-        Number(quote.wallet_selected_toman ?? "0") > 0 && (
-          <>
-            <div className="buy-total">
-              <span>اعتبار انتخابی کیف پول</span>
-              <b>{money(quote.wallet_selected_toman ?? "0")}</b>
-            </div>
-            <div className="buy-total">
-              <span>نیاز به تأمین وجه</span>
-              <b>{money(quote.funding_toman ?? "0")}</b>
-            </div>
-          </>
-        )}
-      </>}
-    </div>
   );
 }
 export function PurchaseStatus({ purchase: p, showCreditSources = true }: { purchase: Purchase; showCreditSources?:boolean }) {
@@ -1636,7 +1515,7 @@ export function PurchaseStatus({ purchase: p, showCreditSources = true }: { purc
 export function OrderPage({ id }: { id?: string }) {
   const { token } = useCommerce();
   return (
-    <CommerceShell title={id ? "جزئیات سفارش" : "سفارش‌های من"} checkPurchaseAccess={Boolean(id)}>
+    <CommerceShell title={id ? "جزئیات سفارش" : "سفارش‌های من"} checkPurchaseAccess={Boolean(id)} checkoutStyle={Boolean(id)}>
       <RequireLogin>{token && <OrderContent id={id} />}</RequireLogin>
     </CommerceShell>
   );
@@ -2364,7 +2243,7 @@ function WalletContent() {
   );
 }
 export function AccountPage({ addresses = false }: { addresses?: boolean }) {
-  const { token, profile, logout, refreshProfile } = useCommerce(),
+  const { token, profile, refreshProfile } = useCommerce(),
     action = useAction();
   return (
     <CommerceShell title={addresses ? "آدرس‌های من" : "حساب کاربری"}>
@@ -2382,9 +2261,6 @@ export function AccountPage({ addresses = false }: { addresses?: boolean }) {
                 <a href="/account/addresses">آدرس‌ها</a>
                 <a href="/wallet">کیف پول</a>
                 <a href="/wallet?view=transactions">تراکنش‌های کیف پول</a>
-                <button type="button" onClick={logout}>
-                  خروج
-                </button>
               </nav>
               <div className="buy-profile-grid">
                 <section className="buy-panel buy-profile-contact">

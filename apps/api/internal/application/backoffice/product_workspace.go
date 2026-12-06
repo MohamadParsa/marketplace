@@ -17,6 +17,7 @@ type VariantInput struct {
 	Values    []catalog.AttributeValue `json:"values"`
 }
 type OfferInput struct {
+	PurchaseCost *int64 `json:"purchase_cost_rial,omitempty"`
 	RegularPrice *int64 `json:"regular_price,omitempty"`
 	ProductID    string `json:"product_id"`
 	VariantID    string `json:"variant_id"`
@@ -34,7 +35,9 @@ type ProductPermissions struct {
 	StockStores       []string `json:"stock_stores"`
 }
 type OfferView struct {
-	SaleRestricted bool `json:"sale_restricted,omitempty"`
+	PurchaseCost        *int64            `json:"purchase_cost_rial,omitempty"`
+	PurchaseCostHistory []OfferCostChange `json:"purchase_cost_history,omitempty"`
+	SaleRestricted      bool              `json:"sale_restricted,omitempty"`
 	catalog.Offer
 	Available    int    `json:"available"`
 	LeadDayBasis string `json:"lead_day_basis"`
@@ -209,7 +212,14 @@ func (s *Service) ReadProductWorkspace(ctx context.Context, actor identity.User,
 		}
 		for _, st := range result.Stores {
 			if st.ID == o.StoreID {
-				result.Offers = append(result.Offers, OfferView{SaleRestricted: !StoreAllowsCategory(state, st, p.CategoryID) || !StoreAllowsMethod(st, "cash"), Offer: o, Available: o.Stock - o.Reserved, LeadDayBasis: string(preparationPolicy(st).DayBasis), LeadDays: st.LeadDays, StoreActive: st.Active})
+				row := OfferView{SaleRestricted: !StoreAllowsCategory(state, st, p.CategoryID) || !StoreAllowsMethod(st, "cash"), Offer: o, Available: o.Stock - o.Reserved, LeadDayBasis: string(preparationPolicy(st).DayBasis), LeadDays: st.LeadDays, StoreActive: st.Active}
+				if canStore(state, actor, o.StoreID, "price") || actor.Surface == identity.SurfaceBackoffice && allowsAction(actor, ProcurementReport) {
+					row.PurchaseCost = purchaseCost(state, o.ID)
+					if state.Procurement != nil {
+						row.PurchaseCostHistory = state.Procurement.OfferHistory[o.ID]
+					}
+				}
+				result.Offers = append(result.Offers, row)
 				break
 			}
 		}

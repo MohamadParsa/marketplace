@@ -482,6 +482,7 @@ function OfferCreator({
   const [variant, setVariant] = useState(w.variants[0]?.id ?? ""),
     [store, setStore] = useState(w.permissions.create_offer_stores[0] ?? "");
   const [price, setPrice] = useState(""),
+    [cost, setCost] = useState(""),
     [stock, setStock] = useState("0"),
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
@@ -504,7 +505,8 @@ function OfferCreator({
         onSubmit={async (e) => {
           e.preventDefault();
           if (pending) return;
-          const rial = tomanToRial(price);
+          const rial = tomanToRial(price), purchaseCost = tomanToRial(cost);
+          if (purchaseCost === undefined) { setError("قیمت خرید هر واحد را به تومان وارد کنید."); return; }
           if (rial === undefined) {
             setError("قیمت مثبت با حداکثر یک رقم اعشار تومان وارد کنید.");
             return;
@@ -522,6 +524,7 @@ function OfferCreator({
                 variant_id: variant,
                 store_id: store,
                 price: rial,
+                purchase_cost_rial: purchaseCost,
                 stock: Number(stock),
               },
             });
@@ -574,6 +577,9 @@ function OfferCreator({
             disabled={pending}
             onChange={(e) => change(setPrice, e.target.value)}
           />
+          <TextField label="قیمت خرید هر واحد (تومان)" value={cost} type="number" required
+            inputProps={{ min: 0.1, max: 900000000000000, step: 0.1 }} disabled={pending}
+            onChange={(e)=>change(setCost,e.target.value)} />
           <TextField
             label="موجودی کل"
             value={stock}

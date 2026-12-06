@@ -11,7 +11,7 @@ import {
 } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
 import { ApiError } from "../../shared/api";
-import { money, recordNumber } from "../../shared/format";
+import { dateTime, money, recordNumber } from "../../shared/format";
 import type { OfferView, ProductWorkspace } from "../../shared/types";
 const rial = (text: string) => {
   if (!/^\d+(\.\d)?$/.test(text)) return undefined;
@@ -40,6 +40,7 @@ export function OfferEditor({
     [regular, setRegular] = useState(
       offer.regular_price ? String(offer.regular_price / 10) : "",
     ),
+    [cost, setCost] = useState(offer.purchase_cost_rial ? String(offer.purchase_cost_rial / 10) : ""),
     [stock, setStock] = useState(String(offer.stock));
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -60,9 +61,15 @@ export function OfferEditor({
           if (busy || conflict) return;
           const amount = rial(price),
             before = regular.trim() ? rial(regular) : 0,
+            purchaseCost = rial(cost),
             quantity = Number(stock);
+          const pricing = priceAllowed && (amount !== current.price || before !== (current.regular_price ?? 0) ||
+            (purchaseCost ?? 0) !== (current.purchase_cost_rial ?? 0) || !!cost.trim() && purchaseCost === undefined);
+          const inventory = stockAllowed && quantity !== current.stock;
+          if (!pricing && !inventory) { setError("قیمت، قیمت خرید یا موجودی تغییری نکرده است."); return; }
+          if (pricing && purchaseCost === undefined) { setError("قیمت خرید هر واحد را به تومان وارد کنید."); return; }
           if (
-            priceAllowed &&
+            pricing &&
             (amount === undefined ||
               before === undefined ||
               (before > 0 && before <= amount))
@@ -92,10 +99,8 @@ export function OfferEditor({
               version: current.version,
               idempotency_key: key,
               offer: {
-                ...(priceAllowed
-                  ? { price: amount, regular_price: before }
-                  : {}),
-                ...(stockAllowed ? { stock: quantity } : {}),
+                ...(pricing ? { price: amount, regular_price: before, purchase_cost_rial: purchaseCost } : {}),
+                ...(inventory ? { stock: quantity } : {}),
               },
             });
             close();
@@ -165,6 +170,13 @@ export function OfferEditor({
               }}
               helperText="برای حذف تخفیف خالی بگذارید."
             />
+            {priceAllowed && <TextField
+              label="قیمت خرید هر واحد (تومان)"
+              type="number" value={cost} disabled={busy}
+              inputProps={{ min: 0.1, step: 0.1 }}
+              onChange={(e) => { setCost(e.target.value); changed(); }}
+              helperText={current.purchase_cost_rial ? "جاری: " + money(current.purchase_cost_rial) : "برای تغییر قیمت فروش لازم است؛ تغییر فقط موجودی بدون قیمت خرید ممکن است."}
+            />}
             <TextField
               label="موجودی کل"
               type="number"
@@ -179,6 +191,13 @@ export function OfferEditor({
               helperText={`رزرو: ${current.reserved.toLocaleString("fa-IR")} · آزاد فعلی: ${current.available.toLocaleString("fa-IR")}`}
             />
           </div>
+          {priceAllowed && !!current.purchase_cost_history?.length && <details>
+            <summary>تاریخچهٔ قیمت خرید</summary>
+            <ul>{[...current.purchase_cost_history].reverse().map((entry,i)=><li key={entry.at+"-"+i}>
+              {entry.previous ? money(entry.previous) : "ثبت نشده"} ← {money(entry.current)} · {dateTime(entry.at)} · ثبت‌کننده {entry.actor}
+              {entry.approver && " · تأییدکننده " + entry.approver}
+            </li>)}</ul>
+          </details>}
           {conflict && (
             <Button
               disabled={busy}

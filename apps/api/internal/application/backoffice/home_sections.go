@@ -13,24 +13,68 @@ import (
 type HomeSectionKind string
 
 const (
-	HomeBannerSingle HomeSectionKind = "banner-single"
-	HomeBannerPair   HomeSectionKind = "banner-pair"
-	HomeBannerRow    HomeSectionKind = "banner-four-row"
-	HomeBannerGrid   HomeSectionKind = "banner-four-grid"
-	HomeProducts     HomeSectionKind = "products"
-	HomeCircles      HomeSectionKind = "circles"
+	HomeBannerSingle  HomeSectionKind = "banner-single"
+	HomeBannerPair    HomeSectionKind = "banner-pair"
+	HomeBannerRow     HomeSectionKind = "banner-four-row"
+	HomeBannerGrid    HomeSectionKind = "banner-four-grid"
+	HomeSlideshow     HomeSectionKind = "slideshow"
+	HomeProducts      HomeSectionKind = "products"
+	HomeCircles       HomeSectionKind = "circles"
+	HomeCategoryTiles HomeSectionKind = "category-tiles"
+	HomeSpecialOffers HomeSectionKind = "special-offers"
 )
 
+// Only typed colors and a bounded radius are accepted, never arbitrary CSS.
+type HomePalette struct {
+	Tone          string `json:"tone,omitempty"`
+	Background    string `json:"background,omitempty"`
+	BackgroundEnd string `json:"background_end,omitempty"`
+	Text          string `json:"text,omitempty"`
+	Accent        string `json:"accent,omitempty"`
+	Radius        *int   `json:"radius,omitempty"`
+}
+
+func validHomePalette(value *HomePalette) bool {
+	if value == nil {
+		return true
+	}
+	if value.Tone != "" && value.Tone != "cherry" {
+		return false
+	}
+	if value.Radius != nil && (*value.Radius < 0 || *value.Radius > 48) {
+		return false
+	}
+	for _, color := range []string{value.Background, value.BackgroundEnd, value.Text, value.Accent} {
+		if color == "" {
+			continue
+		}
+		if len(color) != 7 || color[0] != '#' || strings.ContainsFunc(color[1:], func(c rune) bool {
+			return !strings.ContainsRune("0123456789abcdefABCDEF", c)
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
+func validHomeIcon(name string) bool {
+	return slices.Contains([]string{"mobile", "earbuds", "power-bank", "smartwatch", "storage", "jewelry", "bag", "search"}, name)
+}
+
 type HomeBannerItem struct {
-	DesktopID string `json:"desktop_id"`
-	MobileID  string `json:"mobile_id"`
-	Link      string `json:"link"`
+	DesktopID  string       `json:"desktop_id"`
+	MobileID   string       `json:"mobile_id"`
+	Link       string       `json:"link"`
+	Alt        string       `json:"alt,omitempty"`
+	Appearance *HomePalette `json:"appearance,omitempty"`
 }
 
 type PublicHomeBanner struct {
-	DesktopURL string `json:"desktop_url"`
-	MobileURL  string `json:"mobile_url"`
-	Link       string `json:"link"`
+	DesktopURL string       `json:"desktop_url"`
+	MobileURL  string       `json:"mobile_url"`
+	Link       string       `json:"link"`
+	Alt        string       `json:"alt,omitempty"`
+	Appearance *HomePalette `json:"appearance,omitempty"`
 }
 
 func publicHomeBanners(items []HomeBannerItem) []PublicHomeBanner {
@@ -40,49 +84,64 @@ func publicHomeBanners(items []HomeBannerItem) []PublicHomeBanner {
 			DesktopURL: "/content/banner-media/" + url.PathEscape(item.DesktopID),
 			MobileURL:  "/content/banner-media/" + url.PathEscape(item.MobileID),
 			Link:       item.Link,
+			Alt:        item.Alt,
+			Appearance: item.Appearance,
 		})
 	}
 	return banners
 }
 
 type HomeProductSource struct {
-	Mode       string   `json:"mode"`
-	CategoryID string   `json:"category_id,omitempty"`
-	ProductIDs []string `json:"product_ids,omitempty"`
-	Limit      int      `json:"limit"`
-	MoreURL    string   `json:"more_url"`
+	Mode          string                  `json:"mode"`
+	CategoryID    string                  `json:"category_id,omitempty"`
+	ProductIDs    []string                `json:"product_ids,omitempty"`
+	Limit         int                     `json:"limit"`
+	MoreURL       string                  `json:"more_url"`
+	ProductStyles map[string]*HomePalette `json:"product_styles,omitempty"`
 }
 
 type HomeCircleItem struct {
-	Title   string `json:"title"`
-	AssetID string `json:"asset_id"`
-	Link    string `json:"link"`
+	Title      string       `json:"title"`
+	AssetID    string       `json:"asset_id"`
+	Link       string       `json:"link"`
+	Icon       string       `json:"icon,omitempty"`
+	Appearance *HomePalette `json:"appearance,omitempty"`
 }
 
 type PublicHomeCircle struct {
-	Title    string `json:"title"`
-	ImageURL string `json:"image_url"`
-	Link     string `json:"link"`
+	Title      string       `json:"title"`
+	ImageURL   string       `json:"image_url,omitempty"`
+	Link       string       `json:"link"`
+	Icon       string       `json:"icon,omitempty"`
+	Appearance *HomePalette `json:"appearance,omitempty"`
 }
 
 func publicHomeCircles(items []HomeCircleItem) []PublicHomeCircle {
 	circles := make([]PublicHomeCircle, 0, len(items))
 	for _, item := range items {
+		image := ""
+		if item.AssetID != "" {
+			image = "/content/banner-media/" + url.PathEscape(item.AssetID)
+		}
 		circles = append(circles, PublicHomeCircle{
-			Title: item.Title, ImageURL: "/content/banner-media/" + url.PathEscape(item.AssetID), Link: item.Link,
+			Title: item.Title, ImageURL: image, Link: item.Link, Icon: item.Icon, Appearance: item.Appearance,
 		})
 	}
 	return circles
 }
 
 type HomeSectionConfig struct {
-	Kind         HomeSectionKind    `json:"kind"`
-	Title        string             `json:"title"`
-	Description  string             `json:"description"`
-	Banners      []HomeBannerItem   `json:"banners,omitempty"`
-	Products     *HomeProductSource `json:"products,omitempty"`
-	Circles      []HomeCircleItem   `json:"circles,omitempty"`
-	LegacySource string             `json:"legacy_source,omitempty"`
+	Kind            HomeSectionKind    `json:"kind"`
+	Title           string             `json:"title"`
+	Description     string             `json:"description"`
+	Banners         []HomeBannerItem   `json:"banners,omitempty"`
+	IntervalSeconds int                `json:"interval_seconds,omitempty"`
+	Products        *HomeProductSource `json:"products,omitempty"`
+	Circles         []HomeCircleItem   `json:"circles,omitempty"`
+	LegacySource    string             `json:"legacy_source,omitempty"`
+	Appearance      *HomePalette       `json:"appearance,omitempty"`
+	ItemAppearance  *HomePalette       `json:"item_appearance,omitempty"`
+	HideHeading     bool               `json:"hide_heading,omitempty"`
 }
 
 type HomeSectionRecord struct {
@@ -167,21 +226,39 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 	if in.Title == "" || in.Description == "" || !textBound(in.Title, 160) || !textBound(in.Description, 2000) {
 		return in, ErrInvalid
 	}
+	if !validHomePalette(in.Appearance) || !validHomePalette(in.ItemAppearance) {
+		return in, ErrInvalid
+	}
 	if in.LegacySource != "" {
 		return in, nil
 	}
 	slots := homeBannerSlots(in.Kind)
+	if in.Kind != HomeSlideshow && in.IntervalSeconds != 0 {
+		return in, ErrInvalid
+	}
 	switch {
+	case in.Kind == HomeSlideshow:
+		if in.Products != nil || len(in.Circles) != 0 || in.IntervalSeconds < 3 || in.IntervalSeconds > 30 {
+			return in, ErrInvalid
+		}
+		in.Banners = slices.Clone(in.Banners)
+		for i := range in.Banners {
+			slide := &in.Banners[i]
+			slide.Link, slide.Alt = strings.TrimSpace(slide.Link), strings.TrimSpace(slide.Alt)
+			if !validBannerLink(slide.Link) || !validHomePalette(slide.Appearance) || !textBound(slide.Alt, 160) || strings.ContainsAny(slide.Alt, "\r\n\x00") {
+				return in, ErrInvalid
+			}
+		}
 	case slots > 0:
 		if len(in.Banners) != slots || in.Products != nil || len(in.Circles) != 0 {
 			return in, ErrInvalid
 		}
 		for _, banner := range in.Banners {
-			if !validBannerLink(banner.Link) {
+			if !validBannerLink(banner.Link) || !validHomePalette(banner.Appearance) {
 				return in, ErrInvalid
 			}
 		}
-	case in.Kind == HomeProducts:
+	case in.Kind == HomeProducts || in.Kind == HomeSpecialOffers:
 		if in.Products == nil || len(in.Banners) != 0 || len(in.Circles) != 0 {
 			return in, ErrInvalid
 		}
@@ -189,6 +266,13 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 		in.Products = &source
 		p := in.Products
 		p.MoreURL = strings.TrimSpace(p.MoreURL)
+		if in.Kind == HomeSpecialOffers {
+			if p.Mode != "special" || p.CategoryID != "" || len(p.ProductIDs) != 0 || len(p.ProductStyles) != 0 ||
+				p.Limit < 1 || p.Limit > 100 || !validBannerLink(p.MoreURL) {
+				return in, ErrInvalid
+			}
+			break
+		}
 		if (p.Mode != "category" && p.Mode != "manual") || p.Limit < 1 || p.Limit > 100 || !validBannerLink(p.MoreURL) ||
 			(p.Mode == "category" && len(p.ProductIDs) != 0) || (p.Mode == "manual" && p.CategoryID != "") {
 			return in, ErrInvalid
@@ -200,7 +284,12 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 			}
 			seen[id] = true
 		}
-	case in.Kind == HomeCircles:
+		for id, palette := range p.ProductStyles {
+			if !seen[id] || !validHomePalette(palette) {
+				return in, ErrInvalid
+			}
+		}
+	case in.Kind == HomeCircles || in.Kind == HomeCategoryTiles:
 		if len(in.Banners) != 0 || in.Products != nil {
 			return in, ErrInvalid
 		}
@@ -208,7 +297,8 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 		for i := range in.Circles {
 			item := &in.Circles[i]
 			item.Title, item.Link = strings.TrimSpace(item.Title), strings.TrimSpace(item.Link)
-			if !textBound(item.Title, 160) || !validBannerLink(item.Link) {
+			if !textBound(item.Title, 160) || !validBannerLink(item.Link) || !validHomePalette(item.Appearance) ||
+				(item.Icon != "" && !validHomeIcon(item.Icon)) {
 				return in, ErrInvalid
 			}
 		}
@@ -226,15 +316,24 @@ func validateHomeSectionPublication(w Workspace, row HomeSectionRecord) error {
 	if in.LegacySource != "" {
 		return nil
 	}
+	if in.Kind == HomeSlideshow && len(in.Banners) == 0 {
+		return ErrInvalid
+	}
 	switch in.Kind {
 	case HomeProducts:
 		return validateHomeProducts(w, row.ID, *in.Products)
-	case HomeCircles:
+	case HomeSpecialOffers:
+		if in.Products.MoreURL == "" {
+			return ErrInvalid
+		}
+	case HomeCircles, HomeCategoryTiles:
 		if len(in.Circles) == 0 {
 			return ErrInvalid
 		}
 		for _, item := range in.Circles {
-			if strings.TrimSpace(item.Title) == "" || !sectionAssetExists(w, row, item.AssetID) || item.Link == "" {
+			if strings.TrimSpace(item.Title) == "" || item.Link == "" ||
+				(item.AssetID == "" && !validHomeIcon(item.Icon)) ||
+				(item.AssetID != "" && !sectionAssetExists(w, row, item.AssetID)) {
 				return ErrInvalid
 			}
 		}
