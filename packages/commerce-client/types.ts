@@ -166,6 +166,7 @@ export interface QuoteLine {
  cancellation?: CancellationSnapshot;
   reference_unit_price_toman?: string;
   direct_discount_toman?: string;
+  markup?: { bps: number };
   offer_id: string;
   quantity: number;
   product_id: string;
@@ -202,6 +203,7 @@ export interface Quote {
   markup_toman?: string;
   sales_method?: { id: string; name: string; markup_bps: number };
   direct_discount_toman?: string;
+  sales_direct_discount_toman?: string;
   contract_version?: number;
   terms_digest?: string;
   coupon_code?: string;

@@ -1,8 +1,11 @@
 .launch-home .lh-header-actions {
+  /* Keep the RTL auto margin that anchors this group on the left. */
+  flex-direction: row-reverse;
   gap: 14px;
 }
 .launch-home .lh-header-actions .header-action {
   position: relative;
+  direction: rtl;
   display: grid;
   place-items: center;
   width: 46px;
@@ -27,11 +30,7 @@
   height: 27px;
   display: block;
 }
-.launch-home .lh-header-actions .header-signout {
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-}
+.launch-home .lh-profile-menu { direction: rtl; }
 .launch-home .lh-header-actions .header-action:hover,
 .launch-home .lh-header-actions .header-action[aria-current="page"],
 .launch-home .lh-profile-menu[open] > .header-action {
@@ -42,10 +41,6 @@
 .launch-home .lh-header-actions .header-action:focus-visible {
   outline: 2px solid var(--cherry);
   outline-offset: 3px;
-}
-.launch-home .lh-header-actions > .header-action-divider {
-  height: 20px;
-  background: #f0dfe5;
 }
 .launch-home .lh-header-actions .lh-cart-count {
   top: -5px;
@@ -77,6 +72,7 @@
 }
 .launch-home .lh-profile-menu nav {
   top: calc(100% + 10px);
+  left: var(--profile-menu-offset, 0px);
   z-index: 45;
   border-color: #eadde3;
   min-width: 200px;

@@ -1,14 +1,47 @@
-.plp-attribute-options label {
-  position: relative;
-  min-height: 44px;
-  padding: 6px 8px;
-  border-radius: 9px;
-  cursor: pointer;
-  gap: 10px;
+.launch-home .plp-attribute {
+  min-inline-size: 0;
+  margin: 9px 0 0;
+  padding: 4px 8px 7px;
+  border: 1px solid #e6ccd8;
+  border-radius: 10px;
+  background: #fff8fb;
 }
-.plp-attribute-options label:has(:checked) {
-  background: #fff5f8;
-  color: #9d193c;
+.launch-home .plp-attribute legend {
+  margin-block-end: 2px;
+  padding-inline: 5px;
+}
+.launch-home .plp-attribute-options { display: grid; gap: 2px; }
+.launch-home .plp-attribute-options[data-expanded="true"] {
+  max-block-size: 208px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #b9859e transparent;
+  scrollbar-gutter: stable;
+  padding: 3px;
+}
+.launch-home .plp-attribute-options:focus-visible {
+  outline: 1px solid #b51f46;
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+.launch-home .plp-attribute-options label {
+  position: relative;
+  min-height: 31px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  gap: 7px;
+}
+.launch-home .plp-attribute-options label:has(:checked) {
+  background: #f6e8f0;
+  color: #71304c;
+  font-weight: 650;
+}
+.launch-home .plp-attribute .plp-filter-more { min-height: 30px; }
+@media (pointer: coarse) {
+  .launch-home .plp-attribute-options label,
+  .launch-home .plp-attribute .plp-filter-more { min-height: 36px; }
 }
 .plp-attribute-options input[type="checkbox"] {
   position: absolute;
@@ -49,7 +82,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 5px 0 12px;
+  margin: 4px 0 5px;
 }
 .launch-home .plp-filter-selected button {
   display: inline-flex;

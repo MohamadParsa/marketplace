@@ -17,6 +17,70 @@
 }
 .lh-managed-banners picture, .lh-managed-banners img { display: block; width: 100%; }
 .lh-managed-banners img { height: auto; }
+.lh-slideshow-frame { position: relative; border-radius: clamp(12px, 2vw, 24px); }
+.lh-slideshow-viewport { position: relative; overflow: hidden; border-radius: inherit; isolation: isolate; }
+.lh-slideshow-link, .lh-slideshow-viewport :is(picture, img) { display: block; width: 100%; }
+.lh-slideshow-link { border-radius: inherit; background: #f5eaf0; }
+.lh-slideshow-viewport img { aspect-ratio: 3 / 1; object-fit: contain; }
+.lh-slideshow-viewport .lh-slideshow-previous { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .lh-slideshow-viewport .lh-slideshow-previous {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: var(--home-item-background, #f5eaf0);
+    pointer-events: none;
+  }
+  .lh-slideshow-viewport[data-motion="slide"] .lh-slideshow-previous {
+    animation: lh-slide-out 380ms cubic-bezier(.22,.61,.36,1) both;
+  }
+  .lh-slideshow-viewport[data-motion="slide"] .lh-slideshow-link picture {
+    animation: lh-slide-in 380ms cubic-bezier(.22,.61,.36,1) both;
+  }
+  @keyframes lh-slide-out { to { transform: translateX(100%); visibility: hidden; } }
+  @keyframes lh-slide-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+}
+.lh-slideshow-controls {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 14px);
+  inset-block-end: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border: 1px solid #fff9;
+  border-radius: 999px;
+  background: #3e1024;
+  color: #fff;
+}
+.lh-slideshow-controls button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  inline-size: 38px;
+  block-size: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff24;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.lh-slideshow-controls button:hover { background: #ffffff40; }
+.lh-slideshow-controls button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.lh-slideshow-dots { display: flex; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
+.lh-slideshow-dots .lh-slideshow-dot { flex: 0 0 32px; inline-size: 32px; background: transparent; }
+.lh-slideshow-dot::before { content: ""; inline-size: 7px; block-size: 7px; border-radius: 50%; background: #fff9; }
+.lh-slideshow-dot[aria-current="true"]::before { inline-size: 13px; block-size: 13px; background: #fff; }
+@media (max-width: 767px) {
+  .lh-slideshow-viewport img { aspect-ratio: 10 / 7; }
+  .lh-slideshow-controls { inset-block-end: 7px; }
+}
 .lh-managed-circles {
   display: flex;
   gap: clamp(12px, 2vw, 24px);

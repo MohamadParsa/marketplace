@@ -16,6 +16,7 @@ import { PurchaseReview } from "../commerce/commerce-page";
 import { OperationsPage } from "./operations-page";
 import { SupplyOverduePanel } from "./supply-overdue-panel";
 import { OrderSummary } from "./order-summary";
+import { OrderProcurement } from "./procurement";
 
 interface Row {id:string;number:string;customer:string;stores:string[];total_toman:string;order_status:string;payment_status:string;fulfillment_status:string;groups:number;legacy:boolean}
 interface Page {items:Row[];stores:{id:string;name:string}[];total:number;page:number;size:number}
@@ -65,7 +66,8 @@ export function OrderWorkspaceDetail(){
  if(query.data?.legacy)return <><Alert severity="info">سابقهٔ قدیمی؛ این رکورد خرید جدید یا تلاش پرداخت ساختگی ندارد.</Alert><OperationsPage section="orders"/></>;
  if(!p)return <Alert severity="warning">سفارش پیدا نشد.</Alert>;
  const chosen=params.get("tab")??(id!==p.id&&id!==p.number?"operations":"summary");
- const tab=["summary","payment","operations","requests","history"].includes(chosen)?chosen:"summary";
+ const canReadProcurement=!!query.data?.permissions["procurement.read"];
+ const tab=["summary","payment","operations","requests","history",...(canReadProcurement?["procurement"]:[])].includes(chosen)?chosen:"summary";
  return <><PageHeader title={`سفارش ${fa(p.number)}`} description={`${p.customer_name??"مشتری"} · ${p.created_at && Number.isFinite(Date.parse(p.created_at)) ? dateTime(p.created_at) : "تاریخ ثبت نشده"}`}/><Stack direction="row" spacing={1} mb={2}><Button component={Link} to="/orders">بازگشت به سفارش‌ها</Button><Button onClick={()=>void refresh()}>به‌روزرسانی وضعیت</Button></Stack>{error&&<Alert severity="error">{error}</Alert>}
  <div className="order-stage-summary"><span>سفارش: <b>{label(p.order_status)}</b></span><span>پرداخت: <b>{label(p.payment_status)}</b></span><span>عملیات: <b>{label(p.fulfillment_status??"")}</b></span></div>
  <EditorTabs label="جزئیات سفارش" value={tab} onChange={value=>{const next=new URLSearchParams(params);next.set("tab",value);setParams(next);}} panels={[
@@ -74,5 +76,6 @@ export function OrderWorkspaceDetail(){
   {id:"operations",label:"عملیات و مرسوله‌ها",content:<Stack spacing={2}>{p.order_ids.map(order=><OrderOperationsPanel key={order} id={order} onChanged={refresh}/>)}</Stack>},
   {id:"requests",label:"درخواست‌ها و استرداد",content:<><PurchaseRequests id={p.id} onChanged={refresh}/>{query.data?.permissions["commerce.refunds.resolve"]&&<Button component={Link} to="/wallet-operations">رسیدگی انتقال‌های بانکی در صف مالی</Button>}</>},
   {id:"history",label:"تاریخچه",content:<PurchaseHistory id={p.id} version={p.version}/>},
+  ...(canReadProcurement?[{id:"procurement",label:"قیمت خرید و بهای تأمین",content:<OrderProcurement purchase={p.id}/>}]:[]),
  ]}/></>;
 }

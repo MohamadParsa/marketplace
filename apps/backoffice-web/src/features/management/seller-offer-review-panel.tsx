@@ -200,6 +200,7 @@ export function SellerOfferReviewPanel({
                     : "بدون قیمت تأییدشده"}
                 </small>
                 <b>پیشنهادی: {money(r.price)}</b>
+                {r.purchase_cost_rial!==undefined && <small>قیمت خرید هر واحد: {money(r.purchase_cost_rial)}</small>}
                 {r.previous_regular_price > r.previous_price && <small>پایهٔ قبلی: {money(r.previous_regular_price)}</small>}
                 <small>
                   پایه قبل از تخفیف: {money(r.regular_price || r.price)}

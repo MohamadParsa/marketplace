@@ -140,7 +140,7 @@ func TestSellerCatalogNewProductsReviewAndScope(t *testing.T) {
 			}
 			w, _ = s.ReadProductWorkspace(ctx, tc.seller, p.ID)
 			price, stock := int64(1000000), 10
-			if err := s.Execute(ctx, tc.seller, backoffice.Command{Action: "offer.create", Target: p.ID, Version: w.Product.VariantVersion, Offer: &backoffice.OfferInput{ProductID: p.ID, VariantID: w.Variants[0].ID, StoreID: tc.store, Price: &price, Stock: &stock}, IdempotencyKey: "new-offer-" + name}); err != nil {
+			if err := s.Execute(ctx, tc.seller, backoffice.Command{Action: "offer.create", Target: p.ID, Version: w.Product.VariantVersion, Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), ProductID: p.ID, VariantID: w.Variants[0].ID, StoreID: tc.store, Price: &price, Stock: &stock}, IdempotencyKey: "new-offer-" + name}); err != nil {
 				t.Fatal("approved product/variant offer", err)
 			}
 			if err := s.Execute(ctx, tc.seller, backoffice.Command{Action: "product.content.submit", Target: p.ID, Version: w.Product.Version, Catalog: in, IdempotencyKey: "edit-shared-" + name}); !errors.Is(err, backoffice.ErrForbidden) {

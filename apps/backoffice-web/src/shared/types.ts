@@ -201,7 +201,10 @@ export interface Variant {
   values: { attribute_id: string; value: string }[];
   version: number;
 }
+export interface OfferCostChange { previous?:number; current:number; store_id:string; offer_version:number; actor:string; approver?:string; at:string }
 export interface OfferView extends Offer {
+  purchase_cost_rial?: number;
+  purchase_cost_history?: OfferCostChange[];
   sale_restricted?: boolean;
   available: number;
   lead_days: number;
@@ -245,6 +248,7 @@ export interface OfferEvaluation {
   fingerprint: string;
 }
 export interface OfferRevision {
+  purchase_cost_rial?: number;
   submitted_by: string; reviewed_by?: string;
   stale?: boolean;
   id: string; offer_id: string; product_id: string; store_id: string;
@@ -432,15 +436,23 @@ export interface Session {
     Permissions?: string[];
   };
 }
-export type HomeSectionKind = "banner-single" | "banner-pair" | "banner-four-row" | "banner-four-grid" | "products" | "circles";
+export type HomeSectionKind = "banner-single" | "banner-pair" | "banner-four-row" | "banner-four-grid" | "products" | "circles" | "slideshow" | "category-tiles" | "special-offers";
+export type HomePalette = {
+  tone?: "cherry"; background?: string; background_end?: string;
+  text?: string; accent?: string; radius?: number;
+};
 export type HomeSectionConfig = {
   legacy_source?: string;
   kind: HomeSectionKind;
   title: string;
   description: string;
-  banners?: { desktop_id: string; mobile_id: string; link: string }[];
-  products?: { mode: "category" | "manual" | "special"; category_id?: string; product_ids?: string[]; limit: number; more_url: string };
-  circles?: { title: string; asset_id: string; link: string }[];
+  banners?: { desktop_id: string; mobile_id: string; link: string; alt?: string; appearance?: HomePalette }[];
+  interval_seconds?: number;
+  products?: { mode: "category" | "manual" | "special"; category_id?: string; product_ids?: string[]; limit: number; more_url: string; product_styles?: Record<string, HomePalette> };
+  circles?: { title: string; asset_id: string; link: string; icon?: string; appearance?: HomePalette }[];
+  appearance?: HomePalette;
+  item_appearance?: HomePalette;
+  hide_heading?: boolean;
 };
 
 export interface Command {
@@ -474,6 +486,7 @@ export interface Command {
     values: { attribute_id: string; value: string }[];
   };
   offer?: {
+    purchase_cost_rial?: number;
     product_id?: string;
     variant_id?: string;
     store_id?: string;

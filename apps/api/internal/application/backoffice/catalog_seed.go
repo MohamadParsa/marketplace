@@ -453,6 +453,9 @@ func applySeed(ctx context.Context, update func(context.Context, func(*Workspace
 				return errSeedAlreadyApplied
 			}
 		}
+		if w.Procurement != nil && w.Procurement.RequireAtCheckout && len(s.Catalog.Offers) > 0 {
+			return ErrProcurementIncomplete // The historical seed format intentionally has no purchase costs.
+		}
 		existing := seedCatalogIDs(SeedCatalog{Categories: w.Categories, Brands: w.Brands, Attributes: w.Attributes, Products: w.Products, Variants: w.Variants, Offers: w.Offers, Stores: w.Stores})
 		for _, m := range w.IconMedia {
 			existing[m.ID] = true

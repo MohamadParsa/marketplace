@@ -28,7 +28,7 @@ func TestProductWorkspaceOfferUpdatesPreserveContentAndHistory(t *testing.T) {
 	ctx := context.Background()
 	before, _ := repo.Snapshot(ctx)
 	immutable, _ := json.Marshal([]any{before.Products, before.Variants, before.Orders, before.Stores})
-	price := backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, IdempotencyKey: "price-one", Offer: &backoffice.OfferInput{Price: pricePtr(121000000)}}
+	price := backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, IdempotencyKey: "price-one", Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), Price: pricePtr(121000000)}}
 	if err := s.Execute(ctx, actor(identity.RoleOperations), price); err != nil {
 		t.Fatal(err)
 	}
@@ -74,12 +74,12 @@ func TestProductWorkspaceStockValidationAndRollback(t *testing.T) {
 		want error
 	}{
 		{"below-reserved", backoffice.Command{Action: "offer.stock.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{Stock: stockPtr(1)}}, backoffice.ErrConflict},
-		{"stale", backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 99, Offer: &backoffice.OfferInput{Price: pricePtr(100)}}, backoffice.ErrConflict},
+		{"stale", backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 99, Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), Price: pricePtr(100)}}, backoffice.ErrConflict},
 		{"negative-stock", backoffice.Command{Action: "offer.stock.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{Stock: stockPtr(-1)}}, backoffice.ErrInvalid},
-		{"nonpositive-price", backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{Price: pricePtr(0)}}, backoffice.ErrInvalid},
-		{"mixed-permission-payload", backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{Price: pricePtr(100), Stock: stockPtr(100)}}, backoffice.ErrInvalid},
+		{"nonpositive-price", backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), Price: pricePtr(0)}}, backoffice.ErrInvalid},
+		{"mixed-permission-payload", backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), Price: pricePtr(100), Stock: stockPtr(100)}}, backoffice.ErrInvalid},
 		{"reparent-offer", backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{StoreID: "s2", Price: pricePtr(100)}}, backoffice.ErrInvalid},
-		{"overflow", backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{Price: pricePtr(backoffice.MaxOfferPrice + 1)}}, backoffice.ErrInvalid},
+		{"overflow", backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), Price: pricePtr(backoffice.MaxOfferPrice + 1)}}, backoffice.ErrInvalid},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,7 +121,7 @@ func TestProductWorkspaceScopedPermissionsAndRevocation(t *testing.T) {
 	if _, err := s.ReadProductWorkspace(ctx, seller, "p2"); !errors.Is(err, backoffice.ErrForbidden) {
 		t.Fatal("other independent product", err)
 	}
-	foreign := backoffice.Command{Action: "offer.price.update", Target: "mob-b-black", Version: 1, IdempotencyKey: "foreign", Offer: &backoffice.OfferInput{Price: pricePtr(100)}}
+	foreign := backoffice.Command{Action: "offer.price.update", Target: "mob-b-black", Version: 1, IdempotencyKey: "foreign", Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), Price: pricePtr(100)}}
 	if err := s.Execute(ctx, seller, foreign); !errors.Is(err, backoffice.ErrForbidden) {
 		t.Fatal("IDOR", err)
 	}
@@ -222,7 +222,7 @@ func TestProductWorkspaceCreateOfferAndConcurrentWrites(t *testing.T) {
 	s, repo := testService()
 	ctx := context.Background()
 	ops := actor(identity.RoleOperations)
-	create := backoffice.Command{Action: "offer.create", Target: "mobile-sample", Version: 1, IdempotencyKey: "offer-create", Offer: &backoffice.OfferInput{ProductID: "mobile-sample", VariantID: "mobile-white-24", StoreID: "s4", Price: pricePtr(124000000), Stock: stockPtr(10)}}
+	create := backoffice.Command{Action: "offer.create", Target: "mobile-sample", Version: 1, IdempotencyKey: "offer-create", Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), ProductID: "mobile-sample", VariantID: "mobile-white-24", StoreID: "s4", Price: pricePtr(124000000), Stock: stockPtr(10)}}
 	if err := s.Execute(ctx, ops, create); err != nil {
 		t.Fatal(err)
 	}

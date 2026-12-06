@@ -68,33 +68,34 @@ type ShipmentView struct {
 	DeliveryTo        string                 `json:"delivery_to"`
 }
 type QuoteView struct {
-	CartID                 string                `json:"cart_id,omitempty"`
-	CartVersion            int                   `json:"cart_version,omitempty"`
-	CouponScopeNote        string                `json:"coupon_scope_note,omitempty"`
-	ReferenceSubtotalToman string                `json:"reference_subtotal_toman,omitempty"`
-	SalesMethod            *commerce.SalesMethod `json:"sales_method,omitempty"`
-	MarkupToman            string                `json:"markup_toman"`
-	CashSubtotalToman      string                `json:"cash_subtotal_toman"`
-	DirectDiscountToman    string                `json:"direct_discount_toman,omitempty"`
-	TermsDigest            string                `json:"terms_digest,omitempty"`
-	ContractVersion        int                   `json:"contract_version,omitempty"`
-	CouponCode             string                `json:"coupon_code,omitempty"`
-	DiscountToman          string                `json:"discount_toman"`
-	WalletSelectedToman    string                `json:"wallet_selected_toman"`
-	FundingToman           string                `json:"funding_toman"`
-	Destination            commerce.Destination  `json:"destination"`
-	ID                     string                `json:"id"`
-	Status                 string                `json:"status"`
-	Address                commerce.Address      `json:"address"`
-	Lines                  []QuoteLineView       `json:"lines"`
-	Shipments              []ShipmentView        `json:"shipments"`
-	PaymentMethod          PaymentMethodInput    `json:"payment_method"`
-	SubtotalToman          string                `json:"subtotal_toman"`
-	ShippingToman          string                `json:"shipping_toman"`
-	TotalToman             string                `json:"total_toman"`
-	ExpiresAt              time.Time             `json:"expires_at"`
-	ReservedUntil          time.Time             `json:"reserved_until"`
-	Currency               string                `json:"currency"`
+	CartID                   string                `json:"cart_id,omitempty"`
+	CartVersion              int                   `json:"cart_version,omitempty"`
+	CouponScopeNote          string                `json:"coupon_scope_note,omitempty"`
+	ReferenceSubtotalToman   string                `json:"reference_subtotal_toman,omitempty"`
+	SalesMethod              *commerce.SalesMethod `json:"sales_method,omitempty"`
+	MarkupToman              string                `json:"markup_toman"`
+	CashSubtotalToman        string                `json:"cash_subtotal_toman"`
+	DirectDiscountToman      string                `json:"direct_discount_toman,omitempty"`
+	SalesDirectDiscountToman string                `json:"sales_direct_discount_toman,omitempty"`
+	TermsDigest              string                `json:"terms_digest,omitempty"`
+	ContractVersion          int                   `json:"contract_version,omitempty"`
+	CouponCode               string                `json:"coupon_code,omitempty"`
+	DiscountToman            string                `json:"discount_toman"`
+	WalletSelectedToman      string                `json:"wallet_selected_toman"`
+	FundingToman             string                `json:"funding_toman"`
+	Destination              commerce.Destination  `json:"destination"`
+	ID                       string                `json:"id"`
+	Status                   string                `json:"status"`
+	Address                  commerce.Address      `json:"address"`
+	Lines                    []QuoteLineView       `json:"lines"`
+	Shipments                []ShipmentView        `json:"shipments"`
+	PaymentMethod            PaymentMethodInput    `json:"payment_method"`
+	SubtotalToman            string                `json:"subtotal_toman"`
+	ShippingToman            string                `json:"shipping_toman"`
+	TotalToman               string                `json:"total_toman"`
+	ExpiresAt                time.Time             `json:"expires_at"`
+	ReservedUntil            time.Time             `json:"reserved_until"`
+	Currency                 string                `json:"currency"`
 }
 type PurchaseView struct {
 	GatewayPayment        bool                 `json:"gateway_payment,omitempty"`
@@ -179,6 +180,35 @@ func quoteView(q commerce.Quote) QuoteView {
 	}
 	if directValid && directTotal > 0 {
 		v.DirectDiscountToman = commerce.Toman(directTotal)
+		var salesDiscount commerce.Amount
+		var err error
+		for _, l := range q.Lines {
+			if l.DirectDiscount == nil {
+				continue
+			}
+			saving := *l.DirectDiscount
+			if l.ReferenceUnitPrice != nil && l.Markup != nil && l.Markup.BPS > 0 {
+				// Use the same per-unit rounding for the undiscounted reference as for
+				// the charged sale price, without changing ledger or quote totals.
+				referenceMarkup, e := commerce.Percent(*l.ReferenceUnitPrice, l.Markup.BPS)
+				if e != nil {
+					err = e
+					break
+				}
+				unitSaving := *l.ReferenceUnitPrice + referenceMarkup - l.UnitPrice
+				saving, err = commerce.Multiply(unitSaving, l.Quantity)
+				if err != nil {
+					break
+				}
+			}
+			salesDiscount, err = commerce.Add(salesDiscount, saving)
+			if err != nil {
+				break
+			}
+		}
+		if err == nil && salesDiscount != directTotal {
+			v.SalesDirectDiscountToman = commerce.Toman(salesDiscount)
+		}
 	}
 	if directValid {
 		base := q.CashSubtotal
@@ -732,6 +762,9 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 			c.NextPurchaseNumber++
 			p = &c.Purchases[len(c.Purchases)-1]
 			w.Purchases = append(w.Purchases, PurchaseOwner{PurchaseID: id, UserID: a.ID})
+		}
+		if e := capturePurchaseCosts(w, p, current, q.ReplacesPurchaseID == ""); e != nil {
+			return nil, e
 		}
 		for _, l := range q.Lines {
 			found := false

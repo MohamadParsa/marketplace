@@ -54,6 +54,10 @@ func roleAllows(role identity.Role, action string) bool {
 		return role == identity.RoleOperations
 	case StoresPreparationWrite, StoresRead, StoresWrite, StoresMembersRead, StoresMediaWrite, StoresEligibilityWrite:
 		return role == identity.RoleOperations
+	case ProcurementRead, ProcurementWrite:
+		return role == identity.RoleFinance
+	case ProcurementReport:
+		return role == identity.RoleOperations || role == identity.RoleFinance
 	case SalesRead, CommerceSettingsRead, CommerceOrdersRead, CouponsRead:
 		return role == identity.RoleOperations || role == identity.RoleSupport || role == identity.RoleFinance
 	case CommerceShippingWrite, CommerceGeographyWrite, CommerceBusinessWrite:
@@ -167,6 +171,7 @@ func panelState(state Workspace, actor identity.User, overview bool) (Workspace,
 		return Workspace{}, ErrForbidden
 	}
 	state.OfferRevisions = visibleOfferRevisions(state, actor, "")
+	state.Procurement = nil
 	if !allowsAction(actor, StoresRead) {
 		for i := range state.Stores {
 			state.Stores[i].Profile = nil
@@ -343,6 +348,13 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 			}
 			if applyErr != nil {
 				return applyErr
+			}
+			if isProductAction(command.Action) || isOfferControlAction(command.Action) {
+				cost, costErr := resolveOfferPurchaseCost(*state, command)
+				if costErr != nil {
+					return costErr
+				}
+				offerCostAfterCommand(state, command, id, cost, current.ID, s.clock.Now())
 			}
 			enqueueBaleStockChanges(state, stockBefore, id, s.clock.Now())
 			enqueueAdminBalePriceChange(state, beforePrice, command, id, s.clock.Now())

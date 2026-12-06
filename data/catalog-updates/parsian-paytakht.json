@@ -1,0 +1,278 @@
+{
+  "schema_version": 1,
+  "brand": {
+    "name_fa": "پارسیان پایتخت",
+    "name_en": "Parsian Paytakht"
+  },
+  "category_slug": "gold-coin",
+  "karat": 18,
+  "fineness_per_thousand": 750,
+  "items": [
+    {
+      "key": "parsian-paytakht-18k-0050-sot",
+      "gold_weight_mg": 50,
+      "title_fa": "سکه طلا ۵۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 50 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۵۰ سوت (۰٫۰۵ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/persian-coin-50-sot-18-carat-capital-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae848eae681a-1793607914.webp",
+        "sha256": "f0a559f450e9b1c15cd3f46faae698eb5ccd679be9cdde3f3babc907b3376dee",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0070-sot",
+      "gold_weight_mg": 70,
+      "title_fa": "سکه طلا ۷۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 70 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۷۰ سوت (۰٫۰۷ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-070-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae8492c069db-1793607980.webp",
+        "sha256": "a9b71c63f7a6731880f468c92931be2f968ca6a1b95578cdf33f4d677c0e3cc6",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0100-sot",
+      "gold_weight_mg": 100,
+      "title_fa": "سکه طلا ۱۰۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 100 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۱۰۰ سوت (۰٫۱ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-100-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae849446234e-1793608004.webp",
+        "sha256": "c9a53eee6911a9507cfcfa6ed74da2356836d207cc01803d57cb26a97e615cf1",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0150-sot",
+      "gold_weight_mg": 150,
+      "title_fa": "سکه طلا ۱۵۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 150 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۱۵۰ سوت (۰٫۱۵ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-150-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae8498d90e4d-1793608077.webp",
+        "sha256": "bbd72273c0d563f145c2aac4a51163a2cc51623805399c85d2549d94a79c829d",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0200-sot",
+      "gold_weight_mg": 200,
+      "title_fa": "سکه طلا ۲۰۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 200 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۲۰۰ سوت (۰٫۲ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-200-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae849bb5dc52-1793608123.webp",
+        "sha256": "b45306ab920594da7c8bbf4e901b8711b78326623d8a95e26feab4b6df109720",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0250-sot",
+      "gold_weight_mg": 250,
+      "title_fa": "سکه طلا ۲۵۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 250 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۲۵۰ سوت (۰٫۲۵ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-250-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae849d495fa1-1793608148.webp",
+        "sha256": "4f74e303f4cfbb36b3223ba2cf37d9f614166b87f4ca4638a0171610a13dda05",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0300-sot",
+      "gold_weight_mg": 300,
+      "title_fa": "سکه طلا ۳۰۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 300 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۳۰۰ سوت (۰٫۳ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-300-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae849eaf0d56-1793608170.webp",
+        "sha256": "f4399ae213e161c3798b189e45355f758044af3c2196021ad2e23d7e4f2de863",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0350-sot",
+      "gold_weight_mg": 350,
+      "title_fa": "سکه طلا ۳۵۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 350 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۳۵۰ سوت (۰٫۳۵ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-350-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84a40e8391-1793608256.webp",
+        "sha256": "559308e82eff846b4fccdb2e346cded13141fc5e7b5ac8af93d2836d623e52ad",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0400-sot",
+      "gold_weight_mg": 400,
+      "title_fa": "سکه طلا ۴۰۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 400 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۴۰۰ سوت (۰٫۴ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-400-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84a2b1fdc9-1793608235.webp",
+        "sha256": "810e4595e132f007bb66add4d325b3b0d84ae80fa4691b67311546e666882dc7",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0450-sot",
+      "gold_weight_mg": 450,
+      "title_fa": "سکه طلا ۴۵۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 450 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۴۵۰ سوت (۰٫۴۵ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-450-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84a5777848-1793608279.webp",
+        "sha256": "e7fb038c1b60353286523471e41e5b62c7156e3deb43427644abb9f2b459d934",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0500-sot",
+      "gold_weight_mg": 500,
+      "title_fa": "سکه طلا ۵۰۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 500 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۵۰۰ سوت (۰٫۵ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-500-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84a6f6f7f0-1793608303.webp",
+        "sha256": "7e5f2a060aa47891ad40e11ea325837328f09c41c866dfc0cd24cc96bf0dafa0",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0600-sot",
+      "gold_weight_mg": 600,
+      "title_fa": "سکه طلا ۶۰۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 600 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۶۰۰ سوت (۰٫۶ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-600-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84b299258d-1793608489.webp",
+        "sha256": "d7ca59ee6ca38050579ad2edfb2ba9dd097092043e27c6e7c4b41dcf4ccb2161",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0700-sot",
+      "gold_weight_mg": 700,
+      "title_fa": "سکه طلا ۷۰۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 700 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۷۰۰ سوت (۰٫۷ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-700-sot-",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84c1389b10-1793608723.webp",
+        "sha256": "5f9a86131dbb4dd073a70b8fc8b09e0cd243f184d5492c27e993d8966bc6a952",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0800-sot",
+      "gold_weight_mg": 800,
+      "title_fa": "سکه طلا ۸۰۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 800 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۸۰۰ سوت (۰٫۸ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-800-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84b61a91a5-1793608545.webp",
+        "sha256": "0416770360392d4db3e4be2c9b2a8a04ca0b3784c275f34046151ebacfa05c40",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-0900-sot",
+      "gold_weight_mg": 900,
+      "title_fa": "سکه طلا ۹۰۰ سوت ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 900 Sot 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۹۰۰ سوت (۰٫۹ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-900-sot-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84b7b53798-1793608571.webp",
+        "sha256": "88c576403d8de464e6a5af10f6f597a6fd5187c65dc075771ec2eba14a60bd9f",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-1000-sot",
+      "gold_weight_mg": 1000,
+      "title_fa": "سکه طلا ۱ گرمی ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 1 g 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۱۰۰۰ سوت (۱ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-1-gram-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84b96b1c80-1793608598.webp",
+        "sha256": "a13eff5cdd565e461fcab116752d849753f35c782ba87214c2ac8e578a5a4718",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-1200-sot",
+      "gold_weight_mg": 1200,
+      "title_fa": "سکه طلا ۱٫۲ گرمی ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 1.2 g 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۱۲۰۰ سوت (۱٫۲ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-coin-1200-grams-18-karat-capital-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84bae8e65c-1793608622.webp",
+        "sha256": "6559c21ccbc2fe3114f98bc406f93e869d020988da4cd71a0118ab75b5ca3ccb",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-1500-sot",
+      "gold_weight_mg": 1500,
+      "title_fa": "سکه طلا ۱٫۵ گرمی ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 1.5 g 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۱۵۰۰ سوت (۱٫۵ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-1-5-gram-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84bc39aa8e-1793608643.webp",
+        "sha256": "d544d69c2bdf326517cb429beef0fa65045556c67033f57acf372a97b6903007",
+        "illustrative": true
+      }
+    },
+    {
+      "key": "parsian-paytakht-18k-2000-sot",
+      "gold_weight_mg": 2000,
+      "title_fa": "سکه طلا ۲ گرمی ۱۸ عیار مدل پارسیان پایتخت",
+      "title_en": "Parsian Paytakht 2 g 18K Gold Coin",
+      "description_fa": "سکه پارسیان پایتخت از طلای ۱۸ عیار (۷۵۰)، با وزن دقیق ۲۰۰۰ سوت (۲ گرم). بسته‌بندی وکیوم با هولوگرام.",
+      "packaging": "vacuum-sealed-with-hologram",
+      "reference_page": "https://goldparadise.ir/product/parsian-gold-coin-2-gram-paytakht",
+      "reference_photo": {
+        "url": "https://goldparadise.ir/v2/img/storage/products/prod_6ae84bdfd090b-1793608671.webp",
+        "sha256": "9275db4699fe8465d53890bb3b020a58e60dd882b07b5095377cd08c53015ddc",
+        "illustrative": true
+      }
+    }
+  ]
+}

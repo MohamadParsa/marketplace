@@ -95,6 +95,7 @@ type Audit struct {
 	At           time.Time         `json:"at"`
 }
 type Workspace struct {
+	Procurement              *ProcurementState              `json:"procurement,omitempty"`
 	SellerOfferControls      *SellerOfferControls           `json:"seller_offer_controls,omitempty"`
 	OfferRevisions           []OfferRevision                `json:"offer_revisions,omitempty"`
 	CatalogRequestCategories map[string][]string            `json:"catalog_request_categories,omitempty"`

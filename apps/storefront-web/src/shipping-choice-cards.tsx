@@ -35,8 +35,9 @@ export function ShippingChoiceCards({
       <legend>{row.store_name}</legend>
       <div className="buy-shipment-thumbnails" aria-label="اقلام این مرسوله">
         {items.map((item) => (
-          <span key={item.offer_id}>
+          <span className="buy-shipment-product" key={item.offer_id}>
             <CatalogImage
+              className="buy-shipment-thumbnail"
               src={item.image_url ? apiBase + item.image_url : undefined}
               alt=""
               loading="lazy"
@@ -71,11 +72,11 @@ export function ShippingChoiceCards({
                 checked={selected}
                 onChange={() => onMethod(m.id)}
               />
-              <span className="buy-method-mark" aria-hidden="true">
-                {selected ? "✓" : "◇"}
-              </span>
-              <span>
-                <b>{m.name}</b>
+              <span className="buy-method-content">
+                <span className="buy-method-title">
+                  <b>{m.name}</b>
+                  {selected && <span className="buy-method-selected-label" aria-hidden="true">انتخاب‌شده</span>}
+                </span>
                 <small>{shippingCharge(m.collection_mode, m.fee_toman)}</small>
                 {available.range && (
                   <small>

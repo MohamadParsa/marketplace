@@ -5,10 +5,11 @@ import { CatalogImage } from "./catalog-image";
 import { HomeCatalogSkeleton } from "./catalog-loading";
 import "./header-actions.css";
 import { CategoryMenu } from "./category-menu";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCommerce } from "./commerce";
 import { SearchBox } from "./search-box";
-import { ManagedBanners, ManagedCircles, type ManagedBannerItem, type ManagedBannerKind, type ManagedCircleItem } from "./home-managed-sections";
+import { ManagedBanners, ManagedCircles, ManagedSlideshow, type ManagedBannerItem, type ManagedBannerKind, type ManagedCircleItem } from "./home-managed-sections";
+import { itemPalette, paletteStyle, type HomePalette, type HomePresentation } from "./home-appearance";
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
 interface HomeCategory {
   id: string;
@@ -18,6 +19,7 @@ interface HomeCategory {
   count: number;
 }
 export interface Card {
+  appearance?: HomePalette;
   inactive?: boolean;
   available?: boolean;
   features?: {
@@ -56,13 +58,22 @@ interface Banner {
     catalog_category_id?: string;
   };
 }
-type ManagedHomeSection = { id: string; title: string; description: string } & (
+type ManagedHomeSection = { id: string; title: string; description: string } & HomePresentation & (
   { legacy_source: string; kind: ManagedBannerKind | "circles" | "products" } |
   { kind: ManagedBannerKind; banners: ManagedBannerItem[] } |
-  { kind: "circles"; circles: ManagedCircleItem[] } |
-  { kind: "products"; rail: Rail }
+  { kind: "slideshow"; banners: ManagedBannerItem[]; interval_seconds: number } |
+  { kind: "circles" | "category-tiles"; circles: ManagedCircleItem[] } |
+  { kind: "products" | "special-offers"; rail: Rail }
 );
 const keys = ["mobile", "earbuds", "power-bank", "smartwatch"];
+const primaryCategoryIcons = new Map([
+  ["/category/mobile", "mobile"],
+  ["/category/headphone", "earbuds"],
+  ["/category/mobile-accessories", "power-bank"],
+  ["/category/smart-watch", "smartwatch"],
+  ["/category/memory-and-storage", "storage"],
+  ["/category/gold", "jewelry"],
+]);
 const paths: Record<string, React.ReactNode> = {
   mobile: (
     <>
@@ -89,6 +100,8 @@ const paths: Record<string, React.ReactNode> = {
       <path d="M12 9V3h8v6m-8 15v5h8v-5m-4-12v5l3 2" />
     </>
   ),
+  storage: <><rect x="4" y="7" width="24" height="18" rx="4" /><path d="M5 18h22m-18 3h4m9 0h1" /></>,
+  jewelry: <path d="M4 13l5-6h14l5 6-12 13Zm0 0h24M9 7l7 19 7-19" />,
   search: (
     <>
       <circle cx="14" cy="14" r="8" />
@@ -137,12 +150,13 @@ function Price({ value }: { value: number }) {
     </span>
   );
 }
-export function ProductCard({ card }: { card: Card }) {
+export function ProductCard({ card, defaults }: { card: Card; defaults?: HomePalette }) {
   return (
     <a
       className={`lh-product ${card.available === false ? "is-unavailable" : ""}`}
       href={card.url}
       data-product-id={card.id}
+      style={paletteStyle(itemPalette(defaults, card.appearance), "item")}
     >
       <div className="lh-product-image">
         <CatalogImage
@@ -153,19 +167,17 @@ export function ProductCard({ card }: { card: Card }) {
       </div>
       <span className="lh-category-name">{card.category_name}</span>
       <h3>{card.name}</h3>
-      {card.features?.length ? (
-        <ul className="lh-card-features">
-          {card.features.map((f) => (
+        <ul className="lh-card-features" aria-hidden={!card.features?.length || undefined}>
+          {card.features?.slice(0, 3).map((f) => (
             <li key={f.attribute_id}>
               <span>{f.name}</span>
-              <b dir="auto">
+              <b dir="auto" title={f.value + (f.unit ? " " + f.unit : "")}>
                 {f.value}
                 {f.unit ? " " + f.unit : ""}
               </b>
             </li>
           ))}
         </ul>
-      ) : null}
       <div className="lh-product-price">
         {card.price !== null &&
         card.available !== false &&
@@ -184,7 +196,7 @@ export function ProductCard({ card }: { card: Card }) {
             </b>
           </span>
         ) : (
-          <span>
+          <span className="lh-price-label">
             {card.available === false ? "فعلاً قابل خرید نیست" : "قیمت نقدی از"}
           </span>
         )}
@@ -193,6 +205,7 @@ export function ProductCard({ card }: { card: Card }) {
         ) : (
           <strong className="lh-unavailable">{card.inactive ? "غیرقابل خرید" : "ناموجود"}</strong>
         )}
+        <span className="lh-card-details" aria-hidden="true"><span>مشاهدهٔ کالا</span><Icon name="arrow" /></span>
       </div>
     </a>
   );
@@ -201,17 +214,24 @@ function ProductRail({
   rail,
   index,
   special = false,
+  presentation,
+  sectionId,
 }: {
   rail: Rail;
   index: number;
   special?: boolean;
+  presentation?: HomePresentation;
+  sectionId?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
     <section
-      className={`lh-rail ${special ? "lh-special" : ""}`}
+      className={`lh-rail ${special && !sectionId ? "lh-special" : ""} ${presentation?.appearance?.tone === "cherry" ? "lh-rail-featured" : ""}`}
       aria-labelledby={`rail-${rail.key}`}
       data-rail={rail.key}
+      data-home-section={sectionId}
+      data-hidden-heading={presentation?.hide_heading}
+      style={paletteStyle(presentation?.appearance)}
     >
       <div className="lh-section-heading">
         <div>
@@ -252,7 +272,7 @@ function ProductRail({
           aria-label={`محصولات ${rail.title}`}
         >
           {rail.products.map((p) => (
-            <ProductCard key={p.id} card={p} />
+            <ProductCard key={p.id} card={p} defaults={presentation?.item_appearance} />
           ))}
         </div>
       ) : (
@@ -434,74 +454,14 @@ function PromoBanners({
   ) : null;
 }
 function HomeCategories({ categories }: { categories: HomeCategory[] }) {
-  const [expanded, setExpanded] = useState(false);
-  const remainderId = useId();
-
-  const categoryLink = (category: HomeCategory, lazy = false) => (
-    <a
-      key={category.id}
-      href={category.url}
-      tabIndex={lazy && !expanded ? -1 : undefined}
-    >
-      <span>
-        {category.image_url ? (
-          <CatalogImage
-            src={api + category.image_url}
-            alt=""
-            loading={lazy ? "lazy" : "eager"}
-          />
-        ) : (
-          <Icon name="bag" />
-        )}
-      </span>
-      <b>{category.name}</b>
-      <small>{category.count.toLocaleString("fa-IR")} کالا</small>
-    </a>
+  // Compatibility for layouts that have not yet been converted in backoffice.
+  const selected = Array.from(primaryCategoryIcons.entries()).flatMap(([url, icon]) =>
+    categories.filter(category => category.url === url).map(category => ({
+      title: category.name, link: category.url, icon,
+    })),
   );
-
-  return (
-    <section
-      className="lh-category-block"
-      id="home-categories"
-      aria-label="دسته‌های دارای کالای موجود"
-    >
-      <div className="lh-category-heading">
-        <h2>دسته‌های اصلی</h2>
-        <span>انتخاب از دسته‌های موجود چریوا</span>
-      </div>
-      <div className="lh-categories lh-category-strip">
-        {categories.slice(0, 8).map((category) => categoryLink(category))}
-      </div>
-      {categories.length > 8 && (
-        <>
-          <div
-            id={remainderId}
-            className="lh-all-categories"
-            data-expanded={expanded}
-            aria-hidden={!expanded}
-          >
-            <div className="lh-category-clip">
-              <div className="lh-categories lh-category-remainder">
-                {categories
-                  .slice(8)
-                  .map((category) => categoryLink(category, true))}
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="lh-category-toggle"
-            aria-expanded={expanded}
-            aria-controls={remainderId}
-            aria-label={expanded ? "بستن دسته‌ها" : "باز کردن دسته‌ها"}
-            onClick={() => setExpanded(!expanded)}
-          >
-            <Icon name="chevron" />
-          </button>
-        </>
-      )}
-    </section>
-  );
+  return <ManagedCircles id="legacy-categories" title="با چی شروع کنیم؟" description="" circles={selected}
+    rectangular anchorId="home-categories" renderIcon={name => <Icon name={name} />} />;
 }
 export function HomePage() {
   useEffect(() => {
@@ -574,6 +534,7 @@ export function HomePage() {
   }, [loading]);
   const categories = rails.filter((r) => r.url);
   const isHome = location.pathname === "/";
+  const firstTileSection = managed?.find(section => section.kind === "category-tiles")?.id;
   const hero = <Hero banners={banners} photos={rails.slice(0, 2).flatMap((r) => r.products.slice(0, 1))} />;
   const specialRail = <ProductRail special rail={{
     key: "special", title: "تخفیف‌های ویژه", category_id: "", url: specialUrl, products: special,
@@ -593,12 +554,14 @@ export function HomePage() {
       }
       return <div key={section.id} data-home-section={section.id} style={{ display: "contents" }}>{content}</div>;
     }
-    if (section.kind === "products") return <ProductRail key={section.id} rail={section.rail} index={index} />;
-    if (section.kind === "circles") return <ManagedCircles key={section.id} {...section} />;
+    if ("rail" in section) return <ProductRail key={section.id} rail={section.rail} index={index} sectionId={section.id} presentation={section} special={section.kind === "special-offers"} />;
+    if ("circles" in section) return <ManagedCircles key={section.id} {...section} rectangular={section.kind === "category-tiles"}
+      anchorId={section.id === firstTileSection ? "home-categories" : undefined} renderIcon={name => <Icon name={name} />} />;
+    if (section.kind === "slideshow") return <ManagedSlideshow key={section.id} {...section} eager={index === 0} />;
     return <ManagedBanners key={section.id} {...section} />;
   }
   return (
-    <div className="launch-home" dir="rtl">
+    <div className="launch-home cherriva-home" dir="rtl">
       <a className="lh-skip" href="#main">
         رفتن به محتوا
       </a>
@@ -613,10 +576,6 @@ export function HomePage() {
           </section>
         ) : (
           <>
-            {managed === undefined && !loading && hero}
-            {managed === undefined && !loading && !error && (
-              <HomeCategories categories={availableCategories} />
-            )}
             {loading ? (
               <HomeCatalogSkeleton />
             ) : error ? (
@@ -630,46 +589,9 @@ export function HomePage() {
                   تلاش دوباره
                 </button>
               </div>
-            ) : managed ? (
-              managed.map(renderManaged)
-            ) : (
-              <>
-                {specialRail}
-                {rails.map((rail, i) => (
-                  <div key={rail.key}>
-                    <ProductRail rail={rail} index={i} />
-                    {i === 0 && (
-                      <PromoBanners banners={banners} rails={rails} />
-                    )}
-                  </div>
-                ))}
-              </>
-            )}
+            ) : managed?.map(renderManaged)}
           </>
         )}
-        <section className="lh-about" id="about">
-          <span className="lh-eyebrow">یک انتخاب، هزار همراه</span>
-          <h2>چریوا؛ همراه انتخاب‌های شما</h2>
-          <p>
-            در چریوا، موبایل، هندزفری، پاوربانک و ساعت هوشمند را کنار هم ببینید.
-            مشخصات و قیمت‌ها را بررسی کنید و همراه دیجیتال مناسب خود را انتخاب
-            کنید.
-          </p>
-        </section>
-        <div className="lh-values">
-          <div>
-            <Icon name="search" />
-            <b>اطلاعات روشن کالا</b>
-          </div>
-          <div>
-            <Icon name="mobile" />
-            <b>انتخاب‌های دیجیتال</b>
-          </div>
-          <div>
-            <Icon name="bag" />
-            <b>قیمت نقدی مشخص</b>
-          </div>
-        </div>
       </main>
       <SiteFooter categories={categories} />
     </div>
@@ -708,6 +630,14 @@ export function SiteHeader() {
   const { token, cart, logout } = useCommerce();
   const wishlist = useWishlist();
   const profileRef = useRef<HTMLDetailsElement>(null);
+  const keepMenuInViewport = () => {
+    const profile = profileRef.current;
+    const menu = profile?.querySelector("nav");
+    if (!profile?.open || !menu) return;
+    const left = profile.getBoundingClientRect().left;
+    const target = Math.max(8, Math.min(left, document.documentElement.clientWidth - menu.offsetWidth - 8));
+    menu.style.setProperty("--profile-menu-offset", (target - left) + "px");
+  };
   useEffect(() => {
     const dismiss = (restore = false) => {
       if (profileRef.current?.open) {
@@ -726,6 +656,7 @@ export function SiteHeader() {
       }
     };
     const route = () => dismiss();
+    window.addEventListener("resize", keepMenuInViewport);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
     document.addEventListener("keydown", key);
@@ -733,6 +664,7 @@ export function SiteHeader() {
     addEventListener("cherriva:category-menu-open", route);
     addEventListener("popstate", route);
     return () => {
+      window.removeEventListener("resize", keepMenuInViewport);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
       document.removeEventListener("keydown", key);
@@ -764,6 +696,7 @@ export function SiteHeader() {
             <details
               ref={profileRef}
               className="lh-profile-menu"
+              onToggle={keepMenuInViewport}
               data-authenticated={!!token}
             >
               <summary
@@ -793,15 +726,32 @@ export function SiteHeader() {
                     <a href="/wallet">کیف پول</a>
                     <a href="/account/wishlist">علاقه‌مندی‌ها</a>
                     <a href="/account/recently-viewed">بازدیدهای اخیر</a>
-                    <button onClick={logout}>خروج</button>
+                    <button type="button" onClick={() => {
+                      if (profileRef.current) profileRef.current.open = false;
+                      logout();
+                      profileRef.current?.querySelector("summary")?.focus();
+                    }}>خروج</button>
                   </>
                 ) : (
                   <a href="/login">ورود / ثبت‌نام</a>
                 )}
               </nav>
             </details>
-            {token && <button type="button" className="header-action header-signout" aria-label="خروج از حساب" onClick={logout}>خروج</button>}
-            <span className="header-action-divider" aria-hidden="true" />
+            <a
+              href="/cart"
+              className="lh-cart-link header-action"
+              aria-label="سبد خرید"
+              aria-describedby="header-cart-status"
+              aria-current={location.pathname === "/cart" ? "page" : undefined}
+              title={cartStatus}
+            >
+              <HeaderActionIcon kind="cart" />
+              {count > 0 && (
+                <b className="lh-cart-count" aria-hidden="true">
+                  {count > 99 ? "۹۹+" : count.toLocaleString("fa-IR")}
+                </b>
+              )}
+            </a>
             {token && (
               <a
                 href="/account/wishlist"
@@ -822,21 +772,6 @@ export function SiteHeader() {
                 )}
               </a>
             )}
-            <a
-              href="/cart"
-              className="lh-cart-link header-action"
-              aria-label="سبد خرید"
-              aria-describedby="header-cart-status"
-              aria-current={location.pathname === "/cart" ? "page" : undefined}
-              title={cartStatus}
-            >
-              <HeaderActionIcon kind="cart" />
-              {count > 0 && (
-                <b className="lh-cart-count" aria-hidden="true">
-                  {count > 99 ? "۹۹+" : count.toLocaleString("fa-IR")}
-                </b>
-              )}
-            </a>
             <span id="header-cart-status" className="header-action-description">
               {cartStatus}
             </span>

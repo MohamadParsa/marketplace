@@ -1,11 +1,9 @@
 import { useId, type ReactNode } from "react";
 
-export function CheckoutChoiceBadge({ selected, idle = "انتخاب" }: { selected: boolean; idle?: string }) {
+export function CheckoutChoiceBadge({ selected, idle }: { selected: boolean; idle?: string }) {
+  if (!selected && !idle) return null;
   return <span className="buy-select-badge" aria-hidden="true">
-    {selected && <svg viewBox="0 0 20 20" fill="none" width="15" height="15">
-      <path d="m4 10 4 4 8-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>}
-    {selected ? "انتخاب شده" : idle}
+    {selected ? "انتخاب‌شده" : idle}
   </span>;
 }
 

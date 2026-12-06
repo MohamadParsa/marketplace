@@ -20,7 +20,7 @@ func TestSellerOfferReviewHTTPPermissionsAndCurrentEvaluation(t *testing.T) {
 	productCall(t, h, "POST", "/backoffice/commands", viewer, settings, 403)
 	productCall(t, h, "POST", "/backoffice/commands", seller, settings, 401)
 	productCall(t, h, "POST", "/backoffice/commands", admin, settings, 204)
-	productCall(t, h, "POST", "/seller/commands", seller, map[string]any{"action": "offer.price.update", "target": "mob-a-black", "version": 1, "offer": map[string]int{"price": 150000000}, "idempotency_key": "propose"}, 204)
+	productCall(t, h, "POST", "/seller/commands", seller, map[string]any{"action": "offer.price.update", "target": "mob-a-black", "version": 1, "offer": map[string]int{"price": 150000000, "purchase_cost_rial": 90000000}, "idempotency_key": "propose"}, 204)
 	r := productCall(t, h, "GET", "/backoffice/workspace", admin, nil, 200)
 	var w backoffice.Workspace
 	if err := json.Unmarshal(r.Body.Bytes(), &w); err != nil {

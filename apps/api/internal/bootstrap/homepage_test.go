@@ -123,6 +123,57 @@ func TestHomeHTTPRevalidationAndPrivateData(t *testing.T) {
 		t.Fatal("stale price")
 	}
 }
+
+func TestHomeCardsUseConfiguredFeaturesFromPricedVariant(t *testing.T) {
+	w := homeFixture(t)
+	w.DisplaySettings.CardAttributeLimit = 1
+	w.Attributes = append(w.Attributes, catalog.AttributeDefinition{ID: "test-memory", Name: "حافظه"}, catalog.AttributeDefinition{ID: "test-code", Name: "کد داخلی"})
+	w.Categories[0].Bindings = []catalog.AttributeBinding{
+		{AttributeID: "test-code", Position: 1},
+		{AttributeID: "test-memory", Card: true, Position: 2},
+	}
+	w.Products[0].Attributes = []catalog.AttributeValue{{AttributeID: "test-code", Value: "پنهان"}}
+	w.Variants[0].Values = []catalog.AttributeValue{{AttributeID: "test-memory", Value: "۱۲۸"}}
+	w.Variants = append(w.Variants, catalog.Variant{ID: "better-variant", ProductID: "mobile", Values: []catalog.AttributeValue{{AttributeID: "test-memory", Value: "۲۵۶"}}})
+	w.Offers = append(w.Offers, catalog.Offer{ID: "better-offer", ProductID: "mobile", VariantID: "better-variant", StoreID: "fast", Stock: 1, Price: 900, RegularPrice: 1200})
+	config := backoffice.HomeSectionConfig{Kind: backoffice.HomeProducts, Products: &backoffice.HomeProductSource{Mode: "manual", ProductIDs: []string{"mobile"}, Limit: 5}}
+	w.HomeSections = &backoffice.HomeSectionsState{
+		LayoutVersion: 1, Order: []string{"picked"},
+		Items: []backoffice.HomeSectionRecord{{ID: "picked", Published: &config}},
+	}
+	page := backoffice.BuildHome(w)
+	for _, card := range []backoffice.HomeCard{page.Rails[0].Products[0], page.SpecialOffers[0], (*page.Managed)[0].Rail.Products[0]} {
+		if card.VariantID != "better-variant" || len(card.Features) != 1 || card.Features[0].AttributeID != "test-memory" || card.Features[0].Value != "۲۵۶" {
+			t.Fatalf("unexpected homepage card: %+v", card)
+		}
+	}
+}
+
+func TestManagedHomeProjectsRectangularItemsAndDiscountLimit(t *testing.T) {
+	w := homeFixture(t)
+	w.Offers[0].RegularPrice = 1200
+	w.Offers[1].RegularPrice = 1400
+	tiles := backoffice.HomeSectionConfig{Kind: backoffice.HomeCategoryTiles, Title: "دسته‌ها",
+		Circles: []backoffice.HomeCircleItem{{Title: "گوشی", Link: "/category/mobile", Icon: "mobile",
+			Appearance: &backoffice.HomePalette{Accent: "#823550"}}}}
+	special := backoffice.HomeSectionConfig{Kind: backoffice.HomeSpecialOffers, Title: "تخفیف‌ها",
+		Appearance: &backoffice.HomePalette{Tone: "cherry"}, Products: &backoffice.HomeProductSource{Mode: "special", Limit: 1, MoreURL: "/offers"}}
+	w.HomeSections = &backoffice.HomeSectionsState{
+		LayoutVersion: 1, Order: []string{"tiles", "sale"},
+		Items: []backoffice.HomeSectionRecord{{ID: "tiles", Published: &tiles}, {ID: "sale", Published: &special}},
+	}
+	home, res := homeHTTP(t, bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, backofficememory.New(w)), "")
+	if res.Code != http.StatusOK || home.Managed == nil || len(*home.Managed) != 2 {
+		t.Fatal("configured sections not returned", res.Code)
+	}
+	sections := *home.Managed
+	if tile := sections[0].Circles[0]; tile.Icon != "mobile" || tile.ImageURL != "" || tile.Appearance.Accent != "#823550" {
+		t.Fatalf("rectangular icon or accent lost: %+v", tile)
+	}
+	if sale := sections[1]; sale.Appearance.Tone != "cherry" || len(sale.Rail.Products) != 1 || sale.Rail.Products[0].RegularPrice <= sale.Rail.Products[0].Price {
+		t.Fatalf("special offers were not constrained by section: %+v", sale)
+	}
+}
 func TestHomeCatalogWritePermissionsValidationAndMedia(t *testing.T) {
 	repo := backofficememory.New(homeFixture(t))
 	h := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)

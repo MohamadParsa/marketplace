@@ -40,7 +40,7 @@ func toleranceService(t *testing.T, price, discount int) (*backoffice.Service, *
 	return s, repo
 }
 func toleranceCommand(price, regular int64, key string) backoffice.Command {
-	return backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{Price: &price, RegularPrice: &regular}, IdempotencyKey: key}
+	return backoffice.Command{Action: "offer.price.update", Target: "mob-a-black", Version: 1, Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), Price: &price, RegularPrice: &regular}, IdempotencyKey: key}
 }
 func TestSellerOfferToleranceExactBoundaries(t *testing.T) {
 	for _, tc := range []struct {
@@ -136,7 +136,7 @@ func TestSellerFirstPendingOfferNotPurchasableAndZeroNeedsNoApproval(t *testing.
 				t.Fatal(e)
 			}
 			price, stock := int64(10000), 10
-			cmd := backoffice.Command{Action: "offer.create", Target: "mobile-sample", Version: 1, Offer: &backoffice.OfferInput{ProductID: "mobile-sample", VariantID: "mobile-white-24", StoreID: "s1", Price: &price, Stock: &stock}, IdempotencyKey: "first"}
+			cmd := backoffice.Command{Action: "offer.create", Target: "mobile-sample", Version: 1, Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), ProductID: "mobile-sample", VariantID: "mobile-white-24", StoreID: "s1", Price: &price, Stock: &stock}, IdempotencyKey: "first"}
 			if e := s.Execute(ctx, sellerActor(), cmd); e != nil {
 				t.Fatal(e)
 			}
@@ -199,6 +199,10 @@ func TestOfferReviewReevaluationScopeAndImmutablePublishedPrice(t *testing.T) {
 	}
 	view, _ := s.Read(ctx, admin)
 	r := view.OfferRevisions[0]
+	pendingCosts, _ := repo.Snapshot(ctx)
+	if r.PurchaseCost == nil || *r.PurchaseCost != 7000 || pendingCosts.Procurement.Offers[r.OfferID] != 0 {
+		t.Fatal("pending purchase cost not visible to reviewer or already applied")
+	}
 	approve := backoffice.Command{Action: "offer.review.approve", Target: r.ID, Version: r.Version, Value: r.CurrentEvaluation.Fingerprint, Reason: "بررسی قیمت پایه", IdempotencyKey: "approval"}
 	if e := s.Execute(ctx, a, approve); !errors.Is(e, backoffice.ErrForbidden) {
 		t.Fatal("self review", e)
@@ -254,6 +258,9 @@ func TestOfferReviewReevaluationScopeAndImmutablePublishedPrice(t *testing.T) {
 	state, _ = repo.Snapshot(ctx)
 	if state.OfferRevisions[0].ApprovedEvaluation == nil || state.OfferRevisions[0].State != "approved" {
 		t.Fatal("missing review")
+	}
+	if state.Procurement.Offers[r.OfferID] != 7000 || len(state.Procurement.OfferHistory[r.OfferID]) != 1 || state.Procurement.OfferHistory[r.OfferID][0].Approver != admin.ID {
+		t.Fatal("purchase cost must apply with the reviewed price exactly once")
 	}
 	for _, o := range state.Offers {
 		if o.ID == "mob-a-black" && o.Price != 13000 {

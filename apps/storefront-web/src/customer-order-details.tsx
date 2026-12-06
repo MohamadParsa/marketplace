@@ -1,4 +1,5 @@
 import { label, money as formatMoney, type Purchase } from "../../../packages/commerce-client/types";
+import { checkoutSavings } from "./checkout-summary";
 import { purchaseProgress } from "../../../packages/commerce-client/order-progress";
 import { OrderProgress } from "../../../packages/commerce-client/order-progress-view";
 import "../../../packages/commerce-client/order-requests.css";
@@ -13,15 +14,15 @@ export function CustomerPurchaseProgress({purchase:p}:{purchase:Purchase}) {
 }
 export function CustomerOrderFinance({purchase:p}:{purchase:Purchase}) {
  const online=p.quote.payment_method.kind==="online-gateway";
+ const saving=checkoutSavings(p.quote);
  const walletUsed=online?(p.confirmed_at?p.quote.wallet_selected_toman??"0":"0"):p.wallet_consumed_toman??"0";
  return <section className="order-requests-panel customer-order-finance" aria-label="پرداخت‌ها و تخفیف سفارش"><h3>پرداخت‌ها و تخفیف سفارش</h3>
  <dl>
-  <div><dt>جمع کالاها</dt><dd>{money(p.quote.reference_subtotal_toman??p.quote.cash_subtotal_toman??p.quote.subtotal_toman)}</dd></div>
-  {Number(p.quote.markup_toman??"0")>0&&<div><dt>افزایش روش فروش {p.quote.sales_method?.name}</dt><dd>{money(p.quote.markup_toman!)}</dd></div>}
-  {Number(p.quote.direct_discount_toman??"0")>0&&<div><dt>تخفیف کالاها</dt><dd>− {money(p.quote.direct_discount_toman!)}</dd></div>}
+  <div><dt>جمع کالاها</dt><dd>{money(p.quote.subtotal_toman)}</dd></div>
+  {Number(saving)>0&&<div><dt title="این تخفیف قبلاً در قیمت کالاها منظور شده است">سود شما از خرید</dt><dd>{money(saving)}</dd></div>}
   <div><dt>هزینه ارسال</dt><dd>{money(p.quote.shipping_toman)}</dd></div>
   <div><dt>کد تخفیف {p.quote.coupon_code&&<bdi>{p.quote.coupon_code}</bdi>}</dt><dd>{money(p.quote.discount_toman??"0")}</dd></div>
-  <div><dt>مبلغ نهایی سفارش</dt><dd>{money(p.quote.total_toman)}</dd></div>
+  <div><dt>مبلغ قابل پرداخت سفارش</dt><dd>{money(p.quote.total_toman)}</dd></div>
   {online&&<div><dt>{p.confirmed_at?"پرداخت اینترنتی":"مبلغ درگاه"}</dt><dd>{money(p.quote.funding_toman??"0")}</dd></div>}
   {(!online||Number(walletUsed)>0)&&<div><dt>پرداخت از کیف پول</dt><dd>{money(walletUsed)}</dd></div>}
  </dl>

@@ -86,7 +86,7 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			errors.Is(err, backoffice.ErrReauthenticationRequired),
 			errors.Is(err, backoffice.ErrInvalidReauthentication):
 			status = 403
-		case errors.Is(err, backoffice.ErrInvalid):
+		case errors.Is(err, backoffice.ErrInvalid), errors.Is(err, backoffice.ErrPurchaseCostRequired):
 			status = 400
 		case errors.Is(err, backoffice.ErrConflict):
 			status = 409

@@ -111,6 +111,10 @@ func commerceError(w http.ResponseWriter, e error) {
 		status, code = 400, "refund_reason_required"
 	case errors.Is(e, backoffice.ErrConflict):
 		status, code = 409, "state_conflict"
+	case errors.Is(e, backoffice.ErrPurchaseCostRequired):
+		writeError(w, 409, "purchase_cost_required")
+	case errors.Is(e, backoffice.ErrProcurementIncomplete):
+		writeError(w, 409, "procurement_incomplete")
 	case errors.Is(e, backoffice.ErrStock):
 		status, code = 409, "insufficient_stock"
 	case errors.Is(e, backoffice.ErrCheckoutChanged):

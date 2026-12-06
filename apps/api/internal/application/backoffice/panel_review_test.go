@@ -110,7 +110,7 @@ func TestPanelCombinedOfferUpdateIsAtomicScopedAndIdempotent(t *testing.T) {
 	}
 	price := original.Price + 100
 	stock := original.Stock + 3
-	command := backoffice.Command{Action: "offer.update", Target: original.ID, Version: original.Version, IdempotencyKey: "combined", Offer: &backoffice.OfferInput{Price: &price, Stock: &stock}}
+	command := backoffice.Command{Action: "offer.update", Target: original.ID, Version: original.Version, IdempotencyKey: "combined", Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), Price: &price, Stock: &stock}}
 	if e := s.Execute(ctx, ops, command); e != nil {
 		t.Fatal(e)
 	}
@@ -235,7 +235,7 @@ func TestPanelCombinedOfferConcurrentLastVersion(t *testing.T) {
 			defer wg.Done()
 			price := int64(100000000 + n)
 			stock := 10 + n
-			results <- s.Execute(ctx, actor(identity.RoleOperations), backoffice.Command{Action: "offer.update", Target: "mob-a-black", Version: 1, IdempotencyKey: []string{"combined-a", "combined-b"}[n], Offer: &backoffice.OfferInput{Price: &price, Stock: &stock}})
+			results <- s.Execute(ctx, actor(identity.RoleOperations), backoffice.Command{Action: "offer.update", Target: "mob-a-black", Version: 1, IdempotencyKey: []string{"combined-a", "combined-b"}[n], Offer: &backoffice.OfferInput{PurchaseCost: pricePtr(7000), Price: &price, Stock: &stock}})
 		}(i)
 	}
 	wg.Wait()
