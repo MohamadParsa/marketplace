@@ -14,7 +14,7 @@ type Feedback = {
   title: string;
   description: string;
   tone: "success" | "failure" | "warning" | "info";
-  next?: "retry" | "check" | "support" | "wallet" | "review";
+  next?: "check" | "support" | "wallet" | "review";
 };
 
 export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
@@ -30,7 +30,7 @@ export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
   const canRetry = order.status === "awaiting-confirmation" && !reserveEnded;
   const supportLink = "/account/support?order=" + encodeURIComponent(order.number);
   const reviewLink = "/checkout?purchase=" + encodeURIComponent(order.id);
-  const retryOrReview = canRetry ? "retry" : order.status === "cancelled" ? undefined : "review";
+  const retryOrReview = canRetry ? undefined : order.status === "cancelled" ? undefined : "review";
   const { reason, code } = failureDetails(order.gateway_error_message);
   let feedback: Feedback;
   let showReason = false;
@@ -44,7 +44,7 @@ export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
     feedback = { tone: "warning", title: "پرداخت تأیید شد، سفارش نیاز به بررسی دارد", description: "برای این سفارش دوباره پرداخت نکنید. وضعیت را با پشتیبانی پیگیری کنید.", next: "support" };
   } else if (order.status === "cancelled") {
     return null;
-  } else if (status === "failed" || outcome === "failed") {
+  } else if (status === "failed" || (outcome === "failed" && !order.gateway_can_check && status !== "gateway-error")) {
     showReason = true;
     feedback = {
       tone: "failure", title: "پرداخت ناموفق بود",
@@ -64,13 +64,16 @@ export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
       description: "از این آدرس نمی‌توان به درگاه متصل شد. سفارش هنوز در انتظار پرداخت است. آدرس فروشگاه را بررسی کنید یا با پشتیبانی تماس بگیرید.",
       next: "support",
     };
-  } else if (status === "gateway-error" || outcome === "verification-error" || (Boolean(outcome) && !!order.gateway_attempt_id)) {
+  } else if (order.gateway_can_check) {
     showReason = true;
     feedback = {
       tone: "warning", title: "نتیجهٔ پرداخت هنوز قطعی نیست",
       description: "اگر مبلغی از حسابتان کسر شده، دوباره پرداخت نکنید. ابتدا وضعیت همین سفارش را تازه‌سازی کنید یا از پشتیبانی کمک بگیرید.",
       next: "check",
     };
+  } else if ((status === "gateway-error" || outcome === "start-error") && canRetry) {
+    showReason = true;
+    feedback = { tone: "failure", title: "درگاه پرداخت باز نشد", description: "سفارش ثبت شده است. می‌توانید دوباره پرداخت همین سفارش را شروع کنید." };
   } else if (order.status === "requires-reconfirmation" || reserveEnded) {
     feedback = {
       tone: "info", title: "مهلت پرداخت این سفارش تمام شده است",
@@ -80,8 +83,7 @@ export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
   } else if (canRetry) {
     feedback = {
       tone: "info", title: "سفارش در انتظار پرداخت است",
-      description: "پرداخت تأیید نشده است. می‌توانید از سبد خرید به همان سفارش برگردید و پرداخت را ادامه دهید.",
-      next: "retry",
+      description: "پرداخت تأیید نشده است. در صورت باز بودن رزرو، می‌توانید پرداخت همین سفارش را ادامه دهید.",
     };
   } else {
     return null;
@@ -98,7 +100,7 @@ export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
     </div>
     {(feedback.next || (showReason && code)) && <div className="buy-payment-result-bottom">
       <div className="buy-payment-result-actions">
-        {feedback.next === "retry" && <a className="buy-primary" href="/cart">پرداخت دوباره از سبد خرید</a>}
+
         {feedback.next === "review" && <a className="buy-secondary" href={reviewLink}>بررسی دوبارهٔ سفارش</a>}
         {feedback.next === "check" && <button className="buy-secondary" type="button" disabled={busy} onClick={onRefresh}>بررسی وضعیت پرداخت</button>}
         {feedback.next === "wallet" && <a className="buy-secondary" href="/wallet">مشاهدهٔ کیف پول</a>}

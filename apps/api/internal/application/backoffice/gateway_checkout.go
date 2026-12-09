@@ -28,6 +28,7 @@ type PendingGatewayPayment struct {
 type GatewayStartInput struct {
 	AttemptID   string `json:"attempt_id"`
 	RequestHost string `json:"-"`
+	VerifyOnly  bool   `json:"verify_only,omitempty"`
 }
 type GatewayStartResult struct {
 	AttemptID     string `json:"attempt_id,omitempty"`
@@ -159,8 +160,10 @@ func (s *Service) newGatewayAttempt(g commerce.GatewaySettings, a commerce.Payme
 	return a, nil
 }
 
-func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, purchaseID string, in GatewayStartInput, key string) (GatewayStartResult, error) {
+func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, purchaseID string, in GatewayStartInput, key string) (out GatewayStartResult, startErr error) {
 	ctx = s.observeContext(ctx)
+	stage := "check-previous"
+	defer func() { startErr = s.observeGatewayStartFailure(ctx, actor, purchaseID, stage, startErr) }()
 	// Recover a verified provider payment before replacing the current attempt.
 	if in.AttemptID != "" {
 		w, err := s.repository.Snapshot(ctx)
@@ -181,12 +184,22 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 			if verifyErr != nil {
 				return GatewayStartResult{}, verifyErr
 			}
-			if a.Gateway.Provider == digipayProvider && a.Gateway.Connection.Values["environment"] == gatewayLocalLive && (result.Outcome == "pending" || result.Outcome == "verification-error") {
-				return GatewayStartResult{AttemptID: a.ID, PaymentStatus: "gateway-error", ErrorMessage: "نتیجه پرداخت دیجی‌پی هنوز قطعی نیست. پرداخت تازه انجام ندهید و وضعیت همین سفارش را بررسی کنید."}, nil
+			switch result.Outcome {
+			case "paid", "paid-credit", "paid-external-review":
+				return GatewayStartResult{AttemptID: a.ID, PaymentStatus: result.Outcome}, nil
+			case "pending", "verification-error", "":
+				return GatewayStartResult{AttemptID: a.ID, PaymentStatus: "gateway-error", ErrorMessage: "نتیجه پرداخت هنوز قطعی نیست. اگر وجه از حساب کم شده است دوباره پرداخت نکنید و وضعیت همین سفارش را پیگیری کنید."}, nil
+			}
+			if in.VerifyOnly {
+				return GatewayStartResult{AttemptID: a.ID, PaymentStatus: "failed"}, nil
 			}
 		}
 	}
-	result, err := s.mutateCommerce(ctx, "gateway-start:"+actor.ID, key, struct {
+	if in.VerifyOnly {
+		return GatewayStartResult{}, ErrInvalidMethod
+	}
+	stage = "save-attempt"
+	result, err := s.mutateCommerceState(ctx, "gateway-start:"+actor.ID, key, struct {
 		PurchaseID string
 		Input      GatewayStartInput
 	}{purchaseID, in}, func(w Workspace) error { return customerActor(w, actor) }, func(w *Workspace, id string, now time.Time) (any, error) {
@@ -232,15 +245,17 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 		closeGatewayAttempts(c, p.ID, "", "replaced_by_retry", now)
 		c.PaymentAttempts = append(c.PaymentAttempts, a)
 		return GatewayStartResult{AttemptID: a.ID, PaymentStatus: "pending"}, nil
+	}, nil, false, func(apply func(*Workspace) error) error {
+		return s.updateOrderGateway(ctx, actor, purchaseID, apply)
 	})
 	if err != nil {
 		return GatewayStartResult{}, err
 	}
-	var out GatewayStartResult
 	if err = json.Unmarshal(result, &out); err != nil || out.AttemptID == "" {
 		return out, err
 	}
-	return s.requestGatewaySession(ctx, actor, out)
+	stage = "open-gateway"
+	return s.requestGatewaySession(ctx, actor, out, purchaseID)
 }
 
 func gatewayBusy(start *time.Time, incomplete bool, now time.Time) bool {
@@ -277,9 +292,22 @@ func gatewayRedirectAllowed(c *commerce.State, a *commerce.PaymentAttempt, p *co
 	return gatewayPendingQuote(c, p, now) != nil
 }
 
-func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User, out GatewayStartResult) (GatewayStartResult, error) {
+func (s *Service) updateOrderGateway(ctx context.Context, actor identity.User, purchaseID string, apply func(*Workspace) error) error {
+	if purchaseID != "" {
+		if repo, ok := s.repository.(interface {
+			UpdateOrderGateway(context.Context, string, string, func(*Workspace) error) (bool, error)
+		}); ok {
+			if handled, err := repo.UpdateOrderGateway(ctx, purchaseID, actor.ID, apply); handled || err != nil {
+				return err
+			}
+		}
+	}
+	return s.repository.Update(ctx, apply)
+}
+
+func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User, out GatewayStartResult, purchaseID string) (GatewayStartResult, error) {
 	var claim *commerce.GatewayAttempt
-	err := s.repository.Update(ctx, func(w *Workspace) error {
+	err := s.updateOrderGateway(ctx, actor, purchaseID, func(w *Workspace) error {
 		c := commerceState(w)
 		a := gatewayAttempt(c, out.AttemptID)
 		if a == nil {
@@ -349,8 +377,11 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 		}
 		return nil
 	})
-	if err != nil || claim == nil {
-		return out, err
+	if err != nil {
+		return out, &gatewayPhaseError{phase: "claim-request", cause: err}
+	}
+	if claim == nil {
+		return out, nil
 	}
 	conn, err := s.paymentConnection(claim.Connection)
 	if err != nil {
@@ -362,7 +393,7 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 	token, call, remoteErr := adapter.request(requestCtx, s.checkoutHTTP(), conn, claim)
 	writeCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 	defer stop()
-	err = s.repository.Update(writeCtx, func(w *Workspace) error {
+	err = s.updateOrderGateway(writeCtx, actor, purchaseID, func(w *Workspace) error {
 		c := commerceState(w)
 		a := gatewayAttempt(c, out.AttemptID)
 		if a == nil {
@@ -417,7 +448,10 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 		}
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return out, &gatewayPhaseError{phase: "save-gateway-response", cause: err}
+	}
+	return out, nil
 }
 
 type GatewayReturn struct {
@@ -474,6 +508,9 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 				result.Outcome = "verification-error"
 				return nil
 			}
+		}
+		if g.VerifiedAt != nil {
+			result.Outcome = a.Status
 		}
 		if g.VerifiedAt == nil && !gatewayBusy(g.VerifyStartedAt, true, now) {
 			g.VerifyStartedAt = &now
@@ -536,10 +573,16 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 			}
 			return nil
 		}
+		var settleErr error
 		if g.Provider == digipayProvider {
-			return finishDigipayPayment(w, a, reference, now)
+			settleErr = finishDigipayPayment(w, a, reference, now)
+		} else {
+			settleErr = finishGatewayPayment(w, a, reference, now)
 		}
-		return finishGatewayPayment(w, a, reference, now)
+		if settleErr == nil {
+			result.Outcome = a.Status
+		}
+		return settleErr
 	})
 	if err != nil && verifyErr == nil {
 		// Preserve the provider receipt if the atomic purchase/ledger commit failed.

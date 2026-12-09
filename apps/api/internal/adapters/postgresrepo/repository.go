@@ -109,6 +109,10 @@ func load(ctx context.Context, tx pgx.Tx, write bool) (backoffice.Workspace, err
 	if err != nil {
 		return state, err
 	}
+	gatewayActive, err := gatewayStorageActive(ctx, tx)
+	if err != nil {
+		return state, err
+	}
 	query := "SELECT payload FROM review_workspace WHERE singleton"
 	if write {
 		query += " FOR UPDATE"
@@ -125,6 +129,11 @@ func load(ctx context.Context, tx pgx.Tx, write bool) (backoffice.Workspace, err
 	}
 	if cartsActive {
 		if err := loadCartRecords(ctx, tx, &state); err != nil {
+			return state, err
+		}
+	}
+	if gatewayActive {
+		if err := loadGatewayRows(ctx, tx, &state); err != nil {
 			return state, err
 		}
 	}
@@ -266,6 +275,15 @@ func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMe
 		batch.Queue("DELETE FROM catalog_media WHERE id = ANY($1::text[])", removed)
 	}
 	financialState := state.Commerce
+	gatewayActive, err := gatewayStorageActive(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if gatewayActive {
+		if err := saveGatewayRows(ctx, tx, financialState); err != nil {
+			return err
+		}
+	}
 	if financialState != nil {
 		copyState := *financialState
 		if cartsActive {
@@ -276,6 +294,9 @@ func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMe
 					copyState.Operations = append(copyState.Operations, op)
 				}
 			}
+		}
+		if gatewayActive {
+			detachGatewayRows(&copyState)
 		}
 		copyState.Receipts = append([]commerce.Receipt{}, financialState.Receipts...)
 		for i := range copyState.Receipts {

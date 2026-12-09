@@ -29,6 +29,9 @@ const errors: Record<string, string> = {
   checkout_changed:
     "قیمت یا شرایط سفارش تغییر کرده؛ مبلغ تازه را دوباره بررسی کنید.",
   insufficient_wallet: "موجودی قابل استفاده کیف پول کافی نیست.",
+  commerce_unavailable: "سرویس فعلاً پاسخ نداد. در صورت ثبت سفارش، آن را در سفارش‌های من پیگیری کنید.",
+  gateway_start_unavailable: "سفارش ثبت شده اما انتقال به درگاه انجام نشد. اگر رزرو معتبر است، از جزئیات همان سفارش دوباره تلاش کنید.",
+  gateway_key_unavailable: "اتصال به درگاه فعلاً در دسترس نیست. لطفاً از جزئیات همین سفارش پیگیری کنید.",
   gateway_callback_not_configured: "درگاه از این آدرس قابل اجرا نیست. فروشگاه را از آدرس ثبت‌شدهٔ تست باز کنید.",
   payment_method_not_eligible: "این روش برای مبلغ یا دسته‌های سفارش مجاز نیست.",
   recipient_profile_incomplete:

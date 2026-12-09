@@ -51,6 +51,8 @@ func commerceError(w http.ResponseWriter, e error) {
 	}
 	status, code := 503, "commerce_unavailable"
 	switch {
+	case errors.Is(e, backoffice.ErrGatewayStartUnavailable):
+		status, code = 503, "gateway_start_unavailable"
 	case errors.Is(e, backoffice.ErrGatewayKeyUnavailable):
 		status, code = 503, "gateway_key_unavailable"
 	case errors.Is(e, backoffice.ErrShippingUnavailable):

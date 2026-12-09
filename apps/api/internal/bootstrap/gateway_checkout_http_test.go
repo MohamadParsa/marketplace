@@ -98,3 +98,72 @@ func TestGatewayCheckoutHTTPRoutesAndCustomerOwnership(t *testing.T) {
 		}
 	}
 }
+
+func TestCashGatewayStartStorageDoesNotRewriteWorkspace(t *testing.T) {
+	repo, db := cachePostgres(t)
+	ctx := context.Background()
+	at := time.Now().UTC()
+	const purchase, buyer = "fast-payment-order", "viewer"
+	if err := repo.Update(ctx, func(w *backoffice.Workspace) error {
+		*w = commerceSeed()
+		w.Purchases = append(w.Purchases, backoffice.PurchaseOwner{PurchaseID: purchase, UserID: buyer})
+		w.Commerce.Purchases = append(w.Commerce.Purchases, commerce.Purchase{ID: purchase, UserID: buyer, QuoteID: "fast-quote", Status: "awaiting-confirmation", CreatedAt: at})
+		w.Commerce.Quotes = append(w.Commerce.Quotes, commerce.Quote{ID: "fast-quote", Status: "reserved", ReservedUntil: at.Add(30 * time.Minute), PaymentMethod: commerce.PaymentMethod{Kind: "online-gateway", GatewayProvider: "zibal"}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var original, updated string
+	var originalBytes, updatedBytes int64
+	if err := db.QueryRow(ctx, "SELECT xmin::text, pg_column_size(payload)::bigint FROM review_workspace WHERE singleton").Scan(&original, &originalBytes); err != nil {
+		t.Fatal(err)
+	}
+	handled, err := repo.UpdateOrderGateway(ctx, purchase, buyer, func(w *backoffice.Workspace) error {
+		if len(w.Products) != 0 || len(w.Commerce.Purchases) != 1 || w.Commerce.Purchases[0].ID != purchase || len(w.Users) != 1 || w.Users[0].ID != buyer {
+			t.Fatalf("unexpected or incomplete gateway projection")
+		}
+		w.Commerce.PaymentAttempts = append(w.Commerce.PaymentAttempts, commerce.PaymentAttempt{ID: "fast-attempt", PurchaseID: purchase, QuoteID: "fast-quote", Status: "pending", Gateway: &commerce.GatewayAttempt{Provider: "zibal"}, CreatedAt: at, UpdatedAt: at})
+		w.Commerce.Operations = append(w.Commerce.Operations, commerce.Operation{Scope: "gateway-start:" + buyer, Key: "retry-once", Fingerprint: "test", Result: []byte(`{"attempt_id":"fast-attempt"}`), At: at})
+		return nil
+	})
+	if err != nil || !handled {
+		t.Fatal(handled, err)
+	}
+	handled, err = repo.UpdateOrderGateway(ctx, purchase, buyer, func(w *backoffice.Workspace) error {
+		w.Commerce.PaymentAttempts[0].Gateway.RequestFinished = true
+		return nil
+	})
+	if err != nil || !handled {
+		t.Fatal(handled, err)
+	}
+	if err := db.QueryRow(ctx, "SELECT xmin::text, pg_column_size(payload)::bigint FROM review_workspace WHERE singleton").Scan(&updated, &updatedBytes); err != nil {
+		t.Fatal(err)
+	}
+	if original != updated || originalBytes != updatedBytes {
+		t.Fatalf("payment start rewrote workspace: %s/%d to %s/%d", original, originalBytes, updated, updatedBytes)
+	}
+	if err := repo.RecordGatewayStartFailure(ctx, purchase, "unrelated", backoffice.GatewayStartFailure{At: at, Stage: "save-attempt", Code: "test-failure"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordGatewayStartFailure(ctx, purchase, buyer, backoffice.GatewayStartFailure{At: at, Stage: "save-attempt", Code: "test-failure", RequestID: "fixture-request"}); err != nil {
+		t.Fatal(err)
+	}
+	flow, err := repo.GatewayStartFailures(ctx, purchase)
+	if err != nil || len(flow) != 1 || flow[0].RequestID != "fixture-request" {
+		t.Fatal(flow, err)
+	}
+	if err = repo.Update(ctx, func(w *backoffice.Workspace) error {
+		if len(w.Commerce.PaymentAttempts) != 1 || !w.Commerce.PaymentAttempts[0].Gateway.RequestFinished {
+			t.Fatal("general repository did not see gateway attempt")
+		}
+		w.Commerce.PaymentAttempts[0].Status = "failed"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w, err := repo.Snapshot(ctx)
+	if err != nil || len(w.Commerce.PaymentAttempts) != 1 || w.Commerce.PaymentAttempts[0].Status != "failed" || len(w.Commerce.Operations) != 1 {
+		t.Fatal("gateway history not preserved through generic update", err)
+	}
+	t.Logf("workspace tuple unchanged at %d bytes during gateway start/response writes", originalBytes)
+}

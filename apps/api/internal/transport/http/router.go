@@ -102,6 +102,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /storefront/checkout/purchases/{id}/gateway-payment", h.StartGatewayPayment)
 		if !cfg.StorefrontSurface {
 			mux.HandleFunc("GET /backoffice/commerce/orders/{id}/gateway-attempts/{attempt}", h.GatewayDiagnostics)
+			mux.HandleFunc("GET /backoffice/commerce/orders/{id}/payment-flow", h.OrderPaymentFlow)
 		}
 		for _, route := range []string{"POST /storefront/cart/merge", "GET /storefront/account/addresses", "POST /storefront/account/addresses", "GET /storefront/checkout", "POST /storefront/checkout/preview", "POST /storefront/checkout/quotes", "POST /storefront/checkout/purchases", "GET /storefront/account/orders", "GET /storefront/account/orders/{id}", "POST /storefront/account/orders/{id}/cancel", "GET /storefront/wallet", "POST /storefront/wallet/deposits", "POST /storefront/wallet/refunds"} {
 			mux.HandleFunc(route, h.Customer)

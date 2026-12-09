@@ -446,10 +446,10 @@ function openPaymentGateway(url: string) {
   link.remove();
 }
 
-async function startGatewayPayment(token: string, purchaseID: string, attemptID: string, key: string) {
+async function startGatewayPayment(token: string, purchaseID: string, attemptID: string, key: string, verifyOnly = false) {
   const result = await call<GatewayStartResponse>(
     "/storefront/checkout/purchases/" + encodeURIComponent(purchaseID) + "/gateway-payment",
-    token, { attempt_id: attemptID }, undefined, key,
+    token, { attempt_id: attemptID, ...(verifyOnly ? { verify_only: true } : {}) }, undefined, key,
   );
   if (result.redirect_url) openPaymentGateway(result.redirect_url);
   return result;
@@ -1144,7 +1144,7 @@ function CheckoutForm() {
           navigate("/account/orders/" + result.number + (payment.payment_status === "paid" ? "" : payment.payment_status === "pending" && !payment.error_message ? "?payment=pending" : "?payment=verification-error"));
         } catch (failure) {
           void refreshCart().catch(() => {});
-          const outcome = failure instanceof CommerceError && failure.code === "gateway_callback_not_configured" ? "callback-origin" : "verification-error";
+          const outcome = failure instanceof CommerceError && failure.code === "gateway_callback_not_configured" ? "callback-origin" : "start-error";
           navigate("/account/orders/" + result.number + "?payment=" + outcome);
         }
         return;
@@ -1521,6 +1521,7 @@ export function OrderPage({ id }: { id?: string }) {
   );
 }
 function OrderContent({ id }: { id?: string }) {
+  const purchaseAccess = usePurchaseAccess();
   const { token, config } = useCommerce(),
     action = useAction(),
     [rows, setRows] = useState<Purchase[] | null>(null),
@@ -1545,6 +1546,22 @@ function OrderContent({ id }: { id?: string }) {
     }, 15000);
     return () => clearInterval(timer);
   }, [load]);
+  function payForOrder(p: Purchase, verifyOnly: boolean) {
+    if (!token || (!verifyOnly && purchaseAccess?.allowed !== true)) return;
+    void action.run(async key => {
+      try {
+        const result = await startGatewayPayment(token, p.id, p.gateway_attempt_id ?? "", key, verifyOnly);
+        if (result.redirect_url) return;
+        try { await load(); } catch { /* A read failure must not mask the payment result. */ }
+        if (result.error_message) action.setError(result.error_message);
+        else if (result.payment_status === "paid") action.setNotice("پرداخت همین سفارش تأیید شد.");
+        else if (result.payment_status === "failed") action.setNotice("درگاه پرداخت قبلی را تأیید نکرد. اگر مهلت باقی است می‌توانید دوباره پرداخت کنید.");
+      } catch (error) {
+        try { await load(); } catch { /* Keep the original operation error. */ }
+        throw error;
+      }
+    }, (verifyOnly ? "order-verify:" : "order-retry:") + p.id + ":" + (p.gateway_attempt_id ?? ""));
+  }
   return (
     <BusyRegion busy={action.busy}>
       <>
@@ -1576,7 +1593,7 @@ function OrderContent({ id }: { id?: string }) {
                   شماره سفارش: <b>{p.number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)])}</b>
                 </p>
                 {id && <GatewayOrderFeedback order={p} outcome={returnOutcome} now={clock} busy={action.busy}
-                  onRefresh={() => void action.run(load, "refresh-payment-status")} />}
+                  onRefresh={() => payForOrder(p, true)} />}
                 <PurchaseStatus purchase={p} showCreditSources={false} />
                 {!id ? (
                   <strong>{money(p.quote.total_toman)}</strong>
@@ -1644,6 +1661,10 @@ function OrderContent({ id }: { id?: string }) {
                                 ),
                               )}{" "}
                               دقیقه
+                              {p.gateway_payment && !p.gateway_can_check && !["paid", "paid-credit", "paid-external-review"].includes(p.payment_status) && <>
+                                {" · "}<button className="buy-primary" type="button" disabled={action.busy || purchaseAccess?.allowed !== true}
+                                  onClick={() => payForOrder(p, false)}>پرداخت مجدد</button>
+                              </>}
                             </p>
                           ) : null}
                           {p.gateway_payment ? null : p.quote.payment_method.id &&

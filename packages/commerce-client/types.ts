@@ -257,6 +257,7 @@ export interface Purchase {
   payment_attempts?: PaymentAttempt[];
   gateway_payment?: boolean;
   gateway_attempt_id?: string;
+  gateway_can_check?: boolean;
   gateway_error_message?: string;
   fulfillment_status?: string;
   discount_funding?: {

@@ -80,7 +80,7 @@ func (s *Service) mutateCommerceWorkspace(ctx context.Context, scope, key string
 	return s.mutateCommerceState(ctx, scope, key, input, authorize, apply, selection, true)
 }
 
-func (s *Service) mutateCommerceState(ctx context.Context, scope, key string, input any, authorize func(Workspace) error, apply func(*Workspace, string, time.Time) (any, error), selection *CartSelection, manageCheckout bool) (result json.RawMessage, err error) {
+func (s *Service) mutateCommerceState(ctx context.Context, scope, key string, input any, authorize func(Workspace) error, apply func(*Workspace, string, time.Time) (any, error), selection *CartSelection, manageCheckout bool, updateOverride ...func(func(*Workspace) error) error) (result json.RawMessage, err error) {
 	ctx = s.observeContext(ctx)
 	started := time.Now()
 	replayed := false
@@ -103,7 +103,11 @@ func (s *Service) mutateCommerceState(ctx context.Context, scope, key string, in
 	case "purchase", "quote", "cart-merge":
 		ctx = withCartStateLock(ctx)
 	}
-	e = s.updateCommerceWorkspace(ctx, selection, func(w *Workspace) error {
+	update := func(fn func(*Workspace) error) error { return s.updateCommerceWorkspace(ctx, selection, fn) }
+	if len(updateOverride) != 0 {
+		update = updateOverride[0]
+	}
+	e = update(func(w *Workspace) error {
 		if e := authorize(*w); e != nil {
 			return e
 		}
