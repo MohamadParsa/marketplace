@@ -144,8 +144,9 @@ func TestGatewayCheckoutRetryCallbackAndDiagnostics(t *testing.T) {
 			if _, err = h.s.CompleteGatewayPayment(ctx, provider, first.AttemptID, "forged-token"); err != backoffice.ErrNotFound {
 				t.Fatal("forged token accepted", err)
 			}
-			if _, err = h.s.CompleteGatewayPayment(ctx, provider, first.AttemptID, f.sessions[0].token); err != nil {
-				t.Fatal(err)
+			checked, err := h.s.StartGatewayPayment(ctx, h.buyer, p.ID, backoffice.GatewayStartInput{AttemptID: first.AttemptID, VerifyOnly: true}, h.key())
+			if err != nil || checked.PaymentStatus != "failed" || checked.RedirectURL != "" || f.requests != 2 {
+				t.Fatal("verifying existing payment must not open another provider session", checked, err, f.requests)
 			}
 			rows, err := h.s.ReadPurchases(ctx, h.buyer, p.ID)
 			if err != nil || rows[0].PaymentStatus != "failed" || rows[0].OrderStatus != "placed" || rows[0].PaymentAttempts[1].Gateway != nil {

@@ -90,5 +90,5 @@ func (s *Service) StartWalletGatewayPayment(ctx context.Context, actor identity.
 	if err = json.Unmarshal(raw, &out); err != nil {
 		return out, err
 	}
-	return s.requestGatewaySession(ctx, actor, out)
+	return s.requestGatewaySession(ctx, actor, out, "")
 }

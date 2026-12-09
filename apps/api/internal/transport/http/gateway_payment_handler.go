@@ -133,3 +133,12 @@ func (h *CommerceHandler) GatewayDiagnostics(w http.ResponseWriter, r *http.Requ
 	result, err := h.service.GatewayDiagnostics(r.Context(), a, r.PathValue("id"), r.PathValue("attempt"))
 	commerceResult(w, r, result, err)
 }
+
+func (h *CommerceHandler) OrderPaymentFlow(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.actor(w, r, identity.SurfaceBackoffice)
+	if !ok {
+		return
+	}
+	data, err := h.service.OrderPaymentFlow(r.Context(), a, r.PathValue("id"))
+	commerceResult(w, r, data, err)
+}

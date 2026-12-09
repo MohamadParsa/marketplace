@@ -101,6 +101,7 @@ type PurchaseView struct {
 	GatewayPayment        bool                 `json:"gateway_payment,omitempty"`
 	GatewayErrorMessage   string               `json:"gateway_error_message,omitempty"`
 	GatewayAttemptID      string               `json:"gateway_attempt_id,omitempty"`
+	GatewayCanCheck       bool                 `json:"gateway_can_check,omitempty"`
 	WalletConsumedToman   string               `json:"wallet_consumed_toman"`
 	PaymentAttempts       []PaymentAttemptView `json:"payment_attempts,omitempty"`
 	PaymentStage          string               `json:"payment_stage"`
@@ -275,6 +276,9 @@ func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 		if v.GatewayPayment {
 			if a := currentGatewayAttempt(c, q.ID); a != nil {
 				v.GatewayAttemptID = a.ID
+				v.GatewayCanCheck = a.Gateway.ResponseToken != "" && a.Gateway.VerifiedAt == nil &&
+					(a.Status == "pending" || a.Status == "gateway-error") &&
+					(a.Gateway.Provider != digipayProvider || a.Gateway.Connection.Values["environment"] != gatewayLocalLive || a.Gateway.TrackingCode != "")
 				v.GatewayErrorMessage = gatewayCustomerMessage(*a)
 			}
 			if p.Status == "awaiting-confirmation" || (p.ConfirmedAt == nil && (gatewayOrderPaymentStatus(c, q.ID) == "paid-credit" || gatewayOrderPaymentStatus(c, q.ID) == "paid-external-review")) {

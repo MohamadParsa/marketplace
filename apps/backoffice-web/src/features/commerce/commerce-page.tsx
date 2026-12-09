@@ -99,6 +99,39 @@ async function request<T>(
   }
   return r.json();
 }
+function OrderPaymentFlow({purchase, token}: {purchase: Purchase; token: string}) {
+  type Flow = {placed_at: string; start_failures: {at: string; stage: string; code: string; request_id?: string}[]};
+  const [flow, setFlow] = useState<Flow | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const stages: Record<string, string> = {"check-previous":"بررسی پرداخت قبلی","save-attempt":"ذخیرهٔ تلاش پرداخت پیش از تماس با درگاه","open-gateway":"آماده‌سازی درگاه","claim-request":"آماده‌سازی درخواست درگاه","save-gateway-response":"ثبت پاسخ درگاه"};
+  async function load() {
+    setLoading(true);
+    setLoadError(false);
+    try { setFlow(await request<Flow>("/backoffice/commerce/orders/" + encodeURIComponent(purchase.id) + "/payment-flow", token)); }
+    catch { setLoadError(true); }
+    finally { setLoading(false); }
+  }
+  const time = (at: string) => new Date(at).toLocaleString("fa-IR");
+  return <details className="commerce-order-box" onToggle={event => {
+    if (event.currentTarget.open && !loading) void load();
+  }}>
+    <summary>گزارش مراحل پرداخت</summary>
+    {loading && <p role="status">در حال دریافت گزارش…</p>}
+    {loadError && <p role="alert">گزارش پرداخت دریافت نشد. برای تلاش دوباره این بخش را ببندید و باز کنید.</p>}
+    {flow && <ul>
+      <li><time dateTime={flow.placed_at}>{time(flow.placed_at)}</time>{" · "}سفارش ثبت شد</li>
+      {(flow.start_failures ?? []).map((failure, index) => <li key={failure.request_id || failure.at + ":" + index}>
+        <time dateTime={failure.at}>{time(failure.at)}</time>{" · "}{stages[failure.stage] ?? failure.stage}{" · "}ناموفق
+        {" · "}<bdi dir="ltr">{failure.code}</bdi>
+        {failure.request_id && <>{" · شناسه پیگیری "}<bdi dir="ltr">{failure.request_id}</bdi></>}
+      </li>)}
+      {!flow.start_failures?.length && <li>برای این سفارش خطای داخلیِ ثبت‌شده‌ای در شروع پرداخت وجود ندارد.</li>}
+    </ul>}
+    <p>درخواست، پاسخ و تأیید خود درگاه در جزئیات هر تلاش پرداخت نمایش داده می‌شود.</p>
+  </details>;
+}
+
 function GatewayAttemptHistory({ purchase, attempt, token }: {purchase: Purchase; attempt: PaymentAttempt; token: string}) {
   type Trace = {at: string; stage: string; curl: string; response?: string; http_status?: number; message?: string; customer_message?: string};
   const [dialog, setDialog] = useState<{rows?: Trace[]; error?: string} | null>(null);
@@ -513,7 +546,7 @@ export function CommercePage({
           <details className="panel commerce-audit">
             <summary>تاریخچه عملیات مالی</summary>
             <p>سابقه ثبت و بررسی عملیات در محدوده دسترسی شما؛ این بخش برای پیگیری است و اقدامی برای تکمیل پرداخت ندارد.</p>
-            {data.audit
+            {data.audi
               .slice(-30)
               .reverse()
               .map((a, i) => (
@@ -533,7 +566,7 @@ export function CommercePage({
         maxWidth={selectedPurchase?"xl":selectedRefund?"sm":"md"}
       >
         <DialogTitle>
-          {selectedDeposit
+          {selectedDeposi
             ? "بررسی اعلام واریز"
             : selectedPurchase
               ? "جزئیات سفارش"
@@ -773,6 +806,7 @@ export function PurchaseReview({
         <span>{new Date(p.created_at).toLocaleString("fa-IR")}</span>
       </div>
       <States p={p} />
+      {onlinePayment && canReadDeposits && <OrderPaymentFlow key={p.id} purchase={p} token={token} />}
       {!!p.payment_attempts?.length && (
         <details className="commerce-order-box">
           <summary>سابقه تلاش‌های پرداخت ({p.payment_attempts.length.toLocaleString("fa-IR")})</summary>
@@ -1171,7 +1205,7 @@ function SettingsForm({
   }) {
     return (
       <TextField
-        select
+        selec
         fullWidth
         size="small"
         margin="normal"
