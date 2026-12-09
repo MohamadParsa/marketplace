@@ -269,8 +269,17 @@ func applyHomeCatalog(w *Workspace, c Command, id string, now time.Time) error {
 				return ErrConflict
 			}
 		}
+		index := brandFacetIndex(*w)
+		preferred := in.EnglishName
+		if listingSlug(preferred) == "" {
+			preferred = in.Name
+		}
 		if c.Action == "catalog.brand.create" {
-			w.Brands = append(w.Brands, catalog.Brand{ID: id, Name: in.Name, EnglishName: in.EnglishName, Description: strings.TrimSpace(in.Description), Active: in.Published, Version: 1})
+			slug, aliases, err := saveFacetSlug(index, "brand", id, preferred, in.Slug, nil)
+			if err != nil {
+				return err
+			}
+			w.Brands = append(w.Brands, catalog.Brand{ID: id, Slug: slug, SlugAliases: aliases, Name: in.Name, EnglishName: in.EnglishName, Description: strings.TrimSpace(in.Description), Active: in.Published, Version: 1})
 			return nil
 		}
 		for i := range w.Brands {
@@ -279,6 +288,11 @@ func applyHomeCatalog(w *Workspace, c Command, id string, now time.Time) error {
 				if x.Version != c.Version {
 					return ErrConflict
 				}
+				slug, aliases, err := saveFacetSlug(index, "brand", x.ID, preferred, in.Slug, x.SlugAliases)
+				if err != nil {
+					return err
+				}
+				x.Slug, x.SlugAliases = slug, aliases
 				x.Name = in.Name
 				x.EnglishName = in.EnglishName
 				x.Description = strings.TrimSpace(in.Description)
@@ -409,15 +423,20 @@ func applyHomeCatalog(w *Workspace, c Command, id string, now time.Time) error {
 }
 
 type PublicOffer struct {
-	RegularPrice int64  `json:"regular_price,omitempty"`
-	ID           string `json:"id"`
-	VariantID    string `json:"variant_id"`
-	Price        int64  `json:"price"`
-	LeadDayBasis string `json:"lead_day_basis"`
-	LeadDays     int    `json:"lead_days"`
+	listingStoreID   string
+	listingAvailable bool
+	RegularPrice     int64  `json:"regular_price,omitempty"`
+	ID               string `json:"id"`
+	VariantID        string `json:"variant_id"`
+	Price            int64  `json:"price"`
+	LeadDayBasis     string `json:"lead_day_basis"`
+	LeadDays         int    `json:"lead_days"`
 }
 
 func publicOffers(w Workspace, p catalog.Product) []PublicOffer {
+	return catalogOffers(w, p, false)
+}
+func catalogOffers(w Workspace, p catalog.Product, includeOutOfStock bool) []PublicOffer {
 	result := []PublicOffer{}
 	if !p.IsActive() {
 		return result
@@ -434,7 +453,7 @@ func publicOffers(w Workspace, p catalog.Product) []PublicOffer {
 		}
 	}
 	for _, o := range offers {
-		if o.ProductID != p.ID || o.Price <= 0 || o.Stock-o.Reserved <= 0 || (p.Model == "independent" && p.OwnerStoreID != o.StoreID) {
+		if o.ProductID != p.ID || o.Price <= 0 || (!includeOutOfStock && o.Stock-o.Reserved <= 0) || (p.Model == "independent" && p.OwnerStoreID != o.StoreID) {
 			continue
 		}
 		valid := false
@@ -448,7 +467,7 @@ func publicOffers(w Workspace, p catalog.Product) []PublicOffer {
 		}
 		for _, s := range stores {
 			if s.ID == o.StoreID && s.Active && StoreAllowsCategory(w, s, p.CategoryID) && StoreAllowsMethod(s, "cash") {
-				result = append(result, PublicOffer{RegularPrice: o.RegularPrice, ID: o.ID, VariantID: o.VariantID, Price: o.Price, LeadDayBasis: string(preparationPolicy(s).DayBasis), LeadDays: s.LeadDays})
+				result = append(result, PublicOffer{listingStoreID: o.StoreID, listingAvailable: o.Stock-o.Reserved > 0, RegularPrice: o.RegularPrice, ID: o.ID, VariantID: o.VariantID, Price: o.Price, LeadDayBasis: string(preparationPolicy(s).DayBasis), LeadDays: s.LeadDays})
 				break
 			}
 		}

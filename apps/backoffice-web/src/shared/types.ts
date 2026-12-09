@@ -53,6 +53,7 @@ export interface StoreSaleMethodChoice {
   active: boolean;
 }
 export interface Store {
+  slug?: string;
   eligibility?: StoreEligibility;
   version?: number;
   profile?: StoreProfile;
@@ -90,6 +91,7 @@ export interface Category {
   version: number;
 }
 export interface Brand {
+  slug?: string;
   english_name?: string;
   description?: string;
   id: string;

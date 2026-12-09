@@ -108,7 +108,7 @@ export function CatalogPage({
             display_priority:
               kind === "category" ? row.display_priority : undefined,
             english_name: row.english_name ?? "",
-            slug: kind === "category" ? row.slug : undefined,
+            slug: kind !== "product" ? row.slug : undefined,
             description: row.description ?? "",
             seo: row.seo ?? {
               meta_title: "",
@@ -393,6 +393,13 @@ export function CatalogPage({
                   </>
                   {editing.kind === "brand" && (
                     <>
+                      <label>
+                        آدرس عمومی برند
+                        <input dir="ltr" maxLength={80} placeholder="apple" value={editing.input.slug??""}
+                          onChange={event=>setEditing({...editing,input:{...editing.input,slug:event.target.value}})}/>
+                        <small dir="ltr">/brand/{editing.input.slug||slugify(editing.input.english_name)||"…"}</small>
+                        <small>اگر خالی باشد آدرس فعلی حفظ می‌شود یا به‌صورت خودکار ساخته می‌شود. آدرس قبلی پس از تغییر معتبر می‌ماند.</small>
+                      </label>
                       <Alert
                         severity={editing.input.published ? "info" : "warning"}
                       >

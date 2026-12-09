@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -22,6 +23,39 @@ type ListingHandler struct {
 func NewListingHandler(s *backoffice.Service, root string) *ListingHandler {
 	return &ListingHandler{s, root}
 }
+
+// Listing paths are publicly registered only on the storefront. Internal seller
+// endpoints keep their more-specific registration and no-store policy.
+func pathListingValues(r *http.Request) (url.Values, error) {
+	out := url.Values{}
+	path := r.URL.Path
+	if !(strings.HasPrefix(path, "/category/") || strings.HasPrefix(path, "/brand/") || strings.HasPrefix(path, "/seller/")) {
+		return out, nil
+	}
+	escaped := strings.ToLower(r.URL.EscapedPath())
+	if strings.Contains(escaped, "%2f") || strings.Contains(escaped, "%5c") {
+		return nil, backoffice.ErrNotFound
+	}
+	parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(path, "/"), "/"), "/")
+	if len(parts) < 2 || len(parts) > 6 || len(parts)%2 != 0 {
+		return nil, backoffice.ErrNotFound
+	}
+	order := map[string]int{"category": 1, "brand": 2, "seller": 3}
+	last := 0
+	for i := 0; i < len(parts); i += 2 {
+		k, v := parts[i], parts[i+1]
+		if order[k] <= last || v == "" || len(v) > 128 {
+			return nil, backoffice.ErrNotFound
+		}
+		if k == "brand" && !backoffice.ValidListingFacetSlug(v) || k == "seller" && !backoffice.ValidPublicSellerSlug(v) {
+			return nil, backoffice.ErrNotFound
+		}
+		last = order[k]
+		out.Set(k, v)
+	}
+	return out, nil
+}
+
 func listingQuery(r *http.Request) (backoffice.ListingQuery, error) {
 	if len(r.URL.RawQuery) > 4096 {
 		return backoffice.ListingQuery{}, backoffice.ErrListingQuery
@@ -30,11 +64,15 @@ func listingQuery(r *http.Request) (backoffice.ListingQuery, error) {
 	if e != nil {
 		return backoffice.ListingQuery{}, backoffice.ErrListingQuery
 	}
-	if id := r.PathValue("id"); id != "" {
-		if len(v["category"]) > 1 || (len(v["category"]) > 0 && v.Get("category") != id) {
+	path, e := pathListingValues(r)
+	if e != nil {
+		return backoffice.ListingQuery{}, e
+	}
+	for key, part := range path {
+		if len(v[key]) > 0 && (len(v[key]) != 1 || v.Get(key) != part[0]) {
 			return backoffice.ListingQuery{}, backoffice.ErrListingQuery
 		}
-		v.Set("category", id)
+		v.Set(key, part[0])
 	}
 	if r.URL.Path == "/offers" {
 		v.Set("special", "1")
@@ -130,6 +168,14 @@ func (h *ListingHandler) Suggest(w http.ResponseWriter, r *http.Request) {
 // Page serves the same React build with metadata in the initial HTML response.
 // It is enabled only on an explicitly configured storefront web surface.
 func (h *ListingHandler) Page(w http.ResponseWriter, r *http.Request) {
+	// Existing static files under /brand/ are not landing-page slugs.
+	if name, ok := strings.CutPrefix(r.URL.Path, "/brand/"); ok && name == filepath.Base(name) && strings.Contains(name, ".") {
+		path := filepath.Join(h.root, "brand", name)
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			http.ServeFile(w, r, path)
+			return
+		}
+	}
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	q, e := listingQuery(r)
@@ -138,15 +184,33 @@ func (h *ListingHandler) Page(w http.ResponseWriter, r *http.Request) {
 	if e == nil {
 		data, e = h.service.PublicListing(r.Context(), q)
 	}
-	if e == nil && data.Category != nil && r.URL.Path != data.Category.URL {
+	if e == nil && data.CanonicalURL != "" {
+		original := r.URL.Query()
 		v := r.URL.Query()
-		v.Del("category")
-		target := data.Category.URL
-		if len(v) > 0 {
-			target += "?" + v.Encode()
+		if data.Category != nil {
+			v.Del("category")
 		}
-		http.Redirect(w, r, target, http.StatusMovedPermanently)
-		return
+		for k, options := range map[string][]backoffice.ListingFacetOption{"brand": data.SelectedBrands, "seller": data.SelectedSellers} {
+			if len(options) > 0 {
+				v.Del(k)
+			}
+			if len(options) > 1 {
+				for _, opt := range options {
+					v.Add(k, opt.Slug)
+				}
+			}
+		}
+		if r.URL.Path == "/offers" {
+			v.Set("special", "1")
+		}
+		if r.URL.EscapedPath() != data.CanonicalURL || original.Encode() != v.Encode() {
+			target := data.CanonicalURL
+			if len(v) > 0 {
+				target += "?" + v.Encode()
+			}
+			http.Redirect(w, r, target, http.StatusMovedPermanently)
+			return
+		}
 	}
 	if e != nil {
 		status = 503
@@ -170,8 +234,16 @@ func (h *ListingHandler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	meta := "<title>" + html.EscapeString(data.SEO.MetaTitle) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(data.SEO.MetaDescription) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(data.SEO.MetaKeywords) + "\">"
-	if status == 200 && data.Category != nil {
-		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(data.Category.URL) + "\">"
+	if status == 200 && data.CanonicalURL != "" {
+		canonical := data.CanonicalURL
+		if q.Page > 1 {
+			canonical += "?page=" + fmt.Sprint(q.Page)
+		}
+		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(canonical) + "\">"
+	}
+	if !strings.Contains(string(b), `name="robots"`) && (status != 200 || q.Q != "" || q.Section != "" || q.Special || q.InStock || q.MinPrice != nil || q.MaxPrice != nil ||
+		len(q.NamedAttributes) > 0 || len(q.Attributes) > 0 || len(q.BrandIDs) > 1 || len(q.SellerIDs) > 1 || q.Sort != "default") {
+		meta += "\n<meta name=\"robots\" content=\"noindex,follow\">"
 	}
 	start := strings.Index(string(b), marker)
 	end := strings.Index(string(b), endMarker)

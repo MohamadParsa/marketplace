@@ -26,13 +26,15 @@ type Category struct {
 }
 
 type Brand struct {
-	EnglishName string `json:"english_name,omitempty"`
-	Description string `json:"description,omitempty"`
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Active      bool   `json:"active"`
-	IconID      string `json:"icon_id,omitempty"`
-	Version     int    `json:"version"`
+	Slug        string   `json:"slug,omitempty"`
+	SlugAliases []string `json:"slug_aliases,omitempty"`
+	EnglishName string   `json:"english_name,omitempty"`
+	Description string   `json:"description,omitempty"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Active      bool     `json:"active"`
+	IconID      string   `json:"icon_id,omitempty"`
+	Version     int      `json:"version"`
 }
 
 // IconMedia keeps inline bytes in memory; PostgreSQL stores bytes separately and returns a stored reference.
@@ -121,14 +123,15 @@ type Variant struct {
 
 // Definitions are shared; usage and ordering belong to an explicit category binding.
 type AttributeDefinition struct {
-	Groups  []AttributeValueGroup `json:"groups,omitempty"`
-	ID      string                `json:"id"`
-	Code    string                `json:"code"`
-	Name    string                `json:"name"`
-	Kind    string                `json:"kind"`
-	Unit    string                `json:"unit,omitempty"`
-	Options []string              `json:"options"`
-	Version int                   `json:"version"`
+	FilterSlug string                `json:"filter_slug,omitempty"`
+	Groups     []AttributeValueGroup `json:"groups,omitempty"`
+	ID         string                `json:"id"`
+	Code       string                `json:"code"`
+	Name       string                `json:"name"`
+	Kind       string                `json:"kind"`
+	Unit       string                `json:"unit,omitempty"`
+	Options    []string              `json:"options"`
+	Version    int                   `json:"version"`
 }
 
 // Display aliases never replace a real variant value or merge its inventory.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,23 +17,27 @@ import (
 var ErrListingQuery = errors.New("invalid_listing_query")
 
 type ListingQuery struct {
-	CategoryID string
-	Section    string
-	Q          string
-	Sort       string
-	InStock    bool
-	Special    bool
-	MinPrice   *int64
-	MaxPrice   *int64
-	Page       int
-	PageSize   int
-	Attributes map[string][]string
+	CategoryID      string
+	BrandIDs        []string
+	SellerIDs       []string
+	NamedAttributes map[string][]string
+	Section         string
+	Q               string
+	Sort            string
+	InStock         bool
+	Special         bool
+	MinPrice        *int64
+	MaxPrice        *int64
+	Page            int
+	PageSize        int
+	Attributes      map[string][]string
 }
 type CatalogNav struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	URL      string `json:"url"`
 	ParentID string `json:"parent_id,omitempty"`
+	Slug     string `json:"slug"`
 	IconURL  string `json:"icon_url,omitempty"`
 }
 type CatalogCategory struct {
@@ -41,11 +46,13 @@ type CatalogCategory struct {
 	EnglishName string `json:"english_name,omitempty"`
 }
 type ListingFilter struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Kind    string   `json:"kind"`
-	Unit    string   `json:"unit,omitempty"`
-	Options []string `json:"options"`
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Kind        string            `json:"kind"`
+	Unit        string            `json:"unit,omitempty"`
+	Options     []string          `json:"options"`
+	Param       string            `json:"param"`
+	ValueTokens map[string]string `json:"value_tokens,omitempty"`
 }
 type ListingCard struct {
 	Inactive        bool                  `json:"inactive,omitempty"`
@@ -67,26 +74,33 @@ type ListingPriceRange struct {
 	Max *int64 `json:"max"`
 }
 type ListingResult struct {
-	PriceRange  ListingPriceRange `json:"price_range"`
-	Category    *CatalogCategory  `json:"category"`
-	Breadcrumbs []CatalogNav      `json:"breadcrumbs"`
-	Children    []CatalogNav      `json:"children"`
-	Navigation  []CatalogNav      `json:"navigation"`
-	Products    []ListingCard     `json:"products"`
-	Filters     []ListingFilter   `json:"filters"`
-	SEO         catalog.SEO       `json:"seo"`
-	Title       string            `json:"title"`
-	Query       string            `json:"query"`
-	Total       int               `json:"total"`
-	Page        int               `json:"page"`
-	PageSize    int               `json:"page_size"`
-	TotalPages  int               `json:"total_pages"`
-	Sort        string            `json:"sort"`
-	SortOptions []string          `json:"sort_options"`
+	BrandOptions       []ListingFacetOption         `json:"brand_options"`
+	SellerOptions      []ListingFacetOption         `json:"seller_options"`
+	SelectedBrands     []ListingFacetOption         `json:"selected_brands"`
+	SelectedSellers    []ListingFacetOption         `json:"selected_sellers"`
+	SelectedAttributes map[string][]string          `json:"selected_attributes"`
+	CompatibleFilters  map[string]map[string]string `json:"compatible_filters,omitempty"`
+	CanonicalURL       string                       `json:"canonical_url,omitempty"`
+	PriceRange         ListingPriceRange            `json:"price_range"`
+	Category           *CatalogCategory             `json:"category"`
+	Breadcrumbs        []CatalogNav                 `json:"breadcrumbs"`
+	Children           []CatalogNav                 `json:"children"`
+	Navigation         []CatalogNav                 `json:"navigation"`
+	Products           []ListingCard                `json:"products"`
+	Filters            []ListingFilter              `json:"filters"`
+	SEO                catalog.SEO                  `json:"seo"`
+	Title              string                       `json:"title"`
+	Query              string                       `json:"query"`
+	Total              int                          `json:"total"`
+	Page               int                          `json:"page"`
+	PageSize           int                          `json:"page_size"`
+	TotalPages         int                          `json:"total_pages"`
+	Sort               string                       `json:"sort"`
+	SortOptions        []string                     `json:"sort_options"`
 }
 
 func ParseListingQuery(v url.Values) (ListingQuery, error) {
-	q := ListingQuery{Sort: "default", Page: 1, PageSize: 20, Attributes: map[string][]string{}}
+	q := ListingQuery{Sort: "default", Page: 1, PageSize: 20, Attributes: map[string][]string{}, NamedAttributes: map[string][]string{}}
 	for key, values := range v {
 		if strings.HasPrefix(key, "attr.") {
 			id := strings.TrimPrefix(key, "attr.")
@@ -101,6 +115,30 @@ func ParseListingQuery(v url.Values) (ListingQuery, error) {
 				seen[value] = true
 			}
 			q.Attributes[id] = values
+			continue
+		}
+		if key == "brand" || key == "seller" || !isListingFixedParam(key) {
+			if len(values) == 0 || len(values) > 20 || !validListingSlug(key) {
+				return q, ErrListingQuery
+			}
+			seen := map[string]bool{}
+			for _, value := range values {
+				if value == "" || utf8.RuneCountInString(value) > 160 || strings.ContainsAny(value, "\x00\r\n") || seen[value] {
+					return q, ErrListingQuery
+				}
+				if (key == "brand" || key == "seller") && !validListingSlug(value) {
+					return q, ErrListingQuery
+				}
+				seen[value] = true
+			}
+			switch key {
+			case "brand":
+				q.BrandIDs = values
+			case "seller":
+				q.SellerIDs = values
+			default:
+				q.NamedAttributes[key] = values
+			}
 			continue
 		}
 		if len(values) != 1 {
@@ -168,14 +206,18 @@ func ParseListingQuery(v url.Values) (ListingQuery, error) {
 			return q, ErrListingQuery
 		}
 	}
-	if len(q.Attributes) > 20 || (len(q.Attributes) > 0 && q.CategoryID == "") || (q.MinPrice != nil && q.MaxPrice != nil && *q.MinPrice > *q.MaxPrice) ||
-		(q.Section != "" && (q.CategoryID != "" || q.Special)) {
+	if len(q.Attributes)+len(q.NamedAttributes) > 20 || ((len(q.Attributes) > 0 || len(q.NamedAttributes) > 0) && q.CategoryID == "") || (q.MinPrice != nil && q.MaxPrice != nil && *q.MinPrice > *q.MaxPrice) || (q.Section != "" && q.Special) {
 		return q, ErrListingQuery
 	}
 	return q, nil
 }
 func catalogNav(w Workspace, c catalog.Category) CatalogNav {
-	n := CatalogNav{ID: c.ID, Name: c.Name, URL: CategoryURL(c), ParentID: c.ParentID}
+	u := CategoryURL(c)
+	token, e := url.PathUnescape(strings.TrimPrefix(u, "/category/"))
+	if e != nil {
+		token = c.Slug
+	}
+	n := CatalogNav{ID: c.ID, Name: c.Name, URL: u, ParentID: c.ParentID, Slug: token}
 	if imageAttached(w, c.IconID) {
 		n.IconURL = "/catalog/icons/" + url.PathEscape(c.IconID)
 	}
@@ -225,7 +267,15 @@ func categoryBindings(w Workspace, id string, role ...string) []catalog.Attribut
 	if len(role) > 0 {
 		order = role[0]
 	}
-	for _, c := range w.Categories {
+	categories := w.Categories
+	if w.publicIndex != nil {
+		if c, ok := w.publicIndex.categories[id]; ok {
+			categories = []catalog.Category{c}
+		} else {
+			return nil
+		}
+	}
+	for _, c := range categories {
 		if c.ID == id {
 			bs := append([]catalog.AttributeBinding{}, c.Bindings...)
 			sort.Slice(bs, func(i, j int) bool {
@@ -320,7 +370,29 @@ func listingFeatures(w Workspace, p catalog.Product, v catalog.Variant) []catalo
 	}
 	return result
 }
+
+type listingVariantMatches struct {
+	byID  map[string]catalog.Variant
+	first catalog.Variant
+}
+
+func matchListingVariants(w Workspace, p catalog.Product, attrs map[string][]string) listingVariantMatches {
+	m := listingVariantMatches{byID: map[string]catalog.Variant{}}
+	for _, v := range productVariants(w, p) {
+		if len(attrs) > 0 && !matchesAttributes(variantValues(w, p, v), attrs) {
+			continue
+		}
+		m.byID[v.ID] = v
+		if m.first.ID == "" {
+			m.first = v
+		}
+	}
+	return m
+}
 func listingCard(w Workspace, p catalog.Product, q ListingQuery) (ListingCard, bool) {
+	return listingCardWithOffers(w, p, q, catalogOffers(w, p, len(q.SellerIDs) > 0), matchListingVariants(w, p, q.Attributes))
+}
+func listingCardWithOffers(w Workspace, p catalog.Product, q ListingQuery, offers []PublicOffer, matches listingVariantMatches) (ListingCard, bool) {
 	c := publicCategory(w, p.CategoryID)
 	if c == nil || p.Status != "published" || !validBrand(w, p.BrandID) {
 		return ListingCard{}, false
@@ -329,23 +401,21 @@ func listingCard(w Workspace, p catalog.Product, q ListingQuery) (ListingCard, b
 	if imageAttached(w, p.ImageID) {
 		card.ImageURL = "/catalog/icons/" + url.PathEscape(p.ImageID)
 	}
-	variants := productVariants(w, p)
-	matching := map[string]catalog.Variant{}
-	var display catalog.Variant
-	for _, v := range variants {
-		if matchesAttributes(variantValues(w, p, v), q.Attributes) {
-			matching[v.ID] = v
-			if display.ID == "" {
-				display = v
-			}
-		}
-	}
+	matching, display := matches.byID, matches.first
 	if len(q.Attributes) > 0 && len(matching) == 0 {
 		return card, false
 	}
-	for _, o := range publicOffers(w, p) {
+	matchingSeller := len(q.SellerIDs) == 0
+	for _, o := range offers {
 		v, ok := matching[o.VariantID]
-		if !ok {
+		if !ok || (len(q.SellerIDs) > 0 && !slices.Contains(q.SellerIDs, o.listingStoreID)) {
+			continue
+		}
+		matchingSeller = true
+		if !o.listingAvailable {
+			if display.ID == "" || len(q.SellerIDs) > 0 {
+				display = v
+			}
 			continue
 		}
 		if q.MinPrice != nil && o.Price < *q.MinPrice {
@@ -359,6 +429,9 @@ func listingCard(w Workspace, p catalog.Product, q ListingQuery) (ListingCard, b
 		card.Price = &price
 		card.OfferID = o.ID
 		card.VariantID = o.VariantID
+		if len(q.SellerIDs) > 0 || len(q.Attributes) > 0 || q.MinPrice != nil || q.MaxPrice != nil {
+			card.URL += "?" + (url.Values{"offer": {o.ID}, "variant": {o.VariantID}}).Encode()
+		}
 		display = v
 		if o.RegularPrice > o.Price {
 			card.RegularPrice = o.RegularPrice
@@ -367,7 +440,7 @@ func listingCard(w Workspace, p catalog.Product, q ListingQuery) (ListingCard, b
 		break
 	}
 	// A price filter must not turn an otherwise available product into a fake unavailable one.
-	if !card.Available && (q.InStock || q.Special || q.MinPrice != nil || q.MaxPrice != nil) {
+	if !matchingSeller || (!card.Available && (q.InStock || q.Special || q.MinPrice != nil || q.MaxPrice != nil)) {
 		return card, false
 	}
 	if q.Special && card.RegularPrice == 0 {
@@ -406,8 +479,10 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		}
 		scope = map[string]bool{c.ID: true}
 		result.Category = &CatalogCategory{CatalogNav: catalogNav(w, *c), Description: c.Description, EnglishName: c.EnglishName}
-		result.Title = c.Name
-		result.SEO = c.SEO
+		if selected == nil {
+			result.Title = c.Name
+			result.SEO = c.SEO
+		}
 		seen := map[string]bool{}
 		current := c
 		for current != nil && !seen[current.ID] {
@@ -422,13 +497,14 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		}
 	}
 	defs := definitions(w)
+	keys := filterKeys(w, q.CategoryID)
 	allowed := map[string]bool{}
 	if result.Category != nil {
 		for _, b := range categoryBindings(w, q.CategoryID, "filter") {
 			if b.Filter {
 				if a, ok := defs[b.AttributeID]; ok {
 					allowed[a.ID] = true
-					result.Filters = append(result.Filters, ListingFilter{ID: a.ID, Name: a.Name, Kind: a.Kind, Unit: a.Unit, Options: []string{}})
+					result.Filters = append(result.Filters, ListingFilter{ID: a.ID, Name: a.Name, Kind: a.Kind, Unit: a.Unit, Options: []string{}, Param: keys[a.ID], ValueTokens: optionTokens(a, keys[a.ID])})
 				}
 			}
 		}
@@ -497,13 +573,78 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 			return f.Options[i] < f.Options[j]
 		})
 	}
+	brands, sellers := brandFacetIndex(w), sellerFacetIndex(w)
+	result.SelectedBrands = listingFacetSelection(brands, q.BrandIDs)
+	result.SelectedSellers = listingFacetSelection(sellers, q.SellerIDs)
+	result.SelectedAttributes = map[string][]string{}
+	for id, values := range q.Attributes {
+		result.SelectedAttributes[keys[id]] = values
+	}
+	if len(q.Attributes) > 0 {
+		result.CompatibleFilters = map[string]map[string]string{}
+		for _, c := range result.Navigation {
+			if c.ID == q.CategoryID {
+				continue
+			}
+			matches := map[string]string{}
+			for id, key := range filterKeys(w, c.ID) {
+				if _, active := q.Attributes[id]; active {
+					matches[keys[id]] = key
+				}
+			}
+			if len(matches) > 0 {
+				result.CompatibleFilters[c.Slug] = matches
+			}
+		}
+	}
+	result.CanonicalURL = listingPath(result.Category, result.SelectedBrands, result.SelectedSellers)
 	cards := []ListingCard{}
 	dates := map[string]time.Time{}
+	visibleBrands, visibleSellers := map[string]bool{}, map[string]bool{}
 	for _, p := range candidates {
-		extendListingPriceRange(&result.PriceRange, w, p, q)
-		if card, ok := listingCard(w, p, q); ok {
+		offers := catalogOffers(w, p, true)
+		matches := matchListingVariants(w, p, q.Attributes)
+		if len(q.BrandIDs) == 0 || slices.Contains(q.BrandIDs, p.BrandID) {
+			for _, offer := range offers {
+				if visibleSellers[offer.listingStoreID] || ((q.InStock || q.Special || q.MinPrice != nil || q.MaxPrice != nil) && !offer.listingAvailable) ||
+					(q.MinPrice != nil && offer.Price < *q.MinPrice) || (q.MaxPrice != nil && offer.Price > *q.MaxPrice) || (q.Special && offer.RegularPrice <= offer.Price) {
+					continue
+				}
+				if _, ok := matches.byID[offer.VariantID]; ok {
+					visibleSellers[offer.listingStoreID] = true
+				}
+			}
+		}
+		brandMatches := len(q.BrandIDs) == 0 || slices.Contains(q.BrandIDs, p.BrandID)
+		if brandMatches {
+			extendListingPriceRange(&result.PriceRange, q, offers, matches)
+		}
+		if !brandMatches && (p.BrandID == "" || visibleBrands[p.BrandID]) {
+			continue
+		}
+		if card, ok := listingCardWithOffers(w, p, q, offers, matches); ok {
+			if p.BrandID != "" {
+				visibleBrands[p.BrandID] = true
+			}
+			if !brandMatches {
+				continue
+			}
 			cards = append(cards, card)
 			dates[p.ID] = productCreatedAt(w, p)
+		}
+	}
+	result.BrandOptions = orderedFacetOptions(brands, visibleBrands, q.BrandIDs)
+	result.SellerOptions = orderedFacetOptions(sellers, visibleSellers, q.SellerIDs)
+	if result.Category == nil && selected == nil && q.Q == "" && !q.Special {
+		if len(result.SelectedBrands) == 1 {
+			result.Title = result.SelectedBrands[0].Name
+		}
+		if len(result.SelectedSellers) == 1 {
+			if len(result.SelectedBrands) == 1 {
+				result.Title += " · " + result.SelectedSellers[0].Name
+			} else {
+				result.Title = result.SelectedSellers[0].Name
+			}
 		}
 	}
 	sort.Slice(cards, func(i, j int) bool {
@@ -568,6 +709,24 @@ func (s *Service) PublicListing(ctx context.Context, q ListingQuery) (ListingRes
 		q.CategoryID = id
 	}
 
+	if len(q.BrandIDs) > 0 || len(q.SellerIDs) > 0 || len(q.NamedAttributes) > 0 {
+		directory, e := cachedPublic(ctx, s, "listing-facet-directory", "__shared__", q.CategoryID, time.Minute, func(ctx context.Context) (listingDirectory, error) {
+			w, err := s.publicSnapshot(ctx, "__shared__")
+			if err != nil {
+				return listingDirectory{}, err
+			}
+			if q.CategoryID != "" && publicCategory(w, q.CategoryID) == nil {
+				return listingDirectory{}, ErrNotFound
+			}
+			return buildListingDirectory(w, q.CategoryID), nil
+		})
+		if e != nil {
+			return ListingResult{}, e
+		}
+		if e = directory.normalize(&q); e != nil {
+			return ListingResult{}, e
+		}
+	}
 	attrs := map[string][]string{}
 	for k, v := range q.Attributes {
 		attrs[k] = append([]string{}, v...)
@@ -686,16 +845,11 @@ func (s *Service) PublicNavigation(ctx context.Context) ([]CatalogNav, error) {
 // Price domain is computed from all buyable matching offers, before the price filter and pagination.
 // For special offers, the deterministic representative of each price must itself be discounted,
 // matching listingCard's behavior for a range narrowed to that exact price.
-func extendListingPriceRange(r *ListingPriceRange, w Workspace, p catalog.Product, q ListingQuery) {
-	matching := map[string]bool{}
-	for _, v := range productVariants(w, p) {
-		if matchesAttributes(variantValues(w, p, v), q.Attributes) {
-			matching[v.ID] = true
-		}
-	}
+func extendListingPriceRange(r *ListingPriceRange, q ListingQuery, offers []PublicOffer, matches listingVariantMatches) {
 	seenPrice := map[int64]bool{}
-	for _, o := range publicOffers(w, p) {
-		if !matching[o.VariantID] || seenPrice[o.Price] {
+	for _, o := range offers {
+		_, match := matches.byID[o.VariantID]
+		if !o.listingAvailable || (len(q.SellerIDs) > 0 && !slices.Contains(q.SellerIDs, o.listingStoreID)) || !match || seenPrice[o.Price] {
 			continue
 		}
 		seenPrice[o.Price] = true
