@@ -546,7 +546,7 @@ export function CommercePage({
           <details className="panel commerce-audit">
             <summary>تاریخچه عملیات مالی</summary>
             <p>سابقه ثبت و بررسی عملیات در محدوده دسترسی شما؛ این بخش برای پیگیری است و اقدامی برای تکمیل پرداخت ندارد.</p>
-            {data.audi
+            {data.audit
               .slice(-30)
               .reverse()
               .map((a, i) => (
@@ -566,7 +566,7 @@ export function CommercePage({
         maxWidth={selectedPurchase?"xl":selectedRefund?"sm":"md"}
       >
         <DialogTitle>
-          {selectedDeposi
+          {selectedDeposit
             ? "بررسی اعلام واریز"
             : selectedPurchase
               ? "جزئیات سفارش"
@@ -1205,7 +1205,7 @@ function SettingsForm({
   }) {
     return (
       <TextField
-        selec
+        select
         fullWidth
         size="small"
         margin="normal"
