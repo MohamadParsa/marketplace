@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import partnerRailPalettes from "./home-partner-rail-palettes.json";
 
 export type HomePalette = {
   tone?: "cherry";
@@ -14,6 +15,18 @@ export type HomePresentation = {
   item_appearance?: HomePalette;
   hide_heading?: boolean;
 };
+
+// Refine only the original imported presets. A palette edited in backoffice wins.
+export function productRailPalette(sectionId?: string, palette?: HomePalette): HomePalette | undefined {
+  const preset = sectionId && Object.prototype.hasOwnProperty.call(partnerRailPalettes, sectionId)
+    ? partnerRailPalettes[sectionId as keyof typeof partnerRailPalettes]
+    : undefined;
+  if (!preset || !palette || palette.tone) return palette;
+  const keys = Object.keys(preset.initial) as (keyof typeof preset.initial)[];
+  return keys.every(key => typeof palette[key] === "string"
+    ? String(palette[key]).toLowerCase() === String(preset.initial[key]).toLowerCase()
+    : palette[key] === preset.initial[key]) ? preset.current : palette;
+}
 
 export function paletteStyle(palette?: HomePalette, scope = "section") {
   if (!palette) return undefined;

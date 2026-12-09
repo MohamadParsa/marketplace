@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { useCommerce } from "./commerce";
 import { SearchBox } from "./search-box";
 import { ManagedBanners, ManagedCircles, ManagedSlideshow, type ManagedBannerItem, type ManagedBannerKind, type ManagedCircleItem } from "./home-managed-sections";
-import { itemPalette, paletteStyle, type HomePalette, type HomePresentation } from "./home-appearance";
+import { itemPalette, paletteStyle, productRailPalette, type HomePalette, type HomePresentation } from "./home-appearance";
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
 interface HomeCategory {
   id: string;
@@ -224,14 +224,16 @@ function ProductRail({
   sectionId?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const palette = productRailPalette(sectionId, presentation?.appearance);
   return (
     <section
-      className={`lh-rail ${special && !sectionId ? "lh-special" : ""} ${presentation?.appearance?.tone === "cherry" ? "lh-rail-featured" : ""}`}
+      className={`lh-rail ${special && !sectionId ? "lh-special" : ""} ${palette?.tone === "cherry" ? "lh-rail-featured" : ""}`}
       aria-labelledby={`rail-${rail.key}`}
       data-rail={rail.key}
       data-home-section={sectionId}
+      data-decorated={Boolean(palette?.background || palette?.background_end)}
       data-hidden-heading={presentation?.hide_heading}
-      style={paletteStyle(presentation?.appearance)}
+      style={paletteStyle(palette)}
     >
       <div className="lh-section-heading">
         <div>

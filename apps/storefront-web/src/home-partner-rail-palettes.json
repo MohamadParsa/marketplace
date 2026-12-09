@@ -1,0 +1,14 @@
+{
+  "partner-gold-paradise": {
+    "initial": {"background":"#FAF3E4","background_end":"#F3E6C9","text":"#5D4523","accent":"#DEC794","radius":18},
+    "current": {"background":"#B78120","background_end":"#DAAA39","text":"#251604","accent":"#906016","radius":18}
+  },
+  "partner-gadget-parsi": {
+    "initial": {"background":"#E9F1FC","background_end":"#DFE8F7","text":"#284064","accent":"#BACDE9","radius":18},
+    "current": {"background":"#14294E","background_end":"#263E6A","text":"#F4F7FF","accent":"#6683B8","radius":18}
+  },
+  "partner-nils-gadget": {
+    "initial": {"background":"#E7F4EE","background_end":"#D9EBE4","text":"#244C41","accent":"#B5D9C9","radius":18},
+    "current": {"background":"#174943","background_end":"#296556","text":"#F3FFF9","accent":"#75A895","radius":18}
+  }
+}
