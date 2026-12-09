@@ -513,23 +513,23 @@ export function ProductPage({ url }: { url: string }) {
                           .join(" · ")}
                       </p>
                     )}
-                  {!!data.features.length && (
-                    <div className="pdp-key-features">
-                      <h2>ویژگی‌های کلیدی</h2>
-                      <dl>
-                        {data.features.map((f) => (
-                          <div key={f.attribute_id}>
-                            <dt>{f.name}</dt>
-                            <dd dir="auto">
-                              {attributeLabel(f.name,f.value)} {f.unit}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                      <a href="#specifications">مشاهده همه مشخصات</a>
-                    </div>
-                  )}
                 </div>
+                {!!data.features.length && (
+                  <section className="pdp-key-features" aria-labelledby="pdp-key-features-heading">
+                    <h2 id="pdp-key-features-heading">ویژگی‌های کلیدی</h2>
+                    <dl>
+                      {data.features.map((f) => (
+                        <div key={f.attribute_id}>
+                          <dt>{f.name}</dt>
+                          <dd dir="auto">
+                            {attributeLabel(f.name, f.value)} {f.unit}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <a href="#specifications">مشاهده همه مشخصات</a>
+                  </section>
+                )}
               </section>
               <aside className="pdp-buybox" aria-label="انتخاب فروشنده و خرید">
                 <span className="pdp-buybox-tag">

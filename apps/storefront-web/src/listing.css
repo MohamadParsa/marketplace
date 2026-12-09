@@ -342,7 +342,7 @@
   color: #9b9096;
   padding: 7px 0;
 }
-.is-unavailable .lh-product-image {
+.is-unavailable .lh-product-image .sf-catalog-image[data-image-state="ready"] img {
   opacity: 0.65;
 }
 .plp-empty {
