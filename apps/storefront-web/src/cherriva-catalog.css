@@ -167,7 +167,7 @@
   position: relative;
   isolation: isolate;
   margin-bottom: 8px;
-  padding: 10px;
+  padding: 4px;
   background: radial-gradient(ellipse at 52% 54%, #fff5fae0, transparent 62%), var(--cv-image);
   border-radius: 10px 10px 22px 10px;
 }
@@ -497,7 +497,7 @@
     min-width: 0;
     max-width: none;
   }
-  :is(.cherriva-home, .cherriva-listing) .lh-product-image { border-radius: 8px 8px 16px 8px; height: 126px; }
+  :is(.cherriva-home, .cherriva-listing) .lh-product-image { border-radius: 8px 8px 16px 8px; }
   :is(.cherriva-home .lh-product, .cherriva-listing .plp-grid .lh-product) .lh-product-price { margin-inline: -6px; padding-inline: 6px; }
   :is(.cherriva-home, .cherriva-listing) .lh-price { gap: 3px; }
   :is(.cherriva-home, .cherriva-listing) .lh-product-price .lh-price strong { font-size: clamp(15px, 4vw, 19px); }
@@ -526,33 +526,33 @@
 }
 .cherriva-home .lh-product .lh-card-features li { border-color: var(--home-item-accent, #e2bdcc); }
 
-/* The rail and the PLP use one responsive card geometry. Long attributes do not resize a card. */
+/* Shared card geometry. Reserve extra photo space without shrinking the title, features, or price rows. */
 .cherriva-home main.lh-wrap { container-type: inline-size; }
 .cherriva-home .lh-products > .lh-product { flex: 0 0 calc((100cqw - 273px) / 3); min-width: 0; max-width: none; }
 :is(.cherriva-home .lh-products, .cherriva-listing .plp-grid) > .lh-product {
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto 41px minmax(0, 1fr) max-content;
-  block-size: 342px;
+  grid-template-rows: minmax(0, 1fr) auto 41px 24px max-content;
+  block-size: 385px;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-product .lh-product-image { height: 147px; margin-bottom: 7px; }
+:is(.cherriva-home, .cherriva-listing) .lh-product .lh-product-image { block-size: auto; min-block-size: 0; margin-bottom: 7px; }
 :is(.cherriva-home, .cherriva-listing) .lh-product h3 { min-height: 0; margin: 3px 0 2px; }
 :is(.cherriva-home, .cherriva-listing) .lh-card-features {
-  display: grid;
-  grid-auto-rows: 16px;
-  align-content: start;
-  gap: 2px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 4px;
   overflow: hidden;
   min-height: 0;
-  margin-bottom: 5px;
+  margin-bottom: 2px;
 }
 :is(.cherriva-home, .cherriva-listing) .lh-card-features li {
   display: flex;
   flex-wrap: nowrap;
   padding: 0 5px;
   align-items: center;
-  justify-self: start;
+  min-block-size: 18px;
   min-width: 0;
   white-space: nowrap;
   max-width: 100%;
@@ -564,13 +564,14 @@
   text-overflow: ellipsis;
 }
 :is(.cherriva-home, .cherriva-listing) .lh-card-features li span { flex: 0 1 auto; max-width: 49%; }
+:is(.cherriva-home, .cherriva-listing) .lh-product .lh-unavailable { padding-block: 0; }
 @container (max-width: 208px) {
   :is(.cherriva-home, .cherriva-listing) .lh-card-features li:nth-child(n+3) { display: none; }
 }
 @container (max-width: 165px) {
   .lh-product-price .lh-card-details > span { display: none; }
 }
-@container (max-width: 115px) {
+@container (max-width: 140px) {
   :is(.cherriva-home, .cherriva-listing) .lh-card-features li:nth-child(n+2) { display: none; }
 }
 @media (max-width: 899px) {
@@ -584,8 +585,9 @@
 }
 @media (max-width: 600px) {
   .cherriva-home .lh-products > .lh-product { flex-basis: calc((100cqw - 6px) / 2); }
-  :is(.cherriva-home .lh-products, .cherriva-listing .plp-grid) > .lh-product { block-size: 280px; }
-  :is(.cherriva-home, .cherriva-listing) .lh-product .lh-product-image { height: 106px; }
+  :is(.cherriva-home .lh-products, .cherriva-listing .plp-grid) > .lh-product {
+    block-size: 322px;
+  }
 }
 
 .cherriva-listing .plp-quick-filters .plp-quick-chip.is-selected,
