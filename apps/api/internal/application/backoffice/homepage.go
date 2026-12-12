@@ -594,6 +594,9 @@ func buildManagedHome(w Workspace, specials []HomeCard) *[]ManagedHomeSection {
 		}
 		switch config.Kind {
 		case HomeProducts:
+			if config.Products == nil {
+				continue
+			}
 			rail := buildManagedProductRail(w, id, config)
 			item.Rail = &rail
 		case HomeSpecialOffers:
@@ -609,6 +612,9 @@ func buildManagedHome(w Workspace, specials []HomeCard) *[]ManagedHomeSection {
 			item.IntervalSeconds = config.IntervalSeconds
 		default:
 			item.Banners = publicHomeBanners(config.Banners)
+		}
+		if len(item.Banners) == 0 && len(item.Circles) == 0 && (item.Rail == nil || len(item.Rail.Products) == 0) {
+			continue
 		}
 		out = append(out, item)
 	}

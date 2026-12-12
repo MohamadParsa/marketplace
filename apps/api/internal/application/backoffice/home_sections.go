@@ -80,6 +80,9 @@ type PublicHomeBanner struct {
 func publicHomeBanners(items []HomeBannerItem) []PublicHomeBanner {
 	banners := make([]PublicHomeBanner, 0, len(items))
 	for _, item := range items {
+		if item.DesktopID == "" || item.MobileID == "" || item.Link == "" {
+			continue
+		}
 		banners = append(banners, PublicHomeBanner{
 			DesktopURL: "/content/banner-media/" + url.PathEscape(item.DesktopID),
 			MobileURL:  "/content/banner-media/" + url.PathEscape(item.MobileID),
@@ -119,6 +122,9 @@ type PublicHomeCircle struct {
 func publicHomeCircles(items []HomeCircleItem) []PublicHomeCircle {
 	circles := make([]PublicHomeCircle, 0, len(items))
 	for _, item := range items {
+		if item.Title == "" || item.Link == "" {
+			continue
+		}
 		image := ""
 		if item.AssetID != "" {
 			image = "/content/banner-media/" + url.PathEscape(item.AssetID)

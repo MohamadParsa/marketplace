@@ -15,6 +15,7 @@ export function ManagedBanners({ id, title, description, kind, banners, appearan
   kind: ManagedBannerKind;
   banners: ManagedBannerItem[];
 } & HomePresentation) {
+  if (!banners?.length) return null;
   return <section className="lh-managed-section" data-home-section={id} data-hidden-heading={hide_heading} data-home-tone={appearance?.tone}
     data-decorated={Boolean(appearance?.background || appearance?.background_end || appearance?.accent)} style={paletteStyle(appearance)} aria-labelledby={`section-${id}`}>
     <h2 id={`section-${id}`}>{title}</h2>
@@ -113,13 +114,14 @@ export function ManagedCircles({ id, title, description, circles, appearance, it
   anchorId?: string;
   renderIcon: (name: string) => ReactNode;
 } & HomePresentation) {
+  if (!circles?.length) return null;
   return <section className={`lh-managed-section${rectangular ? " lh-category-block lh-category-tiles" : ""}`}
     id={anchorId} data-home-section={id} data-hidden-heading={hide_heading} data-home-tone={appearance?.tone}
     data-decorated={Boolean(appearance?.background || appearance?.background_end || appearance?.accent)}
     style={paletteStyle(appearance)} aria-labelledby={`section-${id}`}>
     <h2 id={`section-${id}`}>{title}</h2>
     <p className="lh-section-description">{description}</p>
-    <ul className={rectangular ? "lh-category-tiles-list" : "lh-managed-circles"} tabIndex={0} aria-label={title}>
+    <ul className={rectangular ? "lh-category-tiles-list" : "lh-managed-circles"} tabIndex={rectangular ? undefined : 0} aria-label={title}>
       {circles.map((item, index) => <li key={index}>
         <a href={item.link} style={paletteStyle(itemPalette(item_appearance, item.appearance), "item")}>
           <span className="lh-managed-item-icon">{item.image_url
