@@ -1,3 +1,5 @@
+import { setPageCanonical } from "./page-canonical";
+import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
 import { usePublicBusiness, businessPages, SocialIcon } from "./business-content";
 import { EnamadSeal } from "./enamad-seal";
 import { HeartIcon, useWishlist } from "./wishlist";
@@ -225,6 +227,7 @@ function ProductRail({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const palette = productRailPalette(sectionId, presentation?.appearance);
+  if (!rail.products.length) return null;
   return (
     <section
       className={`lh-rail ${special && !sectionId ? "lh-special" : ""} ${palette?.tone === "cherry" ? "lh-rail-featured" : ""}`}
@@ -259,34 +262,17 @@ function ProductRail({
                   : "smooth",
               })
             }
-            disabled={!rail.products.length}
           >
             <Icon name="arrow" />
           </button>
         </div>
       </div>
       {rail.description && <p className="lh-section-description">{rail.description}</p>}
-      {rail.products.length ? (
-        <div
-          className="lh-products"
-          ref={ref}
-          tabIndex={0}
-          aria-label={`محصولات ${rail.title}`}
-        >
-          {rail.products.map((p) => (
-            <ProductCard key={p.id} card={p} defaults={presentation?.item_appearance} />
-          ))}
-        </div>
-      ) : (
-        <div className="lh-empty">
-          <Icon name={rail.key} />
-          <p>
-            {special
-              ? "در حال حاضر تخفیف فعالی وجود ندارد."
-              : "در حال حاضر کالایی برای این دسته موجود نیست."}
-          </p>
-        </div>
-      )}
+      <div className="lh-products" ref={ref} tabIndex={0} aria-label={`محصولات ${rail.title}`}>
+        {rail.products.map((p) => (
+          <ProductCard key={p.id} card={p} defaults={presentation?.item_appearance} />
+        ))}
+      </div>
     </section>
   );
 }
@@ -455,15 +441,13 @@ function PromoBanners({
     </section>
   ) : null;
 }
-function HomeCategories({ categories }: { categories: HomeCategory[] }) {
+function legacyCategoryTiles(categories: HomeCategory[]) {
   // Compatibility for layouts that have not yet been converted in backoffice.
-  const selected = Array.from(primaryCategoryIcons.entries()).flatMap(([url, icon]) =>
+  return Array.from(primaryCategoryIcons.entries()).flatMap(([url, icon]) =>
     categories.filter(category => category.url === url).map(category => ({
       title: category.name, link: category.url, icon,
     })),
   );
-  return <ManagedCircles id="legacy-categories" title="با چی شروع کنیم؟" description="" circles={selected}
-    rectangular anchorId="home-categories" renderIcon={name => <Icon name={name} />} />;
 }
 export function HomePage() {
   useEffect(() => {
@@ -500,6 +484,8 @@ export function HomePage() {
       .then(async (r) => {
         if (!r.ok) throw Error();
         const data = (await r.json()) as {
+          structured_data?: StructuredData;
+          canonical_url?: string;
           rails: Rail[];
           categories: HomeCategory[];
           special_offers: Card[];
@@ -512,6 +498,11 @@ export function HomePage() {
           data.rails.some((r, i) => r.key !== keys[i])
         )
           throw Error();
+        if (controller.signal.aborted) return;
+        if (location.pathname === "/") {
+          setStorefrontStructuredData(data.structured_data);
+          setPageCanonical(data.canonical_url ?? "");
+        }
         setRails(data.rails);
         setBanners(data.banners ?? []);
         setManaged(data.managed_sections);
@@ -537,7 +528,8 @@ export function HomePage() {
   const categories = rails.filter((r) => r.url);
   const isHome = location.pathname === "/";
   const firstTileSection = managed?.find(section => section.kind === "category-tiles")?.id;
-  const hero = <Hero banners={banners} photos={rails.slice(0, 2).flatMap((r) => r.products.slice(0, 1))} />;
+  const heroPhotos = rails.slice(0, 2).flatMap((r) => r.products.slice(0, 1));
+  const legacyTiles = legacyCategoryTiles(availableCategories);
   const specialRail = <ProductRail special rail={{
     key: "special", title: "تخفیف‌های ویژه", category_id: "", url: specialUrl, products: special,
   }} index={0} />;
@@ -545,13 +537,24 @@ export function HomePage() {
     if ("legacy_source" in section) {
       let content;
       switch (section.legacy_source) {
-        case "hero": content = hero; break;
-        case "categories": content = <HomeCategories categories={availableCategories} />; break;
-        case "special": content = specialRail; break;
+        case "hero":
+          if (!heroPhotos.length && !banners.some(b => b.config.placement === "hero")) return null;
+          content = <Hero banners={banners} photos={heroPhotos} />;
+          break;
+        case "categories":
+          if (!legacyTiles.length) return null;
+          content = <ManagedCircles id="legacy-categories" title="با چی شروع کنیم؟" description="" circles={legacyTiles}
+            rectangular anchorId="home-categories" renderIcon={name => <Icon name={name} />} />;
+          break;
+        case "special":
+          if (!special.length) return null;
+          content = specialRail;
+          break;
         case "promos": content = <PromoBanners banners={banners} rails={rails} />; break;
         default: {
           const position = rails.findIndex(rail => rail.key === section.legacy_source);
-          if (position >= 0) content = <ProductRail rail={rails[position]} index={position} />;
+          if (position < 0 || !rails[position].products.length) return null;
+          content = <ProductRail rail={rails[position]} index={position} />;
         }
       }
       return <div key={section.id} data-home-section={section.id} style={{ display: "contents" }}>{content}</div>;

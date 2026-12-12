@@ -19,12 +19,10 @@ const (
 	ProcurementRead   = "procurement.read"
 	ProcurementWrite  = "procurement.write"
 	ProcurementReport = "procurement.report"
-	ProcurementPolicy = "procurement.policy"
 )
 
 var (
-	ErrPurchaseCostRequired  = errors.New("purchase_cost_required")
-	ErrProcurementIncomplete = errors.New("procurement_incomplete")
+	ErrInvalidPurchaseCost = errors.New("invalid_purchase_cost")
 )
 
 // ProcurementState is persisted with the transactional workspace and never projected
@@ -83,11 +81,6 @@ type ProcurementInput struct {
 	ReplacesID string `json:"replaces_id,omitempty"`
 }
 
-type ProcurementToggle struct {
-	Version  int  `json:"version"`
-	Required bool `json:"required"`
-}
-
 func procurement(w *Workspace) *ProcurementState {
 	if w.Procurement == nil {
 		w.Procurement = &ProcurementState{}
@@ -117,7 +110,7 @@ func purchaseCost(w Workspace, offer string) *int64 {
 	return nil
 }
 
-func resolveOfferPurchaseCost(w Workspace, c Command) (*int64, error) {
+func resolveOfferPurchaseCost(c Command) (*int64, error) {
 	if c.Offer == nil {
 		return nil, nil
 	}
@@ -133,13 +126,7 @@ func resolveOfferPurchaseCost(w Workspace, c Command) (*int64, error) {
 	}
 	n := in.PurchaseCost
 	if n != nil && (*n <= 0 || *n > MaxOfferPrice) {
-		return nil, ErrPurchaseCostRequired
-	}
-	if n == nil && c.Action != "offer.create" {
-		n = purchaseCost(w, c.Target)
-	}
-	if n == nil {
-		return nil, ErrPurchaseCostRequired
+		return nil, ErrInvalidPurchaseCost
 	}
 	return n, nil
 }
@@ -195,23 +182,19 @@ func offerCostAfterCommand(w *Workspace, c Command, id string, cost *int64, acto
 	setOfferPurchaseCost(w, offer, *cost, actor, "", now)
 }
 
-func capturePurchaseCosts(w *Workspace, p *commerce.Purchase, q commerce.Quote, isNew bool) error {
+func capturePurchaseCosts(w *Workspace, p *commerce.Purchase, q commerce.Quote, isNew bool) {
 	// Payment retry must not fill or replace past cost.
 	if !isNew {
-		return nil
+		return
 	}
 	lines := make([]ProcurementLine, 0, len(q.Lines))
 	for i, l := range q.Lines {
 		cost := purchaseCost(*w, l.OfferID)
-		if cost == nil && w.Procurement != nil && w.Procurement.RequireAtCheckout {
-			return ErrStock
-		}
 		orderID := p.ID + ":" + l.StoreID
 		lines = append(lines, ProcurementLine{OrderID: orderID, ItemID: orderID + ":" + strconv.Itoa(i), OfferID: l.OfferID, OfferVersion: l.OfferVersion,
 			StoreID: l.StoreID, VariantID: l.VariantID, Name: l.Name, Quantity: l.Quantity, PurchaseCost: cost})
 	}
 	procurement(w).OrderLines[p.ID] = lines
-	return nil
 }
 
 type MissingCostQuery struct {
@@ -234,21 +217,15 @@ type ProcurementOption struct {
 	Name string `json:"name"`
 }
 type MissingCostPage struct {
-	Items           []MissingCostRow    `json:"items"`
-	Stores          []ProcurementOption `json:"stores"`
-	Categories      []ProcurementOption `json:"categories"`
-	Total           int                 `json:"total"`
-	ActiveMissing   int                 `json:"active_missing"`
-	Required        bool                `json:"required"`
-	PolicyVersion   int                 `json:"policy_version"`
-	CanChangePolicy bool                `json:"can_change_policy"`
+	Items         []MissingCostRow    `json:"items"`
+	Stores        []ProcurementOption `json:"stores"`
+	Categories    []ProcurementOption `json:"categories"`
+	Total         int                 `json:"total"`
+	ActiveMissing int                 `json:"active_missing"`
 }
 
 func missingCosts(w Workspace, f MissingCostQuery) MissingCostPage {
 	result := MissingCostPage{Items: []MissingCostRow{}, Stores: []ProcurementOption{}, Categories: []ProcurementOption{}}
-	if w.Procurement != nil {
-		result.Required, result.PolicyVersion = w.Procurement.RequireAtCheckout, w.Procurement.PolicyVersion
-	}
 	products := make(map[string]catalog.Product, len(w.Products))
 	for _, p := range w.Products {
 		products[p.ID] = p
@@ -321,32 +298,11 @@ func (s *Service) MissingOfferCosts(ctx context.Context, a identity.User, f Miss
 	if e != nil {
 		return MissingCostPage{}, e
 	}
-	a, e = procurementActor(w, a, ProcurementReport)
+	_, e = procurementActor(w, a, ProcurementReport)
 	if e != nil {
 		return MissingCostPage{}, e
 	}
-	result := missingCosts(w, f)
-	result.CanChangePolicy = allowsAction(a, ProcurementPolicy)
-	return result, nil
-}
-
-func (s *Service) SetProcurementPolicy(ctx context.Context, a identity.User, in ProcurementToggle, key string) (json.RawMessage, error) {
-	return s.mutateCommerce(ctx, "procurement-policy:"+a.ID, key, in, func(w Workspace) error {
-		_, e := procurementActor(w, a, ProcurementPolicy)
-		return e
-	}, func(w *Workspace, id string, now time.Time) (any, error) {
-		p := procurement(w)
-		if in.Version != p.PolicyVersion {
-			return nil, ErrConflict
-		}
-		if in.Required && missingCosts(*w, MissingCostQuery{}).ActiveMissing > 0 {
-			return nil, ErrProcurementIncomplete
-		}
-		p.RequireAtCheckout = in.Required
-		p.PolicyVersion++
-		commerceAudit(w, id, a, "procurement.policy", strconv.FormatBool(in.Required), "", now)
-		return ProcurementToggle{p.PolicyVersion, p.RequireAtCheckout}, nil
-	})
+	return missingCosts(w, f), nil
 }
 
 type ProcurementOrderView struct {

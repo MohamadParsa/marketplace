@@ -34,49 +34,35 @@ func setProcurementOffer(t *testing.T, h *commerceHarness, id string, cost int64
 func TestProcurementOfferValidationAndRollout(t *testing.T) {
 	h, ctx := newCommerceHarness(t), context.Background()
 	page, err := h.s.MissingOfferCosts(ctx, h.ops, backoffice.MissingCostQuery{StoreID: "store1", CategoryID: "gold", Active: "active", Limit: 5})
-	if err != nil || len(page.Items) != 1 || page.Items[0].OfferID != "gold-offer" || page.ActiveMissing != 3 || page.CanChangePolicy || page.Required {
+	if err != nil || len(page.Items) != 1 || page.Items[0].OfferID != "gold-offer" || page.ActiveMissing != 3 {
 		t.Fatalf("report: %+v %v", page, err)
 	}
-	if _, err := h.s.SetProcurementPolicy(ctx, h.admin, backoffice.ProcurementToggle{Required: true}, h.key()); !errors.Is(err, backoffice.ErrProcurementIncomplete) {
-		t.Fatalf("incomplete enable: %v", err)
+	c := backoffice.Command{Action: "offer.price.update", Target: "offer1", Version: 1, IdempotencyKey: h.key(), Offer: &backoffice.OfferInput{Price: pricePtr(1100000), PurchaseCost: pricePtr(0)}}
+	if err := h.s.Execute(ctx, h.ops, c); !errors.Is(err, backoffice.ErrInvalidPurchaseCost) {
+		t.Fatalf("invalid supplied cost: %v", err)
 	}
-	c := backoffice.Command{Action: "offer.price.update", Target: "offer1", Version: 1, IdempotencyKey: h.key(), Offer: &backoffice.OfferInput{Price: pricePtr(1100000)}}
-	if err := h.s.Execute(ctx, h.ops, c); !errors.Is(err, backoffice.ErrPurchaseCostRequired) {
-		t.Fatalf("missing price: %v", err)
-	}
-	stock := 7
-	if err := h.s.Execute(ctx, h.ops, backoffice.Command{Action: "offer.stock.update", Target: "offer1", Version: 1, IdempotencyKey: h.key(), Offer: &backoffice.OfferInput{Stock: &stock}}); err != nil {
-		t.Fatal(err)
+	c.IdempotencyKey, c.Offer.PurchaseCost = h.key(), nil
+	if err := h.s.Execute(ctx, h.ops, c); err != nil {
+		t.Fatalf("price change without cost: %v", err)
 	}
 
-	// The collection phase cannot block pre-existing offers.
+	// Previously enabled policy must not prevent an order from being registered.
+	if err := h.repo.Update(ctx, func(w *backoffice.Workspace) error {
+		w.Procurement = &backoffice.ProcurementState{RequireAtCheckout: true}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	h.add(t, h.buyer, "offer1", 1)
 	old := h.accept(t, h.buyer, h.quote(t, h.buyer, "local"))
 	result, err := h.s.ReadOrderProcurement(ctx, h.finance, old.ID)
 	if err != nil || len(result.Lines) != 1 || result.Lines[0].PurchaseCost != nil {
-		t.Fatalf("legacy snapshot: %+v %v", result, err)
+		t.Fatalf("optional cost snapshot: %+v %v", result, err)
 	}
-	for _, id := range []string{"offer1", "offer2", "gold-offer"} {
-		setProcurementOffer(t, h, id, 8000000)
-	}
-	if _, err := h.s.SetProcurementPolicy(ctx, h.admin, backoffice.ProcurementToggle{Required: true}, h.key()); err != nil {
-		t.Fatal(err)
-	}
-	latest, _ := h.s.ReadOrderProcurement(ctx, h.finance, old.ID)
-	if latest.Lines[0].PurchaseCost != nil {
-		t.Fatal("backfilled old cost")
-	}
-	if err := h.repo.Update(ctx, func(w *backoffice.Workspace) error { delete(w.Procurement.Offers, "offer2"); return nil }); err != nil {
-		t.Fatal(err)
-	}
-	h.add(t, h.other, "offer2", 1)
-	q := h.quote(t, h.other, "local")
-	if _, err := h.s.AcceptQuote(ctx, h.other, backoffice.AcceptQuoteInput{QuoteID: q.ID, AcceptedTotalToman: q.TotalToman}, h.key()); !errors.Is(err, backoffice.ErrStock) {
-		t.Fatalf("missing cost must block purchase without disclosing cost: %v", err)
-	}
-	w, _ := h.repo.Snapshot(ctx)
-	if len(w.Commerce.Purchases) != 1 || len(w.Procurement.OrderLines) != 1 || len(h.cart(t, h.other).Items) != 1 {
-		t.Fatal("failed checkout had side effects")
+	setProcurementOffer(t, h, "offer1", 8000000)
+	latest, err := h.s.ReadOrderProcurement(ctx, h.finance, old.ID)
+	if err != nil || latest.Lines[0].PurchaseCost != nil {
+		t.Fatal("backfilled old cost", err)
 	}
 }
 

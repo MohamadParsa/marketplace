@@ -512,7 +512,7 @@ function OfferCreator({
           e.preventDefault();
           if (pending) return;
           const rial = tomanToRial(price), purchaseCost = tomanToRial(cost);
-          if (purchaseCost === undefined) { setError("قیمت خرید هر واحد را به تومان وارد کنید."); return; }
+          if (cost.trim() && purchaseCost === undefined) { setError("قیمت خرید باید مبلغ مثبت و معتبر به تومان باشد."); return; }
           if (rial === undefined) {
             setError("قیمت مثبت با حداکثر یک رقم اعشار تومان وارد کنید.");
             return;
@@ -583,7 +583,7 @@ function OfferCreator({
             disabled={pending}
             onChange={(e) => change(setPrice, e.target.value)}
           />
-          <TextField label="قیمت خرید هر واحد (تومان)" value={cost} type="number" required
+          <TextField label="قیمت خرید هر واحد (تومان، اختیاری)" value={cost} type="number"
             inputProps={{ min: 0.1, max: 900000000000000, step: 0.1 }} disabled={pending}
             onChange={(e)=>change(setCost,e.target.value)} />
           <TextField

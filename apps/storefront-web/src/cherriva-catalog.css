@@ -37,22 +37,25 @@
 .lh-category-tiles h2 { color: var(--home-section-text, var(--cv-berry)); font-size: clamp(17px, 2vw, 23px); }
 .lh-category-tiles-list {
   --tile-gap: clamp(6px, 1vw, 13px);
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: calc((100% - 5 * var(--tile-gap)) / 6);
+  --tile-columns: 6;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--tile-gap);
   list-style: none;
-  padding: 4px 2px 6px;
+  padding: 4px clamp(4px, 1vw, 14px) 6px;
   margin: 0;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
 }
-.lh-category-tiles-list > li { min-width: 0; scroll-snap-align: start; }
+.lh-category-tiles-list > li {
+  flex: 0 0 calc((100% - (var(--tile-columns) - 1) * var(--tile-gap)) / var(--tile-columns));
+  min-width: 0;
+  display: flex;
+}
 .lh-category-tiles-list > li > a {
   --tile-icon: var(--home-item-accent, #822950);
   position: relative;
   display: flex;
+  flex: 1;
   align-items: center;
   min-height: 55px;
   gap: clamp(4px, .7vw, 9px);
@@ -697,7 +700,7 @@
   .cherriva-home .lh-products > .lh-product { flex-basis: calc((100cqw - 18px) / 3); }
 }
 @media (max-width: 760px) {
-  .lh-category-tiles-list { grid-auto-columns: calc((100% - 2 * var(--tile-gap)) / 3); }
+  .lh-category-tiles-list { --tile-columns: 3; }
   .lh-category-tiles-list > li > a { min-height: 46px; gap: 5px; padding-inline: 5px; font-size: 10px; }
   .lh-category-tiles .lh-managed-item-icon { flex-basis: 23px; height: 23px; }
   .lh-category-tiles .lh-managed-item-icon :is(svg,img) { width: 18px; height: 18px; }

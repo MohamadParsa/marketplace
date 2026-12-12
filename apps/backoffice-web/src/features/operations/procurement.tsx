@@ -11,7 +11,7 @@ import { FilterPanel } from "../../shared/filter-panel";
 
 type Option = {id:string;name:string};
 type MissingRow = {offer_id:string;product_id:string;product:string;variant_id:string;store:string;category:string;active:boolean};
-type Missing = {items:MissingRow[];stores:Option[];categories:Option[];total:number;active_missing:number;required:boolean;policy_version:number;can_change_policy:boolean};
+type Missing = {items:MissingRow[];stores:Option[];categories:Option[];total:number;active_missing:number};
 const message = (e:unknown) => e instanceof Error ? e.message : "عملیات انجام نشد.";
 const fa = (n:number) => n.toLocaleString("fa-IR");
 
@@ -20,41 +20,18 @@ export function MissingProcurementReport(){
   const [draft,setDraft] = useState({store_id:"",category_id:"",active:""});
   const [filter,setFilter] = useState(draft);
   const [offset,setOffset] = useState(0);
-  const [busy,setBusy] = useState(false);
-  const [failure,setFailure] = useState("");
-  const alertKey = useRef<{fingerprint:string;key:string}>();
   const limit=30;
   const path = "/backoffice/procurement/missing?"+new URLSearchParams({...filter,offset:String(offset),limit:String(limit)});
   const query = useQuery({queryKey:["missing-procurement",authToken,path],queryFn:()=>apiRequest<Missing>(path,authToken)});
   const data = query.data;
-  async function toggle(){
-    if(!data || busy) return;
-    const input={version:data.policy_version,required:!data.required};
-    const fingerprint=JSON.stringify(input);
-    if(alertKey.current?.fingerprint!==fingerprint) alertKey.current={fingerprint,key:crypto.randomUUID()};
-    setBusy(true);setFailure("");
-    try {
-      await apiRequest("/backoffice/procurement/policy",authToken,input,alertKey.current.key);
-      alertKey.current=undefined;
-      await query.refetch();
-    } catch(e) {setFailure(message(e));}
-    finally {setBusy(false);}
-  }
   return <>
     <PageHeader title="پیشنهادهای فاقد قیمت خرید" description="قیمت خرید واقعی هر فروشگاه را از فرم قیمت‌گذاری همان پیشنهاد ثبت کنید. برای داده‌های قبلی مبلغی حدس زده نمی‌شود."/>
     {query.isPending && <p role="status">دریافت گزارش…</p>}
     {query.error && <Alert severity="error">{message(query.error)}</Alert>}
-    {failure && <Alert severity="error">{failure}</Alert>}
     {!!data && <Stack spacing={2} mb={2}>
       <Alert severity={data.active_missing>0?"warning":"info"}>
-        {fa(data.active_missing)} پیشنهاد فعال بدون قیمت خرید · کنترل ثبت سفارش {data.required?"فعال است":"غیرفعال است"}
+        {fa(data.active_missing)} پیشنهاد فعال بدون قیمت خرید
       </Alert>
-      {data.can_change_policy && <div>
-        <Button type="button" variant="outlined" disabled={busy || (!data.required && data.active_missing>0)} onClick={()=>void toggle()}>
-          {data.required?"غیرفعال‌کردن الزام برای سفارش جدید":"فعال‌کردن الزام برای سفارش جدید"}
-        </Button>
-        {!data.required && data.active_missing>0 && <p>پس از تکمیل پیشنهادهای فعال، امکان فعال‌کردن این کنترل فراهم می‌شود.</p>}
-      </div>}
       <FilterPanel onSearch={()=>{setFilter({...draft});setOffset(0);}}>
         <div className="admin-filter-grid">
           <ChoiceField label="فروشگاه" options={data.stores} value={draft.store_id} clearLabel="همه" onChange={store_id=>setDraft({...draft,store_id})}/>

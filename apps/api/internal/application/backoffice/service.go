@@ -365,7 +365,7 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 				return applyErr
 			}
 			if isProductAction(command.Action) || isOfferControlAction(command.Action) {
-				cost, costErr := resolveOfferPurchaseCost(*state, command)
+				cost, costErr := resolveOfferPurchaseCost(command)
 				if costErr != nil {
 					return costErr
 				}

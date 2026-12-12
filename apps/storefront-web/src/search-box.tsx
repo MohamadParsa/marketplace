@@ -6,7 +6,7 @@ type Suggestion = {
   id: string;
   name: string;
   url: string;
-  kind: "product" | "category";
+  kind: "product" | "category" | "brand";
 };
 export function SearchBox() {
   const [query, setQuery] = useState(
@@ -167,7 +167,7 @@ export function SearchBox() {
                 }}
               >
                 <span>{item.name}</span>
-                <small>{item.kind === "category" ? "دسته‌بندی" : "کالا"}</small>
+                <small>{({ category: "دسته‌بندی", brand: "برند", product: "کالا" })[item.kind]}</small>
               </a>
             ))}
           </div>

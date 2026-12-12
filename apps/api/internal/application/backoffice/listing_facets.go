@@ -129,7 +129,7 @@ func facetIndex(rows []facetEntry, kind string) listingFacetIndex {
 	return out
 }
 
-func brandFacetIndex(w Workspace) listingFacetIndex {
+func legacyBrandFacetIndex(w Workspace) listingFacetIndex {
 	rows := make([]facetEntry, 0, len(w.Brands))
 	for _, x := range w.Brands {
 		preferred := x.EnglishName
@@ -490,13 +490,17 @@ func orderedFacetOptions(index listingFacetIndex, ids map[string]bool, selected 
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
+func brandListingPath(slug string) string {
+	return "/brand/" + url.PathEscape(slug)
+}
+
 func listingPath(category *CatalogCategory, br, se []ListingFacetOption) string {
 	path := ""
 	if category != nil {
 		path = category.URL
 	}
 	if len(br) == 1 {
-		path += "/brand/" + url.PathEscape(br[0].Slug)
+		path += brandListingPath(br[0].Slug)
 	}
 	if len(se) == 1 {
 		path += "/seller/" + url.PathEscape(se[0].Slug)

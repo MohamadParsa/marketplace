@@ -202,6 +202,35 @@ func TestHomeCategoryTilesUseSafeAppearanceAndPublishBuiltInIcon(t *testing.T) {
 	}
 }
 
+func TestPublicHomeOmitsEmptyManagedSections(t *testing.T) {
+	section := func(id string, config backoffice.HomeSectionConfig) backoffice.HomeSectionRecord {
+		return backoffice.HomeSectionRecord{ID: id, Draft: config, Published: &config}
+	}
+	w := backoffice.Workspace{HomeSections: &backoffice.HomeSectionsState{
+		LayoutVersion: 1,
+		Order:         []string{"stock", "special", "show", "categories"},
+		Items: []backoffice.HomeSectionRecord{
+			section("stock", backoffice.HomeSectionConfig{Kind: backoffice.HomeProducts, Products: &backoffice.HomeProductSource{
+				Mode: "manual", Limit: 5, ProductIDs: []string{"unavailable"},
+			}}),
+			section("special", backoffice.HomeSectionConfig{Kind: backoffice.HomeSpecialOffers, Products: &backoffice.HomeProductSource{Limit: 5}}),
+			section("show", backoffice.HomeSectionConfig{Kind: backoffice.HomeSlideshow, Banners: []backoffice.HomeBannerItem{
+				{DesktopID: "desktop-only", Link: "/category/mobile"},
+			}}),
+			section("categories", backoffice.HomeSectionConfig{Kind: backoffice.HomeCategoryTiles, Circles: []backoffice.HomeCircleItem{
+				{Title: "گوشی", Link: "/category/mobile"},
+			}}),
+		},
+	}}
+	home := backoffice.BuildHome(w)
+	if home.Managed == nil || len(*home.Managed) != 1 || (*home.Managed)[0].ID != "categories" {
+		t.Fatalf("expected only the available category tiles, got %+v", home.Managed)
+	}
+	if len(w.HomeSections.Order) != 4 {
+		t.Fatal("filtering the public response changed the stored layout")
+	}
+}
+
 func TestHomeCircleMediaAndOrder(t *testing.T) {
 	service, _ := testService()
 	ctx := context.Background()

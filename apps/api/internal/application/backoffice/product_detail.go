@@ -15,6 +15,8 @@ import (
 type ProductBrand struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	Slug string `json:"slug"`
+	URL  string `json:"url"`
 }
 type PublicProductVariant struct {
 	ID        string                   `json:"id"`
@@ -141,10 +143,8 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 	for i := len(chain) - 1; i >= 0; i-- {
 		result.Breadcrumbs = append(result.Breadcrumbs, chain[i])
 	}
-	for _, b := range w.Brands {
-		if b.ID == p.BrandID {
-			result.Brand = &ProductBrand{b.ID, b.Name}
-		}
+	if brand, ok := brandFacetIndex(w).byID[p.BrandID]; ok {
+		result.Brand = &ProductBrand{ID: p.BrandID, Name: brand.Name, Slug: brand.Slug, URL: brandListingPath(brand.Slug)}
 	}
 	result.Axes = productAxes(w, p)
 	vs := productVariants(w, p)

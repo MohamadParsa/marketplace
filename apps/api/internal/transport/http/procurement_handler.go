@@ -34,12 +34,6 @@ func (h *CommerceHandler) Procurement(w http.ResponseWriter, r *http.Request) {
 		result, err = h.service.MissingOfferCosts(r.Context(), a, backoffice.MissingCostQuery{
 			StoreID: q.Get("store_id"), CategoryID: q.Get("category_id"), Active: q.Get("active"), Offset: offset, Limit: limit,
 		})
-	case r.URL.Path == "/backoffice/procurement/policy":
-		var input backoffice.ProcurementToggle
-		if !commerceBody(w, r, &input) {
-			return
-		}
-		result, err = h.service.SetProcurementPolicy(r.Context(), a, input, key)
 	case r.Method == http.MethodGet:
 		result, err = h.service.ReadOrderProcurement(r.Context(), a, r.PathValue("id"))
 	default:

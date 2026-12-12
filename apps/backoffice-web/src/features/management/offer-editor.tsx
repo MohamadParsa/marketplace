@@ -64,10 +64,10 @@ export function OfferEditor({
             purchaseCost = rial(cost),
             quantity = Number(stock);
           const pricing = priceAllowed && (amount !== current.price || before !== (current.regular_price ?? 0) ||
-            (purchaseCost ?? 0) !== (current.purchase_cost_rial ?? 0) || !!cost.trim() && purchaseCost === undefined);
+            !!cost.trim() && purchaseCost !== current.purchase_cost_rial);
           const inventory = stockAllowed && quantity !== current.stock;
           if (!pricing && !inventory) { setError("قیمت، قیمت خرید یا موجودی تغییری نکرده است."); return; }
-          if (pricing && purchaseCost === undefined) { setError("قیمت خرید هر واحد را به تومان وارد کنید."); return; }
+          if (pricing && cost.trim() && purchaseCost === undefined) { setError("قیمت خرید باید مبلغ مثبت و معتبر به تومان باشد."); return; }
           if (
             pricing &&
             (amount === undefined ||
@@ -171,11 +171,11 @@ export function OfferEditor({
               helperText="برای حذف تخفیف خالی بگذارید."
             />
             {priceAllowed && <TextField
-              label="قیمت خرید هر واحد (تومان)"
+              label="قیمت خرید هر واحد (تومان، اختیاری)"
               type="number" value={cost} disabled={busy}
               inputProps={{ min: 0.1, step: 0.1 }}
               onChange={(e) => { setCost(e.target.value); changed(); }}
-              helperText={current.purchase_cost_rial ? "جاری: " + money(current.purchase_cost_rial) : "برای تغییر قیمت فروش لازم است؛ تغییر فقط موجودی بدون قیمت خرید ممکن است."}
+              helperText={current.purchase_cost_rial ? "جاری: " + money(current.purchase_cost_rial) : "برای ثبت سابقهٔ تأمین می‌توانید این مبلغ را وارد کنید."}
             />}
             <TextField
               label="موجودی کل"

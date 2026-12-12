@@ -18,10 +18,11 @@ type ProductDetailHandler struct {
 	service *backoffice.Service
 	root    string
 	review  bool
+	seo     StorefrontSEO
 }
 
-func NewProductDetailHandler(s *backoffice.Service, root string, review bool) *ProductDetailHandler {
-	return &ProductDetailHandler{s, root, review}
+func NewProductDetailHandler(s *backoffice.Service, root string, review bool, seo StorefrontSEO) *ProductDetailHandler {
+	return &ProductDetailHandler{s, root, review, seo}
 }
 func productQuery(r *http.Request) (string, string, error) {
 	if len(r.URL.RawQuery) > 1024 {
@@ -77,8 +78,9 @@ func (h *ProductDetailHandler) Read(w http.ResponseWriter, r *http.Request) {
 	h.service.RecordCustomerActivity(r.Context(), "product.viewed", d.ID, map[string]any{"product_id": d.ID, "category_id": d.Category.ID})
 	writeCatalogJSON(w, r, struct {
 		backoffice.ProductDetail
-		Robots string `json:"robots"`
-	}{d, h.robots(d)})
+		Robots     string          `json:"robots"`
+		Structured *structuredData `json:"structured_data,omitempty"`
+	}{d, h.robots(d), h.seo.product(r.Context(), h.service, d)})
 }
 func (h *ProductDetailHandler) Selection(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -185,6 +187,7 @@ func (h *ProductDetailHandler) Page(w http.ResponseWriter, r *http.Request) {
 	meta := "<title>" + html.EscapeString(seo.MetaTitle) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(seo.MetaDescription) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(seo.MetaKeywords) + "\">\n<meta name=\"robots\" content=\"" + h.robots(d) + "\">"
 	if status == 200 {
 		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(d.URL) + "\">"
+		meta += structuredDataTag(h.seo.product(r.Context(), h.service, d))
 	}
 	w.WriteHeader(status)
 	io.WriteString(w, body[:start]+meta+body[end+len(z):])

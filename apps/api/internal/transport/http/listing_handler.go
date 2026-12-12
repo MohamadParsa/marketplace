@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -18,10 +17,11 @@ import (
 type ListingHandler struct {
 	service *backoffice.Service
 	root    string
+	seo     StorefrontSEO
 }
 
-func NewListingHandler(s *backoffice.Service, root string) *ListingHandler {
-	return &ListingHandler{s, root}
+func NewListingHandler(s *backoffice.Service, root string, seo StorefrontSEO) *ListingHandler {
+	return &ListingHandler{s, root, seo}
 }
 
 // Listing paths are publicly registered only on the storefront. Internal seller
@@ -150,7 +150,10 @@ func (h *ListingHandler) Read(w http.ResponseWriter, r *http.Request) {
 	if q.Q != "" {
 		h.service.RecordCustomerActivity(r.Context(), "search.completed", "", map[string]any{"category_id": q.CategoryID, "result_count": data.Total})
 	}
-	writeCatalogJSON(w, r, data)
+	writeCatalogJSON(w, r, struct {
+		backoffice.ListingResult
+		Structured *structuredData `json:"structured_data,omitempty"`
+	}{data, h.seo.listing(q, data)})
 }
 func (h *ListingHandler) Suggest(w http.ResponseWriter, r *http.Request) {
 	if len(r.URL.RawQuery) > 1024 {
@@ -239,15 +242,11 @@ func (h *ListingHandler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	meta := "<title>" + html.EscapeString(data.SEO.MetaTitle) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(data.SEO.MetaDescription) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(data.SEO.MetaKeywords) + "\">"
-	if status == 200 && data.CanonicalURL != "" {
-		canonical := data.CanonicalURL
-		if q.Page > 1 {
-			canonical += "?page=" + fmt.Sprint(q.Page)
-		}
-		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(canonical) + "\">"
+	if status == http.StatusOK && data.CanonicalURL != "" {
+		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(canonicalListingPath(data)) + "\">"
+		meta += structuredDataTag(h.seo.listing(q, data))
 	}
-	if !strings.Contains(string(b), `name="robots"`) && (status != 200 || q.Q != "" || q.Section != "" || q.Special || q.InStock || q.MinPrice != nil || q.MaxPrice != nil ||
-		len(q.NamedAttributes) > 0 || len(q.Attributes) > 0 || len(q.BrandIDs) > 1 || len(q.SellerIDs) > 1 || q.Sort != "default") {
+	if !strings.Contains(string(b), `name="robots"`) && (status != http.StatusOK || filteredListing(q)) {
 		meta += "\n<meta name=\"robots\" content=\"noindex,follow\">"
 	}
 	start := strings.Index(string(b), marker)

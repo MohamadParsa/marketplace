@@ -59,10 +59,13 @@ func stampKey(st CatalogStamp, kind, id string, args any) string {
 		key += fmt.Sprintf(":home-revision:%d", st.Home)
 	}
 	if kind == "listing" || kind == "listing-facet-directory" {
-		key += ":latin-brand-slugs:warranty-display"
+		key += ":latin-brand-slugs:warranty-display:canonical-brand"
 	}
 	if kind == "listing" {
 		key += ":category-tree"
+	}
+	if kind == "listing" || kind == "suggestions" || kind == "product" {
+		key += ":brand-links"
 	}
 	return key
 }
