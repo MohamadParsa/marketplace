@@ -4,6 +4,7 @@ import { ToggleSwitch } from "./toggle-switch";
 import { PriceRangeFilter, type PriceRange } from "./price-range-filter";
 import { AttributeFilter } from "./attribute-filter";
 import { setPageCanonical } from "./page-canonical";
+import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
 import { ChoiceGroup } from "./choice-group";
 import { ListingFacet } from "./listing-facet";
 import { clearListingFilters, listingHref, readListingLocation, removeListingAttributes, setListingValues } from "./listing-location";
@@ -30,6 +31,7 @@ type Filter = {
   value_tokens?: Record<string, string>;
 };
 type Listing = {
+  structured_data?: StructuredData;
   brand_options: FacetOption[];
   seller_options: FacetOption[];
   selected_brands: FacetOption[];
@@ -223,7 +225,12 @@ export function ListingPage({ url }: { url: string }) {
     initialURL.current = undefined;
     const c = new AbortController();
     let active = true;
-    if(pathError){setError(pathError);setLoading(false);return;}
+    if (pathError) {
+      setStorefrontStructuredData();
+      setError(pathError);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(0);
     const restore = history.state?.cherrivaScroll ?? 0;
@@ -235,6 +242,7 @@ export function ListingPage({ url }: { url: string }) {
         }
         const body = (await r.json()) as Listing;
         if (active && !c.signal.aborted) {
+          setStorefrontStructuredData(body.structured_data);
           setData(body);
           setLoadedQuery(query);
           requestAnimationFrame(() => {
@@ -258,7 +266,10 @@ export function ListingPage({ url }: { url: string }) {
         }
       })
       .catch(() => {
-        if (active && !c.signal.aborted) setError((e) => e || 503);
+        if (active && !c.signal.aborted) {
+          setStorefrontStructuredData();
+          setError((e) => e || 503);
+        }
       })
       .finally(() => {
         if (active && !c.signal.aborted) setLoading(false);
