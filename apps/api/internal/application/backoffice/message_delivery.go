@@ -2,6 +2,7 @@ package backoffice
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/cherriva/marketplace/apps/api/internal/application/operationlog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
@@ -11,6 +12,8 @@ import (
 )
 
 const MessageMaxAttempts = commerce.MessageRetries + 1
+
+var errMessageWorkerIdle = errors.New("no message work due")
 
 type MessageResult struct {
 	Outcome, ProviderID string
@@ -144,7 +147,16 @@ func enqueueCommerceMessages(w *Workspace, before map[string]bool, now time.Time
 // update; network I/O is outside that transaction. Two app processes share leases.
 func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender) (int, error) {
 	count := 0
+	schedule, hasSchedule := s.repository.(interface {
+		MessageDeliveryDue(context.Context, time.Time) (bool, error)
+	})
 	for count < 20 && ctx.Err() == nil {
+		if hasSchedule {
+			due, err := schedule.MessageDeliveryDue(ctx, s.clock.Now())
+			if err != nil || !due {
+				return count, err
+			}
+		}
 		var chosen *commerce.Message
 		lease, e := s.identifiers.Token()
 		if e != nil {
@@ -153,12 +165,14 @@ func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender
 		now := s.clock.Now()
 		e = s.repository.Update(ctx, func(w *Workspace) error {
 			if w.Commerce == nil {
-				return nil
+				return errMessageWorkerIdle
 			}
+			changed := false
 			for i := range w.Commerce.Messages {
 				m := &w.Commerce.Messages[i]
 				if m.Status == "sending" && !now.Before(m.LeaseUntil) {
 					m.Status = "unknown"
+					changed = true
 					m.History = append(m.History, commerce.MessageAttempt{At: now, Outcome: "unknown"})
 				}
 				if chosen != nil || (m.Status != "pending" && m.Status != "retry") || now.Before(m.DueAt) || m.Attempts >= MessageMaxAttempts {
@@ -181,6 +195,7 @@ func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender
 					}
 					if !active {
 						m.Status = "cancelled"
+						changed = true
 						continue
 					}
 				}
@@ -190,9 +205,16 @@ func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender
 				m.LeaseUntil = now.Add(time.Minute)
 				v := *m
 				chosen = &v
+				changed = true
+			}
+			if !changed {
+				return errMessageWorkerIdle
 			}
 			return nil
 		})
+		if errors.Is(e, errMessageWorkerIdle) {
+			return count, nil
+		}
 		if e != nil {
 			return count, e
 		}
