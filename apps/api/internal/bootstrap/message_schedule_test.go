@@ -92,3 +92,28 @@ func TestMessageScheduleAvoidsIdleWorkspaceLockAndPreservesDelivery(t *testing.T
 		t.Fatalf("terminal messages still wake workers: due=%t err=%v", due, err)
 	}
 }
+
+func TestMessageWorkerSkipsIdleWriteDuringRollingMigration(t *testing.T) {
+	repo, pool := cachePostgres(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, "DROP TRIGGER review_workspace_message_due_at_trigger ON review_workspace; ALTER TABLE review_workspace DROP COLUMN next_message_at"); err != nil {
+		t.Fatal(err)
+	}
+	workspaceVersion := func() string {
+		t.Helper()
+		var result string
+		if err := pool.QueryRow(ctx, "SELECT xmin::text FROM review_workspace WHERE singleton").Scan(&result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	start := workspaceVersion()
+	s := backoffice.NewService(repo, &salesTestClock{now: time.Now().UTC()}, salesTestIDs{})
+	sender := &testScheduleSender{}
+	if n, err := s.RunMessageWorkerOnce(ctx, sender); n != 0 || err != nil {
+		t.Fatalf("idle fallback failed: deliveries=%d err=%v", n, err)
+	}
+	if workspaceVersion() != start {
+		t.Fatal("idle fallback saved workspace before the schedule migration")
+	}
+}
