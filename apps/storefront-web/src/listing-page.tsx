@@ -5,6 +5,8 @@ import { PriceRangeFilter, type PriceRange } from "./price-range-filter";
 import { AttributeFilter } from "./attribute-filter";
 import { setPageCanonical } from "./page-canonical";
 import { ChoiceGroup } from "./choice-group";
+import { ListingFacet } from "./listing-facet";
+import { clearListingFilters, listingHref, readListingLocation, removeListingAttributes, setListingValues } from "./listing-location";
 import { useEffect, useRef, useState } from "react";
 import {
   Icon,
@@ -16,15 +18,25 @@ import {
 import { navigate } from "./navigation";
 import { catalogActivityHeaders } from "./commerce";
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
-type Nav = { id: string; name: string; url: string; parent_id?: string };
+type Nav = { id: string; name: string; url: string; slug: string; parent_id?: string };
+type FacetOption = {slug: string; name:string};
 type Filter = {
   id: string;
   name: string;
   kind: string;
   unit?: string;
   options: string[];
+  param: string;
+  value_tokens?: Record<string, string>;
 };
 type Listing = {
+  brand_options: FacetOption[];
+  seller_options: FacetOption[];
+  selected_brands: FacetOption[];
+  selected_sellers: FacetOption[];
+  selected_attributes: Record<string,string[]>;
+  compatible_filters?: Record<string,Record<string,string>>;
+  canonical_url?:string;
   price_range?: PriceRange;
   category: (Nav & { description: string }) | null;
   breadcrumbs: Nav[];
@@ -61,6 +73,11 @@ function useDesktop() {
   }, []);
   return wide;
 }
+function attributeValues(f:Filter, params:URLSearchParams) {
+  const valuesByToken = new Map(Object.entries(f.value_tokens ?? {}).map(([value,token])=>[token,value]));
+  return [...new Set([...params.getAll("attr."+f.id),...params.getAll(f.param).map(token=>valuesByToken.get(token)??token)])];
+}
+
 function FiltersPanel({
   data,
   params,
@@ -70,20 +87,19 @@ function FiltersPanel({
   params: URLSearchParams;
   change: (edit: (p: URLSearchParams) => void) => void;
 }) {
+  const levels=new Map<string,number>();
+  const categories=data.navigation.map(row=>{
+    const depth=row.parent_id ? (levels.get(row.parent_id)??0)+1 : 0;
+    levels.set(row.id,depth);
+    return {slug:row.slug,name:row.name,depth};
+  });
   return (
     <>
       <div className="plp-filter-heading">
         <h2>فیلترها</h2>
         <button
           onClick={() =>
-            change((p) => {
-              for (const k of [...p.keys()])
-                if (
-                  k.startsWith("attr.") ||
-                  ["min_price", "max_price", "in_stock"].includes(k)
-                )
-                  p.delete(k);
-            })
+            change(clearListingFilters)
           }
         >
           پاک کردن
@@ -105,42 +121,40 @@ function FiltersPanel({
         params={params}
         change={change}
       />
+      <ListingFacet name="دسته‌بندی" options={categories} selected={params.getAll("category")} single
+        change={values=>change(p=>setListingValues(p,"category",values))}/>
+      <ListingFacet name="برند" options={data.brand_options??[]} selected={params.getAll("brand")}
+        change={values=>change(p=>setListingValues(p,"brand",values))}/>
+      <ListingFacet name="فروشگاه" options={data.seller_options??[]} selected={params.getAll("seller")}
+        change={values=>change(p=>setListingValues(p,"seller",values))}/>
       {data.filters.map((f) => (
         <AttributeFilter
           key={(data.category?.id ?? data.query) + ":" + f.id}
           filter={f}
-          selected={params.getAll("attr." + f.id)}
-          change={(values) =>
-            change((p) => {
-              const key = "attr." + f.id;
-              p.delete(key);
-              values.forEach((v) => p.append(key, v));
-            })
-          }
+          selected={attributeValues(f,params)}
+          change={(values) => change(p=>setListingValues(p,f.param,values.map(v=>f.value_tokens?.[v]??v)))}
         />
       ))}
     </>
   );
 }
 export function ListingPage({ url }: { url: string }) {
-  const current = new URL(url, location.origin),
-    params = new URLSearchParams(current.search),
-    categoryPath = current.pathname.startsWith("/category/");
-  let categoryId = "";
-  try {
-    if (categoryPath)
-      categoryId = decodeURIComponent(
-        current.pathname.slice("/category/".length),
-      );
-  } catch {
-    categoryId = current.pathname.slice("/category/".length);
+  const current = new URL(url, location.origin);
+  const {params:rawParams,status:pathError}=readListingLocation(current);
+  const categoryPath=rawParams.has("category");
+  const query=rawParams.toString();
+  const [data,setData]=useState<Listing>();
+  const [loadedQuery,setLoadedQuery]=useState<string>();
+  const params=new URLSearchParams(rawParams);
+  if(data && loadedQuery===query && !pathError) {
+    if(data.category?.slug) params.set("category",data.category.slug);
+    if(data.selected_brands) setListingValues(params,"brand",data.selected_brands.map(x=>x.slug));
+    if(data.selected_sellers) setListingValues(params,"seller",data.selected_sellers.map(x=>x.slug));
+    if(data.selected_attributes) {
+      removeListingAttributes(params);
+      for(const f of data.filters) setListingValues(params,f.param,(data.selected_attributes[f.param]??[]).map(v=>f.value_tokens?.[v]??v));
+    }
   }
-  if (categoryPath && !categoryId) categoryId = "__missing__";
-  const apiParams = new URLSearchParams(current.search);
-  if (categoryPath) apiParams.set("category", categoryId);
-  if (current.pathname === "/offers") apiParams.set("special", "1");
-  const query = apiParams.toString();
-  const [data, setData] = useState<Listing>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -189,6 +203,7 @@ export function ListingPage({ url }: { url: string }) {
   useEffect(() => {
     const c = new AbortController();
     let active = true;
+    if(pathError){setError(pathError);setLoading(false);return;}
     setLoading(true);
     setError(0);
     const restore = history.state?.cherrivaScroll ?? 0;
@@ -201,6 +216,7 @@ export function ListingPage({ url }: { url: string }) {
         const body = (await r.json()) as Listing;
         if (active && !c.signal.aborted) {
           setData(body);
+          setLoadedQuery(query);
           requestAnimationFrame(() => {
             if (!active || c.signal.aborted) return;
             const saved = filterViewport.current;
@@ -231,7 +247,7 @@ export function ListingPage({ url }: { url: string }) {
       active = false;
       c.abort();
     };
-  }, [query, attempt]);
+  }, [query, pathError, attempt, url]);
   useEffect(() => {
     if (error) {
       setPageCanonical("");
@@ -240,7 +256,7 @@ export function ListingPage({ url }: { url: string }) {
     }
     if (!data) return;
     document.title = data.seo.meta_title;
-    setPageCanonical(data.category?.url ?? "");
+    setPageCanonical(data.canonical_url ? data.canonical_url+(data.page>1?"?page="+data.page:"") : "");
     for (const [name, content] of [
       ["description", data.seo.meta_description],
       ["keywords", data.seo.meta_keywords],
@@ -258,10 +274,21 @@ export function ListingPage({ url }: { url: string }) {
     return () => setPageCanonical("");
   }, [data, error]);
   const change = (edit: (p: URLSearchParams) => void) => {
-    const next = new URLSearchParams(current.search);
+    const next = new URLSearchParams(params);
     edit(next);
+    const oldCategory=params.get("category"), newCategory=next.get("category");
+    if (oldCategory!==newCategory) {
+      const compatibility=data?.compatible_filters?.[newCategory??""];
+      const keep=(data?.filters??[]).flatMap(f=>{
+        const target=compatibility?.[f.param];
+        return target ? [{target,values:next.getAll(f.param)}] : [];
+      });
+      removeListingAttributes(next);
+      for(const {target,values} of keep)setListingValues(next,target,values);
+    }
     next.delete("page");
-    const url = current.pathname + (next.size ? "?" + next.toString() : "");
+    const url = listingHref(next);
+    if(url===current.pathname+current.search)return;
     const focused = document.activeElement as HTMLElement | null;
     const anchor =
       focused?.closest<HTMLElement>(".plp-attribute-options label") ??
@@ -286,8 +313,14 @@ export function ListingPage({ url }: { url: string }) {
       ? "تخفیف‌های ویژه"
       : (data?.title ?? "فهرست کالاها");
   const activeAttributes = (data?.filters ?? []).flatMap(filter =>
-    [...new Set(params.getAll("attr." + filter.id))].map(value => ({ filter, value })),
+    attributeValues(filter,params).map(value => ({ filter, value })),
   );
+  const fixedChips=[
+    ...[["category",data?.navigation??[]],["brand",data?.brand_options??[]],["seller",data?.seller_options??[]]].flatMap(([key,options])=>{
+      const field=key as string;
+      return params.getAll(field).map(slug=>({field,slug,name:(options as FacetOption[]).find(option=>option.slug===slug)?.name??slug}));
+    })
+  ];
   const onlyStock = params.get("in_stock") === "1";
   return (
     <div className="launch-home cherriva-listing" dir="rtl">
@@ -316,7 +349,7 @@ export function ListingPage({ url }: { url: string }) {
                 <span aria-current="page">
                   {current.pathname === "/offers"
                     ? "تخفیف‌های ویژه"
-                    : "نتایج جست‌وجو"}
+                    : heading}
                 </span>
               </li>
             )}
@@ -326,7 +359,7 @@ export function ListingPage({ url }: { url: string }) {
           <section className="lh-error" role="alert">
             <h1>
               {error === 404
-                ? "این دسته در دسترس نیست."
+                ? "این صفحهٔ دسته، برند یا فروشگاه در دسترس نیست."
                 : error === 400
                   ? "فیلترهای درخواست‌شده معتبر نیستند."
                   : "دریافت کالاها انجام نشد."}
@@ -366,7 +399,7 @@ export function ListingPage({ url }: { url: string }) {
             {!!data?.children.length && (
               <nav className="plp-children" aria-label="زیرشاخه‌های دسته">
                 {data.children.map((c) => (
-                  <a href={c.url} key={c.id}>
+                  <a href={listingHref(new URLSearchParams([...params.entries()].filter(([key])=>!(data.filters??[]).some(f=>f.param===key||"attr."+f.id===key)&&key!=="category"&&key!=="page").concat([["category",c.slug]])))} key={c.id}>
                     {c.name}
                     <Icon name="arrow" />
                   </a>
@@ -401,14 +434,16 @@ export function ListingPage({ url }: { url: string }) {
                         onClick={() => change(p => onlyStock ? p.delete("in_stock") : p.set("in_stock", "1"))}>
                         فقط موجود
                       </button>
+                      {fixedChips.map(({field,slug,name})=><button type="button" className="plp-quick-chip is-selected" key={field+":"+slug}
+                        aria-label={`حذف فیلتر ${name}`} onClick={()=>change(p=>setListingValues(p,field,p.getAll(field).filter(item=>item!==slug)))}>
+                        <bdi>{name}</bdi> <span aria-hidden="true">×</span>
+                      </button>)}
                       {activeAttributes.map(({ filter, value }) =>
                         <button type="button" key={filter.id + ":" + value} className="plp-quick-chip is-selected"
                           aria-label={`حذف فیلتر ${filter.name}، ${value}`}
                           onClick={() => change(p => {
-                            const key = "attr." + filter.id;
-                            const retained = p.getAll(key).filter(item => item !== value);
-                            p.delete(key);
-                            retained.forEach(item => p.append(key, item));
+                            setListingValues(p,filter.param,attributeValues(filter,params).filter(item=>item!==value).map(item=>filter.value_tokens?.[item]??item));
+                            p.delete("attr."+filter.id);
                           })}>
                           <bdi>{value}</bdi> <span aria-hidden="true">×</span>
                         </button>,
@@ -445,7 +480,7 @@ export function ListingPage({ url }: { url: string }) {
                           ? "می‌توانید زیرشاخه‌های بالا را بررسی کنید."
                           : "فیلترها یا عبارت جست‌وجو را تغییر دهید."}
                       </p>
-                      <button onClick={() => navigate(current.pathname)}>
+                      <button onClick={() => change(p=>{clearListingFilters(p);p.delete("q");})}>
                         پاک کردن جست‌وجو و فیلترها
                       </button>
                     </div>
@@ -455,9 +490,9 @@ export function ListingPage({ url }: { url: string }) {
                       <button
                         disabled={data.page <= 1}
                         onClick={() => {
-                          const p = new URLSearchParams(current.search);
+                          const p = new URLSearchParams(params);
                           p.set("page", String(data.page - 1));
-                          navigate(current.pathname + "?" + p);
+                          navigate(listingHref(p));
                         }}
                       >
                         قبلی
@@ -472,9 +507,9 @@ export function ListingPage({ url }: { url: string }) {
                       <button
                         disabled={data.page >= data.total_pages}
                         onClick={() => {
-                          const p = new URLSearchParams(current.search);
+                          const p = new URLSearchParams(params);
                           p.set("page", String(data.page + 1));
-                          navigate(current.pathname + "?" + p);
+                          navigate(listingHref(p));
                         }}
                       >
                         بعدی

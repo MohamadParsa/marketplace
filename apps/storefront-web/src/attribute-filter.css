@@ -43,7 +43,19 @@
   .launch-home .plp-attribute-options label,
   .launch-home .plp-attribute .plp-filter-more { min-height: 36px; }
 }
-.plp-attribute-options input[type="checkbox"] {
+.plp-facet-search {
+  width: 100%;
+  margin-block: 0 7px;
+  padding: 6px 9px;
+  border: 1px solid #e6d3dd;
+  border-radius: 7px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+}
+.plp-facet-search:focus-visible { outline: 2px solid #ad2b58; outline-offset: 2px; }
+.plp-attribute-options input[type="checkbox"],
+.plp-attribute-options input[type="radio"] {
   position: absolute;
   width: 22px;
   height: 22px;

@@ -133,6 +133,8 @@ func applyAttributes(state *Workspace, c Command, id string) error {
 			return ErrInvalid
 		}
 		a := *c.Attribute
+		// The public facet key is assigned by the catalog, not by an edit payload.
+		a.FilterSlug = ""
 		if c.Action == "attribute.create" && a.Code == "" {
 			a.Code = recordCode(state, "attribute", id)
 		}
@@ -146,6 +148,7 @@ func applyAttributes(state *Workspace, c Command, id string) error {
 		}
 		if c.Action == "attribute.create" {
 			a.ID, a.Version = id, 1
+			a.FilterSlug = attributeBaseKey(a)
 			state.Attributes = append(state.Attributes, a)
 			return nil
 		}
@@ -164,6 +167,7 @@ func applyAttributes(state *Workspace, c Command, id string) error {
 				return ErrConflict
 			}
 			a.ID, a.Version = existing.ID, existing.Version+1
+			a.FilterSlug = attributeBaseKey(existing)
 			state.Attributes[i] = a
 			return nil
 		}

@@ -19,6 +19,7 @@ import { HomePage } from "./home-page";
 import { ProductPage } from "./product-page";
 import "./product.css";
 import { ListingPage } from "./listing-page";
+import { isListingLocation } from "./listing-location";
 import { installNavigation } from "./navigation";
 import "./home.css";
 import "./listing.css";
@@ -54,8 +55,7 @@ function App() {
     return <BusinessPage slug={path.split("/")[2]} />;
   if (url.startsWith("/product/"))
     return <ProductPage key={url.split("?")[0]} url={url} />;
-  return url.startsWith("/category/") ||
-    /^\/(search|offers)(\?|$)/.test(url) ? (
+  return isListingLocation(path) ? (
     <ListingPage url={url} />
   ) : (
     <HomePage />

@@ -179,7 +179,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /storefront/catalog", cfg.Listing.Read)
 		mux.HandleFunc("GET /storefront/suggestions", cfg.Listing.Suggest)
 		if cfg.StorefrontSurface {
-			mux.HandleFunc("GET /category/{id}", publicCatalogHandler("c", cfg.Listing.Page))
+			mux.HandleFunc("GET /category/{listingTail...}", cfg.Listing.Page)
+			mux.HandleFunc("GET /brand/{listingTail...}", cfg.Listing.Page)
+			mux.HandleFunc("GET /seller/{listingSeller}", cfg.Listing.Page)
 			mux.HandleFunc("GET /search", publicCatalogHandler("c", cfg.Listing.Page))
 			mux.HandleFunc("GET /offers", publicCatalogHandler("c", cfg.Listing.Page))
 		}

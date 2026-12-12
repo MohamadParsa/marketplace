@@ -1,3 +1,4 @@
+import { isListingLocation } from "./listing-location";
 export function navigate(
   href: string,
   options: { preserveScroll?: boolean } = {},
@@ -42,9 +43,7 @@ export function installNavigation() {
         ) &&
         !next.pathname.startsWith("/account/") &&
         !next.pathname.startsWith("/info/") &&
-        next.pathname !== "/search" &&
-        next.pathname !== "/offers" &&
-        !next.pathname.startsWith("/category/") &&
+        !isListingLocation(next.pathname) &&
         !next.pathname.startsWith("/product/"))
     )
       return;

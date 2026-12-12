@@ -484,6 +484,7 @@ function StoreEditor({
   const shippingAllowed = can("stores.shipping.read", "management");
   const [current, setCurrent] = useState(row),
     [name, setName] = useState(row?.name ?? ""),
+    [slug, setSlug] = useState(row?.slug ?? ""),
     [active, setActive] = useState(row?.active ?? true),
     [city, setCity] = useState(row?.city ?? ""),
     [profile, setProfile] = useState<StoreProfile>(row?.profile ?? {}),
@@ -533,6 +534,7 @@ function StoreEditor({
           id: current?.id ?? "",
           version: current?.version ?? 0,
           name,
+          slug:slug||undefined,
           active,
           city,
           profile: {
@@ -551,6 +553,7 @@ function StoreEditor({
       setCurrent(value);
       setProfile(value.profile ?? {});
       setName(value.name);
+      setSlug(value.slug??"");
       setCity(value.city);
       setActive(value.active);
       setKey(crypto.randomUUID());
@@ -601,6 +604,10 @@ function StoreEditor({
               setKey(crypto.randomUUID());
             }}
           />
+          <TextField label="آدرس عمومی فروشگاه" placeholder="nilz" value={slug}
+            inputProps={{dir:"ltr",maxLength:80}}
+            helperText={slug ? "/seller/"+slug : "خالی یعنی حفظ آدرس فعلی یا ساخت آدرس خودکار."}
+            onChange={e=>{setSlug(e.target.value);setKey(crypto.randomUUID());}} />
           <label className="store-active">
             <Checkbox
               checked={active}

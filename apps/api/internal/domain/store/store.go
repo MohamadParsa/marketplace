@@ -27,6 +27,8 @@ type Eligibility struct {
 }
 
 type Store struct {
+	Slug                 string                      `json:"slug,omitempty"`
+	SlugAliases          []string                    `json:"slug_aliases,omitempty"`
 	Preparation          *shipping.PreparationPolicy `json:"preparation,omitempty"`
 	Eligibility          *Eligibility                `json:"eligibility,omitempty"`
 	Version              int                         `json:"version,omitempty"`

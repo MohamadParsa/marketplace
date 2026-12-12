@@ -403,12 +403,16 @@ func (s *Service) canonicalBannerConfig(ctx context.Context, w Workspace, c cont
 	if len(parts) == 2 {
 		query = "?" + parts[1]
 	}
-	if strings.HasPrefix(path, "/category/") {
-		id, e := s.resolveCatalogToken(ctx, "category", strings.TrimPrefix(path, "/category/"))
+	if tail, ok := strings.CutPrefix(path, "/category/"); ok {
+		token, suffix, _ := strings.Cut(tail, "/")
+		if suffix != "" {
+			suffix = "/" + suffix
+		}
+		id, e := s.resolveCatalogToken(ctx, "category", token)
 		if e == nil {
 			for _, cat := range w.Categories {
 				if cat.ID == id {
-					c.Link = CategoryURL(cat) + query
+					c.Link = CategoryURL(cat) + suffix + query
 					break
 				}
 			}

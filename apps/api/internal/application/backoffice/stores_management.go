@@ -31,6 +31,7 @@ type StoreProfileInput struct {
 	Mobile      string `json:"mobile"`
 }
 type StoreInput struct {
+	Slug    *string           `json:"slug,omitempty"`
 	ID      string            `json:"id"`
 	Version int               `json:"version"`
 	Name    string            `json:"name"`
@@ -343,6 +344,7 @@ func (s *Service) SaveStore(ctx context.Context, a identity.User, in StoreInput,
 				return ErrConflict
 			}
 		}
+		index := sellerFacetIndex(*w)
 		var st *store.Store
 		if normalized.ID == "" {
 			if normalized.Version != 0 {
@@ -359,6 +361,11 @@ func (s *Service) SaveStore(ctx context.Context, a identity.User, in StoreInput,
 				return ErrConflict
 			}
 		}
+		slug, aliases, e := saveFacetSlug(index, "seller", st.ID, normalized.Name, normalized.Slug, st.SlugAliases)
+		if e != nil {
+			return e
+		}
+		st.Slug, st.SlugAliases = slug, aliases
 		image := ""
 		if st.Profile != nil {
 			image = st.Profile.ImageID
