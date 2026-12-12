@@ -29,6 +29,12 @@ func normalizeAttributeCommand(state Workspace, c Command) (Command, error) {
 			return c, err
 		}
 	}
+	if c.Action == "warranty.request.create" {
+		c.WarrantyAttributeID, err = ResolvePublicReference("a", c.WarrantyAttributeID)
+		if err != nil {
+			return c, err
+		}
+	}
 	if c.Attribute != nil {
 		a := *c.Attribute
 		if c.Action == "attribute.create" && strings.HasPrefix(a.Code, "chr-a-") {

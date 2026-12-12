@@ -46,6 +46,7 @@ type QuoteLineView struct {
 	StoreID                 string                        `json:"store_id"`
 	Name                    string                        `json:"name"`
 	VariantLabel            string                        `json:"variant_label"`
+	DisplayVariantLabel     string                        `json:"display_variant_label,omitempty"`
 	ImageURL                string                        `json:"image_url"`
 	UnitPriceToman          string                        `json:"unit_price_toman"`
 	TotalToman              string                        `json:"total_toman"`
@@ -222,7 +223,7 @@ func quoteView(q commerce.Quote) QuoteView {
 	}
 	for _, l := range q.Lines {
 		total, _ := commerce.Multiply(l.UnitPrice, l.Quantity)
-		lineView := QuoteLineView{Cancellation: l.Cancellation, OfferID: l.OfferID, Quantity: l.Quantity, ProductID: l.ProductID, VariantID: l.VariantID, StoreID: l.StoreID, Name: l.Name, VariantLabel: l.VariantLabel, ImageURL: l.ImageURL, UnitPriceToman: commerce.Toman(l.UnitPrice), TotalToman: commerce.Toman(total)}
+		lineView := QuoteLineView{Cancellation: l.Cancellation, OfferID: l.OfferID, Quantity: l.Quantity, ProductID: l.ProductID, VariantID: l.VariantID, StoreID: l.StoreID, Name: l.Name, VariantLabel: l.VariantLabel, DisplayVariantLabel: l.DisplayVariantLabel, ImageURL: l.ImageURL, UnitPriceToman: commerce.Toman(l.UnitPrice), TotalToman: commerce.Toman(total)}
 		if l.CashUnitPrice != nil {
 			lineView.CashUnitPriceToman = commerce.Toman(*l.CashUnitPrice)
 		}
@@ -251,6 +252,26 @@ func quoteView(q commerce.Quote) QuoteView {
 	}
 	return v
 }
+func customerQuoteView(w Workspace, q QuoteView) QuoteView {
+	defs := definitions(w)
+	for i := range q.Lines {
+		line := &q.Lines[i]
+		if line.DisplayVariantLabel == "" {
+			line.VariantLabel = historicalCustomerLabel(defs, line.VariantLabel)
+		} else {
+			line.VariantLabel = line.DisplayVariantLabel
+		}
+		line.DisplayVariantLabel = ""
+	}
+	return q
+}
+
+func customerPurchaseView(w Workspace, c *commerce.State, p commerce.Purchase) PurchaseView {
+	view := purchaseView(c, p)
+	view.Quote = customerQuoteView(w, view.Quote)
+	return view
+}
+
 func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 	q := findQuote(c, p.QuoteID)
 	orderStatus, paymentStatus := purchaseStatuses(p)
@@ -415,7 +436,11 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 				direct = &discount
 			}
 		}
-		q.Lines = append(q.Lines, commerce.LineSnapshot{Cancellation: quoteLineCancellation(w, in, o.ProductID, o.VariantID, o.ID), ReferenceUnitPrice: reference, DirectDiscount: direct, OfferID: o.ID, ProductID: o.ProductID, VariantID: o.VariantID, StoreID: o.StoreID, Name: item.Name, VariantLabel: item.VariantLabel, ImageURL: item.ImageURL, UnitPrice: price, Quantity: l.Quantity, OfferVersion: o.Version})
+		displayLabel := ""
+		if item.hasWarranty {
+			displayLabel = item.VariantLabel
+		}
+		q.Lines = append(q.Lines, commerce.LineSnapshot{Cancellation: quoteLineCancellation(w, in, o.ProductID, o.VariantID, o.ID), ReferenceUnitPrice: reference, DirectDiscount: direct, OfferID: o.ID, ProductID: o.ProductID, VariantID: o.VariantID, StoreID: o.StoreID, Name: item.Name, VariantLabel: item.actualVariantLabel, DisplayVariantLabel: displayLabel, ImageURL: item.ImageURL, UnitPrice: price, Quantity: l.Quantity, OfferVersion: o.Version})
 	}
 	if e := applySales(w, &q, in.PaymentMethodID); e != nil {
 		return q, e
@@ -638,7 +663,7 @@ func (s *Service) CreateQuote(ctx context.Context, a identity.User, in QuoteInpu
 		}
 		c := commerceState(w)
 		c.Quotes = append(c.Quotes, q)
-		return quoteView(q), nil
+		return customerQuoteView(*w, quoteView(q)), nil
 	})
 }
 func qComparable(q commerce.Quote) string {
@@ -661,6 +686,7 @@ func qComparable(q commerce.Quote) string {
 	}
 	for i := range q.Lines {
 		q.Lines[i].OfferVersion = 0
+		q.Lines[i].DisplayVariantLabel = ""
 	}
 	b, _ := json.Marshal(q)
 	return string(b)
@@ -691,7 +717,7 @@ func syncPurchaseOrders(w *Workspace, p *commerce.Purchase, q commerce.Quote, no
 		order.ShippingTerms = &methodSnapshot
 		for i, l := range q.Lines {
 			if l.StoreID == ship.StoreID {
-				order.Items = append(order.Items, orders.Item{Cancellation: l.Cancellation, VariantLabel: l.VariantLabel, ID: fmt.Sprintf("%s:%d", id, i), ProductID: l.ProductID, OfferID: l.OfferID, VariantID: l.VariantID, Name: l.Name, Quantity: l.Quantity, UnitPrice: int64(l.UnitPrice), Status: "awaiting-payment"})
+				order.Items = append(order.Items, orders.Item{Cancellation: l.Cancellation, VariantLabel: l.VariantLabel, DisplayVariantLabel: l.DisplayVariantLabel, ID: fmt.Sprintf("%s:%d", id, i), ProductID: l.ProductID, OfferID: l.OfferID, VariantID: l.VariantID, Name: l.Name, Quantity: l.Quantity, UnitPrice: int64(l.UnitPrice), Status: "awaiting-payment"})
 			}
 		}
 		found := false
@@ -734,7 +760,7 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 		if q.PurchaseID != "" {
 			p := findPurchase(c, q.PurchaseID)
 			if p != nil && p.QuoteID == q.ID {
-				return purchaseView(c, *p), nil
+				return customerPurchaseView(*w, c, *p), nil
 			}
 			return nil, ErrConflict
 		}
@@ -844,7 +870,7 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 			}
 			return result, nil
 		}
-		return purchaseView(c, *p), nil
+		return customerPurchaseView(*w, c, *p), nil
 	})
 }
 func (s *Service) ReadPurchases(ctx context.Context, a identity.User, id string) ([]PurchaseView, error) {
@@ -862,7 +888,7 @@ func (s *Service) ReadPurchases(ctx context.Context, a identity.User, id string)
 	out := []PurchaseView{}
 	for _, p := range c.Purchases {
 		if p.UserID == a.ID && (id == "" || p.ID == id || strconv.FormatInt(p.Number, 10) == id) {
-			view := purchaseView(c, p)
+			view := customerPurchaseView(w, c, p)
 			if p.ConfirmedAt != nil {
 				view.Reason = ""
 			}
@@ -892,10 +918,10 @@ func (s *Service) CancelPurchase(ctx context.Context, a identity.User, id, reaso
 				return nil, err
 			}
 			commerceAudit(w, op, a, "purchase.cancel.request", p.ID, "", now)
-			return purchaseView(c, *p), nil
+			return customerPurchaseView(*w, c, *p), nil
 		}
 		if p.Status == "cancelled" {
-			return purchaseView(c, *p), nil
+			return customerPurchaseView(*w, c, *p), nil
 		}
 		if purchaseWithdrawalRestricted(*w, *p) {
 			return nil, ErrCancellationRestricted
@@ -919,7 +945,7 @@ func (s *Service) CancelPurchase(ctx context.Context, a identity.User, id, reaso
 		refreshPurchaseOrderState(w, p)
 		recordPurchaseEvent(p, a, "order.cancelled", now)
 		commerceAudit(w, op, a, "purchase.cancel", p.ID, "", now)
-		return purchaseView(c, *p), nil
+		return customerPurchaseView(*w, c, *p), nil
 	})
 }
 
@@ -979,7 +1005,7 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 	if q.PaymentMethod.GatewayProvider == digipayProvider && !s.gatewayMethodAvailable(w, q.PaymentMethod) {
 		return CheckoutPreview{}, ErrInvalidMethod
 	}
-	v := CheckoutPreview{Quote: quoteView(q), Methods: []MethodEligibility{}}
+	v := CheckoutPreview{Quote: customerQuoteView(w, quoteView(q)), Methods: []MethodEligibility{}}
 	for _, m := range checkoutPaymentMethods(w) {
 		if !m.Active || (m.Kind == gatewayMethodKind && !s.gatewayMethodAvailable(w, m)) {
 			continue

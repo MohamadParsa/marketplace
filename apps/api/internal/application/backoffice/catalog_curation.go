@@ -419,6 +419,7 @@ func curateDependentData(w *Workspace, categories, products map[string]bool, off
 	w.RecentlyViewed = retain(w.RecentlyViewed, func(p customer.RecentlyViewedEntry) bool { return products[p.ProductID] })
 	w.CardPreviews = retain(w.CardPreviews, func(p catalog.CardPreview) bool { return products[p.ProductID] })
 	w.ProductReviews = retain(w.ProductReviews, func(p ProductReview) bool { return products[p.ProductID] })
+	w.WarrantyRequests = retain(w.WarrantyRequests, func(r WarrantyRequest) bool { return products[r.ProductID] && (r.StoreID == "" || stores[r.StoreID]) })
 	w.VariantRequests = retain(w.VariantRequests, func(p VariantRequest) bool { return products[p.ProductID] && stores[p.StoreID] })
 	w.OfferRevisions = retain(w.OfferRevisions, func(p OfferRevision) bool { return products[p.ProductID] && stores[p.StoreID] })
 	for id, allowed := range w.CatalogRequestCategories {

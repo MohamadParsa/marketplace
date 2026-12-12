@@ -1,3 +1,4 @@
+import { WarrantyCaption, warrantyTitle } from "./warranty-settings";
 import { useState } from "react";
 import {
   Alert,
@@ -77,7 +78,7 @@ export function VariantRequestPanel({
           {
             title: "ترکیب پیشنهادی",
             render: (r) => (
-              <b>{r.values.map((v) => v.value).join(" / ") || "بدون محور"}</b>
+              <><b>{r.values.map((v) => v.value).join(" / ") || "بدون محور"}</b><WarrantyCaption axes={w.axes} values={r.values} /></>
             ),
           },
           {
@@ -167,7 +168,8 @@ export function VariantRequestPanel({
                   select
                   required
                   key={a.id}
-                  label={a.name}
+                  label={a.is_warranty ? "گارانتی واقعی" : a.name}
+                  helperText={a.is_warranty && selected[a.id] ? "نمایش در سایت · " + warrantyTitle(a, selected[a.id]) : undefined}
                   value={selected[a.id] ?? ""}
                   disabled={busy}
                   onChange={(e) =>

@@ -498,21 +498,6 @@ export function ProductPage({ url }: { url: string }) {
                       );
                     })}
                   </div>
-                  {data.axes.some((a) => a.groups?.some((g) => g.active)) &&
-                    selected && (
-                      <p
-                        className="pdp-real-warranty"
-                        data-testid="real-variant-label"
-                      >
-                        گزینه واقعی خرید:{" "}
-                        {selected.values
-                          .map(
-                            (v) =>
-                              `${data.axes.find((a) => a.id === v.attribute_id)?.name ?? ""}: ${attributeLabel(data.axes.find(a=>a.id===v.attribute_id)?.name??"",v.value)}`,
-                          )
-                          .join(" · ")}
-                      </p>
-                    )}
                 </div>
                 {!!data.features.length && (
                   <section className="pdp-key-features" aria-labelledby="pdp-key-features-heading">

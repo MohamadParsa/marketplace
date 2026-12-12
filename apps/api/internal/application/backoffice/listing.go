@@ -317,12 +317,14 @@ func variantValues(w Workspace, p catalog.Product, v catalog.Variant) map[string
 	}
 	return values
 }
-func matchesAttributes(values map[string]string, attrs map[string][]string) bool {
+func matchesAttributes(defs map[string]catalog.AttributeDefinition, values map[string]string, attrs map[string][]string) bool {
 	for id, choices := range attrs {
-		ok := false
-		for _, v := range choices {
-			ok = ok || NormalizeSearch(values[id]) == NormalizeSearch(v)
-		}
+		raw := NormalizeSearch(values[id])
+		display := NormalizeSearch(publicAttributeValue(defs[id], values[id]))
+		ok := slices.ContainsFunc(choices, func(v string) bool {
+			normalized := NormalizeSearch(v)
+			return normalized == raw || normalized == display
+		})
 		if !ok {
 			return false
 		}
@@ -365,7 +367,7 @@ func listingFeatures(w Workspace, p catalog.Product, v catalog.Variant) []catalo
 		}
 		a, ok := defs[b.AttributeID]
 		if b.Card && ok && strings.TrimSpace(values[a.ID]) != "" {
-			result = append(result, catalog.CardFeature{AttributeID: a.ID, Name: a.Name, Value: values[a.ID], Unit: a.Unit})
+			result = append(result, catalog.CardFeature{AttributeID: a.ID, Name: a.Name, Value: publicAttributeValue(a, values[a.ID]), Unit: a.Unit})
 		}
 	}
 	return result
@@ -378,8 +380,9 @@ type listingVariantMatches struct {
 
 func matchListingVariants(w Workspace, p catalog.Product, attrs map[string][]string) listingVariantMatches {
 	m := listingVariantMatches{byID: map[string]catalog.Variant{}}
+	defs := definitions(w)
 	for _, v := range productVariants(w, p) {
-		if len(attrs) > 0 && !matchesAttributes(variantValues(w, p, v), attrs) {
+		if len(attrs) > 0 && !matchesAttributes(defs, variantValues(w, p, v), attrs) {
 			continue
 		}
 		m.byID[v.ID] = v
@@ -524,9 +527,11 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		for _, v := range values {
 			if a.Kind == "enum" {
 				valid := false
-				for _, o := range a.Options {
-					valid = valid || v == o
+				options := a.Options
+				if isWarranty(a) {
+					options = append(warrantyOptions(a), a.Options...)
 				}
+				valid = slices.Contains(options, v)
 				if !valid {
 					return result, ErrListingQuery
 				}
@@ -563,7 +568,7 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 			for _, v := range productVariants(w, p) {
 				for id, value := range variantValues(w, p, v) {
 					if options := optionsByFilter[id]; options != nil && value != "" {
-						options[value] = true
+						options[publicAttributeValue(defs[id], value)] = true
 					}
 				}
 			}
@@ -590,7 +595,14 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 	result.SelectedSellers = listingFacetSelection(sellers, q.SellerIDs)
 	result.SelectedAttributes = map[string][]string{}
 	for id, values := range q.Attributes {
-		result.SelectedAttributes[keys[id]] = values
+		a := defs[id]
+		selected := slices.Clone(values)
+		for i, value := range selected {
+			if isWarranty(a) && !slices.Contains(warrantyOptions(a), value) {
+				selected[i] = warrantyValue(a, value)
+			}
+		}
+		result.SelectedAttributes[keys[id]] = selected
 	}
 	if len(q.Attributes) > 0 {
 		result.CompatibleFilters = map[string]map[string]string{}

@@ -962,6 +962,7 @@ export function PurchaseReview({
               <div>
                 <b>{l.name}</b>
                 <small>{l.variant_label || "تنوع پیش‌فرض"}</small>
+                {l.display_variant_label && <small>نمایش در سایت · {l.display_variant_label}</small>}
                 <small>قیمت واحد: {money(l.unit_price_toman)}</small>
               </div>
               <div>

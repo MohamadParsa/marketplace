@@ -728,7 +728,7 @@ func BuildHome(w Workspace) HomePage {
 	return result
 }
 func (s *Service) PublicHome(ctx context.Context) (HomePage, error) {
-	return cachedPublic(ctx, s, "home", "", nil, 5*time.Minute, func(ctx context.Context) (HomePage, error) {
+	return cachedPublic(ctx, s, "home", "", "warranty-display", 5*time.Minute, func(ctx context.Context) (HomePage, error) {
 		w, err := s.publicSnapshot(ctx, "")
 		if err != nil {
 			return HomePage{}, err

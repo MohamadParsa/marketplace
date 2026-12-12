@@ -174,22 +174,23 @@ type Address struct {
 	PostalCode string `json:"postal_code"`
 }
 type LineSnapshot struct {
-	Cancellation       *catalog.CancellationSnapshot `json:"cancellation,omitempty"`
-	StorePolicyVersion int                           `json:"store_policy_version,omitempty"`
-	CashUnitPrice      *Amount                       `json:"cash_unit_price,omitempty"`
-	Markup             *MarkupSnapshot               `json:"markup,omitempty"`
-	ReferenceUnitPrice *Amount                       `json:"reference_unit_price,omitempty"`
-	DirectDiscount     *Amount                       `json:"direct_discount,omitempty"`
-	OfferID            string                        `json:"offer_id"`
-	ProductID          string                        `json:"product_id"`
-	VariantID          string                        `json:"variant_id"`
-	StoreID            string                        `json:"store_id"`
-	Name               string                        `json:"name"`
-	VariantLabel       string                        `json:"variant_label"`
-	ImageURL           string                        `json:"image_url"`
-	UnitPrice          Amount                        `json:"unit_price"`
-	Quantity           int                           `json:"quantity"`
-	OfferVersion       int                           `json:"offer_version"`
+	Cancellation        *catalog.CancellationSnapshot `json:"cancellation,omitempty"`
+	StorePolicyVersion  int                           `json:"store_policy_version,omitempty"`
+	CashUnitPrice       *Amount                       `json:"cash_unit_price,omitempty"`
+	Markup              *MarkupSnapshot               `json:"markup,omitempty"`
+	ReferenceUnitPrice  *Amount                       `json:"reference_unit_price,omitempty"`
+	DirectDiscount      *Amount                       `json:"direct_discount,omitempty"`
+	OfferID             string                        `json:"offer_id"`
+	ProductID           string                        `json:"product_id"`
+	VariantID           string                        `json:"variant_id"`
+	StoreID             string                        `json:"store_id"`
+	Name                string                        `json:"name"`
+	VariantLabel        string                        `json:"variant_label"`
+	DisplayVariantLabel string                        `json:"display_variant_label,omitempty"`
+	ImageURL            string                        `json:"image_url"`
+	UnitPrice           Amount                        `json:"unit_price"`
+	Quantity            int                           `json:"quantity"`
+	OfferVersion        int                           `json:"offer_version"`
 }
 type ShipmentSnapshot struct {
 	Delivery     *shipping.DeliveryPlan        `json:"delivery,omitempty"`

@@ -15,6 +15,7 @@ func panelDefinitions(defs []catalog.AttributeDefinition) []catalog.AttributeDef
 	}
 	out := append([]catalog.AttributeDefinition{}, defs...)
 	for i := range out {
+		out[i].IsWarranty = backoffice.IsWarrantyDefinition(out[i])
 		out[i].ID = backoffice.PublicReference("a", out[i].ID)
 		out[i].Code = backoffice.PublicReference("a", out[i].Code)
 	}
@@ -73,6 +74,7 @@ func panelWorkspace(state backoffice.Workspace) backoffice.Workspace {
 	for i := range state.Products {
 		state.Products[i] = panelProduct(state.Products[i])
 	}
+	state.WarrantyRequests = panelWarrantyRequests(state.WarrantyRequests)
 	state.VariantRequests = panelVariantRequests(state.VariantRequests)
 	state.Variants = panelVariants(state.Variants)
 	state.CardPreviews = slices.Clone(state.CardPreviews)
@@ -93,10 +95,19 @@ func panelWorkspace(state backoffice.Workspace) backoffice.Workspace {
 }
 func panelProductWorkspace(state backoffice.ProductWorkspace) backoffice.ProductWorkspace {
 	state.Product = panelProduct(state.Product)
+	state.WarrantyRequests = panelWarrantyRequests(state.WarrantyRequests)
 	state.VariantRequests = panelVariantRequests(state.VariantRequests)
 	state.Axes = panelDefinitions(state.Axes)
 	state.Variants = panelVariants(state.Variants)
 	return state
+}
+
+func panelWarrantyRequests(requests []backoffice.WarrantyRequest) []backoffice.WarrantyRequest {
+	requests = slices.Clone(requests)
+	for i := range requests {
+		requests[i].AttributeID = backoffice.PublicReference("a", requests[i].AttributeID)
+	}
+	return requests
 }
 
 func panelVariantRequests(requests []backoffice.VariantRequest) []backoffice.VariantRequest {

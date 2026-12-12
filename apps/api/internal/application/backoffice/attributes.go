@@ -2,6 +2,7 @@ package backoffice
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -46,7 +47,7 @@ func validateAttributeGroups(a catalog.AttributeDefinition) bool {
 	ids, names, members := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, group := range a.Groups {
 		name := strings.ToLower(strings.TrimSpace(group.Name))
-		if !attributeCode.MatchString(group.ID) || ids[group.ID] || name == "" || names[name] || utf8.RuneCountInString(group.Name) > 80 || group.Name != strings.TrimSpace(group.Name) || len(group.Values) == 0 || len(group.Values) > 2000 {
+		if (isWarranty(a) && group.Name == ungroupedWarranty) || !attributeCode.MatchString(group.ID) || ids[group.ID] || name == "" || names[name] || utf8.RuneCountInString(group.Name) > 80 || group.Name != strings.TrimSpace(group.Name) || len(group.Values) == 0 || len(group.Values) > 2000 {
 			return false
 		}
 		ids[group.ID], names[name] = true, true
@@ -101,6 +102,11 @@ func applyAttributes(state *Workspace, c Command, id string) error {
 			if !validateAttributeGroups(copy) {
 				return ErrInvalid
 			}
+			if slices.EqualFunc(a.Groups, copy.Groups, func(left, right catalog.AttributeValueGroup) bool {
+				return left.ID == right.ID && left.Name == right.Name && left.Active == right.Active && slices.Equal(left.Values, right.Values)
+			}) {
+				return errCommandUnchanged
+			}
 			a.Groups = copy.Groups
 			a.Version++
 			return nil
@@ -135,6 +141,7 @@ func applyAttributes(state *Workspace, c Command, id string) error {
 		a := *c.Attribute
 		// The public facet key is assigned by the catalog, not by an edit payload.
 		a.FilterSlug = ""
+		a.IsWarranty = false
 		if c.Action == "attribute.create" && a.Code == "" {
 			a.Code = recordCode(state, "attribute", id)
 		}
@@ -165,6 +172,9 @@ func applyAttributes(state *Workspace, c Command, id string) error {
 			}
 			if attributeUsed(state, existing.ID) && (existing.Kind != a.Kind || existing.Unit != a.Unit || !sameOptions(existing.Options, a.Options)) {
 				return ErrConflict
+			}
+			if isWarranty(existing) {
+				a.Groups = existing.Groups
 			}
 			a.ID, a.Version = existing.ID, existing.Version+1
 			a.FilterSlug = attributeBaseKey(existing)

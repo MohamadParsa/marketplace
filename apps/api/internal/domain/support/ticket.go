@@ -19,18 +19,19 @@ type TicketMessage struct {
 }
 
 type TicketSummary struct {
-	ID             string    `json:"id"`
-	Kind           string    `json:"kind"`
-	Subject        string    `json:"subject"`
-	Status         string    `json:"status"`
-	Assignee       string    `json:"assignee,omitempty"`
-	PurchaseID     string    `json:"purchase_id,omitempty"`
-	PurchaseNumber string    `json:"purchase_number,omitempty"`
-	ShipmentID     string    `json:"shipment_id,omitempty"`
-	ItemID         string    `json:"item_id,omitempty"`
-	RelatedLabel   string    `json:"related_label,omitempty"`
-	UpdatedAt      time.Time `json:"updated_at"`
-	Version        int       `json:"version"`
+	ID                  string    `json:"id"`
+	Kind                string    `json:"kind"`
+	Subject             string    `json:"subject"`
+	Status              string    `json:"status"`
+	Assignee            string    `json:"assignee,omitempty"`
+	PurchaseID          string    `json:"purchase_id,omitempty"`
+	PurchaseNumber      string    `json:"purchase_number,omitempty"`
+	ShipmentID          string    `json:"shipment_id,omitempty"`
+	ItemID              string    `json:"item_id,omitempty"`
+	RelatedLabel        string    `json:"related_label,omitempty"`
+	DisplayRelatedLabel string    `json:"display_related_label,omitempty"`
+	UpdatedAt           time.Time `json:"updated_at"`
+	Version             int       `json:"version"`
 }
 
 type Ticket struct {

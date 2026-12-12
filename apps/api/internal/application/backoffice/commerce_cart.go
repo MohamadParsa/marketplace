@@ -7,7 +7,6 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
-	"strings"
 	"time"
 )
 
@@ -68,15 +67,17 @@ type CartItemView struct {
 	StoreName            string                        `json:"store_name"`
 	Name                 string                        `json:"name"`
 	VariantLabel         string                        `json:"variant_label"`
-	ImageURL             string                        `json:"image_url"`
-	Quantity             int                           `json:"quantity"`
-	UnitPriceToman       string                        `json:"unit_price_toman"`
-	PreviousPriceToman   string                        `json:"previous_price_toman"`
-	TotalToman           string                        `json:"total_toman"`
-	Available            bool                          `json:"available"`
-	PriceChanged         bool                          `json:"price_changed"`
-	LeadDayBasis         string                        `json:"lead_day_basis"`
-	LeadDays             int                           `json:"lead_days"`
+	actualVariantLabel   string
+	hasWarranty          bool
+	ImageURL             string `json:"image_url"`
+	Quantity             int    `json:"quantity"`
+	UnitPriceToman       string `json:"unit_price_toman"`
+	PreviousPriceToman   string `json:"previous_price_toman"`
+	TotalToman           string `json:"total_toman"`
+	Available            bool   `json:"available"`
+	PriceChanged         bool   `json:"price_changed"`
+	LeadDayBasis         string `json:"lead_day_basis"`
+	LeadDays             int    `json:"lead_days"`
 }
 type CartView struct {
 	ID            string         `json:"id"`
@@ -151,11 +152,7 @@ func cartItem(w Workspace, l commerce.CartLine) (CartItemView, error) {
 	v.Cancellation = offerCancellation(w, p.ID, o.VariantID)
 	for _, variant := range d.Variants {
 		if variant.ID == o.VariantID {
-			values := []string{}
-			for _, a := range variant.Values {
-				values = append(values, a.Value)
-			}
-			v.VariantLabel = strings.Join(values, " / ")
+			v.actualVariantLabel, v.VariantLabel, v.hasWarranty = variantLabels(w, variant.Values)
 			for _, raw := range w.Variants {
 				if raw.ID == o.VariantID {
 					v.VariantVersion = raw.Version
@@ -163,7 +160,9 @@ func cartItem(w Workspace, l commerce.CartLine) (CartItemView, error) {
 				}
 			}
 			v.ReviewRequired = l.ReviewRequired
-			v.PreviousVariantLabel = l.PreviousVariantLabel
+			if l.PreviousVariantLabel != "" {
+				v.PreviousVariantLabel = historicalCustomerLabel(definitions(w), l.PreviousVariantLabel)
+			}
 		}
 	}
 	if len(d.Gallery) > 0 {

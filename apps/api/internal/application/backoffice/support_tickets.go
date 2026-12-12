@@ -94,10 +94,20 @@ func authorizeTicket(w Workspace, a identity.User, id string) error {
 	return nil
 }
 
-func ticketSummary(t *support.Ticket, a identity.User) support.TicketSummary {
+func ticketSummary(w Workspace, t *support.Ticket, a identity.User) support.TicketSummary {
 	view := t.TicketSummary
 	if a.Surface == identity.SurfaceCustomer {
 		view.Assignee = ""
+		if view.DisplayRelatedLabel != "" {
+			view.RelatedLabel = view.DisplayRelatedLabel
+		} else if view.ItemID != "" {
+			if display, ok := ticketRelatedLabel(ticketShipments(w, view.PurchaseID, true), view.ShipmentID, view.ItemID); ok {
+				view.RelatedLabel = display
+			} else {
+				view.RelatedLabel = ""
+			}
+		}
+		view.DisplayRelatedLabel = ""
 	}
 	return view
 }
@@ -136,7 +146,7 @@ func (s *Service) ListTickets(ctx context.Context, a identity.User, status, kind
 		if query != "" && !strings.Contains(strings.ToLower(t.Subject), query) && !strings.Contains(t.PurchaseNumber, query) && !strings.HasPrefix(t.ID, query) {
 			continue
 		}
-		matches = append(matches, ticketSummary(t, a))
+		matches = append(matches, ticketSummary(w, t, a))
 	}
 	slices.SortFunc(matches, func(a, b support.TicketSummary) int {
 		if order := b.UpdatedAt.Compare(a.UpdatedAt); order != 0 {
@@ -182,7 +192,7 @@ func (s *Service) ReadTicket(ctx context.Context, a identity.User, id string, be
 		end = before
 	}
 	start := max(0, end-ticketPageSize)
-	view := TicketDetail{TicketSummary: ticketSummary(t, a), Messages: t.Messages[start:end], NextBefore: start}
+	view := TicketDetail{TicketSummary: ticketSummary(w, t, a), Messages: t.Messages[start:end], NextBefore: start}
 	if a.Surface == identity.SurfaceBackoffice && before == 0 {
 		view.Staff = ticketAssignees(w)
 		if t.PurchaseID != "" {
@@ -214,8 +224,9 @@ func ticketPurchase(c *commerce.State, customer, identifier string) *commerce.Pu
 	return nil
 }
 
-func ticketShipments(w Workspace, purchase string) []TicketShipment {
+func ticketShipments(w Workspace, purchase string, customer bool) []TicketShipment {
 	out := []TicketShipment{}
+	defs := definitions(w)
 	for _, o := range w.Orders {
 		if o.PurchaseID != purchase {
 			continue
@@ -230,8 +241,15 @@ func ticketShipments(w Workspace, purchase string) []TicketShipment {
 			if title == "" {
 				title = "قلم سفارش"
 			}
-			if line.VariantLabel != "" {
-				title += " · " + line.VariantLabel
+			label := line.VariantLabel
+			if customer {
+				label = line.DisplayVariantLabel
+				if label == "" {
+					label = historicalCustomerLabel(defs, line.VariantLabel)
+				}
+			}
+			if label != "" {
+				title += " · " + label
 			}
 			row.Items = append(row.Items, TicketOption{ID: line.ID, Name: title})
 		}
@@ -253,11 +271,11 @@ func (s *Service) ReadTicketOrder(ctx context.Context, a identity.User, identifi
 		return TicketOrderContext{}, ErrNotFound
 	}
 	view := TicketOrderContext{PurchaseID: p.ID, PurchaseNumber: strconv.FormatInt(p.Number, 10),
-		Shipments: ticketShipments(w, p.ID), Tickets: []support.TicketSummary{}}
+		Shipments: ticketShipments(w, p.ID, true), Tickets: []support.TicketSummary{}}
 	for i := range w.Commerce.SupportTickets {
 		t := &w.Commerce.SupportTickets[i]
 		if t.CustomerID == a.ID && t.PurchaseID == p.ID {
-			view.Tickets = append(view.Tickets, ticketSummary(t, a))
+			view.Tickets = append(view.Tickets, ticketSummary(w, t, a))
 		}
 	}
 	return view, nil
@@ -290,17 +308,23 @@ func (s *Service) CreateTicket(ctx context.Context, a identity.User, in CreateTi
 			p := ticketPurchase(w.Commerce, a.ID, in.PurchaseID)
 			t.Kind, t.PurchaseID, t.PurchaseNumber = support.TicketOrder, p.ID, strconv.FormatInt(p.Number, 10)
 			if in.ShipmentID != "" || in.ItemID != "" {
-				label, ok := ticketRelatedLabel(ticketShipments(*w, p.ID), in.ShipmentID, in.ItemID)
+				label, ok := ticketRelatedLabel(ticketShipments(*w, p.ID, false), in.ShipmentID, in.ItemID)
 				if !ok {
 					return nil, ErrNotFound
 				}
 				t.ShipmentID, t.ItemID, t.RelatedLabel = in.ShipmentID, in.ItemID, label
+				if in.ItemID != "" {
+					public, _ := ticketRelatedLabel(ticketShipments(*w, p.ID, true), in.ShipmentID, in.ItemID)
+					if public != label {
+						t.DisplayRelatedLabel = public
+					}
+				}
 			}
 			for i := range w.Commerce.SupportTickets {
 				existing := &w.Commerce.SupportTickets[i]
 				if existing.CustomerID == a.ID && existing.PurchaseID == p.ID && existing.ShipmentID == t.ShipmentID &&
 					existing.ItemID == t.ItemID && existing.Status != support.TicketClosed && strings.EqualFold(existing.Subject, t.Subject) {
-					return TicketMutationResult{TicketSummary: ticketSummary(existing, a), Existing: true}, nil
+					return TicketMutationResult{TicketSummary: ticketSummary(*w, existing, a), Existing: true}, nil
 				}
 			}
 		}
@@ -308,7 +332,7 @@ func (s *Service) CreateTicket(ctx context.Context, a identity.User, in CreateTi
 		w.Commerce.SupportTickets = append(w.Commerce.SupportTickets, t)
 		commerceAudit(w, id, a, "support.ticket.created", t.ID, "", now)
 		enqueueTicketNotice(w, t, id, false, now)
-		return TicketMutationResult{TicketSummary: ticketSummary(&t, a)}, nil
+		return TicketMutationResult{TicketSummary: ticketSummary(*w, &t, a)}, nil
 	}, nil, false)
 }
 
@@ -354,7 +378,7 @@ func (s *Service) ReplyTicket(ctx context.Context, a identity.User, ticket strin
 			t.Version++
 			t.UpdatedAt = now
 			commerceAudit(w, id, a, "support.ticket.replied", t.ID, "", now)
-			return TicketMutationResult{TicketSummary: ticketSummary(t, a)}, nil
+			return TicketMutationResult{TicketSummary: ticketSummary(*w, t, a)}, nil
 		}, nil, false)
 }
 
@@ -379,7 +403,7 @@ func (s *Service) UpdateTicket(ctx context.Context, a identity.User, ticket stri
 		t.UpdatedAt = now
 		t.Version++
 		commerceAudit(w, id, a, "support.ticket.updated", t.ID, t.Status, now)
-		return TicketMutationResult{TicketSummary: ticketSummary(t, a)}, nil
+		return TicketMutationResult{TicketSummary: ticketSummary(*w, t, a)}, nil
 	}, nil, false)
 }
 
