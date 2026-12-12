@@ -54,6 +54,16 @@ type Listing = {
   sort: string;
   sort_options: string[];
 };
+
+function readInitialListing(url: string): Listing | undefined {
+  const element = document.getElementById("initial-listing");
+  if (!element?.textContent || element.dataset.url !== url) return;
+  try {
+    return JSON.parse(element.textContent) as Listing;
+  } catch {
+    return undefined;
+  }
+}
 const sortLabels: Record<string, string> = {
   default: "پیش‌فرض",
   newest: "جدیدترین",
@@ -143,8 +153,11 @@ export function ListingPage({ url }: { url: string }) {
   const {params:rawParams,status:pathError}=readListingLocation(current);
   const categoryPath=rawParams.has("category");
   const query=rawParams.toString();
-  const [data,setData]=useState<Listing>();
-  const [loadedQuery,setLoadedQuery]=useState<string>();
+  const requestURL = current.pathname + current.search;
+  const [initial] = useState(() => pathError ? undefined : readInitialListing(requestURL));
+  const initialURL = useRef(initial ? requestURL : undefined);
+  const [data,setData]=useState<Listing | undefined>(initial);
+  const [loadedQuery,setLoadedQuery]=useState<string | undefined>(initial ? query : undefined);
   const params=new URLSearchParams(rawParams);
   if(data && loadedQuery===query && !pathError) {
     if(data.category?.slug) params.set("category",data.category.slug);
@@ -155,7 +168,7 @@ export function ListingPage({ url }: { url: string }) {
       for(const f of data.filters) setListingValues(params,f.param,(data.selected_attributes[f.param]??[]).map(v=>f.value_tokens?.[v]??v));
     }
   }
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -201,6 +214,13 @@ export function ListingPage({ url }: { url: string }) {
     };
   }, [filtersOpen, desktop]);
   useEffect(() => {
+    if (initialURL.current === requestURL && attempt === 0) {
+      document.getElementById("initial-listing")?.remove();
+      const restore = history.state?.cherrivaScroll ?? 0;
+      if (restore) requestAnimationFrame(() => scrollTo({ top: restore, behavior: "instant" }));
+      return;
+    }
+    initialURL.current = undefined;
     const c = new AbortController();
     let active = true;
     if(pathError){setError(pathError);setLoading(false);return;}
@@ -247,7 +267,7 @@ export function ListingPage({ url }: { url: string }) {
       active = false;
       c.abort();
     };
-  }, [query, pathError, attempt, url]);
+  }, [query, pathError, attempt, url, requestURL]);
   useEffect(() => {
     if (error) {
       setPageCanonical("");

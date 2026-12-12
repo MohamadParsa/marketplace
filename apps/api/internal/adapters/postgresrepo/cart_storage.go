@@ -252,12 +252,21 @@ func loadCartSelection(ctx context.Context, tx pgx.Tx, query backoffice.CartSele
 			return w, false, err
 		}
 	}
-	selection := "SELECT payload FROM review_cart_records WHERE (user_id=$1 OR guest_hash=$2) AND (merged_into IS NULL OR $3) ORDER BY id"
+	selection := "SELECT payload FROM review_cart_records WHERE guest_hash=$1"
+	owner := query.GuestHash
+	if query.UserID != "" {
+		selection = "SELECT payload FROM review_cart_records WHERE user_id=$1"
+		owner = query.UserID
+	}
+	if !query.CreateGuest {
+		selection += " AND merged_into IS NULL"
+	}
+	selection += " ORDER BY id"
 	if write {
 		selection += " FOR UPDATE"
 	}
 	w.Commerce = &commerce.State{}
-	rows, err := tx.Query(ctx, selection, query.UserID, query.GuestHash, query.CreateGuest)
+	rows, err := tx.Query(ctx, selection, owner)
 	if err != nil {
 		return w, false, err
 	}
@@ -292,6 +301,8 @@ func loadCartSelection(ctx context.Context, tx pgx.Tx, query backoffice.CartSele
 			offerIDs = append(offerIDs, line.OfferID)
 		}
 	}
+	slices.Sort(offerIDs)
+	offerIDs = slices.Compact(offerIDs)
 	var catalog backoffice.Workspace
 	var nextExpiry *time.Time
 	var parts []backoffice.Workspace

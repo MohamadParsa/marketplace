@@ -38,7 +38,8 @@ func (s *Service) WarmPublicCache(ctx context.Context, limit int) WarmupResult {
 	if _, e = s.PublicBanners(ctx); e != nil {
 		result.Failures++
 	}
-	if _, e := s.PublicNavigation(ctx); e != nil {
+	navigation, e := s.PublicNavigation(ctx)
+	if e != nil {
 		result.Failures++
 	}
 	ids := []string{}
@@ -56,10 +57,19 @@ func (s *Service) WarmPublicCache(ctx context.Context, limit int) WarmupResult {
 		for _, p := range rail.Products {
 			add(p.ID)
 		}
-		if rail.CategoryID == "" {
+	}
+	// A managed homepage can contain no legacy category rails. Warm the root
+	// landing pages directly and keep the startup load bounded.
+	attempted := 0
+	for _, category := range navigation {
+		if category.ParentID != "" {
 			continue
 		}
-		listing, e := s.PublicListing(ctx, ListingQuery{CategoryID: rail.CategoryID, Sort: "default", Page: 1, PageSize: 20})
+		if attempted == 6 || ctx.Err() != nil {
+			break
+		}
+		attempted++
+		listing, e := s.PublicListing(ctx, ListingQuery{CategoryID: category.ID, Sort: "default", Page: 1, PageSize: 20})
 		if e != nil {
 			result.Failures++
 		} else {

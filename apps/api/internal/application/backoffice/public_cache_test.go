@@ -63,9 +63,10 @@ func (c *cacheMemory) Set(ctx context.Context, k string, v []byte, ttl time.Dura
 }
 
 type cacheRepo struct {
-	rev       atomic.Int64
-	snapshots atomic.Int64
-	price     atomic.Int64
+	rev          atomic.Int64
+	snapshots    atomic.Int64
+	price        atomic.Int64
+	catalogReads atomic.Int64
 }
 
 func (r *cacheRepo) Snapshot(context.Context) (Workspace, error) {
@@ -77,7 +78,34 @@ func (r *cacheRepo) CatalogStamp(context.Context, string) (CatalogStamp, error) 
 	return CatalogStamp{Namespace: "isolated-test", Generation: r.rev.Load(), Product: r.rev.Load()}, nil
 }
 func (r *cacheRepo) PublicCatalog(context.Context, string) (Workspace, error) {
+	r.catalogReads.Add(1)
 	return Workspace{}, nil
+}
+
+func TestPublicListingSharesProjectionAcrossQueriesOnlyWithinRevision(t *testing.T) {
+	ctx := context.Background()
+	repo := &cacheRepo{}
+	repo.rev.Store(1)
+	s := NewService(repo, cacheClock{time.Now()}, cacheIDs{})
+	s.UsePublicCache(NewPublicCache(newCacheMemory()))
+
+	list := func(page int) {
+		t.Helper()
+		if _, err := s.PublicListing(ctx, ListingQuery{Page: page, PageSize: 20}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list(1)
+	list(2)
+	if reads := repo.catalogReads.Load(); reads != 1 {
+		t.Fatalf("different pages decoded the same projection %d times", reads)
+	}
+	repo.rev.Add(1)
+	list(1)
+	list(3)
+	if reads := repo.catalogReads.Load(); reads != 2 {
+		t.Fatalf("expected one new projection after revising the catalog, got %d total reads", reads)
+	}
 }
 func TestPublicCacheHitCorruptionOutageAndTTL(t *testing.T) {
 	ctx := context.Background()

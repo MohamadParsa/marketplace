@@ -126,7 +126,7 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 				ctx, cancel := context.WithTimeout(warmCtx, 45*time.Second)
 				defer cancel()
 				if cfg.CacheWarmupEnabled {
-					result := workspace.WarmPublicCache(ctx, 100)
+					result := workspace.WarmPublicCache(ctx, 12)
 					slog.Info("public cache warmup", "result", result, "cache", cache.Stats(), "reads", repo.CatalogReadStatistics())
 				}
 				cancel()

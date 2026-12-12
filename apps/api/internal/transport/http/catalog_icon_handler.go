@@ -16,12 +16,13 @@ import (
 )
 
 type CatalogIconHandler struct {
-	service *backoffice.Service
-	auth    *auth.Service
+	service    *backoffice.Service
+	auth       *auth.Service
+	thumbnails thumbnailCache
 }
 
 func NewCatalogIconHandler(service *backoffice.Service, authService *auth.Service) *CatalogIconHandler {
-	return &CatalogIconHandler{service, authService}
+	return &CatalogIconHandler{service: service, auth: authService, thumbnails: newThumbnailCache()}
 }
 
 func (h *CatalogIconHandler) Read(w http.ResponseWriter, r *http.Request) {
@@ -33,11 +34,19 @@ func (h *CatalogIconHandler) Read(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "public, no-cache")
 	tag := fmt.Sprintf("\"%x\"", sha256.Sum256(data))
+	card := r.URL.Query().Get("thumb") == "480"
+	if card {
+		tag = strings.TrimSuffix(tag, "\"") + "-card480-v1\""
+	}
 	w.Header().Set("ETag", tag)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.Header.Get("If-None-Match") == tag {
 		w.WriteHeader(http.StatusNotModified)
 		return
+	}
+	if card {
+		data = h.thumbnails.get(tag, data)
+		w.Header().Set("Content-Type", http.DetectContentType(data))
 	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)

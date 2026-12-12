@@ -346,7 +346,7 @@ func (s *Service) ReadShippingChoices(ctx context.Context, a identity.User, addr
 	if err := s.ReleaseExpiredCommerce(ctx); err != nil {
 		return out, err
 	}
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.checkoutRead(ctx, a, addressID, purchaseID != "")
 	if err != nil {
 		return out, err
 	}

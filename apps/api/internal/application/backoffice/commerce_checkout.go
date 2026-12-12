@@ -380,14 +380,17 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 		if e != nil {
 			return q, e
 		}
-		copy := w
-		copy.Offers = append([]catalog.Offer{}, w.Offers...)
-		for i := range copy.Offers {
-			if copy.Offers[i].ID == l.OfferID {
-				copy.Offers[i].Reserved -= ownHeld[l.OfferID]
+		available := w
+		if held := ownHeld[l.OfferID]; held != 0 {
+			available.Offers = slices.Clone(w.Offers)
+			for i := range available.Offers {
+				if available.Offers[i].ID == l.OfferID {
+					available.Offers[i].Reserved -= held
+					break
+				}
 			}
 		}
-		item, e := cartItem(copy, l)
+		item, e := cartItem(available, l)
 		if e != nil {
 			return q, ErrCheckoutChanged
 		}
@@ -552,9 +555,27 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 	return q, ErrInvalidMethod
 }
 func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (PrepareView, error) {
-	w, currentCart, e := s.readCart(ctx, CartOwner{Actor: a})
+	owner := CartOwner{Actor: a}
+	w, available, e := s.scopedCheckout(ctx, owner, "")
 	if e != nil {
 		return PrepareView{}, e
+	}
+	var currentCart commerce.Cart
+	if available {
+		if e = customerActor(w, a); e != nil {
+			return PrepareView{}, e
+		}
+		if index := cartIndex(w.Commerce, owner); index >= 0 {
+			currentCart = w.Commerce.Carts[index]
+		} else {
+			available = false
+		}
+	}
+	if !available {
+		w, currentCart, e = s.readCart(ctx, owner)
+		if e != nil {
+			return PrepareView{}, e
+		}
 	}
 	cart := buildCart(w, currentCart)
 	c := w.Commerce
@@ -907,6 +928,35 @@ type CheckoutPreview struct {
 	Methods []MethodEligibility `json:"methods"`
 }
 
+type checkoutSnapshotRepository interface {
+	CheckoutSnapshot(context.Context, CartSelection, string) (Workspace, bool, error)
+}
+
+func (s *Service) scopedCheckout(ctx context.Context, owner CartOwner, addressID string) (Workspace, bool, error) {
+	started := time.Now()
+	if repo, ok := s.repository.(checkoutSnapshotRepository); ok {
+		w, found, err := repo.CheckoutSnapshot(ctx, s.cartSelection(owner), addressID)
+		s.operationFinish(ctx, "checkout.read-scoped", started, err, false)
+		return w, found, err
+	}
+	return Workspace{}, false, nil
+}
+
+func (s *Service) checkoutRead(ctx context.Context, actor identity.User, addressID string, historical bool) (Workspace, error) {
+	if !historical {
+		w, available, err := s.scopedCheckout(ctx, CartOwner{Actor: actor}, addressID)
+		if available || err != nil {
+			return w, err
+		}
+	}
+	started := time.Now()
+	w, err := s.repository.Snapshot(ctx)
+	if _, ok := s.repository.(checkoutSnapshotRepository); ok {
+		s.operationFinish(ctx, "checkout.read-full", started, err, false)
+	}
+	return w, err
+}
+
 func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in QuoteInput) (result CheckoutPreview, resultErr error) {
 	ctx = s.observeContext(ctx)
 	started := time.Now()
@@ -914,7 +964,8 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 	if e := s.ReleaseExpiredCommerce(ctx); e != nil {
 		return CheckoutPreview{}, e
 	}
-	w, e := s.repository.Snapshot(ctx)
+	// Replacement orders and coupon limits can depend on broader shared history.
+	w, e := s.checkoutRead(ctx, a, in.AddressID, in.PurchaseID != "" || strings.TrimSpace(in.CouponCode) != "")
 	if e != nil {
 		return CheckoutPreview{}, e
 	}

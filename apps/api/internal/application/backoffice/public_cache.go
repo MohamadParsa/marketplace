@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"golang.org/x/sync/singleflight"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -24,6 +25,9 @@ type PublicCache struct {
 	group                                   singleflight.Group
 	slots                                   chan struct{}
 	hits, misses, builds, failures, retries atomic.Uint64
+	listingMu                               sync.Mutex
+	listingStamp                            CatalogStamp
+	listingWorkspace                        Workspace
 }
 
 func NewPublicCache(store PublicCacheStore) *PublicCache {
@@ -75,6 +79,12 @@ func sameStamp(a, b CatalogStamp, kind, id string) bool {
 	return a.Generation == b.Generation
 }
 func cachedPublic[T any](ctx context.Context, s *Service, kind, id string, args any, ttl time.Duration, build func(context.Context) (T, error)) (T, error) {
+	return cachedPublicWithStamp(ctx, s, kind, id, args, ttl, func(ctx context.Context, _ *CatalogStamp) (T, error) {
+		return build(ctx)
+	})
+}
+
+func cachedPublicWithStamp[T any](ctx context.Context, s *Service, kind, id string, args any, ttl time.Duration, build func(context.Context, *CatalogStamp) (T, error)) (T, error) {
 	var zero T
 	if err := ctx.Err(); err != nil {
 		return zero, err
@@ -82,7 +92,7 @@ func cachedPublic[T any](ctx context.Context, s *Service, kind, id string, args 
 	c := s.publicCache
 	repo, ok := s.repository.(PublicCatalogRepository)
 	if c == nil || !ok {
-		return build(ctx)
+		return build(ctx, nil)
 	}
 	if value := c.ttls[kind]; value > 0 && value < ttl {
 		ttl = value
@@ -132,7 +142,7 @@ func cachedPublic[T any](ctx context.Context, s *Service, kind, id string, args 
 				return nil, ctx.Err()
 			}
 			c.builds.Add(1)
-			value, e := build(ctx)
+			value, e := build(ctx, &st)
 			if e != nil {
 				return nil, e
 			}

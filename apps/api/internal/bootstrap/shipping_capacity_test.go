@@ -66,6 +66,10 @@ func TestShippingCapacityPostgresConcurrentLastUnitRestartAndAPIChoices(t *testi
 		json.Unmarshal(commerceHTTP(t, h, token, "", "POST", "/storefront/cart", backoffice.CartMutation{Action: "add", OfferID: "offer", Quantity: 1, Version: cart.Version}, fmt.Sprintf("add-%d", i), 200), &cart)
 		var address commerce.Address
 		json.Unmarshal(commerceHTTP(t, h, token, "", "POST", "/storefront/account/addresses", backoffice.AddressInput{HouseNumber: "12", RecipientSelf: new(bool), RecipientNationalID: "0013547895", Recipient: "گیرنده آزمون ظرفیت", Phone: phone, Province: "تهران", City: "تهران", Street: "نشانی ساختگی", PostalCode: "1234567890"}, fmt.Sprintf("address-%d", i), 200), &address)
+		prepare := readJSON[backoffice.PrepareView](t, commerceHTTP(t, h, token, "", "GET", "/storefront/checkout", nil, "", 200))
+		if len(prepare.Addresses) != 1 || prepare.Addresses[0].ID != address.ID || prepare.Cart.Version != cart.Version {
+			t.Fatal("checkout preparation did not return the customer's cart and address")
+		}
 		var choices []backoffice.StoreShippingChoices
 		json.Unmarshal(commerceHTTP(t, h, token, "", "GET", "/storefront/checkout/shipping-options?address_id="+address.ID, nil, "", 200), &choices)
 		if len(choices) != 1 || len(choices[0].Methods) != 1 || len(choices[0].Methods[0].Days) != 6 {
@@ -79,6 +83,7 @@ func TestShippingCapacityPostgresConcurrentLastUnitRestartAndAPIChoices(t *testi
 		}
 		plan := available.Days[0].Slots[0].Plan
 		input := backoffice.QuoteInput{CartVersion: cart.Version, AddressID: address.ID, Shipping: map[string]string{"s1": "post"}, PaymentMethodID: "card-transfer", ShippingSelections: map[string]shipping.DeliverySelection{"s1": {Date: date, WindowID: plan.Slot.WindowID}}}
+		preview := readJSON[backoffice.CheckoutPreview](t, commerceHTTP(t, h, token, "", "POST", "/storefront/checkout/preview", input, "", 200))
 		bad := input
 		bad.ShippingSelections = map[string]shipping.DeliverySelection{"s1": {Date: date, WindowID: "forged"}}
 		commerceHTTP(t, h, token, "", "POST", "/storefront/checkout/quotes", bad, fmt.Sprintf("forged-%d", i), 400)
@@ -86,7 +91,7 @@ func TestShippingCapacityPostgresConcurrentLastUnitRestartAndAPIChoices(t *testi
 		commerceHTTP(t, h, token, "", "POST", "/storefront/checkout/quotes", bad, fmt.Sprintf("outside-%d", i), 400)
 		var quote backoffice.QuoteView
 		json.Unmarshal(commerceHTTP(t, h, token, "", "POST", "/storefront/checkout/quotes", input, fmt.Sprintf("quote-%d", i), 200), &quote)
-		if quote.Shipments[0].Delivery == nil {
+		if quote.Shipments[0].Delivery == nil || preview.Quote.TotalToman != quote.TotalToman || preview.Quote.ShippingToman != quote.ShippingToman {
 			t.Fatal("missing plan snapshot")
 		}
 		quotes = append(quotes, quote)
