@@ -19,6 +19,7 @@ export const businessPages = [
 const kinds = [
   ["instagram", "اینستاگرام"],
   ["telegram", "تلگرام"],
+  ["bale", "بله (تماس با ما)"],
   ["whatsapp", "واتساپ"],
   ["linkedin", "لینکدین"],
   ["x", "ایکس"],

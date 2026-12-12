@@ -171,6 +171,11 @@ func panelState(state Workspace, actor identity.User, overview bool) (Workspace,
 		return Workspace{}, ErrForbidden
 	}
 	state.OfferRevisions = visibleOfferRevisions(state, actor, "")
+	brands := brandFacetIndex(state)
+	state.Brands = slices.Clone(state.Brands)
+	for i := range state.Brands {
+		state.Brands[i].Slug = brands.byID[state.Brands[i].ID].Slug
+	}
 	state.Procurement = nil
 	if !allowsAction(actor, StoresRead) {
 		for i := range state.Stores {

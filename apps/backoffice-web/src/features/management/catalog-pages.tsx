@@ -395,10 +395,10 @@ export function CatalogPage({
                     <>
                       <label>
                         آدرس عمومی برند
-                        <input dir="ltr" maxLength={80} placeholder="apple" value={editing.input.slug??""}
+                        <input dir="ltr" maxLength={80} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="apple" value={editing.input.slug??""}
                           onChange={event=>setEditing({...editing,input:{...editing.input,slug:event.target.value}})}/>
                         <small dir="ltr">/brand/{editing.input.slug||slugify(editing.input.english_name)||"…"}</small>
-                        <small>اگر خالی باشد آدرس فعلی حفظ می‌شود یا به‌صورت خودکار ساخته می‌شود. آدرس قبلی پس از تغییر معتبر می‌ماند.</small>
+                        <small>از حروف کوچک انگلیسی، عدد و خط تیره استفاده کنید. اگر خالی باشد آدرس به‌صورت خودکار تعیین می‌شود. آدرس قبلی پس از تغییر معتبر می‌ماند.</small>
                       </label>
                       <Alert
                         severity={editing.input.published ? "info" : "warning"}

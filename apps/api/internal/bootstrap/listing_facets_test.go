@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,8 +23,8 @@ func listingFacetFixture(t *testing.T) backoffice.Workspace {
 	w.Categories[0].Slug = "mobile"
 	w.Categories[0].EnglishName = "Mobile"
 	w.Brands = []catalog.Brand{
-		{ID: "facet-apple", Slug: "apple", SlugAliases: []string{"apple-old"}, Name: "اپل", EnglishName: "Apple", Active: true, Version: 1},
-		{ID: "facet-samsung", Slug: "samsung", Name: "سامسونگ", EnglishName: "Samsung", Active: true, Version: 1},
+		{ID: "facet-apple", SlugAliases: []string{"apple-old"}, Name: "اپل", Active: true, Version: 1},
+		{ID: "facet-samsung", Slug: "سامسونگ", Name: "سامسونگ", EnglishName: "Samsung", Active: true, Version: 1},
 		{ID: "facet-disabled", Slug: "hidden-brand", Name: "برند پنهان آزمون", Active: false, Version: 1},
 	}
 	for i := range w.Stores {
@@ -98,6 +99,12 @@ func TestListingFacetHTTPContract(t *testing.T) {
 	if alias.Code != 301 || alias.Header().Get("Location") != "/brand/apple/seller/exon" {
 		t.Fatal(alias.Code, alias.Header())
 	}
+	for name, slug := range map[string]string{"اپل": "apple", "سامسونگ": "samsung"} {
+		legacy := cacheRequest(h, "/brand/"+url.PathEscape(name), "")
+		if legacy.Code != 301 || legacy.Header().Get("Location") != "/brand/"+slug {
+			t.Fatal("Persian brand alias", legacy.Code, legacy.Header())
+		}
+	}
 	combo := cacheRequest(h, "/category/mobile/brand/apple?color=orange", "")
 	if !strings.Contains(combo.Body.String(), "href=\"/category/mobile/brand/apple\"") || !strings.Contains(combo.Body.String(), "noindex,follow") {
 		t.Fatal(combo.Body.String())
@@ -167,6 +174,12 @@ func TestListingFacetPostgresProjectionAndAliases(t *testing.T) {
 	renamed, _ := listingRequest(t, h, "?category=mobile&brand=apple&seller=nilz&color=orange", 200)
 	if renamed.Total != 1 || renamed.SelectedBrands[0].Slug != slug {
 		t.Fatal("alias or projection was stale", renamed.SelectedBrands)
+	}
+	persian := "برند-تازه"
+	productCall(t, h, "POST", "/backoffice/commands", admin, backoffice.Command{Action: "catalog.brand.update", Target: "facet-apple", Version: 2, IdempotencyKey: "plp-brand-non-latin", Catalog: &backoffice.CatalogInput{Name: "اپل آزمون", EnglishName: "Apple", Published: true, Slug: &persian}}, 400)
+	legacy, _ := listingRequest(t, h, "?brand="+url.QueryEscape("اپل"), 200)
+	if legacy.SelectedBrands[0].Slug != slug {
+		t.Fatal("Persian alias was lost after save")
 	}
 	taken := "samsung"
 	productCall(t, h, "POST", "/backoffice/commands", admin, backoffice.Command{Action: "catalog.brand.update", Target: "facet-apple", Version: 2, IdempotencyKey: "plp-brand-collision", Catalog: &backoffice.CatalogInput{Name: "اپل آزمون", EnglishName: "Apple", Published: true, Slug: &taken}}, 409)

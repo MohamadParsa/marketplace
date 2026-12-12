@@ -490,7 +490,11 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 			result.Breadcrumbs = append([]CatalogNav{catalogNav(w, *current)}, result.Breadcrumbs...)
 			current = publicCategory(w, current.ParentID)
 		}
+		// Public navigation visits each parent before its children.
 		for _, n := range result.Navigation {
+			if scope[n.ParentID] {
+				scope[n.ID] = true
+			}
 			if n.ParentID == c.ID {
 				result.Children = append(result.Children, n)
 			}

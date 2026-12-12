@@ -15,7 +15,7 @@ import (
 )
 
 func businessInput() commerce.Business {
-	return commerce.Business{Name: "کسب‌وکار ساختگی", About: "معرفی تأییدشده آزمون", Contact: "متن خصوصی پیش‌نویس", PublishedPages: map[string]bool{"about": true, "contact": false}, SocialLinks: []commerce.SocialLink{{ID: "second", Title: "شبکه دوم", Kind: "instagram", URL: "https://example.test/second", Position: 20, Active: true}, {ID: "first", Title: "شبکه اول", Kind: "other", URL: "https://example.test/first", Position: 10, Active: true}, {ID: "draft", Title: "پیش‌نویس", Kind: "other", Position: 0, Active: false}}}
+	return commerce.Business{Name: "کسب‌وکار ساختگی", About: "معرفی تأییدشده آزمون", Contact: "متن خصوصی پیش‌نویس", PublishedPages: map[string]bool{"about": true, "contact": false}, SocialLinks: []commerce.SocialLink{{ID: "second", Title: "شبکه دوم", Kind: "instagram", URL: "https://example.test/second", Position: 20, Active: true}, {ID: "first", Title: "شبکه اول", Kind: "bale", URL: "https://ble.ir/example_test_account", Position: 10, Active: true}, {ID: "draft", Title: "پیش‌نویس", Kind: "other", Position: 0, Active: false}}}
 }
 func TestBusinessContentPermissionsValidationAndPublicDraftRedaction(t *testing.T) {
 	repo := backofficememory.New(commerceSeed())
@@ -39,7 +39,7 @@ func TestBusinessContentPermissionsValidationAndPublicDraftRedaction(t *testing.
 	body := commerceHTTP(t, h, "", "", "GET", "/storefront/business", nil, "", 200)
 	var public commerce.Business
 	json.Unmarshal(body, &public)
-	if public.About != b.About || public.Contact != "" || public.PublishedPages != nil || len(public.SocialLinks) != 2 || public.SocialLinks[0].ID != "first" || strings.Contains(string(body), "پیش‌نویس") {
+	if public.About != b.About || public.Contact != "" || public.PublishedPages != nil || len(public.SocialLinks) != 2 || public.SocialLinks[0].ID != "first" || public.SocialLinks[0].Kind != "bale" || strings.Contains(string(body), "پیش‌نویس") {
 		t.Fatal("draft or order", string(body))
 	}
 	cfg := commerceHTTP(t, h, "", "", "GET", "/storefront/commerce/config", nil, "", 200)

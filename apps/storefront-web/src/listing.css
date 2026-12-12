@@ -176,8 +176,7 @@
   padding: 20px 0;
   border-bottom: 1px solid #f1e9ee;
 }
-.plp-stock input,
-.plp-attribute input {
+.plp-stock input[type="checkbox"] {
   accent-color: #b51f46;
   width: 16px;
   height: 16px;

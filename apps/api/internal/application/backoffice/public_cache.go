@@ -54,6 +54,12 @@ func stampKey(st CatalogStamp, kind, id string, args any) string {
 	if kind == "home" {
 		key += fmt.Sprintf(":home-revision:%d", st.Home)
 	}
+	if kind == "listing" || kind == "listing-facet-directory" {
+		key += ":latin-brand-slugs"
+	}
+	if kind == "listing" {
+		key += ":category-tree"
+	}
 	return key
 }
 func sameStamp(a, b CatalogStamp, kind, id string) bool {

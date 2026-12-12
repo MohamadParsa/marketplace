@@ -789,6 +789,7 @@ export function SiteHeader() {
 export function SiteFooter({ categories }: { categories: HeaderCategory[] }) {
   const {data:business,loading,error,refresh}=usePublicBusiness();
   const pages=businessPages.filter(([,key])=>business?.[key]?.trim());
+  const footerLinks = business?.social_links?.filter((link) => link.kind !== "bale") ?? [];
   return (
     <footer className="lh-footer">
       <div className="lh-wrap lh-footer-main">
@@ -818,7 +819,7 @@ export function SiteFooter({ categories }: { categories: HeaderCategory[] }) {
           {pages.map(([slug,,label])=><a href={'/info/'+slug} key={slug}>{label}</a>)}
           {business?.support_phone&&<a href={'tel:'+business.support_phone.replace(/[^0-9+۰-۹]/g,'')}>پشتیبانی: <span dir="ltr">{business.support_phone}</span></a>}
           {business?.support_email&&<a href={'mailto:'+encodeURIComponent(business.support_email)}>{business.support_email}</a>}
-          {!!business?.social_links?.length&&<nav className="footer-social-links" aria-label="شبکه‌های اجتماعی چریوا">{business.social_links.map(link=><a href={link.url} key={link.id} target="_blank" rel="noopener noreferrer" aria-label={link.title+'؛ باز شدن در پنجره جدید'} title={link.title}><SocialIcon kind={link.kind}/></a>)}</nav>}
+          {!!footerLinks.length&&<nav className="footer-social-links" aria-label="شبکه‌های اجتماعی چریوا">{footerLinks.map(link=><a href={link.url} key={link.id} target="_blank" rel="noopener noreferrer" aria-label={link.title+'؛ باز شدن در پنجره جدید'} title={link.title}><SocialIcon kind={link.kind}/></a>)}</nav>}
         </div>
         <EnamadSeal />
       </div>
