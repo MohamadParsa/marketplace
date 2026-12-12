@@ -160,7 +160,7 @@ export function ProductCard({ card, defaults }: { card: Card; defaults?: HomePal
     >
       <div className="lh-product-image">
         <CatalogImage
-          src={card.image_url ? api + card.image_url : undefined}
+          src={card.image_url ? api + card.image_url + (card.image_url.startsWith("/catalog/icons/") ? "?thumb=480" : "") : undefined}
           alt={card.name}
           loading="lazy"
         />

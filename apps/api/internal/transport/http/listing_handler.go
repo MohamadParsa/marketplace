@@ -120,16 +120,21 @@ func writeCatalogJSON(w http.ResponseWriter, r *http.Request, data any) {
 		return
 	}
 	sum := sha256.Sum256(b)
-	tag := "\"" + hex.EncodeToString(sum[:]) + "\""
+	compressed := len(b) >= 1024 && acceptsWorkspaceGzip(r.Header)
+	etag := hex.EncodeToString(sum[:])
+	if compressed {
+		etag += "-gzip"
+	}
+	tag := "\"" + etag + "\""
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, no-cache")
+	w.Header().Add("Vary", "Accept-Encoding")
 	w.Header().Set("ETag", tag)
 	if r.Header.Get("If-None-Match") == tag {
 		w.WriteHeader(304)
 		return
 	}
-	w.WriteHeader(200)
-	_, _ = w.Write(b)
+	writePublicBody(w, http.StatusOK, b, compressed)
 }
 func (h *ListingHandler) Read(w http.ResponseWriter, r *http.Request) {
 	q, e := listingQuery(r)
@@ -252,8 +257,16 @@ func (h *ListingHandler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := string(b[:start]) + meta + string(b[end+len(endMarker):])
-	w.WriteHeader(status)
-	_, _ = w.Write([]byte(body))
+	if status == http.StatusOK && q.Q == "" {
+		if initial, err := publicCatalogJSON(data); err == nil {
+			// json.Marshal escapes HTML before the data enters the script element.
+			payload := `<script type="application/json" id="initial-listing" data-url="` +
+				html.EscapeString(r.URL.RequestURI()) + `">` + string(initial) + `</script>`
+			body = strings.Replace(body, "</body>", payload+"</body>", 1)
+		}
+	}
+	w.Header().Add("Vary", "Accept-Encoding")
+	writePublicBody(w, status, []byte(body), len(body) >= 1024 && acceptsWorkspaceGzip(r.Header))
 }
 
 func (h *ListingHandler) Navigation(w http.ResponseWriter, r *http.Request) {

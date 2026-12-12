@@ -221,7 +221,7 @@ func TestListingInitialHTMLMetadataIsolationAndEscaping(t *testing.T) {
 	a := httptest.NewRecorder()
 	h.ServeHTTP(a, httptest.NewRequest("GET", "/category/mobile", nil))
 	body := a.Body.String()
-	if a.Code != 200 || !strings.Contains(body, html.EscapeString(w.Categories[0].SEO.MetaTitle)) || strings.Contains(body, "<script>alert") || strings.Contains(body, "<img src=x") || strings.Count(body, "<title>") != 1 || strings.Count(body, `name="description"`) != 1 {
+	if a.Code != 200 || !strings.Contains(body, html.EscapeString(w.Categories[0].SEO.MetaTitle)) || !strings.Contains(body, `id="initial-listing"`) || strings.Contains(body, "<script>alert") || strings.Contains(body, "<img src=x") || strings.Count(body, "<title>") != 1 || strings.Count(body, `name="description"`) != 1 {
 		t.Fatal("unsafe or duplicate initial metadata", a.Code, body)
 	}
 	b := httptest.NewRecorder()

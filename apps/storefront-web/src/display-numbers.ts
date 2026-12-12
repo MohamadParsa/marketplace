@@ -31,5 +31,8 @@ export function displayPriceInput(value: string, editing = false): string {
   );
 }
 
+export const isWarrantyAttribute = (name: string) =>
+  /گارانتی|ضمانت|warranty/i.test(name);
+
 export const attributeLabel = (name: string, value: string) =>
-  /گارانتی|ضمانت|warranty/i.test(name) ? persianDigits(warrantyDisplay(value)) : value;
+  isWarrantyAttribute(name) ? persianDigits(warrantyDisplay(value)) : value;

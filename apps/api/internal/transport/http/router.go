@@ -293,8 +293,15 @@ func staticSite(root string) http.Handler {
 		}
 		path := filepath.Join(root, filepath.Clean("/"+r.URL.Path))
 		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			if strings.HasPrefix(r.URL.Path, "/assets/") && strings.HasSuffix(r.URL.Path, ".gz") {
+				http.NotFound(w, r)
+				return
+			}
 			if fingerprintedAsset.MatchString(r.URL.Path) {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				if serveCompressedAsset(w, r, path, info.ModTime()) {
+					return
+				}
 			} else if strings.HasSuffix(r.URL.Path, ".html") {
 				w.Header().Set("Cache-Control", "no-cache")
 			}

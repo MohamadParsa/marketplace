@@ -390,12 +390,16 @@ func matchListingVariants(w Workspace, p catalog.Product, attrs map[string][]str
 	return m
 }
 func listingCard(w Workspace, p catalog.Product, q ListingQuery) (ListingCard, bool) {
-	return listingCardWithOffers(w, p, q, catalogOffers(w, p, len(q.SellerIDs) > 0), matchListingVariants(w, p, q.Attributes))
+	card, display, ok := listingCardWithOffers(w, p, q, catalogOffers(w, p, len(q.SellerIDs) > 0), matchListingVariants(w, p, q.Attributes))
+	if ok {
+		card.Features = listingFeatures(w, p, display)
+	}
+	return card, ok
 }
-func listingCardWithOffers(w Workspace, p catalog.Product, q ListingQuery, offers []PublicOffer, matches listingVariantMatches) (ListingCard, bool) {
+func listingCardWithOffers(w Workspace, p catalog.Product, q ListingQuery, offers []PublicOffer, matches listingVariantMatches) (ListingCard, catalog.Variant, bool) {
 	c := publicCategory(w, p.CategoryID)
 	if c == nil || p.Status != "published" || !validBrand(w, p.BrandID) {
-		return ListingCard{}, false
+		return ListingCard{}, catalog.Variant{}, false
 	}
 	card := ListingCard{Inactive: !p.IsActive(), ID: p.ID, Name: p.Name, CategoryName: c.Name, URL: ProductURL(p), Features: []catalog.CardFeature{}}
 	if imageAttached(w, p.ImageID) {
@@ -403,7 +407,7 @@ func listingCardWithOffers(w Workspace, p catalog.Product, q ListingQuery, offer
 	}
 	matching, display := matches.byID, matches.first
 	if len(q.Attributes) > 0 && len(matching) == 0 {
-		return card, false
+		return card, display, false
 	}
 	matchingSeller := len(q.SellerIDs) == 0
 	for _, o := range offers {
@@ -441,13 +445,12 @@ func listingCardWithOffers(w Workspace, p catalog.Product, q ListingQuery, offer
 	}
 	// A price filter must not turn an otherwise available product into a fake unavailable one.
 	if !matchingSeller || (!card.Available && (q.InStock || q.Special || q.MinPrice != nil || q.MaxPrice != nil)) {
-		return card, false
+		return card, display, false
 	}
 	if q.Special && card.RegularPrice == 0 {
-		return card, false
+		return card, display, false
 	}
-	card.Features = listingFeatures(w, p, display)
-	return card, true
+	return card, display, true
 }
 func BuildListing(w Workspace, q ListingQuery) (ListingResult, error) {
 	return BuildListingWithSales(w, q, BuildCatalogSales(w).Counts(time.Now()))
@@ -543,27 +546,32 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 			(scope != nil && !scope[p.CategoryID]) || (selected != nil && selected[p.ID] == 0) {
 			continue
 		}
-		text := NormalizeSearch(p.Name + " " + p.EnglishName)
-		match := true
-		for _, t := range tokens {
-			match = match && strings.Contains(text, t)
-		}
-		if !match {
-			continue
+		if len(tokens) != 0 {
+			searchText := NormalizeSearch(p.Name + " " + p.EnglishName)
+			if slices.ContainsFunc(tokens, func(token string) bool { return !strings.Contains(searchText, token) }) {
+				continue
+			}
 		}
 		candidates = append(candidates, p)
 	}
-	for i := range result.Filters {
-		f := &result.Filters[i]
-		options := map[string]bool{}
+	optionsByFilter := make(map[string]map[string]bool, len(result.Filters))
+	for _, filter := range result.Filters {
+		optionsByFilter[filter.ID] = map[string]bool{}
+	}
+	if len(optionsByFilter) != 0 {
 		for _, p := range candidates {
 			for _, v := range productVariants(w, p) {
-				if value := variantValues(w, p, v)[f.ID]; value != "" {
-					options[value] = true
+				for id, value := range variantValues(w, p, v) {
+					if options := optionsByFilter[id]; options != nil && value != "" {
+						options[value] = true
+					}
 				}
 			}
 		}
-		for v := range options {
+	}
+	for i := range result.Filters {
+		f := &result.Filters[i]
+		for v := range optionsByFilter[f.ID] {
 			f.Options = append(f.Options, v)
 		}
 		sort.Slice(f.Options, func(i, j int) bool {
@@ -602,10 +610,15 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		}
 	}
 	result.CanonicalURL = listingPath(result.Category, result.SelectedBrands, result.SelectedSellers)
-	cards := []ListingCard{}
-	dates := map[string]time.Time{}
+	type rankedCard struct {
+		ListingCard
+		productIndex int
+		display      catalog.Variant
+		createdAt    time.Time
+	}
+	cards := make([]rankedCard, 0, len(candidates))
 	visibleBrands, visibleSellers := map[string]bool{}, map[string]bool{}
-	for _, p := range candidates {
+	for i, p := range candidates {
 		offers := catalogOffers(w, p, true)
 		matches := matchListingVariants(w, p, q.Attributes)
 		if len(q.BrandIDs) == 0 || slices.Contains(q.BrandIDs, p.BrandID) {
@@ -626,15 +639,14 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		if !brandMatches && (p.BrandID == "" || visibleBrands[p.BrandID]) {
 			continue
 		}
-		if card, ok := listingCardWithOffers(w, p, q, offers, matches); ok {
+		if card, display, ok := listingCardWithOffers(w, p, q, offers, matches); ok {
 			if p.BrandID != "" {
 				visibleBrands[p.BrandID] = true
 			}
 			if !brandMatches {
 				continue
 			}
-			cards = append(cards, card)
-			dates[p.ID] = productCreatedAt(w, p)
+			cards = append(cards, rankedCard{card, i, display, productCreatedAt(w, p)})
 		}
 	}
 	result.BrandOptions = orderedFacetOptions(brands, visibleBrands, q.BrandIDs)
@@ -670,8 +682,8 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		if q.Sort == "best-selling" && sales[a.ID] != sales[b.ID] {
 			return sales[a.ID] > sales[b.ID]
 		}
-		if !dates[a.ID].Equal(dates[b.ID]) {
-			return dates[a.ID].After(dates[b.ID])
+		if !a.createdAt.Equal(b.createdAt) {
+			return a.createdAt.After(b.createdAt)
 		}
 		return a.ID < b.ID
 	})
@@ -700,10 +712,40 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		if end > len(cards) {
 			end = len(cards)
 		}
-		result.Products = append(result.Products, cards[start:end]...)
+		for _, ranked := range cards[start:end] {
+			card := ranked.ListingCard
+			card.Features = listingFeatures(w, candidates[ranked.productIndex], ranked.display)
+			result.Products = append(result.Products, card)
+		}
 	}
 	return result, nil
 }
+
+// Listing cache misses for different filters/pages can share the same immutable
+// catalog projection. The response cache verifies the database stamp again
+// after building a result and retries when a concurrent update changed it.
+func (s *Service) listingSnapshot(ctx context.Context, stamp *CatalogStamp) (Workspace, error) {
+	if stamp == nil {
+		return s.publicSnapshot(ctx, "")
+	}
+	c := s.publicCache
+	c.listingMu.Lock()
+	defer c.listingMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return Workspace{}, err
+	}
+	if c.listingWorkspace.publicIndex != nil && sameStamp(c.listingStamp, *stamp, "listing", "") {
+		return c.listingWorkspace, nil
+	}
+	w, err := s.publicSnapshot(ctx, "")
+	if err != nil {
+		return Workspace{}, err
+	}
+	w = indexedCatalog(w)
+	c.listingStamp, c.listingWorkspace = *stamp, w
+	return w, nil
+}
+
 func (s *Service) PublicListing(ctx context.Context, q ListingQuery) (ListingResult, error) {
 	if q.CategoryID != "" {
 		id, e := s.resolveCatalogToken(ctx, "category", q.CategoryID)
@@ -759,8 +801,8 @@ func (s *Service) PublicListing(ctx context.Context, q ListingQuery) (ListingRes
 			Minute        int64
 		}{q, salesRevision, now.Unix() / 60}
 	}
-	return cachedPublic(ctx, s, "listing", "", cacheArgs, time.Minute, func(ctx context.Context) (ListingResult, error) {
-		w, e := s.publicSnapshot(ctx, "")
+	return cachedPublicWithStamp(ctx, s, "listing", "", cacheArgs, time.Minute, func(ctx context.Context, stamp *CatalogStamp) (ListingResult, error) {
+		w, e := s.listingSnapshot(ctx, stamp)
 		if e != nil {
 			return ListingResult{}, e
 		}

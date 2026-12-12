@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import "./variant-axis.css";
-import { attributeLabel } from "./display-numbers";
+import { attributeLabel, isWarrantyAttribute } from "./display-numbers";
 export type Axis = {
   id: string;
   name: string;
@@ -88,7 +88,7 @@ export function VariantAxis({
     id = useId();
   const root = useRef<HTMLFieldSetElement>(null);
   const options = orderedOptions(axis),
-    limit = 6;
+    limit = isWarrantyAttribute(axis.name) || axis.id === "gsp-axis-warranty" ? 3 : 6;
   let visible = expanded ? options : options.slice(0, limit);
   if (
     !expanded &&
