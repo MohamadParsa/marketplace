@@ -21,6 +21,8 @@ import "./product.css";
 import { ListingPage } from "./listing-page";
 import { isListingLocation } from "./listing-location";
 import { installNavigation } from "./navigation";
+import { setPageCanonical } from "./page-canonical";
+import { setStorefrontStructuredData } from "./structured-data";
 import "./home.css";
 import "./listing.css";
 import "./catalog-density.css";
@@ -28,7 +30,15 @@ import "./cherriva-catalog.css";
 function App() {
   const [url, setURL] = useState(location.pathname + location.search);
   useEffect(() => {
-    const sync = () => setURL(location.pathname + location.search);
+    let current = location.pathname + location.search;
+    const sync = () => {
+      const next = location.pathname + location.search;
+      if (next === current) return;
+      current = next;
+      setStorefrontStructuredData();
+      setPageCanonical("");
+      setURL(next);
+    };
     addEventListener("popstate", sync);
     addEventListener("cherriva:navigate", sync);
     const uninstall = installNavigation();

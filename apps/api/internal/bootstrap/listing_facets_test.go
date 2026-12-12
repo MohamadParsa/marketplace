@@ -2,6 +2,7 @@ package bootstrap_test
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/url"
@@ -108,6 +109,19 @@ func TestListingFacetHTTPContract(t *testing.T) {
 	combo := cacheRequest(h, "/category/mobile/brand/apple?color=orange", "")
 	if !strings.Contains(combo.Body.String(), "href=\"/category/mobile/brand/apple\"") || !strings.Contains(combo.Body.String(), "noindex,follow") {
 		t.Fatal(combo.Body.String())
+	}
+
+	for _, query := range []string{"اپل", "apple", "apple-old"} {
+		search, _ := listingRequest(t, h, "?q="+url.QueryEscape(query), 200)
+		if search.Total != 1 || !strings.Contains(search.Products[0].Name, "آیفون") {
+			t.Fatal(query, search.Products)
+		}
+		res := cacheRequest(h, "/storefront/suggestions?q="+url.QueryEscape(query), "")
+		var suggestions []backoffice.Suggestion
+		if err := json.Unmarshal(res.Body.Bytes(), &suggestions); err != nil || len(suggestions) == 0 ||
+			suggestions[0].Kind != "brand" || suggestions[0].URL != "/brand/apple" {
+			t.Fatal(query, res.Body.String(), err)
+		}
 	}
 
 	q := "?category=mobile&brand=apple&seller=nilz&color=orange"

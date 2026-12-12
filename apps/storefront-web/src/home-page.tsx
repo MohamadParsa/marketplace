@@ -1,3 +1,5 @@
+import { setPageCanonical } from "./page-canonical";
+import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
 import { usePublicBusiness, businessPages, SocialIcon } from "./business-content";
 import { EnamadSeal } from "./enamad-seal";
 import { HeartIcon, useWishlist } from "./wishlist";
@@ -500,6 +502,8 @@ export function HomePage() {
       .then(async (r) => {
         if (!r.ok) throw Error();
         const data = (await r.json()) as {
+          structured_data?: StructuredData;
+          canonical_url?: string;
           rails: Rail[];
           categories: HomeCategory[];
           special_offers: Card[];
@@ -512,6 +516,11 @@ export function HomePage() {
           data.rails.some((r, i) => r.key !== keys[i])
         )
           throw Error();
+        if (controller.signal.aborted) return;
+        if (location.pathname === "/") {
+          setStorefrontStructuredData(data.structured_data);
+          setPageCanonical(data.canonical_url ?? "");
+        }
         setRails(data.rails);
         setBanners(data.banners ?? []);
         setManaged(data.managed_sections);

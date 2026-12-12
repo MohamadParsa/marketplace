@@ -15,6 +15,7 @@ import { BusyRegion } from "./busy-region";
 import { CatalogImage } from "./catalog-image";
 import { ProductSkeleton } from "./catalog-loading";
 import { setPageCanonical } from "./page-canonical";
+import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
 import { PurchaseControl } from "./purchase-control";
 import { useCommerce, apiBase, catalogActivityHeaders } from "./commerce";
 import { Modal } from "./components";
@@ -67,13 +68,14 @@ type Offer = {
   version: number;
 };
 type Detail = {
+  structured_data?: StructuredData;
   active: boolean;
   id: string;
   url: string;
   name: string;
   english_name: string;
   public_code: string;
-  brand: { id: string; name: string } | null;
+  brand: { id: string; name: string; slug: string; url: string } | null;
   category: Nav;
   breadcrumbs: Nav[];
   navigation: Nav[];
@@ -223,6 +225,7 @@ export function ProductPage({ url }: { url: string }) {
         }
         const d = (await r.json()) as Detail;
         if (abort.signal.aborted) return;
+        setStorefrontStructuredData(d.structured_data);
         setData(d);
         const canonicalSelection = new URL(d.url, location.origin);
         if (current.searchParams.has("variant"))
@@ -287,7 +290,10 @@ export function ProductPage({ url }: { url: string }) {
         }
       })
       .catch(() => {
-        if (!abort.signal.aborted) setStatus((s) => s || 503);
+        if (!abort.signal.aborted) {
+          setStorefrontStructuredData();
+          setStatus((s) => s || 503);
+        }
       })
       .finally(() => {
         if (!abort.signal.aborted) setLoading(false);
@@ -424,9 +430,15 @@ export function ProductPage({ url }: { url: string }) {
                   </div>
                 </div>
                 <div className="pdp-information">
-                  <span className="pdp-brand">
-                    {data.brand?.name ?? data.category.name}
-                  </span>
+                  {data.brand?.url ? (
+                    <a className="pdp-brand" href={data.brand.url}>
+                      {data.brand.name}
+                    </a>
+                  ) : (
+                    <span className="pdp-brand">
+                      {data.brand?.name ?? data.category.name}
+                    </span>
+                  )}
                   <h1>{data.name}</h1>
                   {data.english_name && (
                     <p className="pdp-english" dir="auto">

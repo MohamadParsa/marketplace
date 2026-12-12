@@ -188,6 +188,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	}
 	if cfg.Home != nil {
 		mux.HandleFunc("GET /storefront/home", cfg.Home.Read)
+		if cfg.StorefrontSurface && cfg.Home.root != "" {
+			mux.HandleFunc("GET /{$}", cfg.Home.Page)
+		}
 	}
 	mux.HandleFunc("GET /health/live", health("ok"))
 	mux.HandleFunc("GET /health/ready", health("ready"))
