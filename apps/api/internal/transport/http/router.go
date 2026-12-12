@@ -144,7 +144,6 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /backoffice/order-workspace", h.OrderWorkspace)
 		mux.HandleFunc("GET /backoffice/order-workspace/{id}", h.OrderWorkspace)
 		mux.HandleFunc("GET /backoffice/procurement/missing", h.Procurement)
-		mux.HandleFunc("POST /backoffice/procurement/policy", h.Procurement)
 		mux.HandleFunc("GET /backoffice/order-workspace/{id}/procurement", h.Procurement)
 		mux.HandleFunc("POST /backoffice/order-workspace/{id}/procurement", h.Procurement)
 		mux.HandleFunc("GET /backoffice/shipping/methods", h.ShippingMethods)

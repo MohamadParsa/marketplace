@@ -814,9 +814,7 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 			p = &c.Purchases[len(c.Purchases)-1]
 			w.Purchases = append(w.Purchases, PurchaseOwner{PurchaseID: id, UserID: a.ID})
 		}
-		if e := capturePurchaseCosts(w, p, current, q.ReplacesPurchaseID == ""); e != nil {
-			return nil, e
-		}
+		capturePurchaseCosts(w, p, current, q.ReplacesPurchaseID == "")
 		for _, l := range q.Lines {
 			found := false
 			for i := range w.Offers {

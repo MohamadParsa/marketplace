@@ -53,7 +53,7 @@ func TestProcurementHTTPVisibilityAndPostgresRestart(t *testing.T) {
 				commerceHTTP(t, h, token, "", "GET", "/backoffice/procurement/missing", nil, "", 401)
 			}
 			missing := readJSON[backoffice.MissingCostPage](t, commerceHTTP(t, h, admin, "", "GET", "/backoffice/procurement/missing?store_id=s1&active=active", nil, "", 200))
-			if missing.Total != 1 || !missing.CanChangePolicy || missing.Required {
+			if missing.Total != 1 {
 				t.Fatal(missing)
 			}
 			cost, price := int64(8000000), int64(10000000)

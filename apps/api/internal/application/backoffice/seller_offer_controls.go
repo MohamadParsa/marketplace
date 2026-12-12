@@ -216,9 +216,6 @@ func applyOfferControl(w *Workspace, a identity.User, c Command, now time.Time, 
 				if c.Value != e.Fingerprint {
 					return ErrConflict
 				}
-				if w.Procurement == nil || w.Procurement.Pending[r.ID] <= 0 {
-					return ErrPurchaseCostRequired
-				}
 				// Reuse mutation validation at approval; revoked store eligibility cannot be bypassed.
 				check := *w
 				check.Offers = slices.Clone(w.Offers)
