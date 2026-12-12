@@ -123,6 +123,7 @@ type Variant struct {
 
 // Definitions are shared; usage and ordering belong to an explicit category binding.
 type AttributeDefinition struct {
+	IsWarranty bool                  `json:"is_warranty,omitempty"`
 	FilterSlug string                `json:"filter_slug,omitempty"`
 	Groups     []AttributeValueGroup `json:"groups,omitempty"`
 	ID         string                `json:"id"`

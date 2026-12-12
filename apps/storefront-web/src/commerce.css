@@ -813,14 +813,6 @@
   background: linear-gradient(135deg, #fff, #fff5f8);
   border-inline-start: 3px solid var(--primary, #9d214b);
 }
-.pdp-real-warranty {
-  font-size: 0.86rem;
-  line-height: 1.9;
-  color: #594852;
-  background: #fff6f9;
-  border-radius: 12px;
-  padding: 10px 14px;
-}
 .buy-adjustment-box h2 {
   margin: 0;
 }

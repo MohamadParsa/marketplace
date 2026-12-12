@@ -57,6 +57,7 @@ import {
   CommercePage,
   SellerCheckoutPage,
 } from "../features/commerce/commerce-page";
+import { WarrantySettingsPage } from "../features/management/warranty-settings";
 import { SharedAttributesPage } from "../features/management/shared-attributes";
 import { ProductDetailsPage } from "../features/management/product-workspace";
 import { ProfilePage } from "../features/management/profile-page";
@@ -171,6 +172,7 @@ const menu = [
         label: "کتابخانه خصوصیات",
         icon: <CategoryOutlined />,
       },
+      { path: "/warranties", label: "گارانتی‌های نمایشی", icon: <CategoryOutlined /> },
       { path: "/brands", label: "برندها", icon: <LabelOutlined /> },
       {
         path: "/products",
@@ -325,6 +327,7 @@ function Workspace({
         session.user.Surface === "seller"
           ? ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores"].includes(i.path)
           : i.path === "/my-stores" ? false
+          : i.path === "/warranties" ? ["super-admin", "operations"].includes(role) || permissions.includes("attribute.groups.set")
           : i.path === "/procurement-missing" ? canReportProcurement
           : i.path === "/support-tickets" ? canTickets
           : i.path === "/wallet-operations" ? role === "super-admin" || role === "finance" || permissions.some(p=>["commerce.deposits.read","commerce.refunds.resolve"].includes(p))
@@ -650,6 +653,7 @@ function Workspace({
                     )
                   }
                 />
+                <Route path="/warranties" element={session.user.Surface === "seller" ? <Navigate to="/products" replace /> : <WarrantySettingsPage />} />
                 <Route
                   path="/attributes"
                   element={

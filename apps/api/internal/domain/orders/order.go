@@ -6,18 +6,19 @@ import "time"
 import "github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 
 type Item struct {
-	Cancellation      *catalog.CancellationSnapshot `json:"cancellation,omitempty"`
-	CancelledQuantity int                           `json:"cancelled_quantity,omitempty"`
-	ReturnedQuantity  int                           `json:"returned_quantity,omitempty"`
-	VariantLabel      string                        `json:"variant_label,omitempty"`
-	OfferID           string                        `json:"offer_id,omitempty"`
-	VariantID         string                        `json:"variant_id,omitempty"`
-	Name              string                        `json:"name,omitempty"`
-	ID                string                        `json:"id"`
-	ProductID         string                        `json:"product_id"`
-	Quantity          int                           `json:"quantity"`
-	UnitPrice         int64                         `json:"unit_price"`
-	Status            string                        `json:"status"`
+	Cancellation        *catalog.CancellationSnapshot `json:"cancellation,omitempty"`
+	CancelledQuantity   int                           `json:"cancelled_quantity,omitempty"`
+	ReturnedQuantity    int                           `json:"returned_quantity,omitempty"`
+	VariantLabel        string                        `json:"variant_label,omitempty"`
+	DisplayVariantLabel string                        `json:"display_variant_label,omitempty"`
+	OfferID             string                        `json:"offer_id,omitempty"`
+	VariantID           string                        `json:"variant_id,omitempty"`
+	Name                string                        `json:"name,omitempty"`
+	ID                  string                        `json:"id"`
+	ProductID           string                        `json:"product_id"`
+	Quantity            int                           `json:"quantity"`
+	UnitPrice           int64                         `json:"unit_price"`
+	Status              string                        `json:"status"`
 }
 type Order struct {
 	DispatchIdentifier  string                        `json:"dispatch_identifier,omitempty"`

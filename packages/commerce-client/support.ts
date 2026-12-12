@@ -18,6 +18,7 @@ export type Ticket = {
   shipment_id?: string;
   item_id?: string;
   related_label?: string;
+  display_related_label?: string;
   updated_at: string;
   version: number;
 };

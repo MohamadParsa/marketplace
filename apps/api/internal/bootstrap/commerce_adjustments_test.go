@@ -132,8 +132,27 @@ func TestGroupMappingInvalidatesPublicCacheAndPersists(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	var before, after int64
+	if e = db.QueryRow(ctx, "SELECT pg_column_size(payload)::bigint FROM review_workspace WHERE singleton").Scan(&before); e != nil {
+		t.Fatal(e)
+	}
 	a.Groups = []catalog.AttributeValueGroup{{ID: "six-month", Name: "گارانتی نمایشی آزمون", Active: true, Values: a.Options[:2]}}
-	productCall(t, h, "POST", "/backoffice/commands", admin, backoffice.Command{Action: "attribute.groups.set", Target: a.ID, Version: a.Version, Attribute: &a, IdempotencyKey: "group-map"}, 204)
+	command := backoffice.Command{Action: "attribute.groups.set", Target: a.ID, Version: a.Version, Attribute: &a, IdempotencyKey: "group-map"}
+	productCall(t, h, "POST", "/backoffice/commands", admin, command, 204)
+	var changedVersion, repeatVersion string
+	if e = db.QueryRow(ctx, "SELECT xmin::text, pg_column_size(payload)::bigint FROM review_workspace WHERE singleton").Scan(&changedVersion, &after); e != nil {
+		t.Fatal(e)
+	}
+	command.Version++
+	command.IdempotencyKey = "same-group-new-command"
+	productCall(t, h, "POST", "/backoffice/commands", admin, command, 204)
+	if e = db.QueryRow(ctx, "SELECT xmin::text FROM review_workspace WHERE singleton").Scan(&repeatVersion); e != nil {
+		t.Fatal(e)
+	}
+	if changedVersion != repeatVersion {
+		t.Fatal("an unchanged warranty mapping rewrote the workspace")
+	}
+	t.Logf("isolated workspace payload before=%d after=%d delta=%d bytes", before, after, after-before)
 	next, e := repo.CatalogStamp(ctx, "")
 	if e != nil || next.Dependencies <= stamp.Dependencies {
 		t.Fatal("mapping cache dependency unchanged", e)

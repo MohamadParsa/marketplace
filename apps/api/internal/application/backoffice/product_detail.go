@@ -300,7 +300,7 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 		defs := definitions(w)
 		for _, b := range categoryBindings(w, p.CategoryID) {
 			if a, ok := defs[b.AttributeID]; ok && strings.TrimSpace(values[b.AttributeID]) != "" {
-				result.Specifications = append(result.Specifications, catalog.CardFeature{AttributeID: a.ID, Name: a.Name, Value: values[a.ID], Unit: a.Unit})
+				result.Specifications = append(result.Specifications, catalog.CardFeature{AttributeID: a.ID, Name: a.Name, Value: publicAttributeValue(a, values[a.ID]), Unit: a.Unit})
 			}
 		}
 	}
@@ -315,12 +315,16 @@ func (s *Service) PublicProduct(ctx context.Context, id, variant, offer string, 
 		return ProductDetail{}, e
 	}
 	id = resolved
-	result, err := cachedPublic(ctx, s, "product", id, []string{variant, offer, strconv.FormatBool(len(resolveGroup) > 0 && resolveGroup[0]), "reviews", "qa"}, 10*time.Minute, func(ctx context.Context) (ProductDetail, error) {
+	result, err := cachedPublic(ctx, s, "product", id, []string{variant, offer, strconv.FormatBool(len(resolveGroup) > 0 && resolveGroup[0]), "reviews", "qa", "warranty-display"}, 10*time.Minute, func(ctx context.Context) (ProductDetail, error) {
 		w, e := s.publicSnapshot(ctx, id)
 		if e != nil {
 			return ProductDetail{}, e
 		}
-		return BuildProductDetail(w, id, variant, offer, resolveGroup...)
+		detail, err := BuildProductDetail(w, id, variant, offer, resolveGroup...)
+		if err != nil {
+			return detail, err
+		}
+		return customerProductDetail(w, detail), nil
 	})
 	if err == nil {
 		result.Interactions.QA = catalog.ProductInteractions(&result.Content, true, catalog.InteractionCapabilities{QA: s.qaRepository() != nil}).QA.NewSubmissions
@@ -407,7 +411,7 @@ func equivalentVariant(axes []catalog.AttributeDefinition, variants []catalog.Va
 		if x == y {
 			continue
 		}
-		same := false
+		same := isWarranty(axis) && x != "" && y != "" && warrantyValue(axis, x) == warrantyValue(axis, y)
 		for _, g := range axis.Groups {
 			if !g.Active {
 				continue

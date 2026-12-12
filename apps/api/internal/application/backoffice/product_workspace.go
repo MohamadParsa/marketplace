@@ -48,6 +48,7 @@ type ProductWorkspace struct {
 	Cancellation        map[string]catalog.CancellationSnapshot `json:"cancellation"`
 	SellerOfferControls SellerOfferControls                     `json:"seller_offer_controls"`
 	OfferRevisions      []OfferRevision                         `json:"offer_revisions,omitempty"`
+	WarrantyRequests    []WarrantyRequest                       `json:"warranty_requests,omitempty"`
 	VariantRequests     []VariantRequest                        `json:"variant_requests,omitempty"`
 	RecordNumbers       map[string]int64                        `json:"record_numbers,omitempty"`
 	Product             catalog.Product                         `json:"product"`
@@ -170,6 +171,12 @@ func (s *Service) ReadProductWorkspace(ctx context.Context, actor identity.User,
 	if actor.Surface == identity.SurfaceSeller && p.RequestStoreID != "" && !canRequestCatalog(state, actor, p.RequestStoreID, p.CategoryID) {
 		result.Product.ContentRevision = nil
 		result.Product.RequestStoreID = ""
+	}
+	for _, req := range state.WarrantyRequests {
+		if req.ProductID == id && ((actor.Surface == identity.SurfaceSeller && canRequestCatalog(state, actor, req.StoreID, p.CategoryID)) ||
+			(actor.Surface != identity.SurfaceSeller && (req.SubmittedBy == actor.ID || allowsAction(actor, "attribute.groups.set")))) {
+			result.WarrantyRequests = append(result.WarrantyRequests, req)
+		}
 	}
 	for _, r := range state.VariantRequests {
 		if r.ProductID == id && (actor.Surface != identity.SurfaceSeller && allowsAction(actor, "product.content.review") || actor.Surface == identity.SurfaceSeller && canRequestCatalog(state, actor, r.StoreID, p.CategoryID)) {

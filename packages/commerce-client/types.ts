@@ -173,6 +173,7 @@ export interface QuoteLine {
   variant_id: string;
   store_id: string;
   name: string;
+  display_variant_label?: string;
   variant_label: string;
   image_url: string;
   unit_price_toman: string;

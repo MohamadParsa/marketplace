@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { addressText, snapshotImageURL, persianText } from "../../../../../packages/commerce-client/presentation";
-import { warrantyDisplay } from "../../../../../packages/commerce-client/cancellation";
 import ReceiptLongOutlined from "@mui/icons-material/ReceiptLongOutlined";
 import PersonOutline from "@mui/icons-material/PersonOutline";
 import LocalShippingOutlined from "@mui/icons-material/LocalShippingOutlined";
@@ -64,7 +63,7 @@ export function OrderSummary({ purchase: p }: { purchase: SummaryPurchase }) {
         const image = snapshotImageURL(line.image_url,base)??"";
         return <article key={line.offer_id} className="order-summary-line">
           <ProductImage key={image} src={image} name={line.name} />
-          <div className="order-summary-product"><h3>{text(line.name)}</h3>{line.variant_label && <p>{persianText(warrantyDisplay(text(line.variant_label)))}</p>}{store?.store_name && <span>فروشگاه: {text(store.store_name)}</span>}</div>
+          <div className="order-summary-product"><h3>{text(line.name)}</h3>{line.variant_label && <p>{persianText(text(line.variant_label))}</p>}{line.display_variant_label && <small>نمایش در سایت · {persianText(text(line.display_variant_label))}</small>}{store?.store_name && <span>فروشگاه: {text(store.store_name)}</span>}</div>
           <dl className="order-summary-line-totals">
             <Fact label="تعداد">{number(line.quantity)} عدد</Fact>
             <Fact label="قیمت واحد">{amount(line.unit_price_toman)}</Fact>

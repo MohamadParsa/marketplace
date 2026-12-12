@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -395,7 +396,17 @@ func TestWarrantyMappingDoesNotAlterRealVariantOrHistoricalItem(t *testing.T) {
 	if _, e = h.s.ValidateSelection(ctx, "phone", backoffice.ProductSelectionInput{VariantID: "phone-b", OfferID: "offer1", Quantity: 1}); e == nil {
 		t.Fatal("mismatched real variant accepted")
 	}
+	public, e := h.s.PublicProduct(ctx, "phone", "phone-v", "", true)
+	if e != nil || len(public.Axes[0].Options) != 1 || public.Axes[0].Options[0] != "شش ماه شرکتی" ||
+		len(public.Axes[0].Groups) != 0 || public.SelectedOfferID != "better" ||
+		public.Variants[0].Values[0].Value != "شش ماه شرکتی" || strings.Contains(public.Offers[0].VariantLabel, "شرکت ب") {
+		t.Fatal("public warranty must be grouped while retaining offer identity", public, e)
+	}
 	h.add(t, h.buyer, "better", 1)
+	cart, e := h.s.ReadCart(ctx, backoffice.CartOwner{Actor: h.buyer})
+	if e != nil || len(cart.Items) != 1 || cart.Items[0].VariantLabel != "شش ماه شرکتی" {
+		t.Fatal("cart displayed actual warranty", cart, e)
+	}
 	in := h.v2Input(t, h.buyer)
 	q := h.v2Quote(t, h.buyer, in)
 	p := h.v2Accept(t, h.buyer, q)
@@ -403,11 +414,11 @@ func TestWarrantyMappingDoesNotAlterRealVariantOrHistoricalItem(t *testing.T) {
 	original := w.Orders[0].Items[0].VariantLabel
 	a := w.Attributes[0]
 	a.Groups[0].Name = "عنوان ویرایش‌شده"
-	if e := h.s.Execute(ctx, h.admin, backoffice.Command{Action: "attribute.update", Target: a.ID, Version: a.Version, Attribute: &a, IdempotencyKey: h.key()}); e != nil {
+	if e := h.s.Execute(ctx, h.admin, backoffice.Command{Action: "attribute.groups.set", Target: a.ID, Version: a.Version, Attribute: &a, IdempotencyKey: h.key()}); e != nil {
 		t.Fatal(e)
 	}
 	w, _ = h.repo.Snapshot(ctx)
-	if w.Orders[0].Items[0].VariantID != "phone-b" || original != "شرکت ب ۶ماه" || w.Orders[0].Items[0].VariantLabel != original || p.Quote.Lines[0].VariantLabel != original {
+	if w.Orders[0].Items[0].VariantID != "phone-b" || original != "شرکت ب ۶ماه" || w.Orders[0].Items[0].VariantLabel != original || p.Quote.Lines[0].VariantLabel != "شش ماه شرکتی" || q.Lines[0].VariantLabel != "شش ماه شرکتی" || w.Orders[0].Items[0].DisplayVariantLabel != "شش ماه شرکتی" {
 		t.Fatal("real warranty snapshot lost")
 	}
 }

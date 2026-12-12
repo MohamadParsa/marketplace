@@ -180,7 +180,7 @@ function TicketConversation({ token, id }: { token: string; id: string }) {
         <Typography variant="h5" component="h1">{ticket.subject}</Typography>
         <Typography>{ticketKinds[ticket.kind]} · {ticketStatuses[ticket.status]}</Typography>
         <Typography variant="body2">شناسه تیکت <span dir="ltr">{ticket.id}</span></Typography>
-        {ticket.purchase_id && <Typography><Link to={"/orders/" + encodeURIComponent(ticket.purchase_id)}>سفارش {ticket.purchase_number}</Link>{ticket.related_label ? " · " + ticket.related_label : ""}</Typography>}
+        {ticket.purchase_id && <Typography><Link to={"/orders/" + encodeURIComponent(ticket.purchase_id)}>سفارش {ticket.purchase_number}</Link>{ticket.related_label ? " · " + ticket.related_label : ""}{ticket.display_related_label && <span style={{ display: "block", fontSize: "0.85em" }}>نمایش در سایت · {ticket.display_related_label}</span>}</Typography>}
         {!!ticket.cases?.length && <Stack spacing={0.5} mt={1}>
           <Typography variant="body2">پرونده‌های عملیاتی مرتبط</Typography>
           {ticket.cases.map(c => <Link key={c.id} to={"/support?case=" + encodeURIComponent(c.id)}>{c.name}</Link>)}

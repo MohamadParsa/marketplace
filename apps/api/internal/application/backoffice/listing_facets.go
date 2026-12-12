@@ -300,9 +300,22 @@ func optionTokens(a catalog.AttributeDefinition, _ string) map[string]string {
 	if a.Kind != "enum" {
 		return nil
 	}
+	if isWarranty(a) {
+		tokens := map[string]string{ungroupedWarranty: "warranty-unassigned"}
+		for _, group := range a.Groups {
+			if group.Active {
+				tokens[group.Name] = "warranty-group-" + listingSlugSuffix(group.ID)
+			}
+		}
+		return tokens
+	}
+	return enumOptionTokens(a.Options, key)
+}
+
+func enumOptionTokens(values []string, key string) map[string]string {
 	res := map[string]string{}
 	used := map[string]bool{}
-	options := slices.Clone(a.Options)
+	options := slices.Clone(values)
 	sort.Slice(options, func(i, j int) bool {
 		x, y := enumValueToken(key, options[i]), enumValueToken(key, options[j])
 		ex, ey := options[i] == x, options[j] == y
@@ -361,6 +374,11 @@ func buildListingDirectory(w Workspace, category string) listingDirectory {
 		a := defs[id]
 		options := optionTokens(a, key)
 		byToken := map[string]string{}
+		if isWarranty(a) && a.Kind == "enum" {
+			for value, token := range enumOptionTokens(a.Options, attributeBaseKey(a)) {
+				byToken[token] = value
+			}
+		}
 		for value, token := range options {
 			byToken[token] = value
 		}

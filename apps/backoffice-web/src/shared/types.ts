@@ -163,8 +163,11 @@ export interface Product {
   owner_store_id?: string;
   variant_version: number;
 }
+export interface AttributeGroup { id: string; name: string; values: string[]; active: boolean; }
+export interface WarrantyRequest { id: string; product_id: string; store_id?: string; attribute_id: string; name: string; state: string; version: number; reason?: string; }
 export interface AttributeDefinition {
-  groups?: { id: string; name: string; values: string[]; active: boolean }[];
+  groups?: AttributeGroup[];
+  is_warranty?: boolean;
   id: string;
   code: string;
   name: string;
@@ -218,6 +221,7 @@ export interface ProductWorkspace {
 	cancellation: Record<string,CancellationSnapshot>;
   seller_offer_controls: SellerOfferControls;
   offer_revisions?: OfferRevision[];
+ warranty_requests?: WarrantyRequest[];
  variant_requests?: VariantRequest[];
   record_numbers?: Record<string, number>;
   product: Product;
@@ -352,6 +356,7 @@ export interface Workspace {
   seller_offer_controls?: SellerOfferControls;
   offer_revisions?: OfferRevision[];
  catalog_request_categories?: Record<string,string[]>;
+ warranty_requests?: WarrantyRequest[];
  variant_requests?: VariantRequest[];
   record_numbers?: Record<string, number>;
   variants?: Variant[];
@@ -458,6 +463,7 @@ export type HomeSectionConfig = {
 };
 
 export interface Command {
+  warranty_attribute_id?: string;
 	policy_level?: "category"|"product"|"variant";
   seller_offer_controls?: SellerOfferControls;
   user_version?: number;

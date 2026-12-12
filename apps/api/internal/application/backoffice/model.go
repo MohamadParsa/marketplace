@@ -99,6 +99,7 @@ type Workspace struct {
 	SellerOfferControls      *SellerOfferControls           `json:"seller_offer_controls,omitempty"`
 	OfferRevisions           []OfferRevision                `json:"offer_revisions,omitempty"`
 	CatalogRequestCategories map[string][]string            `json:"catalog_request_categories,omitempty"`
+	WarrantyRequests         []WarrantyRequest              `json:"warranty_requests,omitempty"`
 	VariantRequests          []VariantRequest               `json:"variant_requests,omitempty"`
 	ActivityOrigins          map[string]ActivityOrigin      `json:"activity_origins,omitempty"`
 	RecordNumbers            map[string]int64               `json:"record_numbers,omitempty"`
@@ -156,6 +157,7 @@ type PurchaseOwner struct {
 	UserID     string
 }
 type Command struct {
+	WarrantyAttributeID string                       `json:"warranty_attribute_id,omitempty"`
 	PolicyLevel         string                       `json:"policy_level,omitempty"`
 	SellerOfferControls *SellerOfferControls         `json:"seller_offer_controls,omitempty"`
 	RoleVersion         *int                         `json:"role_version,omitempty"`

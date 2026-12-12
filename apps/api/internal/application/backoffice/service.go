@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"github.com/cherriva/marketplace/apps/api/internal/application/operationlog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"time"
 )
+
+var errCommandUnchanged = errors.New("command_unchanged")
 
 type Service struct {
 	operationLogs        *operationlog.Recorder
@@ -210,6 +213,9 @@ func panelState(state Workspace, actor identity.User, overview bool) (Workspace,
 	}
 	state.Commerce = nil
 	state.ProductReviews = nil
+	if !allowsAction(actor, "attribute.groups.set") {
+		state.WarrantyRequests = nil
+	}
 	if !allowsAction(actor, "product.content.review") {
 		state.VariantRequests = nil
 		state.Products = slices.DeleteFunc(state.Products, func(p catalog.Product) bool { return p.RequestStoreID != "" && p.Status != "published" })
@@ -243,7 +249,7 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 	ctx = s.observeContext(ctx)
 	started := time.Now()
 	defer func() { s.operationFinish(ctx, "backoffice.command", started, resultErr, false) }()
-	if command.Action != "product.content.submit" && command.Action != "product.content.approve" && command.Action != "product.content.reject" && !isCatalogRequestAction(command.Action) && !isProductAction(command.Action) && !allowsAction(actor, command.Action) {
+	if command.Action != "product.content.submit" && command.Action != "product.content.approve" && command.Action != "product.content.reject" && !isCatalogRequestAction(command.Action) && !isWarrantyRequestCommand(command.Action) && !isProductAction(command.Action) && !allowsAction(actor, command.Action) {
 		return ErrForbidden
 	}
 	if strings.TrimSpace(command.IdempotencyKey) == "" || len(command.IdempotencyKey) > 128 || len(command.Name) > 160 || len(command.Reason) > 2000 {
@@ -283,7 +289,11 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 			if command.Action == "store.content-policy.set" && current.Surface != identity.SurfaceBackoffice {
 				return ErrForbidden
 			}
-			if isCatalogRequestAction(command.Action) {
+			if isWarrantyRequestCommand(command.Action) {
+				if err := authorizeWarrantyRequest(*state, current, command); err != nil {
+					return err
+				}
+			} else if isCatalogRequestAction(command.Action) {
 				if err := authorizeCatalogRequest(*state, current, command); err != nil {
 					return err
 				}
@@ -331,7 +341,7 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 			for _, event := range state.Audit {
 				if event.ID == command.IdempotencyKey {
 					if event.Actor == actor.ID && event.Fingerprint == fingerprint {
-						return nil
+						return errCommandUnchanged
 					}
 					return ErrConflict
 				}
@@ -370,17 +380,27 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 		})
 	}
 	err = execute(false)
+	if errors.Is(err, errCommandUnchanged) {
+		return nil
+	}
 	if err != ErrReauthenticationRequired || confirm == nil {
 		return err
 	}
 	if err := confirm(); err != nil {
 		return ErrInvalidReauthentication
 	}
-	return execute(true)
+	err = execute(true)
+	if errors.Is(err, errCommandUnchanged) {
+		return nil
+	}
+	return err
 }
 func (s *Service) apply(state *Workspace, c Command, id string, confirmed bool, event *Audit) error {
 	if c.Action == CancellationPolicyWrite {
 		return applyCancellationPolicy(state, c, event)
+	}
+	if isWarrantyRequestCommand(c.Action) {
+		return applyWarrantyRequest(state, c, id, event.Actor, s.clock.Now())
 	}
 	if isCatalogRequestAction(c.Action) {
 		return applyCatalogRequest(state, identity.User{ID: event.Actor}, c, id, s.clock.Now())

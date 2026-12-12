@@ -229,3 +229,57 @@ func TestSellerVariantProposalsStayPrivateAndResolveDuplicates(t *testing.T) {
 		t.Fatal("revoked seller can propose", err)
 	}
 }
+
+func TestWarrantyRequestRequiresAuthorizedStoreAndReview(t *testing.T) {
+	s, repo := testService()
+	ctx := context.Background()
+	seller := sellerActor()
+	other := identity.User{ID: "catalog-seller-b", Surface: identity.SurfaceSeller, Active: true}
+	admin := actor(identity.RoleOperations)
+	admin.Surface = identity.SurfaceBackoffice
+	create := backoffice.Command{Action: "warranty.request.create", Target: "mobile-sample", StoreID: "s1", WarrantyAttributeID: backoffice.PublicReference("a", "warranty"), Name: "شرکت آزمون ۱۲ ماه", IdempotencyKey: "warranty-create"}
+	if err := s.Execute(ctx, other, create); !errors.Is(err, backoffice.ErrForbidden) {
+		t.Fatalf("out-of-scope warranty request: %v", err)
+	}
+	if err := s.Execute(ctx, seller, create); err != nil {
+		t.Fatal(err)
+	}
+	w, _ := s.ReadProductWorkspace(ctx, seller, "mobile-sample")
+	if len(w.WarrantyRequests) != 1 || w.WarrantyRequests[0].State != "pending" {
+		t.Fatal(w.WarrantyRequests)
+	}
+	for _, a := range w.Axes {
+		for _, option := range a.Options {
+			if option == create.Name {
+				t.Fatal("unreviewed warranty became selectable")
+			}
+		}
+	}
+	foreign, _ := s.ReadProductWorkspace(ctx, other, "mobile-sample")
+	if len(foreign.WarrantyRequests) != 0 {
+		t.Fatal("another store's request was visible")
+	}
+	r := w.WarrantyRequests[0]
+	approve := backoffice.Command{Action: "warranty.request.approve", Target: r.ID, Version: r.Version, Reason: "گارانتی ۱۲ ماه آزمون", IdempotencyKey: "warranty-approve"}
+	if err := s.Execute(ctx, seller, approve); !errors.Is(err, backoffice.ErrForbidden) {
+		t.Fatalf("seller approved own warranty: %v", err)
+	}
+	if err := s.Execute(ctx, admin, approve); err != nil {
+		t.Fatal(err)
+	}
+	state, _ := repo.Snapshot(ctx)
+	if state.WarrantyRequests[0].State != "approved" || state.WarrantyRequests[0].ReviewedBy != admin.ID {
+		t.Fatal(state.WarrantyRequests)
+	}
+	found := false
+	for _, a := range state.Attributes {
+		for _, group := range a.Groups {
+			if group.Name == approve.Reason && len(group.Values) == 1 && group.Values[0] == create.Name {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("review did not add and map the requested option")
+	}
+}

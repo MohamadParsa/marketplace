@@ -1,5 +1,5 @@
 import { VariantRequestPanel } from "./variant-request-panel";
-import { warrantyDisplay } from "../../../../../packages/commerce-client/cancellation";
+import { MissingWarrantyRequest, ProductWarrantyRequests, WarrantyCaption, warrantyTitle } from "./warranty-settings";
 import { persianText } from "../../../../../packages/commerce-client/presentation";
 import { CancellationPolicyDialog, type PolicyTarget } from "./cancellation-policy";
 import { SellerOfferReviewPanel } from "./seller-offer-review-panel";
@@ -41,7 +41,7 @@ const errorMessage = (e: unknown) =>
     ? e.message
     : "ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید.";
 const variantName = (v?: Variant) =>
-  (v?.values ?? []).map((x) => /گارانتی|ضمانت|ماه/.test(x.value)?persianText(warrantyDisplay(x.value)):warrantyDisplay(x.value)).join(" / ") || "بدون محور";
+  (v?.values ?? []).map((x) => /گارانتی|ضمانت|ماه/.test(x.value) ? persianText(x.value) : x.value).join(" / ") || "بدون محور";
 const tomanToRial = (input: string) => {
   if (!/^\d+(\.\d)?$/.test(input)) return undefined;
   const [whole, fraction = "0"] = input.split(".");
@@ -161,6 +161,7 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
       </div>
       <ProductContentReview workspace={w} />
       {surface==="backoffice"&&can("catalog.cancellation.set","management")&&<Button onClick={()=>setPolicy({...w.product,level:"product",effective:w.cancellation[w.product.id]})}>سیاست انصراف محصول</Button>}
+      <ProductWarrantyRequests rows={w.warranty_requests} />
       <VariantRequestPanel workspace={w} />
       <SellerOfferReviewPanel workspace={w} />
       <Tabs
@@ -196,7 +197,7 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
             columns={[
               {
                 title: "ترکیب ویژگی‌ها",
-                render: (v) => <b>{variantName(v)}</b>,
+                render: (v) => <><b>{variantName(v)}</b><WarrantyCaption axes={w.axes} values={v.values} /></>,
               },
               {
                 title: "SKU",
@@ -246,6 +247,7 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
                           )
                         : "تنوع در دسترس نیست"}
                     </small>
+                    <WarrantyCaption axes={w.axes} values={w.variants.find((v) => v.id === o.variant_id)?.values} />
                     <small>عرضهٔ {recordNumber(w, "offer", o.id)}</small>
                   </>
                 ),
@@ -427,10 +429,12 @@ function VariantEditor({
             </TextField>
           )}
           {w.axes.map((a) => (
+            <div className="product-form" key={a.id}>
             <TextField
               select
               key={a.id}
-              label={a.name}
+              label={a.is_warranty ? "گارانتی واقعی" : a.name}
+              helperText={a.is_warranty && selected[a.id] ? "نمایش در سایت · " + warrantyTitle(a, selected[a.id]) : undefined}
               required
               value={selected[a.id] ?? ""}
               disabled={pending}
@@ -446,6 +450,8 @@ function VariantEditor({
                 </MenuItem>
               ))}
             </TextField>
+            {a.is_warranty && <MissingWarrantyRequest axis={a} workspace={w} store={surface === "seller" ? requestStore : undefined} disabled={pending || (surface === "seller" && !requestStore)} />}
+            </div>
           ))}
         </DialogContent>
         <DialogActions>
@@ -548,7 +554,7 @@ function OfferCreator({
           >
             {w.variants.map((v) => (
               <MenuItem key={v.id} value={v.id}>
-                {variantName(v)} · {variantCode(w, v.id)}
+                <span>{variantName(v)} · {variantCode(w, v.id)}<WarrantyCaption axes={w.axes} values={v.values} /></span>
               </MenuItem>
             ))}
           </TextField>
@@ -688,7 +694,7 @@ function VariantSelection({ workspace: w }: { workspace: ProductWorkspace }) {
       {query.data && (
         <div data-testid="resolved-variant">
           <p>
-            تنوع انتخاب‌شده: <b>{variantName(query.data.variant)}</b>
+            تنوع انتخاب‌شده: <b>{variantName(query.data.variant)}</b><WarrantyCaption axes={w.axes} values={query.data.variant?.values} />
             <small dir="ltr">{variantCode(w, query.data.variant.id)}</small>
           </p>
           <DataTable
