@@ -545,14 +545,22 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		}
 	}
 	candidates := []catalog.Product{}
-	tokens := strings.Fields(NormalizeSearch(q.Q))
+	brands, sellers := brandFacetIndex(w), sellerFacetIndex(w)
+	tokens := listingSearchTokens(q.Q)
+	var brandTerms map[string]string
+	if len(tokens) != 0 {
+		brandTerms = make(map[string]string, len(w.Brands))
+		for _, brand := range w.Brands {
+			brandTerms[brand.ID] = brandSearchText(brand, brands.byID[brand.ID].Slug)
+		}
+	}
 	for _, p := range w.Products {
 		if p.Status != "published" || publicCategory(w, p.CategoryID) == nil || !validBrand(w, p.BrandID) ||
 			(scope != nil && !scope[p.CategoryID]) || (selected != nil && selected[p.ID] == 0) {
 			continue
 		}
 		if len(tokens) != 0 {
-			searchText := NormalizeSearch(p.Name + " " + p.EnglishName)
+			searchText := NormalizeSearch(p.Name+" "+p.EnglishName) + " " + brandTerms[p.BrandID]
 			if slices.ContainsFunc(tokens, func(token string) bool { return !strings.Contains(searchText, token) }) {
 				continue
 			}
@@ -590,7 +598,6 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 			return f.Options[i] < f.Options[j]
 		})
 	}
-	brands, sellers := brandFacetIndex(w), sellerFacetIndex(w)
 	result.SelectedBrands = listingFacetSelection(brands, q.BrandIDs)
 	result.SelectedSellers = listingFacetSelection(sellers, q.SellerIDs)
 	result.SelectedAttributes = map[string][]string{}
@@ -845,6 +852,16 @@ type Suggestion struct {
 	Kind string `json:"kind"`
 }
 
+func listingSearchTokens(query string) []string {
+	return strings.Fields(strings.ReplaceAll(NormalizeSearch(query), "-", " "))
+}
+
+func brandSearchText(brand catalog.Brand, slug string) string {
+	labels := []string{brand.Name, brand.EnglishName, slug}
+	labels = append(labels, brand.SlugAliases...)
+	return strings.Join(listingSearchTokens(strings.Join(labels, " ")), " ")
+}
+
 func (s *Service) Suggestions(ctx context.Context, query string) ([]Suggestion, error) {
 	if utf8.RuneCountInString(query) > 80 {
 		return nil, ErrListingQuery
@@ -868,14 +885,48 @@ func (s *Service) buildSuggestions(ctx context.Context, query string) ([]Suggest
 	if e != nil {
 		return nil, e
 	}
+	w = indexedCatalog(w)
 	data, e := BuildListing(w, q)
 	if e != nil {
 		return nil, e
 	}
+	tokens := listingSearchTokens(query)
+	index := brandFacetIndex(w)
+	matches := make(map[string]bool)
+	for _, product := range w.Products {
+		if product.Status == "published" && publicCategory(w, product.CategoryID) != nil {
+			matches[product.BrandID] = true
+		}
+	}
+	type brandSuggestion struct {
+		Suggestion
+		exact bool
+	}
+	var brands []brandSuggestion
+	for _, brand := range w.Brands {
+		if !brand.Active || !matches[brand.ID] || len(tokens) == 0 {
+			continue
+		}
+		slug := index.byID[brand.ID].Slug
+		terms := brandSearchText(brand, slug)
+		if slices.ContainsFunc(tokens, func(token string) bool { return !strings.Contains(terms, token) }) {
+			continue
+		}
+		exact := query == NormalizeSearch(brand.Name) || query == NormalizeSearch(brand.EnglishName) || query == slug
+		brands = append(brands, brandSuggestion{Suggestion{brand.ID, brand.Name, brandListingPath(slug), "brand"}, exact})
+	}
+	sort.Slice(brands, func(i, j int) bool {
+		if brands[i].exact != brands[j].exact {
+			return brands[i].exact
+		}
+		return brands[i].URL < brands[j].URL
+	})
+	for _, brand := range brands[:min(3, len(brands))] {
+		result = append(result, brand.Suggestion)
+	}
 	for _, p := range data.Products {
 		result = append(result, Suggestion{p.ID, p.Name, p.URL, "product"})
 	}
-	tokens := strings.Fields(NormalizeSearch(query))
 	n := 0
 	for _, c := range data.Navigation {
 		match := true

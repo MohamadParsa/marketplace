@@ -270,7 +270,7 @@ func applyHomeCatalog(w *Workspace, c Command, id string, now time.Time) error {
 			}
 		}
 		index := brandFacetIndex(*w)
-		preferred := defaultBrandSlug(id, in.Name, in.EnglishName)
+		preferred := preferredBrandSlug(id, in.Name, in.EnglishName)
 		if c.Action == "catalog.brand.create" {
 			slug, aliases, err := saveFacetSlug(index, "brand", id, preferred, in.Slug, nil)
 			if err != nil {

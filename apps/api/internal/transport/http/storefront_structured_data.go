@@ -121,15 +121,33 @@ func filteredListing(q backoffice.ListingQuery) bool {
 		len(q.NamedAttributes) > 0 || len(q.Attributes) > 0 || len(q.BrandIDs) > 1 || len(q.SellerIDs) > 1 || q.Sort != "default"
 }
 
+func (s StorefrontSEO) brand(name, slug, path string) schemaNode {
+	node := schemaNode{"@type": "Brand", "name": name}
+	if slug != "" && path == "" {
+		path = "/brand/" + url.PathEscape(slug)
+	}
+	if address := s.absolute(path); address != "" && path != "" {
+		node["@id"] = address + "#brand"
+		node["url"] = address
+		node["identifier"] = slug
+	}
+	return node
+}
+
 func (s StorefrontSEO) listing(q backoffice.ListingQuery, d backoffice.ListingResult) *structuredData {
 	address := s.absolute(canonicalListingPath(d))
 	if address == "" || filteredListing(q) {
 		return nil
 	}
 	current := schemaLink{d.Title, d.CanonicalURL}
-	if d.Category != nil {
+	switch {
+	case d.Category != nil && len(d.SelectedBrands) == 1:
+		current.name = d.SelectedBrands[0].Name
+	case d.Category != nil && len(d.SelectedSellers) == 1:
+		current.name = d.SelectedSellers[0].Name
+	case d.Category != nil:
 		current = schemaLink{}
-	} else if len(d.SelectedBrands)+len(d.SelectedSellers) == 0 {
+	case len(d.SelectedBrands)+len(d.SelectedSellers) == 0:
 		return nil
 	}
 	crumb := s.breadcrumbs(d.Breadcrumbs, current)
@@ -139,6 +157,10 @@ func (s StorefrontSEO) listing(q backoffice.ListingQuery, d backoffice.ListingRe
 	crumb["@id"] = address + "#breadcrumb"
 	page := schemaNode{"@type": "CollectionPage", "@id": address + "#collection", "url": address,
 		"name": d.Title, "breadcrumb": schemaNode{"@id": crumb["@id"]}}
+	if len(d.SelectedBrands) == 1 {
+		brand := d.SelectedBrands[0]
+		page["about"] = s.brand(brand.Name, brand.Slug, "")
+	}
 	items := make([]schemaNode, 0, len(d.Products))
 	for i, product := range d.Products {
 		// Product cards carry selected offer parameters; the list identifies the canonical PDP.
@@ -169,7 +191,7 @@ func (s StorefrontSEO) product(ctx context.Context, service *backoffice.Service,
 		node["sku"] = d.PublicCode
 	}
 	if d.Brand != nil && d.Brand.Name != "" {
-		node["brand"] = schemaNode{"@type": "Brand", "name": d.Brand.Name}
+		node["brand"] = s.brand(d.Brand.Name, d.Brand.Slug, d.Brand.URL)
 	}
 	var images []string
 	for _, path := range d.Gallery {

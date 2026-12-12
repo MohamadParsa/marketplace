@@ -95,6 +95,7 @@ func TestStorefrontStructuredDataHTMLAPIParityAndVisibility(t *testing.T) {
 		{"/category/mobile", "/storefront/catalog?category=mobile", "CollectionPage"},
 		{"/category/mobile?page=2&page_size=1", "/storefront/catalog?category=mobile&page=2&page_size=1", "CollectionPage"},
 		{"/brand/apple/seller/nilz", "/storefront/catalog?brand=apple&seller=nilz", "CollectionPage"},
+		{"/category/mobile/brand/apple", "/storefront/catalog?category=mobile&brand=apple", "CollectionPage"},
 		{"/product/mobile", "/storefront/products/mobile", "Product"},
 	} {
 		t.Run(tc.page, func(t *testing.T) {
@@ -127,6 +128,15 @@ func TestStorefrontStructuredDataHTMLAPIParityAndVisibility(t *testing.T) {
 
 	pdp, _ := readSEOSchema(t, h, "/product/mobile", 200)
 	product := schemaType(pdp, "Product")
+	brand, ok := product["brand"].(map[string]any)
+	if !ok || brand["name"] != "اپل" || brand["identifier"] != "apple" ||
+		brand["url"] != schemaTestOrigin+"/brand/apple" || brand["@id"] != schemaTestOrigin+"/brand/apple#brand" {
+		t.Fatal(product)
+	}
+	brandPLP, _ := readSEOSchema(t, h, "/category/mobile/brand/apple", 200)
+	if !reflect.DeepEqual(schemaType(brandPLP, "CollectionPage")["about"], brand) {
+		t.Fatal(brandPLP)
+	}
 	offer, ok := product["offers"].(map[string]any)
 	if !ok || offer["priceCurrency"] != "IRR" || offer["price"] != float64(w.Offers[0].Price) ||
 		offer["availability"] != "https://schema.org/InStock" || !strings.HasPrefix(offer["url"].(string), schemaTestOrigin+"/product/mobile?") {

@@ -75,7 +75,7 @@ type Detail = {
   name: string;
   english_name: string;
   public_code: string;
-  brand: { id: string; name: string } | null;
+  brand: { id: string; name: string; slug: string; url: string } | null;
   category: Nav;
   breadcrumbs: Nav[];
   navigation: Nav[];
@@ -430,9 +430,15 @@ export function ProductPage({ url }: { url: string }) {
                   </div>
                 </div>
                 <div className="pdp-information">
-                  <span className="pdp-brand">
-                    {data.brand?.name ?? data.category.name}
-                  </span>
+                  {data.brand?.url ? (
+                    <a className="pdp-brand" href={data.brand.url}>
+                      {data.brand.name}
+                    </a>
+                  ) : (
+                    <span className="pdp-brand">
+                      {data.brand?.name ?? data.category.name}
+                    </span>
+                  )}
                   <h1>{data.name}</h1>
                   {data.english_name && (
                     <p className="pdp-english" dir="auto">
