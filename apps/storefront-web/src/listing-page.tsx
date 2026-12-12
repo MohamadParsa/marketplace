@@ -18,7 +18,7 @@ import {
 import { navigate } from "./navigation";
 import { catalogActivityHeaders } from "./commerce";
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
-type Nav = { id: string; name: string; url: string; slug: string; parent_id?: string };
+type Nav = { id: string; name: string; url: string; slug: string; parent_id?: string; icon_url?: string };
 type FacetOption = {slug: string; name:string};
 type Filter = {
   id: string;
@@ -121,11 +121,11 @@ function FiltersPanel({
         params={params}
         change={change}
       />
-      <ListingFacet name="دسته‌بندی" options={categories} selected={params.getAll("category")} single
+      <ListingFacet name="دسته‌بندی" options={categories} selected={params.getAll("category")} single alwaysSearch
         change={values=>change(p=>setListingValues(p,"category",values))}/>
-      <ListingFacet name="برند" options={data.brand_options??[]} selected={params.getAll("brand")}
+      <ListingFacet name="برند" options={data.brand_options??[]} selected={params.getAll("brand")} alwaysSearch
         change={values=>change(p=>setListingValues(p,"brand",values))}/>
-      <ListingFacet name="فروشگاه" options={data.seller_options??[]} selected={params.getAll("seller")}
+      <ListingFacet name="فروشگاه" options={data.seller_options??[]} selected={params.getAll("seller")} alwaysSearch
         change={values=>change(p=>setListingValues(p,"seller",values))}/>
       {data.filters.map((f) => (
         <AttributeFilter
@@ -386,15 +386,20 @@ export function ListingPage({ url }: { url: string }) {
         ) : (
           <>
             <div className="plp-title">
-              <div>
+              <div className="plp-title-heading">
                 <p className="plp-brand-line">دنیای چریوا</p>
                 <h1>{heading}</h1>
               </div>
-              <span>
+              <span className="plp-title-count">
                 {data
                   ? new Intl.NumberFormat("fa-IR").format(data.total) + " کالا"
                   : "در حال دریافت…"}
               </span>
+              {data?.breadcrumbs[0]?.icon_url && (
+                <div className="plp-category-art" aria-hidden="true">
+                  <img src={data.breadcrumbs[0].icon_url} alt="" />
+                </div>
+              )}
             </div>
             {!!data?.children.length && (
               <nav className="plp-children" aria-label="زیرشاخه‌های دسته">

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,15 +58,38 @@ func listingRequest(t *testing.T, h http.Handler, query string, status int) (bac
 }
 func TestListingHierarchyVisibilityAndNoInheritance(t *testing.T) {
 	w := listingFixture(t)
+	w.Categories = append(w.Categories,
+		catalog.Category{ID: "usb-c", ParentID: "charger", Name: "شارژر تایپ سی", Published: true, Version: 1},
+		catalog.Category{ID: "hidden-charger", ParentID: "charger", Name: "شارژر پنهان", Version: 1},
+	)
+	w.Products = append(w.Products,
+		catalog.Product{ID: "root-test", CategoryID: "digital", Name: "کالای شاخه اصلی", Status: "published"},
+		catalog.Product{ID: "usb-c-test", CategoryID: "usb-c", Name: "شارژر تایپ سی", Status: "published"},
+		catalog.Product{ID: "hidden-charger-test", CategoryID: "hidden-charger", Name: "شارژر پنهان", Status: "published"},
+	)
 	repo := backofficememory.New(w)
 	h := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)
 	parent, _ := listingRequest(t, h, "?category=digital", 200)
-	if parent.Total != 0 || len(parent.Children) != 2 {
-		t.Fatal("parent must show links, not descendants", parent)
+	var ids []string
+	for _, product := range parent.Products {
+		ids = append(ids, product.ID)
 	}
-	leaf, _ := listingRequest(t, h, "?category=charger", 200)
-	if len(leaf.Children) != 0 || len(leaf.Filters) != 0 || len(leaf.Products[0].Features) != 0 {
-		t.Fatal("leaf inherited mobile attribute", leaf)
+	slices.Sort(ids)
+	expected := []string{}
+	for _, id := range []string{"root-test", "charger", "usb-c-test", "mobile", "unavailable"} {
+		expected = append(expected, backoffice.PublicReference("p", id))
+	}
+	slices.Sort(expected)
+	if parent.Total != len(expected) || !slices.Equal(ids, expected) || len(parent.Children) != 2 || len(parent.Filters) != 0 {
+		t.Fatal("parent should include published descendant products while only linking to direct children and keeping its own filters", parent)
+	}
+	branch, _ := listingRequest(t, h, "?category=charger", 200)
+	if branch.Total != 2 || len(branch.Children) != 1 || len(branch.Filters) != 0 {
+		t.Fatal("nested branch returned products outside its scope or inherited filters", branch)
+	}
+	leaf, _ := listingRequest(t, h, "?category=usb-c", 200)
+	if leaf.Total != 1 || len(leaf.Children) != 0 || len(leaf.Filters) != 0 {
+		t.Fatal("leaf returned products outside its scope", leaf)
 	}
 	mobile, _ := listingRequest(t, h, "?category=mobile", 200)
 	if len(mobile.Breadcrumbs) != 2 || mobile.Breadcrumbs[0].ID != backoffice.PublicReference("c", "digital") || mobile.Breadcrumbs[1].ID != backoffice.PublicReference("c", "mobile") {
@@ -81,7 +105,7 @@ func TestListingHierarchyVisibilityAndNoInheritance(t *testing.T) {
 		t.Fatal("hidden branch leaked", data)
 	}
 	state, _ := repo.Snapshot(context.Background())
-	if !state.Categories[0].Published || !state.Categories[len(state.Categories)-1].Published {
+	if !state.Categories[0].Published || !state.Categories[len(state.Categories)-2].Published {
 		t.Fatal("parent mutation rewrote child flags")
 	}
 }

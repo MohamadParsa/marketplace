@@ -84,6 +84,8 @@ export function SocialIcon({ kind }: { kind: string }) {
           <circle cx="12" cy="12" r="4" />
           <circle cx="17" cy="7" r=".8" fill="currentColor" />
         </>
+      ) : kind === "bale" ? (
+        <path strokeLinecap="round" strokeLinejoin="round" d="M5 18l-2 2v-5a8 8 0 1 1 4 3H5Zm3-6h8m-8 3h4" />
       ) : kind === "telegram" ? (
         <path d="m3 10 18-7-4 18-6-6-4 3 1-6 9-6-7 8-7-4Z" />
       ) : kind === "x" ? (

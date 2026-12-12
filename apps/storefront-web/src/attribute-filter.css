@@ -44,7 +44,10 @@
   .launch-home .plp-attribute .plp-filter-more { min-height: 36px; }
 }
 .plp-facet-search {
-  width: 100%;
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 38px;
   margin-block: 0 7px;
   padding: 6px 9px;
   border: 1px solid #e6d3dd;

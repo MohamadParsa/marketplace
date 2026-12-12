@@ -11,7 +11,7 @@ import { CheckoutSummary, checkoutReviewKey } from "./checkout-summary";
 import { WalletTransactions } from "./wallet-transactions";
 import { ShippingChoiceCards } from "./shipping-choice-cards";
 import { deliveryPromise, shippingCharge } from "../../../packages/commerce-client/shipping-presentation";
-import { usePublicBusiness, businessPages } from "./business-content";
+import { SocialIcon, usePublicBusiness, businessPages } from "./business-content";
 import {TemporaryPassword} from "../../../packages/identity-client/temporary-password";
 import { PasswordRecovery, PasswordSettings, type RecoveryChallenge } from "../../../packages/identity-client/password-forms";
 import { AddressEditor } from "./address-editor";
@@ -2351,10 +2351,27 @@ export function AccountPage({ addresses = false }: { addresses?: boolean }) {
   );
 }
 export function BusinessPage({ slug }: { slug: string }) {
- const {data:business,loading,error,refresh}=usePublicBusiness();
- const entry=businessPages.find(([key])=>key===slug);
- const text=entry?business?.[entry[1]]:'';
- return <CommerceShell title={entry?.[2]??'صفحه پیدا نشد'}><section className="buy-panel buy-prose business-public-page">
- {loading&&!business?<p role="status">در حال دریافت اطلاعات صفحه…</p>:error?<div role="alert"><p>{error}</p><button onClick={refresh}>تلاش مجدد</button></div>:text?<div className="business-page-body">{text}</div>:<><p>این صفحه در دسترس نیست.</p><a href="/">بازگشت به صفحه اصلی</a></>}
- </section></CommerceShell>
+  const { data: business, loading, error, refresh } = usePublicBusiness();
+  const entry = businessPages.find(([key]) => key === slug);
+  const text = entry && business?.[entry[1]];
+  const bale = business?.social_links?.find((link) => link.kind === "bale");
+  return (
+    <CommerceShell title={entry?.[2] ?? "صفحه پیدا نشد"}>
+      <section className="buy-panel buy-prose business-public-page">
+        {loading && !business ? <p role="status">در حال دریافت اطلاعات صفحه…</p> :
+          error ? <div role="alert"><p>{error}</p><button onClick={refresh}>تلاش مجدد</button></div> :
+          text ? <>
+            <div className="business-page-body">{text}</div>
+            {slug === "contact" && (
+              <nav className="business-contact-actions" aria-label="راه‌های ارتباط با چریوا">
+                <a className="buy-link" href="/account/support">ثبت تیکت پشتیبانی</a>
+                {bale && <a className="buy-link" href={bale.url} target="_blank" rel="noopener noreferrer">
+                  <SocialIcon kind="bale" /> پیام در بله
+                </a>}
+              </nav>
+            )}
+          </> : <><p>این صفحه در دسترس نیست.</p><a href="/">بازگشت به صفحه اصلی</a></>}
+      </section>
+    </CommerceShell>
+  );
 }

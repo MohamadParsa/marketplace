@@ -54,7 +54,7 @@ func normalizeBusiness(b commerce.Business) (commerce.Business, error) {
 	if len(b.SocialLinks) > 20 {
 		return b, ErrInvalid
 	}
-	kinds := map[string]bool{"instagram": true, "telegram": true, "whatsapp": true, "linkedin": true, "x": true, "youtube": true, "aparat": true, "other": true}
+	kinds := map[string]bool{"instagram": true, "telegram": true, "bale": true, "whatsapp": true, "linkedin": true, "x": true, "youtube": true, "aparat": true, "other": true}
 	seen := map[string]bool{}
 	for i := range b.SocialLinks {
 		l := &b.SocialLinks[i]

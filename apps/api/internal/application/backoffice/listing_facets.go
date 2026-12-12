@@ -67,9 +67,10 @@ type facetEntry struct {
 }
 
 type listingFacetIndex struct {
-	byID   map[string]ListingFacetOption
-	bySlug map[string]string
-	active map[string]bool
+	byID        map[string]ListingFacetOption
+	bySlug      map[string]string
+	active      map[string]bool
+	legacySlugs map[string]string
 }
 
 type ListingFacetOption struct {
@@ -79,7 +80,9 @@ type ListingFacetOption struct {
 
 func facetIndex(rows []facetEntry, kind string) listingFacetIndex {
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
-	out := listingFacetIndex{map[string]ListingFacetOption{}, map[string]string{}, map[string]bool{}}
+	out := listingFacetIndex{
+		byID: map[string]ListingFacetOption{}, bySlug: map[string]string{}, active: map[string]bool{},
+	}
 	for _, x := range rows {
 		out.active[x.ID] = x.Active
 		for _, a := range x.Aliases {
@@ -135,8 +138,57 @@ func brandFacetIndex(w Workspace) listingFacetIndex {
 		}
 		rows = append(rows, facetEntry{x.ID, x.Name, preferred, x.Slug, x.SlugAliases, x.Active})
 	}
-	return facetIndex(rows, "brand")
+	index := facetIndex(rows, "brand")
+	index.legacySlugs = map[string]string{}
+	for _, row := range rows {
+		current := index.byID[row.ID]
+		if plainFilterKey.MatchString(current.Slug) {
+			continue
+		}
+		index.legacySlugs[row.ID] = current.Slug
+		current.Slug = availableFacetSlug(index, row.ID, defaultBrandSlug(row.ID, row.Name, row.Preferred))
+		index.bySlug[current.Slug] = row.ID
+		index.byID[row.ID] = current
+	}
+	return index
 }
+
+func defaultBrandSlug(id, name, englishName string) string {
+	for _, label := range []string{englishName, name} {
+		slug := listingSlug(label)
+		if plainFilterKey.MatchString(slug) {
+			return slug
+		}
+	}
+	known := map[string]string{
+		"اپل": "apple", "سامسونگ": "samsung", "شیائومی": "xiaomi",
+		"انکر": "anker", "کیو سی وای": "qcy", "جی بی ال": "jbl",
+		"هایلو": "haylou", "باسئوس": "baseus", "بیسوس": "baseus",
+		"سونی": "sony", "هواوی": "huawei", "آنر": "honor",
+		"نوکیا": "nokia", "موتورولا": "motorola", "لنوو": "lenovo",
+	}
+	if slug := known[NormalizeSearch(name)]; slug != "" {
+		return slug
+	}
+	return "brand-" + listingSlugSuffix(id)
+}
+
+func availableFacetSlug(index listingFacetIndex, id, preferred string) string {
+	if owner := index.bySlug[preferred]; owner == "" || owner == id {
+		return preferred
+	}
+	short := []rune(preferred)
+	if len(short) > 60 {
+		short = short[:60]
+	}
+	base := strings.TrimRight(string(short), "-") + "-" + listingSlugSuffix(id)
+	candidate := base
+	for n := 2; index.bySlug[candidate] != "" && index.bySlug[candidate] != id; n++ {
+		candidate = fmt.Sprintf("%s-%d", base, n)
+	}
+	return candidate
+}
+
 func sellerFacetIndex(w Workspace) listingFacetIndex {
 	rows := make([]facetEntry, 0, len(w.Stores))
 	for _, x := range w.Stores {
@@ -147,7 +199,11 @@ func sellerFacetIndex(w Workspace) listingFacetIndex {
 
 func saveFacetSlug(index listingFacetIndex, kind, id, preferred string, input *string, aliases []string) (string, []string, error) {
 	current := index.byID[id].Slug
-	if input == nil || *input == "" {
+	legacy := index.legacySlugs[id]
+	if legacy != "" && !slices.Contains(aliases, legacy) {
+		aliases = append(slices.Clone(aliases), legacy)
+	}
+	if input == nil || *input == "" || legacy != "" && *input == legacy {
 		if current != "" {
 			return current, aliases, nil
 		}
@@ -155,21 +211,10 @@ func saveFacetSlug(index listingFacetIndex, kind, id, preferred string, input *s
 		if !validListingSlug(candidate) || kind == "seller" && reservedSellerSlug(candidate) {
 			candidate = kind
 		}
-		if owner := index.bySlug[candidate]; owner != "" && owner != id {
-			short := []rune(candidate)
-			if len(short) > 60 {
-				short = short[:60]
-			}
-			base := strings.TrimRight(string(short), "-") + "-" + listingSlugSuffix(id)
-			candidate = base
-			for n := 2; index.bySlug[candidate] != "" && index.bySlug[candidate] != id; n++ {
-				candidate = fmt.Sprintf("%s-%d", base, n)
-			}
-		}
-		return candidate, aliases, nil
+		return availableFacetSlug(index, id, candidate), aliases, nil
 	}
 	slug := strings.TrimSpace(*input)
-	if !validListingSlug(slug) || kind == "seller" && reservedSellerSlug(slug) {
+	if !validListingSlug(slug) || kind == "brand" && !plainFilterKey.MatchString(slug) || kind == "seller" && reservedSellerSlug(slug) {
 		return "", nil, ErrInvalid
 	}
 	if owner := index.bySlug[slug]; owner != "" && owner != id {
@@ -383,15 +428,10 @@ func PreviewListingSlugs(w Workspace) []ListingSlugPlanRow {
 	out := []ListingSlugPlanRow{}
 	brands, sellers := brandFacetIndex(w), sellerFacetIndex(w)
 	for _, b := range w.Brands {
-		preferred := listingSlug(b.EnglishName)
-		if preferred == "" {
-			preferred = listingSlug(b.Name)
-		}
-		if preferred == "" {
-			preferred = "brand"
-		}
+		preferred := defaultBrandSlug(b.ID, b.Name, b.EnglishName)
 		resolved := brands.byID[b.ID].Slug
-		out = append(out, ListingSlugPlanRow{"brand", b.Name, resolved, b.Slug != "", (b.Slug == "" && resolved != preferred) || (b.Slug != "" && resolved != b.Slug)})
+		stored := b.Slug == resolved
+		out = append(out, ListingSlugPlanRow{"brand", b.Name, resolved, stored, !stored && resolved != preferred})
 	}
 	for _, s := range w.Stores {
 		preferred := listingSlug(s.Name)

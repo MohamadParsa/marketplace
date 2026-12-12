@@ -434,9 +434,9 @@ func TestHomeShortcutsOnlyBuyableRoots(t *testing.T) {
 	if len(counts) != 3 || counts["accessories"] != 2 || counts["mobile"] != 1 || counts["earbuds"] != 0 || counts["empty"] != 0 {
 		t.Fatalf("root shortcuts: %+v", counts)
 	}
-	// The shortcut aggregate must not change direct-category PLP semantics.
+	// The shortcut and parent PLP both include the published descendant products.
 	listing, err := backoffice.BuildListing(w, backoffice.ListingQuery{CategoryID: "accessories", Page: 1, PageSize: 24})
-	if err != nil || listing.Total != 0 {
+	if err != nil || listing.Total != 2 || len(listing.Children) != 2 {
 		t.Fatalf("parent PLP changed: %+v %v", listing, err)
 	}
 	w.Offers[1].Stock = 0
