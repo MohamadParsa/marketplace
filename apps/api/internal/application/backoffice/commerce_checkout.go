@@ -338,7 +338,7 @@ func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time.Time) (commerce.Quote, error) {
 	w.goldAt = now
 	c := commerceState(&w)
-	q := commerce.Quote{ID: id, UserID: a.ID, Status: "preview", CreatedAt: now, ExpiresAt: now.Add(commerce.ReservationMinutes * time.Minute), Lines: []commerce.LineSnapshot{}, Shipments: []commerce.ShipmentSnapshot{}, ReplacesPurchaseID: in.PurchaseID}
+	q := commerce.Quote{ID: id, VitrineID: w.commerceVitrine.ID, UserID: a.ID, Status: "preview", CreatedAt: now, ExpiresAt: now.Add(commerce.ReservationMinutes * time.Minute), Lines: []commerce.LineSnapshot{}, Shipments: []commerce.ShipmentSnapshot{}, ReplacesPurchaseID: in.PurchaseID}
 	found := false
 	for _, v := range c.Addresses {
 		if v.ID == in.AddressID && v.UserID == a.ID {
@@ -365,7 +365,7 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 	ownHeld := map[string]int{}
 	if in.PurchaseID != "" {
 		p := findPurchase(c, in.PurchaseID)
-		if p == nil || p.UserID != a.ID {
+		if p == nil || p.UserID != a.ID || p.VitrineID != q.VitrineID {
 			return q, ErrNotFound
 		}
 		if p.Status == "confirmed" || p.Status == "cancelled" {
@@ -382,7 +382,7 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 			}
 		}
 	} else {
-		i := cartIndex(c, CartOwner{Actor: a})
+		i := cartIndex(c, CartOwner{Actor: a, VitrineID: q.VitrineID})
 		if i < 0 {
 			return q, ErrNotFound
 		}
@@ -409,6 +409,9 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 		o, e := findOffer(w, l.OfferID)
 		if e != nil {
 			return q, e
+		}
+		if !vitrineAllowsOffer(w, w.commerceVitrine, o) {
+			return q, ErrNotFound
 		}
 		available := w
 		if held := ownHeld[l.OfferID]; held != 0 {
@@ -594,7 +597,8 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 	return q, ErrInvalidMethod
 }
 func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (PrepareView, error) {
-	owner := CartOwner{Actor: a}
+	site := VitrineFromContext(ctx)
+	owner := CartOwner{Actor: a, VitrineID: site.ID}
 	w, available, e := s.scopedCheckout(ctx, owner, "")
 	if e != nil {
 		return PrepareView{}, e
@@ -616,6 +620,7 @@ func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (Prepare
 			return PrepareView{}, e
 		}
 	}
+	w.commerceVitrine = site
 	cart := buildCart(w, currentCart)
 	c := w.Commerce
 	addresses := []commerce.Address{}
@@ -664,7 +669,9 @@ func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (Prepare
 	return PrepareView{Cart: cart, Addresses: addresses, Shipping: shipping, Methods: methods, WalletBalanceToman: commerce.Toman(balance), WalletAvailableToman: commerce.Toman(balance - held), Currency: "toman"}, nil
 }
 func (s *Service) CreateQuote(ctx context.Context, a identity.User, in QuoteInput, key string) (json.RawMessage, error) {
-	return s.mutateCommerce(ctx, "quote:"+a.ID, key, in, func(w Workspace) error { return customerActor(w, a) }, func(w *Workspace, id string, now time.Time) (any, error) {
+	site := VitrineFromContext(ctx)
+	return s.mutateCommerce(ctx, vitrineOperation("quote:"+a.ID, site.ID), key, in, func(w Workspace) error { return customerActor(w, a) }, func(w *Workspace, id string, now time.Time) (any, error) {
+		w.commerceVitrine = site
 		q, e := buildQuote(*w, a, in, id, now)
 		if e != nil {
 			return nil, e
@@ -758,10 +765,11 @@ func syncPurchaseOrders(w *Workspace, p *commerce.Purchase, q commerce.Quote, no
 	refreshPurchaseOrderState(w, p)
 }
 func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuoteInput, key string) (json.RawMessage, error) {
-	return s.mutateCommerce(ctx, "purchase:"+a.ID, key, in, func(w Workspace) error { return customerActor(w, a) }, func(w *Workspace, id string, now time.Time) (any, error) {
+	site := VitrineFromContext(ctx)
+	return s.mutateCommerce(ctx, vitrineOperation("purchase:"+a.ID, site.ID), key, in, func(w Workspace) error { return customerActor(w, a) }, func(w *Workspace, id string, now time.Time) (any, error) {
 		c := commerceState(w)
 		q := findQuote(c, in.QuoteID)
-		if q == nil || q.UserID != a.ID {
+		if q == nil || q.UserID != a.ID || q.VitrineID != site.ID {
 			return nil, ErrNotFound
 		}
 		if q.ContractVersion == 2 && in.TermsDigest != hashToken(qComparable(*q)) && q.PurchaseID == "" {
@@ -784,6 +792,7 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 		if q.Status != "preview" || !now.Before(q.ExpiresAt) {
 			return nil, ErrCheckoutChanged
 		}
+		w.commerceVitrine = site
 		current, e := buildQuote(*w, a, quoteAsInput(*q), q.ID, now)
 		if e != nil {
 			if errors.Is(e, ErrInvalid) || errors.Is(e, ErrNotFound) || errors.Is(e, ErrStock) && slices.ContainsFunc(q.Lines, func(line commerce.LineSnapshot) bool { return line.GoldPricing != nil }) {
@@ -823,7 +832,7 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 			if pending >= 10 {
 				return nil, ErrConflict
 			}
-			c.Purchases = append(c.Purchases, commerce.Purchase{Number: c.NextPurchaseNumber, ID: id, UserID: a.ID, QuoteID: q.ID, Status: "awaiting-confirmation", Version: 1, CreatedAt: now, PreviousQuotes: []string{}})
+			c.Purchases = append(c.Purchases, commerce.Purchase{Number: c.NextPurchaseNumber, ID: id, VitrineID: site.ID, UserID: a.ID, QuoteID: q.ID, Status: "awaiting-confirmation", Version: 1, CreatedAt: now, PreviousQuotes: []string{}})
 			c.NextPurchaseNumber++
 			p = &c.Purchases[len(c.Purchases)-1]
 			w.Purchases = append(w.Purchases, PurchaseOwner{PurchaseID: id, UserID: a.ID})
@@ -899,7 +908,7 @@ func (s *Service) ReadPurchases(ctx context.Context, a identity.User, id string)
 	c := commerceState(&w)
 	out := []PurchaseView{}
 	for _, p := range c.Purchases {
-		if p.UserID == a.ID && (id == "" || p.ID == id || strconv.FormatInt(p.Number, 10) == id) {
+		if p.UserID == a.ID && vitrineMayReadPurchase(ctx, p.VitrineID) && (id == "" || p.ID == id || strconv.FormatInt(p.Number, 10) == id) {
 			view := customerPurchaseView(w, c, p)
 			if p.ConfirmedAt != nil {
 				view.Reason = ""
@@ -919,7 +928,7 @@ func (s *Service) CancelPurchase(ctx context.Context, a identity.User, id, reaso
 		}
 		c := commerceState(w)
 		p := findPurchase(c, id)
-		if p == nil || p.UserID != a.ID {
+		if p == nil || p.UserID != a.ID || !vitrineMayReadPurchase(ctx, p.VitrineID) {
 			return nil, ErrNotFound
 		}
 		if p.Status == "confirmed" {
@@ -973,7 +982,9 @@ type checkoutSnapshotRepository interface {
 func (s *Service) scopedCheckout(ctx context.Context, owner CartOwner, addressID string) (Workspace, bool, error) {
 	started := time.Now()
 	if repo, ok := s.repository.(checkoutSnapshotRepository); ok {
+		owner.VitrineID = VitrineFromContext(ctx).ID
 		w, found, err := repo.CheckoutSnapshot(ctx, s.cartSelection(owner), addressID)
+		w.commerceVitrine = VitrineFromContext(ctx)
 		s.operationFinish(ctx, "checkout.read-scoped", started, err, false)
 		return w, found, err
 	}
@@ -989,6 +1000,7 @@ func (s *Service) checkoutRead(ctx context.Context, actor identity.User, address
 	}
 	started := time.Now()
 	w, err := s.repository.Snapshot(ctx)
+	w.commerceVitrine = VitrineFromContext(ctx)
 	if _, ok := s.repository.(checkoutSnapshotRepository); ok {
 		s.operationFinish(ctx, "checkout.read-full", started, err, false)
 	}

@@ -133,7 +133,7 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 	category := publicCategory(w, p.CategoryID)
 	result.Category = catalogNav(w, *category)
 	chain := []CatalogNav{}
-	for c := category; c != nil; {
+	for c := category; c != nil && vitrineCategoryVisible(w, c.ID); {
 		chain = append(chain, catalogNav(w, *c))
 		if c.ParentID == "" {
 			break
@@ -368,6 +368,7 @@ func (s *Service) ValidateSelection(ctx context.Context, id string, in ProductSe
 	if e != nil {
 		return result, e
 	}
+	w = scopeVitrineCatalog(w, VitrineFromContext(ctx))
 	p, e := publicProduct(w, id)
 	if e != nil {
 		return result, e

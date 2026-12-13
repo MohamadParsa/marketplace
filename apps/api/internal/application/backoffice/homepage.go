@@ -667,6 +667,9 @@ func BuildHome(w Workspace) HomePage {
 		}
 	}
 	for _, cat := range w.Categories {
+		if !vitrineCategoryVisible(w, cat.ID) {
+			continue
+		}
 		if cat.ParentID != "" || counts[cat.ID] == 0 {
 			continue
 		}

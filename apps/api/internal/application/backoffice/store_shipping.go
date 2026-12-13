@@ -93,7 +93,7 @@ func storeShippingAllowed(w Workspace, actor identity.User, id, permission strin
 // The current public policy remains an upper bound even after a custom approval.
 func EffectiveStoreShipping(w Workspace, storeID string, base commerce.ShippingMethod) (commerce.ShippingMethod, bool) {
 	b := storeShippingBinding(storeShippingPolicy(w, storeID), base.ID)
-	if !base.Active || !b.Enabled || !validDispatchPolicy(base.DispatchIdentifier) || len(base.StoreIDs) > 0 && !slices.Contains(base.StoreIDs, storeID) {
+	if !allowsVitrineMethod(w.commerceVitrine.ShippingMethodIDs, base.ID) || !base.Active || !b.Enabled || !validDispatchPolicy(base.DispatchIdentifier) || len(base.StoreIDs) > 0 && !slices.Contains(base.StoreIDs, storeID) {
 		return commerce.ShippingMethod{}, false
 	}
 	out := base

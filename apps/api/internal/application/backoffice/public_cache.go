@@ -116,6 +116,9 @@ func cachedPublicWithStamp[T any](ctx context.Context, s *Service, kind, id stri
 			}
 		}
 		key := stampKey(st, kind, id, args)
+		if site := VitrineFromContext(ctx); site.ID != "" {
+			key += fmt.Sprintf(":vitrine:%s:%d", checksum([]byte(site.ID))[:20], site.Version)
+		}
 		if data, e := c.store.Get(ctx, key); e == nil && len(data) > 0 && len(data) <= 2<<20 {
 			var env cachedEnvelope
 			var value T

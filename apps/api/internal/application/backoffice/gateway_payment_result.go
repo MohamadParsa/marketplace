@@ -31,7 +31,7 @@ func (s *Service) ReadOrderPaymentResult(ctx context.Context, actor identity.Use
 		return result, ErrNotFound
 	}
 	p := findPurchase(c, a.PurchaseID)
-	if p == nil || p.UserID != actor.ID || strconv.FormatInt(p.Number, 10) != number {
+	if p == nil || p.UserID != actor.ID || !vitrineMayReadPurchase(ctx, p.VitrineID) || strconv.FormatInt(p.Number, 10) != number {
 		return result, ErrNotFound
 	}
 	g := a.Gateway

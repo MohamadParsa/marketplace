@@ -137,6 +137,7 @@ type Business struct {
 	Terms          string          `json:"terms"`
 }
 type Cart struct {
+	VitrineID  string     `json:"vitrine_id,omitempty"`
 	ID         string     `json:"id"`
 	UserID     string     `json:"user_id,omitempty"`
 	GuestHash  string     `json:"guest_hash,omitempty"`
@@ -204,6 +205,7 @@ type ShipmentSnapshot struct {
 	DeliveryTo   string                        `json:"delivery_to"`
 }
 type Quote struct {
+	VitrineID          string             `json:"vitrine_id,omitempty"`
 	SalesMethod        *SalesMethod       `json:"sales_method,omitempty"`
 	MarkupTotal        Amount             `json:"markup_total,omitempty"`
 	CashSubtotal       Amount             `json:"cash_subtotal,omitempty"`
@@ -243,6 +245,7 @@ type ReplacementOrder struct {
 }
 
 type Purchase struct {
+	VitrineID             string            `json:"vitrine_id,omitempty"`
 	Replacement           *ReplacementOrder `json:"replacement,omitempty"`
 	OrderState            string            `json:"order_state,omitempty"`
 	FulfillmentState      string            `json:"fulfillment_state,omitempty"`

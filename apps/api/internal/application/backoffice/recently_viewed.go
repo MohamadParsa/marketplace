@@ -60,9 +60,11 @@ func (s *Service) ReadRecentlyViewed(ctx context.Context, a identity.User, page,
 	if e = customerActor(w, a); e != nil {
 		return result, e
 	}
+	site := VitrineFromContext(ctx)
+	w = indexedCatalog(scopeVitrineCatalog(w, site))
 	entries := []customer.RecentlyViewedEntry{}
 	for _, entry := range compactRecentHistory(w.RecentlyViewed, s.clock.Now(), a.ID) {
-		if entry.UserID == a.ID {
+		if entry.UserID == a.ID && (site.ID == "" || w.publicIndex.productsByID[entry.ProductID].ID != "") {
 			entries = append(entries, entry)
 		}
 	}
@@ -90,6 +92,9 @@ func (s *Service) RecordRecentlyViewed(ctx context.Context, a identity.User, pro
 	return s.repository.Update(ctx, func(w *Workspace) error {
 		if e := customerActor(*w, a); e != nil {
 			return e
+		}
+		if !vitrineWorkspaceProduct(*w, VitrineFromContext(ctx), product) {
+			return ErrNotFound
 		}
 		if _, e := publicProduct(*w, product); e != nil {
 			return e

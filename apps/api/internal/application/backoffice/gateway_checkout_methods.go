@@ -43,7 +43,10 @@ func gatewayPaymentMethods(w Workspace) []commerce.PaymentMethod {
 }
 
 func checkoutPaymentMethods(w Workspace) []commerce.PaymentMethod {
-	return append(slices.Clone(commerceState(&w).Settings.Methods), gatewayPaymentMethods(w)...)
+	methods := append(slices.Clone(commerceState(&w).Settings.Methods), gatewayPaymentMethods(w)...)
+	return slices.DeleteFunc(methods, func(method commerce.PaymentMethod) bool {
+		return !allowsVitrineMethod(w.commerceVitrine.PaymentMethodIDs, method.ID)
+	})
 }
 
 func configuredGateway(w Workspace, provider string) (commerce.GatewaySettings, bool) {

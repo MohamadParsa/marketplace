@@ -53,9 +53,11 @@ func (s *Service) ReadWishlist(ctx context.Context, actor identity.User, page, s
 	if err = customerActor(w, actor); err != nil {
 		return result, err
 	}
+	site := VitrineFromContext(ctx)
+	w = indexedCatalog(scopeVitrineCatalog(w, site))
 	entries := []customer.WishlistEntry{}
 	for _, entry := range w.Wishlist {
-		if entry.UserID == actor.ID {
+		if entry.UserID == actor.ID && (site.ID == "" || w.publicIndex.productsByID[entry.ProductID].ID != "") {
 			entries = append(entries, entry)
 		}
 	}
@@ -94,6 +96,9 @@ func (s *Service) ReadWishlistMembership(ctx context.Context, actor identity.Use
 	if e = customerActor(w, actor); e != nil {
 		return WishlistMembership{}, e
 	}
+	if !vitrineWorkspaceProduct(w, VitrineFromContext(ctx), product) {
+		return WishlistMembership{}, ErrNotFound
+	}
 	return wishlistMembership(w, actor.ID, product), nil
 }
 
@@ -106,6 +111,9 @@ func (s *Service) SetWishlist(ctx context.Context, actor identity.User, product 
 	e := s.repository.Update(ctx, func(w *Workspace) error {
 		if e := customerActor(*w, actor); e != nil {
 			return e
+		}
+		if !vitrineWorkspaceProduct(*w, VitrineFromContext(ctx), product) {
+			return ErrNotFound
 		}
 		if saved {
 			if _, e := publicProduct(*w, product); e != nil {

@@ -96,11 +96,11 @@ func (s *Service) PendingGatewayPayments(ctx context.Context, actor identity.Use
 	now := s.clock.Now()
 	for i := len(c.Purchases) - 1; i >= 0; i-- {
 		p := &c.Purchases[i]
-		if p.UserID != actor.ID {
+		if p.UserID != actor.ID || p.VitrineID != VitrineFromContext(ctx).ID {
 			continue
 		}
 		q := gatewayPendingQuote(c, p, now)
-		if q == nil || !s.gatewayMethodAvailable(w, q.PaymentMethod) {
+		if q == nil || !s.gatewayMethodAvailable(w, q.PaymentMethod) || !allowsVitrineMethod(VitrineFromContext(ctx).PaymentMethodIDs, q.PaymentMethod.ID) {
 			continue
 		}
 		g, _ := configuredGateway(w, q.PaymentMethod.GatewayProvider)
@@ -175,7 +175,7 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 		}
 		c := commerceState(&w)
 		p := findPurchase(c, purchaseID)
-		if p == nil || p.UserID != actor.ID {
+		if p == nil || p.UserID != actor.ID || p.VitrineID != VitrineFromContext(ctx).ID {
 			return GatewayStartResult{}, ErrNotFound
 		}
 		if a := currentGatewayAttempt(c, p.QuoteID); a != nil && a.ID == in.AttemptID && a.Gateway.ResponseToken != "" && (a.Status == "pending" || a.Status == "gateway-error") &&
@@ -199,20 +199,20 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 		return GatewayStartResult{}, ErrInvalidMethod
 	}
 	stage = "save-attempt"
-	result, err := s.mutateCommerceState(ctx, "gateway-start:"+actor.ID, key, struct {
+	result, err := s.mutateCommerceState(ctx, vitrineOperation("gateway-start:"+actor.ID, VitrineFromContext(ctx).ID), key, struct {
 		PurchaseID string
 		Input      GatewayStartInput
 	}{purchaseID, in}, func(w Workspace) error { return customerActor(w, actor) }, func(w *Workspace, id string, now time.Time) (any, error) {
 		c := commerceState(w)
 		p := findPurchase(c, purchaseID)
-		if p == nil || p.UserID != actor.ID {
+		if p == nil || p.UserID != actor.ID || p.VitrineID != VitrineFromContext(ctx).ID {
 			return nil, ErrNotFound
 		}
 		if p.Status == "confirmed" {
 			return GatewayStartResult{PaymentStatus: "paid"}, nil
 		}
 		q := gatewayPendingQuote(c, p, now)
-		if q == nil || !s.gatewayMethodAvailable(*w, q.PaymentMethod) {
+		if q == nil || !s.gatewayMethodAvailable(*w, q.PaymentMethod) || !allowsVitrineMethod(VitrineFromContext(ctx).PaymentMethodIDs, q.PaymentMethod.ID) {
 			return nil, ErrInvalidMethod
 		}
 		if err := requirePurchaseAccess(*w, actor.ID); err != nil {
@@ -242,6 +242,7 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 			return nil, err
 		}
 		a.Gateway.Plan = q.PaymentMethod.GatewayPlan
+		a.Gateway.ReturnVitrineID = p.VitrineID
 		closeGatewayAttempts(c, p.ID, "", "replaced_by_retry", now)
 		c.PaymentAttempts = append(c.PaymentAttempts, a)
 		return GatewayStartResult{AttemptID: a.ID, PaymentStatus: "pending"}, nil
@@ -455,6 +456,7 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 }
 
 type GatewayReturn struct {
+	VitrineID       string
 	OrderNumber     string
 	WalletAttemptID string
 	Outcome         string
@@ -477,12 +479,14 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 		}
 		if a.Purpose == walletGatewayTopup && a.Gateway.WalletOwner != "" {
 			result.WalletAttemptID = a.ID
+			result.VitrineID = a.Gateway.ReturnVitrineID
 		} else {
 			p := findPurchase(c, a.PurchaseID)
 			if p == nil {
 				return ErrNotFound
 			}
 			result.OrderNumber = strconv.FormatInt(p.Number, 10)
+			result.VitrineID = p.VitrineID
 		}
 		g := a.Gateway
 		now := s.clock.Now()

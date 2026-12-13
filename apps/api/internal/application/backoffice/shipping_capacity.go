@@ -374,7 +374,7 @@ func (s *Service) ReadShippingChoices(ctx context.Context, a identity.User, addr
 	lines := []commerce.LineSnapshot{}
 	if purchaseID != "" {
 		p := findPurchase(c, purchaseID)
-		if p == nil || p.UserID != a.ID {
+		if p == nil || p.UserID != a.ID || p.VitrineID != VitrineFromContext(ctx).ID {
 			return out, ErrNotFound
 		}
 		if p.Status == "confirmed" || p.Status == "cancelled" {
@@ -386,7 +386,7 @@ func (s *Service) ReadShippingChoices(ctx context.Context, a identity.User, addr
 		}
 		lines = append(lines, q.Lines...)
 	} else {
-		index := cartIndex(c, CartOwner{Actor: a})
+		index := cartIndex(c, CartOwner{Actor: a, VitrineID: VitrineFromContext(ctx).ID})
 		if index < 0 {
 			return out, ErrNotFound
 		}

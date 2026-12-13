@@ -80,7 +80,7 @@ func (h *ProductDetailHandler) Read(w http.ResponseWriter, r *http.Request) {
 		backoffice.ProductDetail
 		Robots     string          `json:"robots"`
 		Structured *structuredData `json:"structured_data,omitempty"`
-	}{d, h.robots(d), h.seo.product(r.Context(), h.service, d)})
+	}{d, h.robots(d), h.seo.scoped(r.Context()).product(r.Context(), h.service, d)})
 }
 func (h *ProductDetailHandler) Selection(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -187,7 +187,7 @@ func (h *ProductDetailHandler) Page(w http.ResponseWriter, r *http.Request) {
 	meta := "<title>" + html.EscapeString(seo.MetaTitle) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(seo.MetaDescription) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(seo.MetaKeywords) + "\">\n<meta name=\"robots\" content=\"" + h.robots(d) + "\">"
 	if status == 200 {
 		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(d.URL) + "\">"
-		meta += structuredDataTag(h.seo.product(r.Context(), h.service, d))
+		meta += structuredDataTag(h.seo.scoped(r.Context()).product(r.Context(), h.service, d))
 	}
 	w.WriteHeader(status)
 	io.WriteString(w, body[:start]+meta+body[end+len(z):])

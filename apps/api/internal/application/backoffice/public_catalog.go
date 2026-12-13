@@ -91,7 +91,10 @@ func (s *Service) publicSnapshot(ctx context.Context, id string) (Workspace, err
 		w, err = s.repository.Snapshot(ctx)
 	}
 	w.goldAt = s.clock.Now()
-	return w, err
+	if err != nil {
+		return w, err
+	}
+	return scopeVitrineCatalog(w, VitrineFromContext(ctx)), nil
 }
 
 type publicCatalogIndex struct {

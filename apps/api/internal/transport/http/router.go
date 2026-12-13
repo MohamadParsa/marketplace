@@ -30,6 +30,7 @@ type RouterConfig struct {
 
 func NewRouter(cfg RouterConfig) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /storefront/vitrine", storefrontVitrine)
 	if !cfg.StorefrontSurface {
 		mux.HandleFunc("POST /backoffice/auth/resolve-login", cfg.Auth.ResolveStaffLogin)
 	}

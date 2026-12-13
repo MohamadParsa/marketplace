@@ -22,7 +22,8 @@ type structuredData struct {
 }
 
 type StorefrontSEO struct {
-	origin *url.URL
+	origin  *url.URL
+	vitrine backoffice.VitrinePublic
 }
 
 // Never derive public metadata from Host or Forwarded headers.
@@ -39,6 +40,16 @@ func NewStorefrontSEO(origin string, local bool) StorefrontSEO {
 		}
 	}
 	return StorefrontSEO{origin: u}
+}
+
+func (s StorefrontSEO) scoped(ctx context.Context) StorefrontSEO {
+	site := backoffice.VitrineFromContext(ctx)
+	if site.ID == "" {
+		return s
+	}
+	out := NewStorefrontSEO("https://"+site.CanonicalHost, false)
+	out.vitrine = site.VitrinePublic
+	return out
 }
 
 func (s StorefrontSEO) absolute(path string) string {
@@ -73,6 +84,13 @@ func (s StorefrontSEO) home() *structuredData {
 		return nil
 	}
 	organization := home + "#organization"
+	if s.vitrine.ID != "" {
+		org := schemaNode{"@type": "Organization", "@id": organization, "url": home, "name": s.vitrine.Name}
+		if logo := s.absolute(s.vitrine.LogoURL); logo != "" {
+			org["logo"] = logo
+		}
+		return graph(org, schemaNode{"@type": "WebSite", "@id": home + "#website", "url": home, "name": s.vitrine.Name, "inLanguage": "fa-IR", "publisher": schemaNode{"@id": organization}})
+	}
 	return graph(
 		schemaNode{"@type": "Organization", "@id": organization, "url": home, "name": storefrontName,
 			"alternateName": "Cherriva", "logo": s.absolute("/brand/open-c-main-symbol.svg")},

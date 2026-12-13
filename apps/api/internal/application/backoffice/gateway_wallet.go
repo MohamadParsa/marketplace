@@ -51,16 +51,17 @@ func (s *Service) onlineWalletMethods(w Workspace) []PaymentMethodInput {
 
 func (s *Service) StartWalletGatewayPayment(ctx context.Context, actor identity.User, in WalletGatewayStartInput, key string) (GatewayStartResult, error) {
 	ctx = s.observeContext(ctx)
+	site := VitrineFromContext(ctx)
 	amount, err := commerce.ParseToman(normalizeDigits(in.AmountToman))
 	if err != nil || amount <= 0 {
 		return GatewayStartResult{}, ErrInvalid
 	}
-	raw, err := s.mutateCommerce(ctx, "gateway-wallet:"+actor.ID, key, in, func(w Workspace) error { return customerActor(w, actor) }, func(w *Workspace, id string, now time.Time) (any, error) {
+	raw, err := s.mutateCommerce(ctx, vitrineOperation("gateway-wallet:"+actor.ID, site.ID), key, in, func(w Workspace) error { return customerActor(w, actor) }, func(w *Workspace, id string, now time.Time) (any, error) {
 		if err := requirePurchaseAccess(*w, actor.ID); err != nil {
 			return nil, err
 		}
 		for _, m := range gatewayPaymentMethods(*w) {
-			if m.ID != in.MethodID {
+			if m.ID != in.MethodID || !allowsVitrineMethod(site.PaymentMethodIDs, m.ID) {
 				continue
 			}
 			g, _ := configuredGateway(*w, m.GatewayProvider)
@@ -77,6 +78,7 @@ func (s *Service) StartWalletGatewayPayment(ctx context.Context, actor identity.
 				return nil, err
 			}
 			a.Gateway.WalletOwner = actor.ID
+			a.Gateway.ReturnVitrineID = site.ID
 			c := commerceState(w)
 			c.PaymentAttempts = append(c.PaymentAttempts, a)
 			return GatewayStartResult{AttemptID: a.ID, PaymentStatus: a.Status}, nil

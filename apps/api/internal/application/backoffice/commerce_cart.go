@@ -11,6 +11,7 @@ import (
 )
 
 type CartOwner struct {
+	VitrineID  string
 	Actor      identity.User
 	GuestToken string
 }
@@ -26,6 +27,7 @@ func NeedsCartStateLock(ctx context.Context) bool {
 }
 
 type CartSelection struct {
+	VitrineID                     string
 	UserID, GuestHash, Scope, Key string
 	OfferIDs                      []string
 	Now                           time.Time
@@ -33,7 +35,7 @@ type CartSelection struct {
 }
 
 func (s *Service) cartSelection(owner CartOwner) CartSelection {
-	q := CartSelection{UserID: owner.Actor.ID, Now: s.clock.Now()}
+	q := CartSelection{VitrineID: owner.VitrineID, UserID: owner.Actor.ID, Now: s.clock.Now()}
 	if q.UserID == "" && len(owner.GuestToken) >= 32 && len(owner.GuestToken) <= 128 {
 		q.GuestHash = hashToken(owner.GuestToken)
 	}
@@ -91,7 +93,7 @@ type CartView struct {
 
 func cartIndex(c *commerce.State, o CartOwner) int {
 	for i, v := range c.Carts {
-		if v.MergedInto != "" {
+		if v.MergedInto != "" || v.VitrineID != o.VitrineID {
 			continue
 		}
 		if o.Actor.ID != "" && v.UserID == o.Actor.ID {
@@ -114,9 +116,9 @@ func cartGuard(w Workspace, o CartOwner) error {
 }
 func cartScope(o CartOwner) string {
 	if o.Actor.ID != "" {
-		return "cart:user:" + o.Actor.ID
+		return vitrineOperation("cart:user:"+o.Actor.ID, o.VitrineID)
 	}
-	return "cart:guest:" + hashToken(o.GuestToken)
+	return vitrineOperation("cart:guest:"+hashToken(o.GuestToken), o.VitrineID)
 }
 func findOffer(w Workspace, id string) (catalog.Offer, error) {
 	for _, o := range w.Offers {
@@ -130,6 +132,9 @@ func cartItem(w Workspace, l commerce.CartLine) (CartItemView, error) {
 	o, e := findOffer(w, l.OfferID)
 	if e != nil {
 		return CartItemView{OfferID: l.OfferID, Quantity: l.Quantity, Name: "کالای در دسترس نیست"}, e
+	}
+	if !vitrineAllowsOffer(w, w.commerceVitrine, o) {
+		return CartItemView{OfferID: l.OfferID, Quantity: l.Quantity, Name: "کالای در دسترس نیست"}, ErrNotFound
 	}
 	p, e := publicProduct(w, o.ProductID)
 	if e != nil {
@@ -217,7 +222,7 @@ func (s *Service) CreateGuestCart(ctx context.Context) (map[string]any, error) {
 	if e != nil {
 		return nil, e
 	}
-	cart := commerce.Cart{ID: id, GuestHash: hashToken(token), Version: 1, Lines: []commerce.CartLine{}, UpdatedAt: s.clock.Now()}
+	cart := commerce.Cart{ID: id, VitrineID: VitrineFromContext(ctx).ID, GuestHash: hashToken(token), Version: 1, Lines: []commerce.CartLine{}, UpdatedAt: s.clock.Now()}
 	result := map[string]any{"cart_token": token, "cart": buildCart(Workspace{}, cart)}
 	if repo, ok := s.repository.(interface {
 		InsertGuestCart(context.Context, commerce.Cart) (bool, error)
@@ -245,7 +250,8 @@ func (s *Service) CreateFilledGuestCart(ctx context.Context, in InitialGuestCart
 	if err != nil || len(raw) != 32 || hex.EncodeToString(raw) != in.Token || in.OfferID == "" || len(in.OfferID) > 128 {
 		return nil, ErrInvalid
 	}
-	owner := CartOwner{GuestToken: in.Token}
+	site := VitrineFromContext(ctx)
+	owner := CartOwner{GuestToken: in.Token, VitrineID: site.ID}
 	q := s.cartSelection(owner)
 	q.Scope, q.Key = cartScope(owner), key
 	q.OfferIDs = []string{in.OfferID}
@@ -262,12 +268,15 @@ func (s *Service) CreateFilledGuestCart(ctx context.Context, in InitialGuestCart
 		if len(c.Carts) > 10000 {
 			return nil, ErrConflict
 		}
-		c.Carts = append(c.Carts, commerce.Cart{ID: id, GuestHash: q.GuestHash, Version: 1, Lines: []commerce.CartLine{}, UpdatedAt: now})
+		c.Carts = append(c.Carts, commerce.Cart{ID: id, VitrineID: site.ID, GuestHash: q.GuestHash, Version: 1, Lines: []commerce.CartLine{}, UpdatedAt: now})
+		w.commerceVitrine = site
 		return applyCartMutation(w, owner, CartMutation{Action: "add", OfferID: in.OfferID, Quantity: 1, Version: 1}, now)
 	}, &q)
 }
 
 func (s *Service) ReadCart(ctx context.Context, o CartOwner) (CartView, error) {
+	site := VitrineFromContext(ctx)
+	o.VitrineID = site.ID
 	if repo, ok := s.repository.(interface {
 		CartSnapshot(context.Context, CartSelection) (Workspace, bool, error)
 	}); ok {
@@ -277,6 +286,7 @@ func (s *Service) ReadCart(ctx context.Context, o CartOwner) (CartView, error) {
 		}
 		if available {
 			w.goldAt = s.clock.Now()
+			w.commerceVitrine = site
 			if err := cartGuard(w, o); err != nil {
 				return CartView{}, err
 			}
@@ -290,10 +300,12 @@ func (s *Service) ReadCart(ctx context.Context, o CartOwner) (CartView, error) {
 		return CartView{}, err
 	}
 	w.goldAt = s.clock.Now()
+	w.commerceVitrine = site
 	return buildCart(w, cart), nil
 }
 
 func (s *Service) readCart(ctx context.Context, o CartOwner) (Workspace, commerce.Cart, error) {
+	o.VitrineID = VitrineFromContext(ctx).ID
 	w, e := s.repository.Snapshot(ctx)
 	if e != nil {
 		return Workspace{}, commerce.Cart{}, e
@@ -329,7 +341,7 @@ func (s *Service) readCart(ctx context.Context, o CartOwner) (Workspace, commerc
 				if e != nil {
 					return e
 				}
-				c.Carts = append(c.Carts, commerce.Cart{ID: id, UserID: o.Actor.ID, Version: 1, Lines: []commerce.CartLine{}, UpdatedAt: s.clock.Now()})
+				c.Carts = append(c.Carts, commerce.Cart{ID: id, VitrineID: o.VitrineID, UserID: o.Actor.ID, Version: 1, Lines: []commerce.CartLine{}, UpdatedAt: s.clock.Now()})
 			}
 			return nil
 		})
@@ -351,10 +363,13 @@ func (s *Service) readCart(ctx context.Context, o CartOwner) (Workspace, commerc
 	return w, w.Commerce.Carts[i], nil
 }
 func (s *Service) MutateCart(ctx context.Context, o CartOwner, in CartMutation, key string) (json.RawMessage, error) {
+	site := VitrineFromContext(ctx)
+	o.VitrineID = site.ID
 	q := s.cartSelection(o)
 	q.Scope, q.Key = cartScope(o), key
 	q.OfferIDs = []string{in.OfferID, in.NewOfferID}
 	return s.mutateCommerceWorkspace(ctx, q.Scope, key, in, func(w Workspace) error { return cartGuard(w, o) }, func(w *Workspace, _ string, now time.Time) (any, error) {
+		w.commerceVitrine = site
 		return applyCartMutation(w, o, in, now)
 	}, &q)
 }
@@ -483,11 +498,13 @@ func applyCartMutation(w *Workspace, o CartOwner, in CartMutation, now time.Time
 	return buildCart(*w, *cart), nil
 }
 func (s *Service) MergeCart(ctx context.Context, a identity.User, guest, key string) (json.RawMessage, error) {
-	return s.mutateCommerceWorkspace(ctx, "cart-merge:"+a.ID, key, struct{ Guest string }{hashToken(guest)}, func(w Workspace) error { return customerActor(w, a) }, func(w *Workspace, id string, now time.Time) (any, error) {
+	site := VitrineFromContext(ctx)
+	return s.mutateCommerceWorkspace(ctx, vitrineOperation("cart-merge:"+a.ID, site.ID), key, struct{ Guest string }{hashToken(guest)}, func(w Workspace) error { return customerActor(w, a) }, func(w *Workspace, id string, now time.Time) (any, error) {
+		w.commerceVitrine = site
 		c := w.Commerce
 		guestIndex := -1
 		for i, cart := range c.Carts {
-			if cart.GuestHash == hashToken(guest) && cart.GuestHash != "" {
+			if cart.VitrineID == site.ID && cart.GuestHash == hashToken(guest) && cart.GuestHash != "" {
 				guestIndex = i
 			}
 		}
@@ -498,19 +515,22 @@ func (s *Service) MergeCart(ctx context.Context, a identity.User, guest, key str
 			if c.Carts[guestIndex].MergedInto != a.ID {
 				return nil, ErrForbidden
 			}
-			i := cartIndex(c, CartOwner{Actor: a})
+			i := cartIndex(c, CartOwner{Actor: a, VitrineID: site.ID})
 			if i < 0 {
 				return nil, ErrNotFound
 			}
 			return buildCart(*w, c.Carts[i]), nil
 		}
-		i := cartIndex(c, CartOwner{Actor: a})
+		i := cartIndex(c, CartOwner{Actor: a, VitrineID: site.ID})
 		if i < 0 {
-			c.Carts = append(c.Carts, commerce.Cart{ID: id, UserID: a.ID, Version: 1, Lines: []commerce.CartLine{}})
+			c.Carts = append(c.Carts, commerce.Cart{ID: id, VitrineID: site.ID, UserID: a.ID, Version: 1, Lines: []commerce.CartLine{}})
 			i = len(c.Carts) - 1
 		}
 		cart := &c.Carts[i]
 		for _, line := range c.Carts[guestIndex].Lines {
+			if offer, err := findOffer(*w, line.OfferID); err != nil || !vitrineAllowsOffer(*w, site, offer) {
+				continue
+			}
 			found := false
 			for j := range cart.Lines {
 				if cart.Lines[j].OfferID == line.OfferID {

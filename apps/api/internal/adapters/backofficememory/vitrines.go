@@ -1,0 +1,93 @@
+package backofficememory
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"sort"
+
+	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+)
+
+func (r *Repository) PublicVitrineByHost(ctx context.Context, host string) (backoffice.Vitrine, error) {
+	if err := ctx.Err(); err != nil {
+		return backoffice.Vitrine{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, site := range r.vitrines {
+		if site.Published && slices.ContainsFunc(site.Domains, func(d backoffice.VitrineDomain) bool { return d.Verified && d.Host == host }) {
+			return cloneVitrine(site)
+		}
+	}
+	return backoffice.Vitrine{}, backoffice.ErrNotFound
+}
+
+func (r *Repository) Vitrine(ctx context.Context, id string) (backoffice.Vitrine, error) {
+	if err := ctx.Err(); err != nil {
+		return backoffice.Vitrine{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	site, ok := r.vitrines[id]
+	if !ok {
+		return site, backoffice.ErrNotFound
+	}
+	return cloneVitrine(site)
+}
+
+func (r *Repository) Vitrines(ctx context.Context) ([]backoffice.Vitrine, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]backoffice.Vitrine, 0, len(r.vitrines))
+	for _, site := range r.vitrines {
+		copy, err := cloneVitrine(site)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, copy)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+func (r *Repository) SaveVitrine(ctx context.Context, site backoffice.Vitrine, previous int) (backoffice.Vitrine, error) {
+	if err := ctx.Err(); err != nil {
+		return backoffice.Vitrine{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.vitrines[site.ID].Version != previous {
+		return site, backoffice.ErrConflict
+	}
+	for id, item := range r.vitrines {
+		if id == site.ID {
+			continue
+		}
+		for _, domain := range site.Domains {
+			if slices.ContainsFunc(item.Domains, func(other backoffice.VitrineDomain) bool { return other.Host == domain.Host }) {
+				return site, backoffice.ErrConflict
+			}
+		}
+	}
+	site.Version = previous + 1
+	copy, err := cloneVitrine(site)
+	if err != nil {
+		return site, err
+	}
+	r.vitrines[site.ID] = copy
+	return site, nil
+}
+
+func cloneVitrine(site backoffice.Vitrine) (backoffice.Vitrine, error) {
+	data, err := json.Marshal(site)
+	if err != nil {
+		return backoffice.Vitrine{}, err
+	}
+	var copy backoffice.Vitrine
+	err = json.Unmarshal(data, &copy)
+	return copy, err
+}

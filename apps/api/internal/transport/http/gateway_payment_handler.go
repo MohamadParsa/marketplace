@@ -92,9 +92,17 @@ func (h *CommerceHandler) OrderPaymentResult(w http.ResponseWriter, r *http.Requ
 	commerceResult(w, r, result, err)
 }
 
-func redirectToOrderPaymentResult(w http.ResponseWriter, r *http.Request, number, attempt string) {
+func (h *CommerceHandler) redirectToOrderPaymentResult(w http.ResponseWriter, r *http.Request, target backoffice.GatewayReturn, attempt string) {
 	query := url.Values{"payment": {attempt}}
-	http.Redirect(w, r, "/checkout/payment-result/"+number+"?"+query.Encode(), http.StatusSeeOther)
+	path := "/checkout/payment-result/" + target.OrderNumber + "?" + query.Encode()
+	http.Redirect(w, r, h.gatewayReturnTarget(r, target.VitrineID, path), http.StatusSeeOther)
+}
+
+func (h *CommerceHandler) gatewayReturnTarget(r *http.Request, id, path string) string {
+	if host := h.service.GatewayReturnHost(r.Context(), id); host != "" {
+		return "https://" + host + path
+	}
+	return path
 }
 
 func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request) {
@@ -135,10 +143,10 @@ func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request
 	}
 	if target.WalletAttemptID != "" {
 		query := url.Values{"payment": {result}, "attempt": {target.WalletAttemptID}}
-		http.Redirect(w, r, "/wallet?"+query.Encode(), http.StatusSeeOther)
+		http.Redirect(w, r, h.gatewayReturnTarget(r, target.VitrineID, "/wallet?"+query.Encode()), http.StatusSeeOther)
 		return
 	}
-	redirectToOrderPaymentResult(w, r, target.OrderNumber, query.Get("attempt"))
+	h.redirectToOrderPaymentResult(w, r, target, query.Get("attempt"))
 }
 
 func (h *CommerceHandler) GatewayDiagnostics(w http.ResponseWriter, r *http.Request) {

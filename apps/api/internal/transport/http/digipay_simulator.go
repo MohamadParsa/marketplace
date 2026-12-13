@@ -61,5 +61,5 @@ func (h *CommerceHandler) DigipaySimulator(w http.ResponseWriter, r *http.Reques
 		commerceResult(w, r, nil, err)
 		return
 	}
-	redirectToOrderPaymentResult(w, r, target.OrderNumber, in.Attempt)
+	h.redirectToOrderPaymentResult(w, r, target, in.Attempt)
 }
