@@ -212,6 +212,9 @@ func ParseListingQuery(v url.Values) (ListingQuery, error) {
 	return q, nil
 }
 func catalogNav(w Workspace, c catalog.Category) CatalogNav {
+	if w.vitrineCategories != nil && !w.vitrineCategories[c.ParentID] {
+		c.ParentID = ""
+	}
 	u := CategoryURL(c)
 	token, e := url.PathUnescape(strings.TrimPrefix(u, "/category/"))
 	if e != nil {
@@ -223,10 +226,17 @@ func catalogNav(w Workspace, c catalog.Category) CatalogNav {
 	}
 	return n
 }
+func vitrineCategoryVisible(w Workspace, id string) bool {
+	return w.vitrineCategories == nil || w.vitrineCategories[id]
+}
+
 func publicNavigation(w Workspace) []CatalogNav {
 	// Sort each sibling list independently and emit the existing flat parent-linked DTO.
 	children := map[string][]catalog.Category{}
 	for _, c := range w.Categories {
+		if !vitrineCategoryVisible(w, c.ID) {
+			continue
+		}
 		if publicCategory(w, c.ID) != nil {
 			children[c.ParentID] = append(children[c.ParentID], c)
 		}
@@ -459,6 +469,9 @@ func BuildListing(w Workspace, q ListingQuery) (ListingResult, error) {
 	return BuildListingWithSales(w, q, BuildCatalogSales(w).Counts(time.Now()))
 }
 func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) (ListingResult, error) {
+	if q.CategoryID != "" && !vitrineCategoryVisible(w, q.CategoryID) {
+		return ListingResult{}, ErrNotFound
+	}
 	w = indexedCatalog(w)
 	if q.Page < 1 || q.Page > 10000 || q.PageSize < 1 || q.PageSize > 40 {
 		return ListingResult{}, ErrListingQuery
@@ -491,7 +504,7 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		}
 		seen := map[string]bool{}
 		current := c
-		for current != nil && !seen[current.ID] {
+		for current != nil && vitrineCategoryVisible(w, current.ID) && !seen[current.ID] {
 			seen[current.ID] = true
 			result.Breadcrumbs = append([]CatalogNav{catalogNav(w, *current)}, result.Breadcrumbs...)
 			current = publicCategory(w, current.ParentID)
@@ -744,6 +757,9 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 // catalog projection. The response cache verifies the database stamp again
 // after building a result and retries when a concurrent update changed it.
 func (s *Service) listingSnapshot(ctx context.Context, stamp *CatalogStamp) (Workspace, error) {
+	if VitrineFromContext(ctx).ID != "" {
+		return s.publicSnapshot(ctx, "")
+	}
 	if stamp == nil {
 		return s.publicSnapshot(ctx, "")
 	}
@@ -780,7 +796,7 @@ func (s *Service) PublicListing(ctx context.Context, q ListingQuery) (ListingRes
 			if err != nil {
 				return listingDirectory{}, err
 			}
-			if q.CategoryID != "" && publicCategory(w, q.CategoryID) == nil {
+			if q.CategoryID != "" && (publicCategory(w, q.CategoryID) == nil || !vitrineCategoryVisible(w, q.CategoryID)) {
 				return listingDirectory{}, ErrNotFound
 			}
 			return buildListingDirectory(w, q.CategoryID), nil

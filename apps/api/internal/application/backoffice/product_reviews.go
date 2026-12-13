@@ -116,6 +116,9 @@ func reviewAccess(w Workspace, productID string) (catalog.InteractionAccess, err
 }
 
 func (s *Service) SubmitProductReview(ctx context.Context, productID string, input ProductReviewInput) error {
+	if err := s.requireVitrineProduct(ctx, productID); err != nil {
+		return err
+	}
 	input.Name = strings.TrimSpace(input.Name)
 	input.Text = strings.TrimSpace(input.Text)
 	if len(productID) > 128 || !validReviewKey(input.IdempotencyKey) || !validReviewText(input.Text, 2000) ||
@@ -166,6 +169,9 @@ type publicReviewRepository interface {
 func (s *Service) PublicProductReviews(ctx context.Context, productID, cursor string) (ProductReviewPage[PublicProductReview], error) {
 	if len(productID) > 128 || !validReviewCursor(cursor) {
 		return ProductReviewPage[PublicProductReview]{}, ErrInvalid
+	}
+	if err := s.requireVitrineProduct(ctx, productID); err != nil {
+		return ProductReviewPage[PublicProductReview]{}, err
 	}
 	if repo, ok := s.repository.(publicReviewRepository); ok {
 		w, rows, totals, err := repo.ReadPublicReviewPage(ctx, productID, cursor, publicReviewPageSize+1)

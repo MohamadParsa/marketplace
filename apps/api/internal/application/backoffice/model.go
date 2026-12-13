@@ -115,6 +115,8 @@ type Workspace struct {
 	RecentlyViewed           []customer.RecentlyViewedEntry `json:"recently_viewed,omitempty"`
 	Wishlist                 []customer.WishlistEntry       `json:"wishlist,omitempty"`
 	publicIndex              *publicCatalogIndex
+	vitrineCategories        map[string]bool
+	commerceVitrine          Vitrine
 
 	Commerce         *commerce.State               `json:"commerce,omitempty"`
 	HomeSettings     HomeSettings                  `json:"home_settings"`

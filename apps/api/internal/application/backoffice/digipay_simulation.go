@@ -135,6 +135,7 @@ func (s *Service) RecordDigipaySimulation(ctx context.Context, in DigipaySimulat
 			return ErrInvalid
 		}
 		result.OrderNumber = strconv.FormatInt(p.Number, 10)
+		result.VitrineID = p.VitrineID
 		if g.VerifiedAt != nil || g.SimulationResult != "" {
 			verify = g.VerifiedAt == nil && g.SimulationResult == "success" && in.Result == "success"
 			return nil

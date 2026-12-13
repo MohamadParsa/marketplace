@@ -106,6 +106,9 @@ func (s *Service) PublicProductQA(ctx context.Context, token string, after int64
 	if err != nil {
 		return result, err
 	}
+	if err := s.requireVitrineProduct(ctx, id); err != nil {
+		return result, err
+	}
 	state, questions, err := store.ListProductQA(ctx, id, after, productQAPageSize+1, true)
 	if err != nil {
 		return result, err
@@ -194,6 +197,9 @@ func (s *Service) AskProductQuestion(ctx context.Context, actor identity.User, t
 	}
 	id, err := s.resolveCatalogToken(ctx, "product", token)
 	if err != nil {
+		return err
+	}
+	if err := s.requireVitrineProduct(ctx, id); err != nil {
 		return err
 	}
 	return s.changeProductQA(ctx, actor, id, "", key, ProductQAMutation{Action: "ask", Text: text})

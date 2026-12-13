@@ -30,8 +30,8 @@ func (h *HomeHandler) Page(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Storefront build unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	if data := h.seo.home(); data != nil {
-		meta := "\n<link rel=\"canonical\" href=\"" + html.EscapeString(h.seo.absolute("/")) + "\">" + structuredDataTag(data)
+	if data := h.seo.scoped(r.Context()).home(); data != nil {
+		meta := "\n<link rel=\"canonical\" href=\"" + html.EscapeString(h.seo.scoped(r.Context()).absolute("/")) + "\">" + structuredDataTag(data)
 		b = []byte(strings.Replace(string(b), "</head>", meta+"\n</head>", 1))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -50,7 +50,7 @@ func (h *HomeHandler) Read(w http.ResponseWriter, r *http.Request) {
 		backoffice.HomePage
 		Structured   *structuredData `json:"structured_data,omitempty"`
 		CanonicalURL string          `json:"canonical_url,omitempty"`
-	}{data, h.seo.home(), h.seo.absolute("/")})
+	}{data, h.seo.scoped(r.Context()).home(), h.seo.scoped(r.Context()).absolute("/")})
 	if err != nil {
 		writeError(w, 500, "internal_error")
 		return

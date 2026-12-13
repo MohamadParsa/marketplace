@@ -153,7 +153,7 @@ func (h *ListingHandler) Read(w http.ResponseWriter, r *http.Request) {
 	writeCatalogJSON(w, r, struct {
 		backoffice.ListingResult
 		Structured *structuredData `json:"structured_data,omitempty"`
-	}{data, h.seo.listing(q, data)})
+	}{data, h.seo.scoped(r.Context()).listing(q, data)})
 }
 func (h *ListingHandler) Suggest(w http.ResponseWriter, r *http.Request) {
 	if len(r.URL.RawQuery) > 1024 {
@@ -244,7 +244,7 @@ func (h *ListingHandler) Page(w http.ResponseWriter, r *http.Request) {
 	meta := "<title>" + html.EscapeString(data.SEO.MetaTitle) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(data.SEO.MetaDescription) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(data.SEO.MetaKeywords) + "\">"
 	if status == http.StatusOK && data.CanonicalURL != "" {
 		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(canonicalListingPath(data)) + "\">"
-		meta += structuredDataTag(h.seo.listing(q, data))
+		meta += structuredDataTag(h.seo.scoped(r.Context()).listing(q, data))
 	}
 	if !strings.Contains(string(b), `name="robots"`) && (status != http.StatusOK || filteredListing(q)) {
 		meta += "\n<meta name=\"robots\" content=\"noindex,follow\">"

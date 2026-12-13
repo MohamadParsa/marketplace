@@ -124,5 +124,9 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 		}
 		next.ServeHTTP(w, r)
 	})
-	return &loggedHandler{Handler: httptransport.OperationMiddleware(logs.Recorder, root), logs: logs}, workspace
+	var surface http.Handler = root
+	if router.StorefrontSurface {
+		surface = httptransport.VitrineMiddleware(workspace, cfg.StorefrontVitrineMainHosts, root)
+	}
+	return &loggedHandler{Handler: httptransport.OperationMiddleware(logs.Recorder, surface), logs: logs}, workspace
 }

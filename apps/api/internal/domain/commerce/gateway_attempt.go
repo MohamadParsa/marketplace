@@ -3,6 +3,7 @@ package commerce
 import "time"
 
 type GatewayAttempt struct {
+	ReturnVitrineID  string              `json:"return_vitrine_id,omitempty"`
 	WalletOwner      string              `json:"wallet_owner,omitempty"`
 	Provider         string              `json:"provider"`
 	Plan             string              `json:"plan,omitempty"`

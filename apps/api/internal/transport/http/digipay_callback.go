@@ -57,5 +57,5 @@ func (h *CommerceHandler) DigipayCallback(w http.ResponseWriter, r *http.Request
 		http.Redirect(w, r, "/cart?payment=verification-error", http.StatusSeeOther)
 		return
 	}
-	redirectToOrderPaymentResult(w, r, ret.OrderNumber, query.Get("attempt"))
+	h.redirectToOrderPaymentResult(w, r, ret, query.Get("attempt"))
 }

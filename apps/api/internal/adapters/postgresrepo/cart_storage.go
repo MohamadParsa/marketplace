@@ -214,6 +214,9 @@ func (r *Repository) UpdateCartSelection(ctx context.Context, selection backoffi
 	var available bool
 	err := backoffice.ObserveWorkspaceUpdate(ctx, func(fn func(*backoffice.Workspace) error) error {
 		return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+			if err := lockPublishedVitrine(ctx, tx); err != nil {
+				return err
+			}
 			if active, err := cartStorageActive(ctx, tx); err != nil || !active {
 				return err
 			}
@@ -261,12 +264,12 @@ func loadCartSelection(ctx context.Context, tx pgx.Tx, query backoffice.CartSele
 	if !query.CreateGuest {
 		selection += " AND merged_into IS NULL"
 	}
-	selection += " ORDER BY id"
+	selection += " AND COALESCE(payload->>'vitrine_id','')=$2 ORDER BY id"
 	if write {
 		selection += " FOR UPDATE"
 	}
 	w.Commerce = &commerce.State{}
-	rows, err := tx.Query(ctx, selection, owner)
+	rows, err := tx.Query(ctx, selection, owner, query.VitrineID)
 	if err != nil {
 		return w, false, err
 	}

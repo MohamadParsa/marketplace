@@ -84,6 +84,9 @@ func (r *Repository) Update(ctx context.Context, apply func(*backoffice.Workspac
 
 func (r *Repository) update(ctx context.Context, apply func(*backoffice.Workspace) error) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if err := lockPublishedVitrine(ctx, tx); err != nil {
+			return err
+		}
 		if backoffice.NeedsCartStateLock(ctx) {
 			if err := lockCartRecords(ctx, tx); err != nil {
 				return err
