@@ -230,24 +230,36 @@ type Quote struct {
 	ReservedUntil      time.Time          `json:"reserved_until"`
 	PurchaseID         string             `json:"purchase_id,omitempty"`
 }
+type ReplacementOrder struct {
+	PurchaseID    string  `json:"purchase_id"`
+	RequestID     string  `json:"request_id"`
+	OrderID       string  `json:"order_id"`
+	ItemID        string  `json:"item_id"`
+	UnitIndices   []int   `json:"unit_indices"`
+	StoreID       string  `json:"store_id"`
+	ShippingPayer string  `json:"shipping_payer"`
+	SupplyCost    *Amount `json:"supply_cost,omitempty"`
+}
+
 type Purchase struct {
-	OrderState            string       `json:"order_state,omitempty"`
-	FulfillmentState      string       `json:"fulfillment_state,omitempty"`
-	Number                int64        `json:"number"`
-	Events                []OrderEvent `json:"events"`
-	CancellationRequested bool         `json:"cancellation_requested"`
-	CancellationReason    string       `json:"cancellation_reason,omitempty"`
-	ID                    string       `json:"id"`
-	UserID                string       `json:"user_id"`
-	QuoteID               string       `json:"quote_id"`
-	PreviousQuotes        []string     `json:"previous_quotes"`
-	OrderIDs              []string     `json:"order_ids"`
-	Status                string       `json:"status"`
-	Version               int          `json:"version"`
-	CreatedAt             time.Time    `json:"created_at"`
-	ConfirmedAt           *time.Time   `json:"confirmed_at,omitempty"`
-	CancelledAt           *time.Time   `json:"cancelled_at,omitempty"`
-	Reason                string       `json:"reason,omitempty"`
+	Replacement           *ReplacementOrder `json:"replacement,omitempty"`
+	OrderState            string            `json:"order_state,omitempty"`
+	FulfillmentState      string            `json:"fulfillment_state,omitempty"`
+	Number                int64             `json:"number"`
+	Events                []OrderEvent      `json:"events"`
+	CancellationRequested bool              `json:"cancellation_requested"`
+	CancellationReason    string            `json:"cancellation_reason,omitempty"`
+	ID                    string            `json:"id"`
+	UserID                string            `json:"user_id"`
+	QuoteID               string            `json:"quote_id"`
+	PreviousQuotes        []string          `json:"previous_quotes"`
+	OrderIDs              []string          `json:"order_ids"`
+	Status                string            `json:"status"`
+	Version               int               `json:"version"`
+	CreatedAt             time.Time         `json:"created_at"`
+	ConfirmedAt           *time.Time        `json:"confirmed_at,omitempty"`
+	CancelledAt           *time.Time        `json:"cancelled_at,omitempty"`
+	Reason                string            `json:"reason,omitempty"`
 }
 type Deposit struct {
 	VerifiedReference string        `json:"verified_reference,omitempty"`

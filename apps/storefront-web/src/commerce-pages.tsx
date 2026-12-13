@@ -16,7 +16,7 @@ import {TemporaryPassword} from "../../../packages/identity-client/temporary-pas
 import { PasswordRecovery, PasswordSettings, type RecoveryChallenge } from "../../../packages/identity-client/password-forms";
 import { AddressEditor } from "./address-editor";
 import { CheckoutChoiceBadge, CheckoutChoiceCard } from "./checkout-choice-card";
-import { GatewayOrderFeedback } from "./checkout-payment-feedback";
+import { GatewayOrderFeedback, OrderPaymentReceipt, type OrderReceipt } from "./checkout-payment-feedback";
 import { CatalogImage } from "./catalog-image";
 import {
   CheckoutAdjustmentBox,
@@ -435,7 +435,7 @@ function PaymentMethodName({method}: {method:Method}) {
   </span>;
 }
 
-type GatewayStartResponse = {payment_status: string; redirect_url?: string; error_message?: string};
+type GatewayStartResponse = {attempt_id?: string; payment_status: string; redirect_url?: string; error_message?: string};
 
 function openPaymentGateway(url: string) {
   const link = document.createElement("a");
@@ -1141,7 +1141,11 @@ function CheckoutForm() {
           const payment = await startGatewayPayment(token,result.id,result.gateway_attempt_id ?? "",key);
           if (payment.redirect_url) return;
           void refreshCart().catch(() => {});
-          navigate("/account/orders/" + result.number + (payment.payment_status === "paid" ? "" : payment.payment_status === "pending" && !payment.error_message ? "?payment=pending" : "?payment=verification-error"));
+          if (payment.attempt_id) {
+            navigate("/checkout/payment-result/" + result.number + "?payment=" + encodeURIComponent(payment.attempt_id));
+          } else {
+            navigate("/account/orders/" + result.number);
+          }
         } catch (failure) {
           void refreshCart().catch(() => {});
           const outcome = failure instanceof CommerceError && failure.code === "gateway_callback_not_configured" ? "callback-origin" : "start-error";
@@ -1512,6 +1516,38 @@ export function PurchaseStatus({ purchase: p, showCreditSources = true }: { purc
     </>
   );
 }
+export function OrderPaymentResultPage({ number, attempt }: { number: string; attempt: string }) {
+  const { token } = useCommerce();
+  return <CommerceShell title="نتیجهٔ پرداخت" checkoutStyle>
+    <RequireLogin showCartNote={false}>
+      <OrderPaymentReceiptLoader key={token} number={number} attempt={attempt} token={token} />
+    </RequireLogin>
+  </CommerceShell>;
+}
+
+function OrderPaymentReceiptLoader({ number, attempt, token }: { number: string; attempt: string; token: string }) {
+  const [result, setResult] = useState<OrderReceipt>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!token || !attempt) return;
+    let active = true;
+    const path = "/storefront/account/orders/" + number + "/payment-result/" + encodeURIComponent(attempt);
+    void call<OrderReceipt>(path, token).then(
+      receipt => { if (active) setResult(receipt); },
+      () => { if (active) setError("نتیجهٔ این تلاش پرداخت در دسترس نیست."); },
+    );
+    return () => { active = false; };
+  }, [number, attempt, token]);
+
+  return <div className="buy-order-payment-receipt">
+    {error || !attempt ? <section className="buy-panel">
+      <p role="alert">{error || "شناسهٔ تلاش پرداخت در دسترس نیست."}</p>
+      <a className="buy-link" href="/account/orders">مشاهدهٔ سفارش‌های من</a>
+    </section> : result ? <OrderPaymentReceipt receipt={result} />
+      : <LoadingPlaceholder label="دریافت نتیجهٔ پرداخت" />}
+  </div>;
+}
+
 export function OrderPage({ id }: { id?: string }) {
   const { token } = useCommerce();
   return (
@@ -1592,6 +1628,7 @@ function OrderContent({ id }: { id?: string }) {
                 <p className="buy-order-number">
                   شماره سفارش: <b>{p.number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)])}</b>
                 </p>
+                {p.replacement_for && <p>جایگزین سفارش <a href={"/account/orders/"+encodeURIComponent(p.replacement_for)}>{persianDigits(p.replacement_for)}</a> · بدون دریافت وجه</p>}
                 {id && <GatewayOrderFeedback order={p} outcome={returnOutcome} now={clock} busy={action.busy}
                   onRefresh={() => payForOrder(p, true)} />}
                 <PurchaseStatus purchase={p} showCreditSources={false} />

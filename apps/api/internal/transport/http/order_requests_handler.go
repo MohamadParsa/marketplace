@@ -109,3 +109,45 @@ func (h *CommerceHandler) OrderRequestRefund(w http.ResponseWriter, r *http.Requ
 	result, err := h.service.RefundOrderRequest(r.Context(), a, in, r.Header.Get("Idempotency-Key"))
 	commerceResult(w, r, result, err)
 }
+
+func (h *CommerceHandler) ReturnOrderItem(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	surface := identity.SurfaceBackoffice
+	if strings.HasPrefix(r.URL.Path, "/seller/") {
+		surface = identity.SurfaceSeller
+	}
+	a, ok := h.actor(w, r, surface)
+	if !ok {
+		return
+	}
+	var in backoffice.ReturnItemInput
+	if !commerceBody(w, r, &in) {
+		return
+	}
+	if in.RequestID != "" && in.RequestID != r.PathValue("request") {
+		commerceResult(w, r, nil, backoffice.ErrInvalid)
+		return
+	}
+	in.RequestID = r.PathValue("request")
+	result, err := h.service.ProcessReturnItem(r.Context(), a, in, r.Header.Get("Idempotency-Key"))
+	commerceResult(w, r, result, err)
+}
+
+func (h *CommerceHandler) ReturnFinance(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	a, ok := h.actor(w, r, identity.SurfaceBackoffice)
+	if !ok {
+		return
+	}
+	query := r.URL.Query()
+	offset, err := strconv.Atoi(query.Get("offset"))
+	if query.Get("offset") == "" {
+		offset, err = 0, nil
+	}
+	if err != nil {
+		commerceResult(w, r, nil, backoffice.ErrInvalid)
+		return
+	}
+	result, err := h.service.ReadReturnFinance(r.Context(), a, query.Get("order"), offset, 50)
+	commerceResult(w, r, result, err)
+}

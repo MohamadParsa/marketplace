@@ -3,7 +3,6 @@ package httptransport
 import (
 	"html/template"
 	"net/http"
-	"net/url"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 )
@@ -62,9 +61,5 @@ func (h *CommerceHandler) DigipaySimulator(w http.ResponseWriter, r *http.Reques
 		commerceResult(w, r, nil, err)
 		return
 	}
-	outcome := "returned"
-	if err != nil {
-		outcome = "verification-error"
-	}
-	http.Redirect(w, r, "/account/orders/"+target.OrderNumber+"?"+url.Values{"payment": {outcome}}.Encode(), http.StatusSeeOther)
+	redirectToOrderPaymentResult(w, r, target.OrderNumber, in.Attempt)
 }

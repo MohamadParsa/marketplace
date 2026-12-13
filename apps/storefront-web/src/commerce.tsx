@@ -16,6 +16,10 @@ import type {
 import { CartResponseGate } from "../../../packages/commerce-client/cart-consistency";
 export const apiBase = import.meta.env.VITE_API_BASE_URL ?? "";
 const errors: Record<string, string> = {
+  product_email_unavailable: "ارسال ایمیل اعلان در حال حاضر فعال نیست.",
+  product_email_required: "ابتدا ایمیل را در حساب کاربری ثبت کنید.",
+  product_email_rate_limited: "فعلاً امکان ثبت اعلان یا ارسال دوبارهٔ ایمیل تأیید نیست. بعداً امتحان کنید.",
+  product_email_expired: "پیوند تأیید ایمیل منقضی یا قبلاً استفاده شده است.",
   shipping_unavailable: "روش یا موعد حمل دیگر در دسترس نیست؛ گزینه‌های تازه را بررسی کنید.",
   slot_full: "ظرفیت موعد انتخاب‌شده تکمیل شده؛ روز و ساعت را دوباره انتخاب کنید.",
   slot_expired: "مهلت رزرو حمل پایان یافته؛ موعد تحویل را دوباره انتخاب کنید.",
@@ -156,7 +160,8 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   );
   const [restoringPaymentSession, setRestoringPaymentSession] = useState(() =>
     !token && new URLSearchParams(window.location.search).has("payment") &&
-    (window.location.pathname === "/cart" || window.location.pathname === "/wallet" || window.location.pathname.startsWith("/account/orders/")),
+    (window.location.pathname === "/cart" || window.location.pathname === "/wallet" ||
+      window.location.pathname.startsWith("/account/orders/") || window.location.pathname.startsWith("/checkout/payment-result/")),
   );
   const paymentSessionRequest = useRef<Promise<string | undefined> | null>(null);
   const tokenRef = useRef(token);

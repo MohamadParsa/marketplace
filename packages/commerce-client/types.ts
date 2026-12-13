@@ -253,6 +253,7 @@ export interface Deposit {
   created_at: string;
 }
 export interface Purchase {
+  replacement_for?: string;
   wallet_consumed_toman?: string;
   payment_stage?: string;
   payment_attempts?: PaymentAttempt[];
@@ -398,6 +399,15 @@ export const statuses: Record<string, string> = {
   "request.reject": "رد درخواست",
   "request.receive": "دریافت فیزیکی کالای برگشتی",
   "request.inspect": "ثبت بازرسی کالای برگشتی",
+  "return.assign": "تعیین مسئول مرجوعی",
+  "return.receive": "ثبت دریافت فیزیکی قلم",
+  "return.inspect": "بازرسی قلم مرجوعی",
+  "return.forward": "ارسال کالای مرجوعی به فروشنده",
+  "return.forward-receive": "دریافت مرجوعی توسط فروشنده",
+  "return.replace": "ایجاد سفارش جایگزین",
+  "return.replacement-created": "ثبت سفارش جایگزین",
+  "return.seller-refund": "ثبت بازپرداخت مستقیم فروشنده",
+  "return.seller-replace": "ثبت ارسال جایگزین توسط فروشنده",
   "refund.wallet": "بازگشت وجه به کیف پول",
   "refund.bank": "رزرو وجه برای انتقال دستی",
   "refund.bank-completed": "ثبت نتیجه انتقال بانکی",
@@ -425,6 +435,7 @@ export const statuses: Record<string, string> = {
   "gateway-error": "خطا در پرداخت یا تأیید آن",
   "paid-external-review": "پرداخت تأییدشده، نیازمند بررسی سفارش",
   "returned-to-wallet": "برگشت به کیف پول",
+  "not-required": "بدون دریافت وجه",
   pending: "در انتظار بررسی",
   approved: "تأیید و شارژ شد",
   rejected: "رد شده",
@@ -493,19 +504,34 @@ export interface OrderOperationInput {
   all_items: boolean;
 }
 
+export interface ReturnRequestItem {
+  destination?: "cherriva" | "seller";
+  return_tracking?: string;
+  return_shipping_payer?: string;
+  replacement_shipping_payer?: string;
+  allowed_actions: string[];
+  units: Array<{
+    number: number; received: boolean; condition?: string; refund_status?: string;
+    replacement_number?: string; replacement_status?: string; dispatch_reference?: string;
+    forward_tracking?: string; forward_received?: boolean;
+  }>;
+  offers?: Array<{ id: string; store: string; stock: number }>;
+  refund_previews?: Array<{ quantity: number; amount_toman: string; can_bank: boolean }>;
+}
 export interface RequestItem {
+  reason?: string; return?: ReturnRequestItem;
   order_id: string; item_id: string; name: string; store_name: string;
   quantity: number; available_cancel: number; available_return: number; withdrawal_restricted?: boolean;
 }
 export interface OrderRequest {
-	refund?: OrderRefundSummary; refundable_toman?: string; can_refund: boolean; can_bank: boolean;
+	refund?: OrderRefundSummary; refunds?: OrderRefundSummary[]; refundable_toman?: string; can_refund: boolean; can_bank: boolean;
   id: string; number: string; kind: string; status: string; version: number;
   reason?: string; review_reason?: string; created_at: string; reviewed_at?: string;
   goods_received: boolean; inspected: boolean; healthy: boolean; stock_applied: boolean;
   items: RequestItem[]; allowed_actions: string[];
 }
 export interface OrderRefundSummary {
- method: string; amount_toman: string; shipping_toman: string; status: string; at: string;
+ id?: string; external_reference?: string; method: string; amount_toman: string; shipping_toman: string; status: string; at: string;
  settlement_status?: string;
  withdrawal?: {id:string;version:number;status:string;amount_toman:string;instructions:string;reference?:string;date?:string;reason?:string};
 }

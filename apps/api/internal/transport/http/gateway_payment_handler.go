@@ -82,7 +82,23 @@ func (h *CommerceHandler) gatewayStartResponse(w http.ResponseWriter, r *http.Re
 	commerceResult(w, r, data, err)
 }
 
+func (h *CommerceHandler) OrderPaymentResult(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	actor, ok := h.actor(w, r, identity.SurfaceCustomer)
+	if !ok {
+		return
+	}
+	result, err := h.service.ReadOrderPaymentResult(r.Context(), actor, r.PathValue("number"), r.PathValue("attempt"))
+	commerceResult(w, r, result, err)
+}
+
+func redirectToOrderPaymentResult(w http.ResponseWriter, r *http.Request, number, attempt string) {
+	query := url.Values{"payment": {attempt}}
+	http.Redirect(w, r, "/checkout/payment-result/"+number+"?"+query.Encode(), http.StatusSeeOther)
+}
+
 func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	query := r.URL.Query()
 	provider := r.PathValue("provider")
@@ -122,7 +138,7 @@ func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request
 		http.Redirect(w, r, "/wallet?"+query.Encode(), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/account/orders/"+target.OrderNumber+"?payment="+result, http.StatusSeeOther)
+	redirectToOrderPaymentResult(w, r, target.OrderNumber, query.Get("attempt"))
 }
 
 func (h *CommerceHandler) GatewayDiagnostics(w http.ResponseWriter, r *http.Request) {

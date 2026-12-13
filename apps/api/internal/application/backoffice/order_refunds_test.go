@@ -205,6 +205,13 @@ func TestReturnRefundAfterDeliveryExcludesShippingAndDoesNotRestock(t *testing.T
 	}
 	r := reviewCase(t, h, createCase(t, h, p, "return", 0, 1), "approve", nil)
 	input := caseRefundInput(t, h, p, r, "wallet")
+	if _, err := h.s.RefundOrderRequest(ctx, h.finance, input, h.key()); err != backoffice.ErrConflict {
+		t.Fatal("approved return was refundable before receipt", err)
+	}
+	r = reviewCase(t, h, r, "receive", nil)
+	defective := false
+	r = reviewCase(t, h, r, "inspect", &defective)
+	input = caseRefundInput(t, h, p, r, "wallet")
 	if input.AcceptedAmountToman != "100000" {
 		t.Fatal("shipping refunded after dispatch", input)
 	}

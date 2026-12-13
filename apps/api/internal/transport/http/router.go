@@ -83,6 +83,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			mux.HandleFunc(route, publicCatalogHandler("p", h.Wishlist))
 		}
 		mux.HandleFunc("GET /storefront/commerce/config", h.Config)
+		mux.HandleFunc("GET /storefront/account/product-alerts/{id}", h.ProductAlert)
+		mux.HandleFunc("PUT /storefront/account/product-alerts/{id}", h.ProductAlert)
+		mux.HandleFunc("POST /storefront/product-alerts/confirm", h.ConfirmProductAlertEmail)
 		mux.HandleFunc("GET /storefront/business", h.Business)
 		mux.HandleFunc("POST /storefront/cart/guest", h.CreateGuest)
 		mux.HandleFunc("GET /storefront/cart", h.Cart)
@@ -100,6 +103,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		}
 		mux.HandleFunc("GET /storefront/checkout/pending-payments", h.PendingGatewayPayments)
 		mux.HandleFunc("POST /storefront/checkout/purchases/{id}/gateway-payment", h.StartGatewayPayment)
+		mux.HandleFunc("GET /storefront/account/orders/{number}/payment-result/{attempt}", h.OrderPaymentResult)
 		if !cfg.StorefrontSurface {
 			mux.HandleFunc("GET /backoffice/commerce/orders/{id}/gateway-attempts/{attempt}", h.GatewayDiagnostics)
 			mux.HandleFunc("GET /backoffice/commerce/orders/{id}/payment-flow", h.OrderPaymentFlow)
@@ -141,6 +145,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		}
 		mux.HandleFunc("POST /backoffice/order-requests/{request}/review", h.OrderRequestReview)
 		mux.HandleFunc("POST /backoffice/order-requests/{request}/refund", h.OrderRequestRefund)
+		mux.HandleFunc("GET /backoffice/commerce/return-finance", h.ReturnFinance)
+		mux.HandleFunc("POST /backoffice/order-requests/{request}/return-items", h.ReturnOrderItem)
+		mux.HandleFunc("POST /seller/order-requests/{request}/return-items", h.ReturnOrderItem)
 		mux.HandleFunc("GET /backoffice/order-workspace", h.OrderWorkspace)
 		mux.HandleFunc("GET /backoffice/order-workspace/{id}", h.OrderWorkspace)
 		mux.HandleFunc("GET /backoffice/procurement/missing", h.Procurement)
@@ -167,6 +174,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	if cfg.ProductDetail != nil {
 		mux.HandleFunc("GET /storefront/products/{id}/sales", publicCatalogHandler("p", cfg.ProductDetail.SalesPrices))
 		mux.HandleFunc("GET /storefront/products/{id}", publicCatalogHandler("p", cfg.ProductDetail.Read))
+		mux.HandleFunc("GET /storefront/catalog/compare", cfg.ProductDetail.Compare)
 		mux.HandleFunc("POST /storefront/products/{id}/selection", publicCatalogHandler("p", cfg.ProductDetail.Selection))
 		if cfg.StorefrontSurface {
 			mux.HandleFunc("GET /product/{id}", publicCatalogHandler("p", cfg.ProductDetail.Page))

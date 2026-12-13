@@ -12,6 +12,9 @@ import (
 )
 
 type OrderRefundInput struct {
+	OrderID             string `json:"order_id,omitempty"`
+	ItemID              string `json:"item_id,omitempty"`
+	Quantity            int    `json:"quantity,omitempty"`
 	ID                  string `json:"request_id"`
 	Version             int    `json:"version"`
 	Method              string `json:"method"`
@@ -20,13 +23,15 @@ type OrderRefundInput struct {
 	Reason              string `json:"reason"`
 }
 type OrderRefundSummary struct {
-	Method           string      `json:"method"`
-	AmountToman      string      `json:"amount_toman"`
-	ShippingToman    string      `json:"shipping_toman"`
-	Status           string      `json:"status"`
-	At               time.Time   `json:"at"`
-	Withdrawal       *RefundView `json:"withdrawal,omitempty"`
-	SettlementStatus string      `json:"settlement_status,omitempty"`
+	ID                string      `json:"id"`
+	ExternalReference string      `json:"external_reference,omitempty"`
+	Method            string      `json:"method"`
+	AmountToman       string      `json:"amount_toman"`
+	ShippingToman     string      `json:"shipping_toman"`
+	Status            string      `json:"status"`
+	At                time.Time   `json:"at"`
+	Withdrawal        *RefundView `json:"withdrawal,omitempty"`
+	SettlementStatus  string      `json:"settlement_status,omitempty"`
 }
 
 func findCaseRefund(c *commerce.State, id string) *commerce.OrderRefund {
@@ -38,7 +43,12 @@ func findCaseRefund(c *commerce.State, id string) *commerce.OrderRefund {
 	return nil
 }
 func caseRefundSummary(c *commerce.State, f commerce.OrderRefund, financial bool) OrderRefundSummary {
-	v := OrderRefundSummary{Method: f.Method, AmountToman: commerce.Toman(f.Amount), ShippingToman: commerce.Toman(f.Shipping), Status: "wallet-returned", At: f.At}
+	v := OrderRefundSummary{ID: f.ID, Method: f.Method, AmountToman: commerce.Toman(f.Amount), ShippingToman: commerce.Toman(f.Shipping), Status: "wallet-returned", At: f.At}
+	if f.Method == "seller-bank" {
+		v.Status = "bank-completed"
+		v.ExternalReference = f.ExternalReference
+		v.At = f.ExternalPaidAt
+	}
 	if financial {
 		v.SettlementStatus = f.SettlementStatus
 	}
@@ -74,9 +84,16 @@ func refundDiscount(q *commerce.Quote, key string) (total, platform, seller comm
 }
 
 func caseRefundPlan(w *Workspace, p *commerce.Purchase, r *commerce.OrderRequest) (commerce.OrderRefund, error) {
+	if detailedReturn(*r) || r.Kind == "return" && (!r.GoodsReceived || !r.Inspected) || findCaseRefund(w.Commerce, r.ID) != nil {
+		return commerce.OrderRefund{}, ErrConflict
+	}
+	return refundPlanForItems(w, p, r, r.Items)
+}
+
+func refundPlanForItems(w *Workspace, p *commerce.Purchase, r *commerce.OrderRequest, items []commerce.OrderRequestItem) (commerce.OrderRefund, error) {
 	c := w.Commerce
 	f := commerce.OrderRefund{PurchaseID: p.ID, RequestID: r.ID, UserID: p.UserID, Adjustments: []commerce.RefundAdjustment{}, SettlementStatus: "review-required"}
-	if p.Status != "confirmed" || p.ConfirmedAt == nil || r.Status != "approved" || findCaseRefund(c, r.ID) != nil {
+	if p.Status != "confirmed" || p.ConfirmedAt == nil || r.Status != "approved" || len(items) == 0 {
 		return f, ErrConflict
 	}
 	q := findQuote(c, p.QuoteID)
@@ -88,7 +105,7 @@ func caseRefundPlan(w *Workspace, p *commerce.Purchase, r *commerce.OrderRequest
 			return f, ErrConflict
 		}
 	}
-	for _, line := range r.Items {
+	for _, line := range items {
 		o, item, e := sourceOrderItem(w, line.OrderID, line.ItemID)
 		if e != nil {
 			return f, e
@@ -105,7 +122,11 @@ func caseRefundPlan(w *Workspace, p *commerce.Purchase, r *commerce.OrderRequest
 			return f, ErrConflict
 		}
 		adjustment := commerce.RefundAdjustment{OrderID: o.ID, ItemID: item.ID, StoreID: o.StoreID, UnitIndices: slices.Clone(line.UnitIndices)}
+		if line.Return != nil {
+			adjustment.ReturnShippingPayer = line.Return.ReturnShippingPayer
+		}
 		seen := map[int]bool{}
+		var commissionBase commerce.Amount
 		for _, unit := range line.UnitIndices {
 			if unit < 0 || unit >= snapshot.Quantity || seen[unit] {
 				return f, ErrConflict
@@ -119,6 +140,14 @@ func caseRefundPlan(w *Workspace, p *commerce.Purchase, r *commerce.OrderRequest
 			adjustment.DiscountPlatform += platform
 			adjustment.DiscountSeller += seller
 			adjustment.Net += snapshot.UnitPrice - discount
+			if snapshot.CashUnitPrice != nil {
+				commissionBase += max(0, *snapshot.CashUnitPrice-discount)
+			} else if snapshot.Markup == nil {
+				commissionBase += snapshot.UnitPrice - discount
+			}
+		}
+		if snapshot.CashUnitPrice != nil || snapshot.Markup == nil {
+			adjustment.CommissionBase = &commissionBase
 		}
 		f.Amount += adjustment.Net
 		f.Adjustments = append(f.Adjustments, adjustment)
@@ -239,7 +268,20 @@ func (s *Service) RefundOrderRequest(ctx context.Context, a identity.User, in Or
 		if in.Method != "wallet" && in.Method != "bank" || strings.TrimSpace(in.Reason) == "" || !textBound(in.Reason, 1000) || !textBound(in.Instructions, 1000) {
 			return nil, ErrInvalid
 		}
-		f, e := caseRefundPlan(w, p, r)
+		var line *commerce.OrderRequestItem
+		var units []int
+		var f commerce.OrderRefund
+		if in.OrderID != "" || in.ItemID != "" || in.Quantity != 0 {
+			line, e = caseReturnLine(r, in.OrderID, in.ItemID)
+			if e == nil && (line.Return == nil || line.Return.Destination != "cherriva") {
+				e = ErrConflict
+			}
+			if e == nil {
+				f, units, e = selectedReturnRefund(w, p, r, line, in.Quantity)
+			}
+		} else {
+			f, e = caseRefundPlan(w, p, r)
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -261,10 +303,14 @@ func (s *Service) RefundOrderRequest(ctx context.Context, a identity.User, in Or
 		f.ActorID = a.ID
 		f.Reason = in.Reason
 		f.OriginalSources = sources
+		refundSource := "order-refund:" + r.ID
+		if line != nil {
+			refundSource = "order-refund:" + op
+		}
 		returned := []commerce.CreditAllocation{}
 		if amount > 0 {
 			entry := op + ":credit"
-			if e = appendWallet(c, entry, p.UserID, "order-refund:"+r.ID, "order-cancel-credit", amount, now); e != nil {
+			if e = appendWallet(c, entry, p.UserID, refundSource, "order-cancel-credit", amount, now); e != nil {
 				return nil, e
 			}
 			f.CreditEntryID = entry
@@ -284,13 +330,18 @@ func (s *Service) RefundOrderRequest(ctx context.Context, a identity.User, in Or
 				withdrawable := original.CanWithdraw()
 				priority := original.AvailableSince()
 				id := fmt.Sprintf("%s:%d", entry, i)
-				c.CreditLots = append(c.CreditLots, commerce.CreditLot{ID: id, EntryID: entry, UserID: p.UserID, Source: "order-refund:" + r.ID, OriginLotID: original.ID, Amount: source.Amount, Withdrawable: &withdrawable, PriorityAt: &priority, At: now, ActorID: a.ID, Title: "بازگشت اعتبار سفارش", Description: original.Title})
+				c.CreditLots = append(c.CreditLots, commerce.CreditLot{ID: id, EntryID: entry, UserID: p.UserID, Source: refundSource, OriginLotID: original.ID, Amount: source.Amount, Withdrawable: &withdrawable, PriorityAt: &priority, At: now, ActorID: a.ID, Title: "بازگشت اعتبار سفارش", Description: original.Title})
 				returned = append(returned, commerce.CreditAllocation{LotID: id, Amount: source.Amount})
 			}
 		}
 		if in.Method == "bank" {
 			f.WithdrawalID = op + ":withdrawal"
 			c.Refunds = append(c.Refunds, commerce.RefundRequest{ID: f.WithdrawalID, PurchaseID: p.ID, RequestID: r.ID, UserID: p.UserID, Amount: amount, Instructions: strings.TrimSpace(in.Instructions), Allocations: returned, Status: "pending", Version: 1, CreatedAt: now})
+		}
+		if line != nil {
+			for _, i := range units {
+				line.Return.Units[i].RefundID = f.ID
+			}
 		}
 		c.OrderRefunds = append(c.OrderRefunds, f)
 		r.Version++

@@ -17,6 +17,7 @@ const OrdersRequestsWrite = "orders.requests.write"
 const OrdersRequestsReview = "orders.requests.review"
 
 type RequestedItemInput struct {
+	Reason   string `json:"reason,omitempty"`
 	OrderID  string `json:"order_id"`
 	ItemID   string `json:"item_id"`
 	Quantity int    `json:"quantity"`
@@ -36,35 +37,38 @@ type OrderRequestReview struct {
 	Healthy *bool  `json:"healthy,omitempty"`
 }
 type RequestItemView struct {
-	WithdrawalRestricted bool   `json:"withdrawal_restricted,omitempty"`
-	OrderID              string `json:"order_id"`
-	ItemID               string `json:"item_id"`
-	Name                 string `json:"name"`
-	StoreName            string `json:"store_name"`
-	Quantity             int    `json:"quantity"`
-	AvailableCancel      int    `json:"available_cancel"`
-	AvailableReturn      int    `json:"available_return"`
+	Reason               string          `json:"reason,omitempty"`
+	Return               *ReturnItemView `json:"return,omitempty"`
+	WithdrawalRestricted bool            `json:"withdrawal_restricted,omitempty"`
+	OrderID              string          `json:"order_id"`
+	ItemID               string          `json:"item_id"`
+	Name                 string          `json:"name"`
+	StoreName            string          `json:"store_name"`
+	Quantity             int             `json:"quantity"`
+	AvailableCancel      int             `json:"available_cancel"`
+	AvailableReturn      int             `json:"available_return"`
 }
 type OrderRequestView struct {
-	Refund          *OrderRefundSummary `json:"refund,omitempty"`
-	RefundableToman string              `json:"refundable_toman,omitempty"`
-	CanRefund       bool                `json:"can_refund"`
-	CanBank         bool                `json:"can_bank"`
-	ID              string              `json:"id"`
-	Number          string              `json:"number"`
-	Kind            string              `json:"kind"`
-	Status          string              `json:"status"`
-	Version         int                 `json:"version"`
-	Reason          string              `json:"reason,omitempty"`
-	ReviewReason    string              `json:"review_reason,omitempty"`
-	CreatedAt       time.Time           `json:"created_at"`
-	ReviewedAt      *time.Time          `json:"reviewed_at,omitempty"`
-	GoodsReceived   bool                `json:"goods_received"`
-	Inspected       bool                `json:"inspected"`
-	Healthy         bool                `json:"healthy"`
-	StockApplied    bool                `json:"stock_applied"`
-	Items           []RequestItemView   `json:"items"`
-	AllowedActions  []string            `json:"allowed_actions"`
+	Refund          *OrderRefundSummary  `json:"refund,omitempty"`
+	Refunds         []OrderRefundSummary `json:"refunds,omitempty"`
+	RefundableToman string               `json:"refundable_toman,omitempty"`
+	CanRefund       bool                 `json:"can_refund"`
+	CanBank         bool                 `json:"can_bank"`
+	ID              string               `json:"id"`
+	Number          string               `json:"number"`
+	Kind            string               `json:"kind"`
+	Status          string               `json:"status"`
+	Version         int                  `json:"version"`
+	Reason          string               `json:"reason,omitempty"`
+	ReviewReason    string               `json:"review_reason,omitempty"`
+	CreatedAt       time.Time            `json:"created_at"`
+	ReviewedAt      *time.Time           `json:"reviewed_at,omitempty"`
+	GoodsReceived   bool                 `json:"goods_received"`
+	Inspected       bool                 `json:"inspected"`
+	Healthy         bool                 `json:"healthy"`
+	StockApplied    bool                 `json:"stock_applied"`
+	Items           []RequestItemView    `json:"items"`
+	AllowedActions  []string             `json:"allowed_actions"`
 }
 type OrderRequestDirectory struct {
 	PurchaseID      string             `json:"purchase_id"`
@@ -157,7 +161,12 @@ func requestUnits(c *commerce.State, order, item string) map[int]bool {
 		for _, line := range r.Items {
 			if line.OrderID == order && line.ItemID == item {
 				for _, unit := range line.UnitIndices {
-					used[unit] = true
+					rejected := line.Return != nil && slices.ContainsFunc(line.Return.Units, func(u commerce.ReturnUnit) bool {
+						return u.Index == unit && u.Condition == "rejected"
+					})
+					if !rejected {
+						used[unit] = true
+					}
 				}
 			}
 		}
@@ -197,7 +206,7 @@ func requestReviewActions(a identity.User, r commerce.OrderRequest) []string {
 	if r.Status == "requested" {
 		result = append(result, "approve", "reject")
 	}
-	if r.Kind == "return" && r.Status != "rejected" && !r.StockApplied {
+	if r.Kind == "return" && r.Status != "rejected" && !r.StockApplied && !detailedReturn(r) {
 		if !r.GoodsReceived {
 			result = append(result, "receive")
 		} else {
@@ -211,7 +220,12 @@ func orderRequestView(w *Workspace, a identity.User, p commerce.Purchase, r comm
 	for _, line := range r.Items {
 		if o, item, e := sourceOrderItem(w, line.OrderID, line.ItemID); e == nil {
 			if _, e = orderAccess(*w, a, *o, p); e == nil {
-				v.Items = append(v.Items, requestItemView(*w, *o, *item, line.Quantity))
+				itemView := requestItemView(*w, *o, *item, line.Quantity)
+				itemView.Reason = line.Reason
+				if r.Kind == "return" && (detailedReturn(r) || !r.GoodsReceived) {
+					itemView.Return = returnItemView(w, a, r, *o, *item, line)
+				}
+				v.Items = append(v.Items, itemView)
 			}
 		}
 	}
@@ -220,10 +234,19 @@ func orderRequestView(w *Workspace, a identity.User, p commerce.Purchase, r comm
 		v.ReviewReason = ""
 	} else {
 		financial := a.Surface == identity.SurfaceBackoffice && allowsAction(a, CommerceRefundsResolve)
-		if f := findCaseRefund(w.Commerce, r.ID); f != nil {
-			summary := caseRefundSummary(w.Commerce, *f, financial)
-			v.Refund = &summary
-		} else if financial {
+		for _, f := range w.Commerce.OrderRefunds {
+			if f.RequestID == r.ID {
+				summary := caseRefundSummary(w.Commerce, f, financial)
+				if !financial && a.Surface != identity.SurfaceCustomer {
+					summary.Withdrawal, summary.ExternalReference = nil, ""
+				}
+				v.Refunds = append(v.Refunds, summary)
+			}
+		}
+		if len(v.Refunds) > 0 {
+			v.Refund = &v.Refunds[len(v.Refunds)-1]
+		}
+		if financial && !detailedReturn(r) && v.Refund == nil {
 			if plan, e := caseRefundPlan(w, &p, &r); e == nil {
 				v.RefundableToman = commerce.Toman(plan.Amount)
 				q := findQuote(w.Commerce, p.QuoteID)
@@ -250,7 +273,7 @@ func (s *Service) ReadOrderRequests(ctx context.Context, a identity.User, id str
 	if e != nil {
 		return OrderRequestDirectory{}, e
 	}
-	v := OrderRequestDirectory{PurchaseID: p.ID, PurchaseNumber: strconv.FormatInt(p.Number, 10), Version: p.Version, CanCreate: canCreateOrderRequest(a) && p.ConfirmedAt != nil && p.Status != "cancelled", CanReview: canReviewOrderRequest(a), Items: []RequestItemView{}, Requests: []OrderRequestView{}}
+	v := OrderRequestDirectory{PurchaseID: p.ID, PurchaseNumber: strconv.FormatInt(p.Number, 10), Version: p.Version, CanCreate: canCreateOrderRequest(a) && p.Replacement == nil && p.ConfirmedAt != nil && p.Status != "cancelled", CanReview: canReviewOrderRequest(a), Items: []RequestItemView{}, Requests: []OrderRequestView{}}
 	for _, o := range w.Orders {
 		if !slices.Contains(p.OrderIDs, o.ID) {
 			continue
@@ -262,7 +285,7 @@ func (s *Service) ReadOrderRequests(ctx context.Context, a identity.User, id str
 			line := requestItemView(w, o, item, item.Quantity)
 			line.WithdrawalRestricted = a.Surface == identity.SurfaceCustomer && item.Cancellation.RestrictsWithdrawal()
 			available := max(0, item.Quantity-len(requestUnits(w.Commerce, o.ID, item.ID)))
-			if p.ConfirmedAt != nil && p.Status != "cancelled" {
+			if p.Replacement == nil && p.ConfirmedAt != nil && p.Status != "cancelled" {
 				if beforeShipping(o.Status) && !line.WithdrawalRestricted {
 					line.AvailableCancel = available
 				}
@@ -294,7 +317,7 @@ func (s *Service) ReadOrderRequests(ctx context.Context, a identity.User, id str
 }
 
 func appendOrderRequest(w *Workspace, a identity.User, p *commerce.Purchase, in OrderRequestInput, id, origin string, now time.Time) (*commerce.OrderRequest, error) {
-	if p.ConfirmedAt == nil || p.Status == "cancelled" {
+	if p.Replacement != nil || p.ConfirmedAt == nil || p.Status == "cancelled" {
 		return nil, ErrConflict
 	}
 	if in.Kind != "cancel" && in.Kind != "return" || len(in.Items) == 0 || len(in.Items) > 200 || strings.TrimSpace(in.Reason) == "" || !textBound(in.Reason, 1000) {
@@ -304,7 +327,7 @@ func appendOrderRequest(w *Workspace, a identity.User, p *commerce.Purchase, in 
 	seen := map[string]bool{}
 	for _, input := range in.Items {
 		key := input.OrderID + "\x00" + input.ItemID
-		if seen[key] || input.Quantity < 1 {
+		if seen[key] || input.Quantity < 1 || !textBound(input.Reason, 1000) {
 			return nil, ErrInvalid
 		}
 		seen[key] = true
@@ -334,7 +357,10 @@ func appendOrderRequest(w *Workspace, a identity.User, p *commerce.Purchase, in 
 		if len(indices) != input.Quantity {
 			return nil, ErrConflict
 		}
-		r.Items = append(r.Items, commerce.OrderRequestItem{OrderID: o.ID, ItemID: item.ID, OfferID: item.OfferID, Quantity: input.Quantity, UnitIndices: indices})
+		r.Items = append(r.Items, commerce.OrderRequestItem{OrderID: o.ID, ItemID: item.ID, OfferID: item.OfferID, Quantity: input.Quantity, UnitIndices: indices, Reason: strings.TrimSpace(input.Reason)})
+	}
+	if r.Kind == "return" && (len(r.Items) > 1 || r.Items[0].Quantity > 1) {
+		r.ReceiptByItem = true
 	}
 	c := w.Commerce
 	if c.NextRequestNumber < 1000 {
@@ -395,7 +421,7 @@ func applyRequestStock(w *Workspace, p *commerce.Purchase, r *commerce.OrderRequ
 	if r.StockApplied {
 		return nil
 	}
-	if r.Status != "approved" || r.Kind == "return" && (!r.GoodsReceived || !r.Inspected || !r.Healthy) {
+	if r.Status != "approved" || r.Kind == "return" && (detailedReturn(*r) || !r.GoodsReceived || !r.Inspected || !r.Healthy) {
 		return nil
 	}
 	changed := map[string]string{}
@@ -520,6 +546,11 @@ func (s *Service) ReviewOrderRequest(ctx context.Context, a identity.User, in Or
 				}
 			}
 			r.Status = "approved"
+			if detailedReturn(*r) {
+				if e = applyReturnIntake(w, r); e != nil {
+					return nil, e
+				}
+			}
 			r.ReviewedAt = &now
 			r.ReviewedBy = a.ID
 			r.ReviewReason = strings.TrimSpace(in.Reason)

@@ -7,6 +7,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/application/operationlog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+	"sort"
 	"strings"
 	"time"
 )
@@ -53,6 +54,19 @@ func (s *Service) ReadMessages(ctx context.Context, a identity.User) ([]MessageV
 	for i := len(w.Commerce.Messages) - 1; i >= 0 && len(result) < 200; i-- {
 		m := w.Commerce.Messages[i]
 		result = append(result, MessageView{m.ID, m.Event, m.Channel, m.PurchaseNumber, m.Status, m.Attempts, m.DueAt, m.History})
+	}
+	if source, ok := s.repository.(interface {
+		ProductAlertMessageViews(context.Context) ([]MessageView, error)
+	}); ok {
+		mail, err := source.ProductAlertMessageViews(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if len(mail) > 0 {
+			result = append(result, mail...)
+			sort.SliceStable(result, func(i, j int) bool { return result[i].DueAt.After(result[j].DueAt) })
+			result = result[:min(len(result), 200)]
+		}
 	}
 	return result, nil
 }

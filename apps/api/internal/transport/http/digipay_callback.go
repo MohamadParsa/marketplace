@@ -5,7 +5,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
@@ -53,17 +52,10 @@ func (h *CommerceHandler) DigipayCallback(w http.ResponseWriter, r *http.Request
 		}
 		in = backoffice.DigipayLiveCallback{Result: fields["result"], Amount: fields["amount"], ProviderID: fields["providerId"], Tracking: fields["trackingCode"], Type: fields["type"]}
 	}
-	ret, e := h.service.RecordDigipayLiveCallback(r.Context(), query.Get("attempt"), r.Host, in)
+	ret, _ := h.service.RecordDigipayLiveCallback(r.Context(), query.Get("attempt"), r.Host, in)
 	if ret.OrderNumber == "" {
 		http.Redirect(w, r, "/cart?payment=verification-error", http.StatusSeeOther)
 		return
 	}
-	result := ret.Outcome
-	if result == "" {
-		result = "returned"
-	}
-	if e != nil {
-		result = "verification-error"
-	}
-	http.Redirect(w, r, "/account/orders/"+ret.OrderNumber+"?"+url.Values{"payment": {result}}.Encode(), http.StatusSeeOther)
+	redirectToOrderPaymentResult(w, r, ret.OrderNumber, query.Get("attempt"))
 }

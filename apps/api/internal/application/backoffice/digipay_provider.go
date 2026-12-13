@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -306,21 +305,22 @@ func digipayCustomerError(code, httpCode int) string {
 	if msg := digipayErrors[code]; msg != "" {
 		return fmt.Sprintf("%s: %s (کد %d)", prefix, msg, code)
 	}
-	switch httpCode {
-	case 400:
-		return prefix + ": اطلاعات درخواست را نپذیرفت."
-	case 401, 403:
-		return prefix + ": اتصال پذیرنده تأیید نشد. دسترسی API درگاه بررسی شود."
-	case 404:
-		return prefix + ": سرویس پرداخت پیدا نشد."
-	case 429:
-		return prefix + ": تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد بررسی کنید."
-	}
 	if code != 0 {
-		return prefix + ": پاسخ ناموفق (کد " + strconv.Itoa(code) + ")."
+		return fmt.Sprintf("%s: پاسخ ناموفق (کد %d).", prefix, code)
 	}
 	if httpCode != 0 {
-		return prefix + ": پاسخ معتبر دریافت نشد (HTTP " + strconv.Itoa(httpCode) + ")."
+		message := "پاسخ معتبر دریافت نشد."
+		switch httpCode {
+		case 400:
+			message = "درگاه اطلاعات درخواست را نپذیرفت."
+		case 401, 403:
+			message = "اتصال پذیرنده تأیید نشد. دسترسی API درگاه بررسی شود."
+		case 404:
+			message = "سرویس پرداخت پیدا نشد."
+		case 429:
+			message = "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد بررسی کنید."
+		}
+		return fmt.Sprintf("%s: %s (HTTP %d)", prefix, message, httpCode)
 	}
 	return "ارتباط با دیجی‌پی برقرار نشد. وضعیت پرداخت را بررسی کنید."
 }

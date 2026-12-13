@@ -347,6 +347,12 @@ func purchaseStatuses(p commerce.Purchase) (string, string) {
 	if order == "" {
 		order = "placed"
 	}
+	if p.Replacement != nil {
+		if p.Status == "cancelled" {
+			return "cancelled", "not-required"
+		}
+		return order, "not-required"
+	}
 	if p.Status == "cancelled" {
 		if p.ConfirmedAt != nil {
 			return "cancelled", "returned-to-wallet"
@@ -404,6 +410,16 @@ func orderCustomerDescription(action string) string {
 		return "بررسی درخواست به پایان رسید؛ نتیجه آن در بخش درخواست‌ها قابل مشاهده است."
 	case "request.receive":
 		return "دریافت کالای برگشتی و نتیجه بررسی آن ثبت شد."
+	case "return.receive":
+		return "دریافت تعداد ثبت‌شدهٔ کالای برگشتی تأیید شد."
+	case "return.inspect":
+		return "نتیجهٔ بازرسی کالای برگشتی در پرونده ثبت شد."
+	case "return.replace", "return.replacement-created":
+		return "سفارش جایگزین برای کالای پذیرفته‌شده ثبت شد."
+	case "return.seller-replace":
+		return "فروشنده ارسال جایگزین را ثبت کرد."
+	case "return.seller-refund":
+		return "فروشنده نتیجهٔ بازپرداخت مستقیم را ثبت کرد."
 	case "refund.wallet":
 		return "مبلغ تأییدشده به کیف پول بازگردانده شد؛ محدودیت منابع اولیه اعتبار حفظ می‌شود."
 	case "refund.bank":

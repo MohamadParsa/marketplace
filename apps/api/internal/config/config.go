@@ -10,6 +10,8 @@ import (
 )
 
 type Config struct {
+	SMTPAddress, SMTPFrom, SMTPUser, SMTPPassword                              string
+	SMTPImplicitTLS                                                            bool
 	OperationLogDir                                                            string
 	LogRetentionDays, BehaviorRetentionDays, LogMaxMB, LogFileMB, LogQueueSize int
 	ZibalProductionMerchantID                                                  string
@@ -69,6 +71,11 @@ func Load() Config {
 	}
 	line, _ := strconv.ParseInt(os.Getenv("SMS_IR_TRANSACTIONAL_LINE"), 10, 64)
 	return Config{
+		SMTPAddress:               strings.TrimSpace(os.Getenv("SMTP_ADDRESS")),
+		SMTPFrom:                  strings.TrimSpace(os.Getenv("SMTP_FROM")),
+		SMTPUser:                  strings.TrimSpace(os.Getenv("SMTP_USER")),
+		SMTPPassword:              os.Getenv("SMTP_PASSWORD"),
+		SMTPImplicitTLS:           os.Getenv("SMTP_IMPLICIT_TLS") == "true",
 		SMSIRTransactionalLine:    line,
 		OperationLogDir:           logDir,
 		LogRetentionDays:          logNumber("LOG_RETENTION_DAYS", 7, 3650),

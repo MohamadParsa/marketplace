@@ -99,6 +99,7 @@ type QuoteView struct {
 	Currency                 string                `json:"currency"`
 }
 type PurchaseView struct {
+	ReplacementFor        string               `json:"replacement_for,omitempty"`
 	GatewayPayment        bool                 `json:"gateway_payment,omitempty"`
 	GatewayErrorMessage   string               `json:"gateway_error_message,omitempty"`
 	GatewayAttemptID      string               `json:"gateway_attempt_id,omitempty"`
@@ -276,6 +277,11 @@ func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 	q := findQuote(c, p.QuoteID)
 	orderStatus, paymentStatus := purchaseStatuses(p)
 	v := PurchaseView{Number: strconv.FormatInt(p.Number, 10), OrderStatus: orderStatus, PaymentStatus: paymentStatus, Events: []OrderEventView{}, CancellationRequested: p.CancellationRequested, CancellationReason: p.CancellationReason, ID: p.ID, Status: p.Status, Version: p.Version, OrderIDs: p.OrderIDs, CreatedAt: p.CreatedAt, ConfirmedAt: p.ConfirmedAt, Deposits: []DepositView{}, Reason: p.Reason}
+	if p.Replacement != nil {
+		if source := findPurchase(c, p.Replacement.PurchaseID); source != nil {
+			v.ReplacementFor = strconv.FormatInt(source.Number, 10)
+		}
+	}
 	var consumed commerce.Amount
 	for _, entry := range c.Entries {
 		if entry.UserID == p.UserID && entry.Kind == "order-payment" && entry.Source == "order:"+p.ID && entry.Amount < 0 {
