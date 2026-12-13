@@ -95,6 +95,8 @@ type Audit struct {
 	At           time.Time         `json:"at"`
 }
 type Workspace struct {
+	GoldPricing              *GoldPricing `json:"-"`
+	goldAt                   time.Time
 	Procurement              *ProcurementState              `json:"procurement,omitempty"`
 	SellerOfferControls      *SellerOfferControls           `json:"seller_offer_controls,omitempty"`
 	OfferRevisions           []OfferRevision                `json:"offer_revisions,omitempty"`

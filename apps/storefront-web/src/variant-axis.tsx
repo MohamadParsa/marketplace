@@ -75,13 +75,13 @@ export function VariantAxis({
   axis,
   selected,
   disabled,
-  isDefined,
+  selectable,
   onSelect,
 }: {
   axis: Axis;
   selected?: string;
   disabled: boolean;
-  isDefined: (value: string) => boolean;
+  selectable: ReadonlySet<string>;
   onSelect: (value: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false),
@@ -113,7 +113,7 @@ export function VariantAxis({
             className="pdp-axis-chip"
             title={attributeLabel(axis.name, axis.labels?.[value] ?? value)}
             aria-pressed={value === selected}
-            disabled={disabled || !isDefined(value)}
+            disabled={disabled || !selectable.has(value)}
             onClick={() => onSelect(value)}
           >
             <bdi>{attributeLabel(axis.name, axis.labels?.[value] ?? value)}</bdi>

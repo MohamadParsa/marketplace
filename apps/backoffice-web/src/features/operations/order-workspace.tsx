@@ -17,8 +17,9 @@ import { OperationsPage } from "./operations-page";
 import { SupplyOverduePanel } from "./supply-overdue-panel";
 import { OrderSummary } from "./order-summary";
 import { OrderProcurement } from "./procurement";
+import { OrderPrintButton } from "./order-print-button";
 
-interface Row {id:string;number:string;customer:string;stores:string[];total_toman:string;order_status:string;payment_status:string;fulfillment_status:string;groups:number;legacy:boolean}
+interface Row {id:string;number:string;customer:string;stores:string[];total_toman:string;order_status:string;payment_status:string;fulfillment_status:string;groups:number;legacy:boolean;can_print_invoice?:boolean}
 interface Page {items:Row[];stores:{id:string;name:string}[];total:number;page:number;size:number}
 interface Detail {purchase?:Purchase & {customer_name?:string;customer_phone?:string};legacy:boolean;permissions:Record<string,boolean>}
 const choices=(values:string[])=>values.map(id=>({id,name:label(id)}));
@@ -45,7 +46,11 @@ export function OrderWorkspaceList(){
   </div></FilterPanel>
   {data.error&&<Alert severity="error" action={<Button onClick={()=>void data.refetch()}>تلاش مجدد</Button>}>{data.error.message}</Alert>}
   {data.isFetching&&<p role="status">دریافت فهرست سفارش‌ها…</p>}
-  <DataTable rows={data.data?.items??[]} searchable={false} columns={[
+  <DataTable rows={data.data?.items??[]} searchable={false} selectionActions={ids=>{
+    const printable=ids.filter(id=>data.data?.items.some(row=>row.id===id&&row.can_print_invoice));
+    return <OrderPrintButton path="/backoffice/order-workspace/invoices" ids={printable}
+      disabled={!ids.length||printable.length!==ids.length||ids.length>50} label="چاپ فاکتور انتخاب‌ها"/>;
+  }} columns={[
    {title:"شماره سفارش",render:r=><Link to={`/orders/${encodeURIComponent(r.id)}`}>{fa(r.number)}{r.legacy?" · سابقه قدیمی":""}</Link>},
    {title:"مشتری",render:r=>r.customer},{title:"فروشگاه / مرسوله",render:r=>r.stores.join("، ")+" · "+r.groups.toLocaleString("fa-IR")},
    {title:"مبلغ",render:r=>money(r.total_toman)},{title:"سفارش",render:r=>label(r.order_status)},{title:"پرداخت",render:r=>label(r.payment_status)},{title:"عملیات",render:r=>label(r.fulfillment_status)},
@@ -68,7 +73,7 @@ export function OrderWorkspaceDetail(){
  const chosen=params.get("tab")??(id!==p.id&&id!==p.number?"operations":"summary");
  const canReadProcurement=!!query.data?.permissions["procurement.read"];
  const tab=["summary","payment","operations","requests","history",...(canReadProcurement?["procurement"]:[])].includes(chosen)?chosen:"summary";
- return <><PageHeader title={`سفارش ${fa(p.number)}`} description={`${p.customer_name??"مشتری"} · ${p.created_at && Number.isFinite(Date.parse(p.created_at)) ? dateTime(p.created_at) : "تاریخ ثبت نشده"}`}/><Stack direction="row" spacing={1} mb={2}><Button component={Link} to="/orders">بازگشت به سفارش‌ها</Button><Button onClick={()=>void refresh()}>به‌روزرسانی وضعیت</Button></Stack>{error&&<Alert severity="error">{error}</Alert>}
+ return <><PageHeader title={`سفارش ${fa(p.number)}`} description={`${p.customer_name??"مشتری"} · ${p.created_at && Number.isFinite(Date.parse(p.created_at)) ? dateTime(p.created_at) : "تاریخ ثبت نشده"}`}/><Stack direction="row" spacing={1} mb={2}><Button component={Link} to="/orders">بازگشت به سفارش‌ها</Button><Button onClick={()=>void refresh()}>به‌روزرسانی وضعیت</Button>{p.can_print_invoice&&<OrderPrintButton path={`/backoffice/order-workspace/${encodeURIComponent(p.id)}/invoice`} label="چاپ فاکتور"/>}</Stack>{error&&<Alert severity="error">{error}</Alert>}
  {p.replacement_for&&<Alert severity="info" sx={{mb:2}}>جایگزین سفارش <Link to={"/orders/"+encodeURIComponent(p.replacement_for)}>{fa(p.replacement_for)}</Link> · بدون دریافت وجه از مشتری</Alert>}
  <div className="order-stage-summary"><span>سفارش: <b>{label(p.order_status)}</b></span><span>پرداخت: <b>{label(p.payment_status)}</b></span><span>عملیات: <b>{label(p.fulfillment_status??"")}</b></span></div>
  <EditorTabs label="جزئیات سفارش" value={tab} onChange={value=>{const next=new URLSearchParams(params);next.set("tab",value);setParams(next);}} panels={[

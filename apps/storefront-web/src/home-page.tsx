@@ -4,6 +4,7 @@ import { usePublicBusiness, businessPages, SocialIcon } from "./business-content
 import { EnamadSeal } from "./enamad-seal";
 import { HeartIcon, useWishlist } from "./wishlist";
 import { CatalogImage } from "./catalog-image";
+import { CardFeatures, type CardFeature } from "./card-features";
 import { HomeCatalogSkeleton } from "./catalog-loading";
 import "./header-actions.css";
 import { CategoryMenu } from "./category-menu";
@@ -24,12 +25,7 @@ export interface Card {
   appearance?: HomePalette;
   inactive?: boolean;
   available?: boolean;
-  features?: {
-    attribute_id: string;
-    name: string;
-    value: string;
-    unit?: string;
-  }[];
+  features?: CardFeature[];
   regular_price?: number;
   discount_percent?: number;
   id: string;
@@ -153,9 +149,11 @@ function Price({ value }: { value: number }) {
   );
 }
 export function ProductCard({ card, defaults }: { card: Card; defaults?: HomePalette }) {
+  const unavailable = card.price === null || card.available === false;
+  const availabilityLabel = card.inactive ? "غیرقابل خرید" : "ناموجود";
   return (
     <a
-      className={`lh-product ${card.available === false ? "is-unavailable" : ""}`}
+      className={`lh-product ${unavailable ? "is-unavailable" : ""}`}
       href={card.url}
       data-product-id={card.id}
       style={paletteStyle(itemPalette(defaults, card.appearance), "item")}
@@ -166,20 +164,11 @@ export function ProductCard({ card, defaults }: { card: Card; defaults?: HomePal
           alt={card.name}
           loading="lazy"
         />
+        {unavailable && <span className="lh-stock-badge" aria-hidden="true">{availabilityLabel}</span>}
       </div>
       <span className="lh-category-name">{card.category_name}</span>
       <h3>{card.name}</h3>
-        <ul className="lh-card-features" aria-hidden={!card.features?.length || undefined}>
-          {card.features?.slice(0, 3).map((f) => (
-            <li key={f.attribute_id}>
-              <span>{f.name}</span>
-              <b dir="auto" title={f.value + (f.unit ? " " + f.unit : "")}>
-                {f.value}
-                {f.unit ? " " + f.unit : ""}
-              </b>
-            </li>
-          ))}
-        </ul>
+      <CardFeatures features={card.features} />
       <div className="lh-product-price">
         {card.price !== null &&
         card.available !== false &&
@@ -205,7 +194,7 @@ export function ProductCard({ card, defaults }: { card: Card; defaults?: HomePal
         {card.price !== null && card.available !== false ? (
           <Price value={card.price} />
         ) : (
-          <strong className="lh-unavailable">{card.inactive ? "غیرقابل خرید" : "ناموجود"}</strong>
+          <strong className="lh-unavailable">{availabilityLabel}</strong>
         )}
         <span className="lh-card-details" aria-hidden="true"><span>مشاهدهٔ کالا</span><Icon name="arrow" /></span>
       </div>

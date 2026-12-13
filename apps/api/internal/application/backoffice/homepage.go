@@ -450,7 +450,11 @@ func catalogOffers(w Workspace, p catalog.Product, includeOutOfStock bool) []Pub
 		}
 	}
 	for _, o := range offers {
-		if o.ProductID != p.ID || o.Price <= 0 || (!includeOutOfStock && o.Stock-o.Reserved <= 0) || (p.Model == "independent" && p.OwnerStoreID != o.StoreID) {
+		if o.ProductID != p.ID {
+			continue
+		}
+		o, _ = effectiveGoldOffer(w, p.CategoryID, o)
+		if o.Price <= 0 || (!includeOutOfStock && o.Stock-o.Reserved <= 0) || (p.Model == "independent" && p.OwnerStoreID != o.StoreID) {
 			continue
 		}
 		valid := false

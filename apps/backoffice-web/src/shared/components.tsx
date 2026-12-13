@@ -74,11 +74,13 @@ export function DataTable<T extends { id: string }>({
   empty = "موردی برای نمایش وجود ندارد.",
   searchable = true,
   remote,
+  selectionActions,
 }: {
   rows: T[];
   columns: Column<T>[];
   empty?: string;
   searchable?: boolean;
+  selectionActions?: (ids: readonly string[]) => ReactNode;
   remote?: {
     controls: Parameters<typeof PaginationControls>[0];
     filterKey: string;
@@ -252,6 +254,7 @@ export function DataTable<T extends { id: string }>({
         >
           خروجی Excel انتخاب‌ها
         </Button>
+        {selectionActions?.(remote ? selected : selectedVisible.map(item => item.row.id))}
         {exporting && (
           <Button onClick={() => exportAbort.current?.abort()}>
             لغو خروجی

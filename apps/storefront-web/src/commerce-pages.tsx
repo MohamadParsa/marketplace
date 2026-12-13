@@ -1,5 +1,6 @@
 import { CustomerRequests } from "./order-requests";
 import { addressText } from "../../../packages/commerce-client/presentation";
+import { openOrderPrint, type OrderPrintResponse } from "../../../packages/commerce-client/order-print";
 import { checkoutMatchesCart, sameCart } from "../../../packages/commerce-client/cart-consistency";
 import { cancellationNotice, warrantyDisplay } from "../../../packages/commerce-client/cancellation";
 import { PersianDateField } from "../../../packages/date-controls/persian-date-field";
@@ -18,6 +19,7 @@ import { AddressEditor } from "./address-editor";
 import { CheckoutChoiceBadge, CheckoutChoiceCard } from "./checkout-choice-card";
 import { GatewayOrderFeedback, OrderPaymentReceipt, type OrderReceipt } from "./checkout-payment-feedback";
 import { CatalogImage } from "./catalog-image";
+import { RecommendationRail } from "./recommendations";
 import {
   CheckoutAdjustmentBox,
   type AdjustmentFeedback,
@@ -677,6 +679,8 @@ export function CartPage() {
             </a>
           </aside>
         </div>
+        {cart && cart.items.length > 0 && <RecommendationRail placement="cart"
+          cartProductIds={cart.items.map(item => item.product_id)} />}
         {edit && cart && (
           <Modal
             busy={action.busy}
@@ -1624,6 +1628,11 @@ function OrderContent({ id }: { id?: string }) {
             .map((p) => (
               <article className="buy-panel" key={p.id}>
                 <div className="buy-order-list-heading"><h2>{id?"سفارش شما":"سفارش "+p.number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)])}</h2>
+                {id && p.can_print_invoice && <button className="buy-secondary" type="button" disabled={action.busy}
+                  onClick={() => void action.run(() => openOrderPrint(() =>
+                    call<OrderPrintResponse>("/storefront/account/orders/"+encodeURIComponent(p.number)+"/invoice",token)))}>
+                  چاپ فاکتور
+                </button>}
                 {id ? <a className="buy-secondary order-view-link" href={"/account/support?order="+encodeURIComponent(p.number)}>پیگیری این سفارش</a> : <a className="buy-primary order-view-link" href={"/account/orders/"+p.number}>مشاهده جزئیات سفارش <span aria-hidden="true">←</span></a>}</div>
                 <p className="buy-order-number">
                   شماره سفارش: <b>{p.number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)])}</b>

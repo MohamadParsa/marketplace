@@ -15,6 +15,7 @@ type OrderWorkspaceQuery struct {
 	Page, Size                                         int
 }
 type OrderWorkspaceRow struct {
+	CanPrintInvoice   bool     `json:"can_print_invoice,omitempty"`
 	ID                string   `json:"id"`
 	Number            string   `json:"number"`
 	Customer          string   `json:"customer"`
@@ -110,6 +111,7 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 		mobile := ""
 		order, payment := purchaseStatuses(p)
 		row := OrderWorkspaceRow{ID: p.ID, Number: strconv.FormatInt(p.Number, 10), OrderStatus: order, PaymentStatus: payment, FulfillmentStatus: p.FulfillmentState, Groups: len(p.OrderIDs), Stores: []string{}}
+		row.CanPrintInvoice = purchaseCanPrint(&p)
 		for _, user := range w.Users {
 			if user.ID == p.UserID {
 				row.Customer = user.Name

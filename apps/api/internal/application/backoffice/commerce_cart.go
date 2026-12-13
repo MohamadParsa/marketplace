@@ -135,6 +135,10 @@ func cartItem(w Workspace, l commerce.CartLine) (CartItemView, error) {
 	if e != nil {
 		return CartItemView{ProductID: o.ProductID, VariantID: o.VariantID, OfferID: o.ID, StoreID: o.StoreID, Quantity: l.Quantity, Name: "کالای در دسترس نیست"}, e
 	}
+	o, _ = effectiveGoldOffer(w, p.CategoryID, o)
+	if o.Price <= 0 && (o.Gold != nil || goldPolicyFor(w, p.CategoryID, o.StoreID).Mode == goldFormula) {
+		return CartItemView{OfferID: o.ID, ProductID: p.ID, ProductURL: ProductURL(p), VariantID: o.VariantID, StoreID: o.StoreID, Name: p.Name, Quantity: l.Quantity}, nil
+	}
 	d, e := BuildProductDetail(w, p.ID, o.VariantID, o.ID)
 	if e != nil {
 		return CartItemView{ProductID: p.ID, VariantID: o.VariantID, OfferID: o.ID, Quantity: l.Quantity, Name: p.Name}, e
@@ -272,6 +276,7 @@ func (s *Service) ReadCart(ctx context.Context, o CartOwner) (CartView, error) {
 			return CartView{}, err
 		}
 		if available {
+			w.goldAt = s.clock.Now()
 			if err := cartGuard(w, o); err != nil {
 				return CartView{}, err
 			}
@@ -284,6 +289,7 @@ func (s *Service) ReadCart(ctx context.Context, o CartOwner) (CartView, error) {
 	if err != nil {
 		return CartView{}, err
 	}
+	w.goldAt = s.clock.Now()
 	return buildCart(w, cart), nil
 }
 
@@ -354,6 +360,7 @@ func (s *Service) MutateCart(ctx context.Context, o CartOwner, in CartMutation, 
 }
 
 func applyCartMutation(w *Workspace, o CartOwner, in CartMutation, now time.Time) (CartView, error) {
+	w.goldAt = now
 	c := w.Commerce
 	i := cartIndex(c, o)
 	if i < 0 {

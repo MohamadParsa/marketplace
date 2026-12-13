@@ -124,6 +124,9 @@ func load(ctx context.Context, tx pgx.Tx, write bool) (backoffice.Workspace, err
 	if err := json.Unmarshal(payload, &state); err != nil {
 		return state, err
 	}
+	if err := tx.QueryRow(ctx, "SELECT payload FROM catalog_gold_pricing WHERE singleton").Scan(&state.GoldPricing); err != nil {
+		return state, err
+	}
 	if err := loadIdentity(ctx, tx, &state); err != nil {
 		return state, err
 	}

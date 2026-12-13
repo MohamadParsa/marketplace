@@ -6,6 +6,7 @@ import "time"
 import "github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 
 type Item struct {
+	GoldPricing         *catalog.GoldPriceSnapshot    `json:"gold_pricing,omitempty"`
 	Cancellation        *catalog.CancellationSnapshot `json:"cancellation,omitempty"`
 	CancelledQuantity   int                           `json:"cancelled_quantity,omitempty"`
 	ReturnedQuantity    int                           `json:"returned_quantity,omitempty"`

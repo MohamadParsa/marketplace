@@ -8,6 +8,8 @@ import { OptionSelect } from "../../shared/option-select";
 import { OfferEditor } from "./offer-editor";
 import { ProductContentReview } from "./product-content-review";
 import { ProductMediaDialog } from "./product-media-dialog";
+import { GoldOfferFields, isGoldProduct, useGoldOffer } from "../commerce/gold-pricing";
+import type { GoldOfferSpec } from "../../shared/types";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
@@ -252,7 +254,7 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
                   </>
                 ),
               },
-              { title: "قیمت نهایی نقدی", render: (o) => money(o.price) },
+              { title: "قیمت نهایی نقدی", render: (o) => o.gold_unavailable ? "نرخ یا پروفایل نامعتبر" : money(o.gold_pricing?.total_rial ?? o.price) },
               {
                 title: "موجودی کل / رزرو / آزاد",
                 render: (o) => (
@@ -484,7 +486,7 @@ function OfferCreator({
   workspace: ProductWorkspace;
   close: () => void;
 }) {
-  const { execute } = useWorkspace();
+  const { state, execute } = useWorkspace();
   const [variant, setVariant] = useState(w.variants[0]?.id ?? ""),
     [store, setStore] = useState(w.permissions.create_offer_stores[0] ?? "");
   const [price, setPrice] = useState(""),
@@ -493,6 +495,11 @@ function OfferCreator({
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
   const [key, setKey] = useState(crypto.randomUUID());
+  const [gold, setGold] = useState<GoldOfferSpec>();
+  const goldProduct = isGoldProduct(state.categories ?? [], w.product.category_id);
+  const directory = useGoldOffer(w.product.id, store, goldProduct);
+  const formula = directory.data?.offer_policy?.mode !== "fixed" &&
+    (directory.data?.offer_policy?.mode === "formula" || gold?.profile_id !== undefined);
   const change = (setter: (v: string) => void, value: string) => {
     setter(value);
     setKey(crypto.randomUUID());
@@ -513,7 +520,8 @@ function OfferCreator({
           if (pending) return;
           const rial = tomanToRial(price), purchaseCost = tomanToRial(cost);
           if (cost.trim() && purchaseCost === undefined) { setError("قیمت خرید باید مبلغ مثبت و معتبر به تومان باشد."); return; }
-          if (rial === undefined) {
+          if (formula && !gold?.profile_id) { setError("پروفایل نرخ روز را انتخاب کنید."); return; }
+          if (!formula && rial === undefined) {
             setError("قیمت مثبت با حداکثر یک رقم اعشار تومان وارد کنید.");
             return;
           }
@@ -529,7 +537,8 @@ function OfferCreator({
                 product_id: w.product.id,
                 variant_id: variant,
                 store_id: store,
-                price: rial,
+                price: formula ? undefined : rial,
+                gold: formula ? gold : undefined,
                 purchase_cost_rial: purchaseCost,
                 stock: Number(stock),
               },
@@ -564,7 +573,7 @@ function OfferCreator({
             value={store}
             required
             disabled={pending}
-            onChange={(e) => change(setStore, e.target.value)}
+            onChange={(e) => { setGold(undefined); change(setStore, e.target.value); }}
           >
             {w.stores
               .filter((s) => w.permissions.create_offer_stores.includes(s.id))
@@ -574,7 +583,10 @@ function OfferCreator({
                 </MenuItem>
               ))}
           </TextField>
-          <TextField
+          {directory.error && <Alert severity="error">{directory.error.message}</Alert>}
+          {directory.data && <GoldOfferFields key={store} directory={directory.data} spec={gold} product={w.product.id}
+            store={store} disabled={pending} onChange={(value) => { setGold(value); setKey(crypto.randomUUID()); }} />}
+          {!formula && <TextField
             label="قیمت پایه نقدی (تومان)"
             value={price}
             type="number"
@@ -582,7 +594,7 @@ function OfferCreator({
             inputProps={{ min: 0.1, max: 900000000000000, step: 0.1 }}
             disabled={pending}
             onChange={(e) => change(setPrice, e.target.value)}
-          />
+          />}
           <TextField label="قیمت خرید هر واحد (تومان، اختیاری)" value={cost} type="number"
             inputProps={{ min: 0.1, max: 900000000000000, step: 0.1 }} disabled={pending}
             onChange={(e)=>change(setCost,e.target.value)} />
@@ -622,12 +634,12 @@ function VariantSelection({ workspace: w }: { workspace: ProductWorkspace }) {
         o.store_active &&
         !o.sale_restricted &&
         o.available > 0 &&
-        o.price > 0 &&
+        !o.gold_unavailable && (o.gold_pricing?.total_rial ?? o.price) > 0 &&
         w.variants.some((v) => v.id === o.variant_id),
     )
     .sort(
       (a, b) =>
-        a.price - b.price ||
+        (a.gold_pricing?.total_rial ?? a.price) - (b.gold_pricing?.total_rial ?? b.price) ||
         a.lead_days - b.lead_days ||
         a.id.localeCompare(b.id),
     )[0];
@@ -705,7 +717,7 @@ function VariantSelection({ workspace: w }: { workspace: ProductWorkspace }) {
                 title: "فروشنده",
                 render: (o) => w.stores.find((s) => s.id === o.store_id)?.name,
               },
-              { title: "قیمت نهایی نقدی", render: (o) => money(o.price) },
+              { title: "قیمت نهایی نقدی", render: (o) => o.gold_unavailable ? "نرخ یا پروفایل نامعتبر" : money(o.gold_pricing?.total_rial ?? o.price) },
               { title: "قابل تخصیص", render: (o) => o.available },
               {
                 title: "وقفه تأمین",

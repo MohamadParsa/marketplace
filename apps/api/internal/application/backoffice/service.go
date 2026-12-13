@@ -356,7 +356,9 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 			}
 			beforePrice := adminBalePriceBefore(state, current, command)
 			var applyErr error
-			if isOfferControlAction(command.Action) {
+			if handled, err := goldOfferCommand(state, current, command, id, s.clock.Now()); handled || err != nil {
+				applyErr = err
+			} else if isOfferControlAction(command.Action) {
 				applyErr = applyOfferControl(state, current, command, s.clock.Now(), &event)
 			} else if current.Surface == identity.SurfaceSeller && isProductAction(command.Action) && command.Action != "variant.create" {
 				applyErr = applyReviewedSellerOffer(state, current, command, id, s.clock.Now())

@@ -99,6 +99,7 @@ type QuoteView struct {
 	Currency                 string                `json:"currency"`
 }
 type PurchaseView struct {
+	CanPrintInvoice       bool                 `json:"can_print_invoice,omitempty"`
 	ReplacementFor        string               `json:"replacement_for,omitempty"`
 	GatewayPayment        bool                 `json:"gateway_payment,omitempty"`
 	GatewayErrorMessage   string               `json:"gateway_error_message,omitempty"`
@@ -277,6 +278,7 @@ func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 	q := findQuote(c, p.QuoteID)
 	orderStatus, paymentStatus := purchaseStatuses(p)
 	v := PurchaseView{Number: strconv.FormatInt(p.Number, 10), OrderStatus: orderStatus, PaymentStatus: paymentStatus, Events: []OrderEventView{}, CancellationRequested: p.CancellationRequested, CancellationReason: p.CancellationReason, ID: p.ID, Status: p.Status, Version: p.Version, OrderIDs: p.OrderIDs, CreatedAt: p.CreatedAt, ConfirmedAt: p.ConfirmedAt, Deposits: []DepositView{}, Reason: p.Reason}
+	v.CanPrintInvoice = purchaseCanPrint(&p)
 	if p.Replacement != nil {
 		if source := findPurchase(c, p.Replacement.PurchaseID); source != nil {
 			v.ReplacementFor = strconv.FormatInt(source.Number, 10)
@@ -334,6 +336,7 @@ func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 	return v
 }
 func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time.Time) (commerce.Quote, error) {
+	w.goldAt = now
 	c := commerceState(&w)
 	q := commerce.Quote{ID: id, UserID: a.ID, Status: "preview", CreatedAt: now, ExpiresAt: now.Add(commerce.ReservationMinutes * time.Minute), Lines: []commerce.LineSnapshot{}, Shipments: []commerce.ShipmentSnapshot{}, ReplacesPurchaseID: in.PurchaseID}
 	found := false
@@ -424,6 +427,11 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 		if !item.Available {
 			return q, ErrStock
 		}
+		p, e := findProduct(&w, o.ProductID)
+		if e != nil {
+			return q, ErrCheckoutChanged
+		}
+		o, gold := effectiveGoldOffer(w, p.CategoryID, o)
 		price := commerce.Amount(o.Price)
 		total, e := commerce.Multiply(price, l.Quantity)
 		if e != nil {
@@ -446,7 +454,7 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 		if item.hasWarranty {
 			displayLabel = item.VariantLabel
 		}
-		q.Lines = append(q.Lines, commerce.LineSnapshot{Cancellation: quoteLineCancellation(w, in, o.ProductID, o.VariantID, o.ID), ReferenceUnitPrice: reference, DirectDiscount: direct, OfferID: o.ID, ProductID: o.ProductID, VariantID: o.VariantID, StoreID: o.StoreID, Name: item.Name, VariantLabel: item.actualVariantLabel, DisplayVariantLabel: displayLabel, ImageURL: item.ImageURL, UnitPrice: price, Quantity: l.Quantity, OfferVersion: o.Version})
+		q.Lines = append(q.Lines, commerce.LineSnapshot{GoldPricing: gold, Cancellation: quoteLineCancellation(w, in, o.ProductID, o.VariantID, o.ID), ReferenceUnitPrice: reference, DirectDiscount: direct, OfferID: o.ID, ProductID: o.ProductID, VariantID: o.VariantID, StoreID: o.StoreID, Name: item.Name, VariantLabel: item.actualVariantLabel, DisplayVariantLabel: displayLabel, ImageURL: item.ImageURL, UnitPrice: price, Quantity: l.Quantity, OfferVersion: o.Version})
 	}
 	if e := applySales(w, &q, in.PaymentMethodID); e != nil {
 		return q, e
@@ -723,7 +731,7 @@ func syncPurchaseOrders(w *Workspace, p *commerce.Purchase, q commerce.Quote, no
 		order.ShippingTerms = &methodSnapshot
 		for i, l := range q.Lines {
 			if l.StoreID == ship.StoreID {
-				order.Items = append(order.Items, orders.Item{Cancellation: l.Cancellation, VariantLabel: l.VariantLabel, DisplayVariantLabel: l.DisplayVariantLabel, ID: fmt.Sprintf("%s:%d", id, i), ProductID: l.ProductID, OfferID: l.OfferID, VariantID: l.VariantID, Name: l.Name, Quantity: l.Quantity, UnitPrice: int64(l.UnitPrice), Status: "awaiting-payment"})
+				order.Items = append(order.Items, orders.Item{GoldPricing: l.GoldPricing, Cancellation: l.Cancellation, VariantLabel: l.VariantLabel, DisplayVariantLabel: l.DisplayVariantLabel, ID: fmt.Sprintf("%s:%d", id, i), ProductID: l.ProductID, OfferID: l.OfferID, VariantID: l.VariantID, Name: l.Name, Quantity: l.Quantity, UnitPrice: int64(l.UnitPrice), Status: "awaiting-payment"})
 			}
 		}
 		found := false
@@ -778,7 +786,7 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 		}
 		current, e := buildQuote(*w, a, quoteAsInput(*q), q.ID, now)
 		if e != nil {
-			if errors.Is(e, ErrInvalid) || errors.Is(e, ErrNotFound) {
+			if errors.Is(e, ErrInvalid) || errors.Is(e, ErrNotFound) || errors.Is(e, ErrStock) && slices.ContainsFunc(q.Lines, func(line commerce.LineSnapshot) bool { return line.GoldPricing != nil }) {
 				return nil, ErrCheckoutChanged
 			}
 			return nil, e

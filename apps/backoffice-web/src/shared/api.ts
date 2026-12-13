@@ -36,8 +36,10 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     public code?: string,
+    detail?: string,
   ) {
     super(
+      code?.startsWith("gold_") && detail ? detail :
       code === "invalid_purchase_cost" ? "اگر قیمت خرید وارد می‌شود باید مثبت و معتبر باشد." :
       code === "sales_restricted"
         ? "امکان خرید برای این مشتری موقتاً محدود است؛ تنظیم کنترل فروش را بررسی کنید."
@@ -66,7 +68,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new ApiError(response.status, body?.code);
+    throw new ApiError(response.status, body?.code, body?.message);
   }
   if (response.status === 204) return undefined as T;
   return response.json();

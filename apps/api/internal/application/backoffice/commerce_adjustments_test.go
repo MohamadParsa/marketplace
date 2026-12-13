@@ -381,7 +381,12 @@ func TestWarrantyMappingDoesNotAlterRealVariantOrHistoricalItem(t *testing.T) {
 		return nil
 	})
 	w, _ := h.repo.Snapshot(ctx)
-	detail, e := backoffice.BuildProductDetail(w, "phone", "phone-v", "")
+	w.Offers = append(w.Offers, catalog.Offer{ID: "reserved-cheaper", ProductID: "phone", VariantID: "phone-v", StoreID: "store1", Price: 850000, Stock: 1, Reserved: 1, Version: 1})
+	detail, e := backoffice.BuildProductDetail(w, "phone", "", "")
+	if e != nil || detail.SelectedVariantID != "phone-b" || detail.SelectedOfferID != "better" {
+		t.Fatal("default should select the cheapest available offer across variants", detail, e)
+	}
+	detail, e = backoffice.BuildProductDetail(w, "phone", "phone-v", "")
 	if e != nil || detail.SelectedVariantID != "phone-v" {
 		t.Fatal("old raw URL", detail, e)
 	}

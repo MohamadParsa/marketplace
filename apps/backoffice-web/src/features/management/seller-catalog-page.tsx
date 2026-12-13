@@ -117,7 +117,7 @@ export function SellerCatalogPage() {
           },
           {
             title: "قیمت و موجودی فروشگاه من",
-            render: (p) => state.offers?.filter(o => o.product_id === p.id).map(o => <small key={o.id}>{state.stores?.find(s => s.id === o.store_id)?.name} · {money(o.price)} · موجودی {number(o.stock)} / آزاد {number(o.stock - o.reserved)}</small>),
+            render: (p) => state.offers?.filter(o => o.product_id === p.id).map(o => <small key={o.id}>{state.stores?.find(s => s.id === o.store_id)?.name} · {o.price > 0 ? money(o.price) : "قیمت قابل خرید ندارد"} · موجودی {number(o.stock)} / آزاد {number(o.stock - o.reserved)}</small>),
           },
           {
             title: "عملیات",

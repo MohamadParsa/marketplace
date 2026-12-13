@@ -186,7 +186,10 @@ export interface AttributeBinding {
   filter: boolean;
   position: number;
 }
+export type GoldOfferSpec = { profile_id?: string; profile_version?: number; weight_mg?: number; fineness?: number; coin?: string };
+export type GoldPrice = GoldOfferSpec & { rate_key: string; rate_version: number; rate_amount_rial: number; base_rial: number; total_rial: number; parts: { label: string; basis: string; amount_rial: number }[] };
 export interface Offer {
+  gold?: GoldOfferSpec;
   regular_price?: number;
   id: string;
   product_id: string;
@@ -208,6 +211,8 @@ export interface Variant {
 }
 export interface OfferCostChange { previous?:number; current:number; store_id:string; offer_version:number; actor:string; approver?:string; at:string }
 export interface OfferView extends Offer {
+  gold_pricing?: GoldPrice;
+  gold_unavailable?: boolean;
   purchase_cost_rial?: number;
   purchase_cost_history?: OfferCostChange[];
   sale_restricted?: boolean;
@@ -494,6 +499,7 @@ export interface Command {
     values: { attribute_id: string; value: string }[];
   };
   offer?: {
+    gold?: GoldOfferSpec;
     purchase_cost_rial?: number;
     product_id?: string;
     variant_id?: string;

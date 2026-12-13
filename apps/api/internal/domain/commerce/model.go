@@ -174,6 +174,7 @@ type Address struct {
 	PostalCode string `json:"postal_code"`
 }
 type LineSnapshot struct {
+	GoldPricing         *catalog.GoldPriceSnapshot    `json:"gold_pricing,omitempty"`
 	Cancellation        *catalog.CancellationSnapshot `json:"cancellation,omitempty"`
 	StorePolicyVersion  int                           `json:"store_policy_version,omitempty"`
 	CashUnitPrice       *Amount                       `json:"cash_unit_price,omitempty"`

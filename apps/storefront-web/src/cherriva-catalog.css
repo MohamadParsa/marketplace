@@ -161,7 +161,7 @@
 .cherriva-home .lh-rail-featured .lh-section-description { margin-block: 2px 11px; }
 
 /* Shared tile; one link and one reserved image preserve the existing fast card behavior. */
-:is(.cherriva-home .lh-products, .cherriva-listing .plp-grid) > .lh-product {
+:is(.cherriva-home .lh-products, .cherriva-listing .plp-grid, .wishlist-item, .recommendation-standard .recommendation-track) > .lh-product {
   --cv-card: #faeaf0;
   --cv-card-inset: 9px;
   --cv-price: #f1dce6;
@@ -175,58 +175,54 @@
   color: #3c2330;
   overflow: hidden;
 }
-:is(.cherriva-home .lh-products, .cherriva-listing .plp-grid) > .lh-product:nth-child(3n+2) {
+:is(.cherriva-home .lh-products, .cherriva-listing .plp-grid, .wishlist-item, .recommendation-standard .recommendation-track) > .lh-product:nth-child(3n+2),
+.wishlist-item:nth-child(3n+2) > .lh-product {
   --cv-card: #f9ebe8;
   --cv-price: #f2e0dc;
 }
-:is(.cherriva-home .lh-products, .cherriva-listing .plp-grid) > .lh-product:nth-child(3n+3) {
+:is(.cherriva-home .lh-products, .cherriva-listing .plp-grid, .wishlist-item, .recommendation-standard .recommendation-track) > .lh-product:nth-child(3n+3),
+.wishlist-item:nth-child(3n+3) > .lh-product {
   --cv-card: #f4e9f2;
   --cv-price: #ede0ee;
 }
 .cherriva-home :is(.lh-rail-featured, .lh-special) .lh-product { --cv-notch: #7d2347; }
-:is(.cherriva-home .lh-products, .cherriva-listing .plp-grid) > .lh-product:is(:hover, :focus-visible) {
+:is(.cherriva-home .lh-products, .cherriva-listing .plp-grid, .wishlist-item, .recommendation-standard .recommendation-track) > .lh-product:is(:hover, :focus-visible) {
   border-color: var(--cv-cherry);
   background: var(--cv-card);
   box-shadow: inset 0 0 0 1px var(--cv-cherry);
 }
 /* Extend only the white canvas to the card edges, keeping the photo's original inset. */
-:is(.cherriva-home, .cherriva-listing) .lh-product .lh-product-image {
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product .lh-product-image {
+  position: relative;
   margin-inline: calc(-1 * var(--cv-card-inset));
   margin-block-start: calc(-1 * var(--cv-card-inset));
   padding: calc(var(--cv-card-inset) + 4px) calc(var(--cv-card-inset) + 4px) 4px;
   background: #fff;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-category-name { color: var(--cv-berry); font-size: 10px; font-weight: 650; }
-:is(.cherriva-home, .cherriva-listing) .lh-product h3 {
+.lh-stock-badge {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #691737;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-category-name { color: var(--cv-berry); font-size: 10px; font-weight: 650; }
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product h3 {
   font-weight: 700;
   margin: 3px 0 8px;
   line-height: 1.65;
   min-height: 40px;
   overflow-wrap: anywhere;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-card-features {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-:is(.cherriva-home, .cherriva-listing) .lh-card-features li {
-  max-width: 100%;
-  flex-wrap: wrap;
-  gap: 1px 5px;
-  color: #6c3e53;
-  padding: 2px 6px;
-  border: 1px solid #e2bdcc;
-  background: #fff6f9;
-  border-radius: 8px;
-}
-:is(.cherriva-home, .cherriva-listing) .lh-card-features b {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-:is(.cherriva-home .lh-product, .cherriva-listing .plp-grid .lh-product) .lh-product-price {
+:is(.cherriva-home .lh-product, .cherriva-listing .plp-grid .lh-product, .wishlist-item .lh-product, .recommendation-standard .lh-product) .lh-product-price {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -252,41 +248,41 @@
 }
 .lh-product-price:has(.lh-card-details)::before { inset-inline-start: -5px; }
 .lh-product-price:has(.lh-card-details)::after { inset-inline-end: -5px; }
-:is(.cherriva-home, .cherriva-listing) .lh-product-price > :is(.lh-price-label, .lh-before-price) {
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product-price > :is(.lh-price-label, .lh-before-price) {
   grid-column: 1 / -1;
   color: #725064;
   line-height: 1.4;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-product-price .lh-before-price {
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product-price .lh-before-price {
   justify-content: flex-start;
   gap: 7px;
   min-height: 0;
   white-space: nowrap;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-before-price del { color: inherit; }
-:is(.cherriva-home, .cherriva-listing) .lh-before-price b {
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-before-price del { color: inherit; }
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-before-price b {
   background: #fff1f6;
   color: #81264e;
   padding: 0 6px;
   border-radius: 6px;
   font-weight: 750;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-product-price > :is(.lh-price, .lh-unavailable) { color: #672541; }
-:is(.cherriva-home, .cherriva-listing) .lh-product-price .lh-price {
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product-price > :is(.lh-price, .lh-unavailable) { color: #672541; }
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product-price .lh-price {
   flex-wrap: wrap;
   gap: 0 5px;
   min-width: 0;
   white-space: normal;
   line-height: 1.3;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-product-price .lh-price strong {
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product-price .lh-price strong {
   font-size: 22px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-product-price .lh-price small { color: #725064; font-size: 10px; white-space: nowrap; }
-:is(.cherriva-home, .cherriva-listing) .lh-card-details {
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product-price .lh-price small { color: #725064; font-size: 10px; white-space: nowrap; }
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-card-details {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -614,16 +610,16 @@
 @media (max-width: 600px) {
   .cherriva-listing .plp-title { min-height: 100px; border-radius: 13px; }
   .cherriva-listing .plp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  :is(.cherriva-home .lh-products, .cherriva-listing .plp-grid) > .lh-product { --cv-card-inset: 6px; border-radius: 12px; }
+  :is(.cherriva-home .lh-products, .cherriva-listing .plp-grid, .wishlist-item, .recommendation-standard .recommendation-track) > .lh-product { --cv-card-inset: 6px; border-radius: 12px; }
   .cherriva-home .lh-products > .lh-product {
     flex-basis: calc((100% - 7px) / 2);
     min-width: 0;
     max-width: none;
   }
-  :is(.cherriva-home .lh-product, .cherriva-listing .plp-grid .lh-product) .lh-product-price { margin-inline: -6px; padding-inline: 6px; }
-  :is(.cherriva-home, .cherriva-listing) .lh-price { gap: 3px; }
-  :is(.cherriva-home, .cherriva-listing) .lh-product-price .lh-price strong { font-size: clamp(15px, 4vw, 19px); }
-  :is(.cherriva-home, .cherriva-listing) .lh-card-details { font-size: 8px; }
+  :is(.cherriva-home .lh-product, .cherriva-listing .plp-grid .lh-product, .wishlist-item .lh-product, .recommendation-standard .lh-product) .lh-product-price { margin-inline: -6px; padding-inline: 6px; }
+  :is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-price { gap: 3px; }
+  :is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product-price .lh-price strong { font-size: clamp(15px, 4vw, 19px); }
+  :is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-card-details { font-size: 8px; }
   .product-page .pdp-large-photo { border-radius: 12px; }
 }
 @media (max-width: 800px) {
@@ -640,61 +636,65 @@
 .lh-rail[data-home-section] .lh-rail-tools > a { color: var(--home-section-text, inherit); }
 .lh-rail[data-home-section] .lh-rail-tools button { border-color: var(--home-section-accent, #dabdca); }
 .lh-managed-circles a { color: var(--home-item-text, inherit); padding: 4px; }
-:is(.cherriva-home, .cherriva-listing) .lh-product .lh-category-name {
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product .lh-category-name {
   color: var(--home-item-text, #69203f);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cherriva-home .lh-product .lh-card-features li { border-color: var(--home-item-accent, #e2bdcc); }
+
 
 /* Shared card geometry. Reserve extra photo space without shrinking the title, features, or price rows. */
 .cherriva-home main.lh-wrap { container-type: inline-size; }
 .cherriva-home .lh-products > .lh-product { flex: 0 0 calc((100cqw - 273px) / 3); min-width: 0; max-width: none; }
-:is(.cherriva-home .lh-products, .cherriva-listing .plp-grid) > .lh-product {
+:is(.cherriva-home .lh-products, .cherriva-listing .plp-grid, .wishlist-item, .recommendation-standard .recommendation-track) > .lh-product {
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto 41px 24px max-content;
   block-size: 385px;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-product .lh-product-image { block-size: auto; min-block-size: 0; margin-bottom: 7px; }
-:is(.cherriva-home, .cherriva-listing) .lh-product h3 { min-height: 0; margin: 3px 0 2px; }
-:is(.cherriva-home, .cherriva-listing) .lh-card-features {
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product .lh-product-image { block-size: auto; min-block-size: 0; margin-bottom: 7px; }
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product h3 { min-height: 0; margin: 3px 0 2px; }
+.lh-card-features {
+  position: relative;
   display: flex;
-  flex-wrap: nowrap;
   align-items: flex-start;
   gap: 4px;
-  overflow: hidden;
-  min-height: 0;
-  margin-bottom: 2px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin: 0 0 2px;
+  padding: 0;
+  list-style: none;
+  overflow: clip;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-card-features li {
+.lh-card-features li {
   display: flex;
-  flex-wrap: nowrap;
-  padding: 0 5px;
+  flex: none;
   align-items: center;
-  min-block-size: 18px;
-  min-width: 0;
+  gap: 3px;
+  inline-size: max-content;
+  min-block-size: 19px;
+  padding: 1px 5px;
+  border: 1px solid #d5afc0;
+  border-radius: 7px;
+  color: #5f3b4e;
+  background: #fff9fb;
+  font-size: 10px;
+  line-height: 1.4;
   white-space: nowrap;
-  max-width: 100%;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-card-features li :is(b,span) {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.lh-card-features bdi { color: #512337; font-weight: 700; }
+.lh-card-features li[data-lead] { background: #f1d8e4; border-color: #c995ad; }
+.lh-card-features li[data-overflow] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  visibility: hidden;
 }
-:is(.cherriva-home, .cherriva-listing) .lh-card-features li span { flex: 0 1 auto; max-width: 49%; }
-:is(.cherriva-home, .cherriva-listing) .lh-product .lh-unavailable { padding-block: 0; }
-@container (max-width: 208px) {
-  :is(.cherriva-home, .cherriva-listing) .lh-card-features li:nth-child(n+3) { display: none; }
-}
+:is(.cherriva-home, .cherriva-listing, .wishlist-grid, .recommendation-standard) .lh-product .lh-unavailable { padding-block: 0; }
 @container (max-width: 165px) {
   .lh-product-price .lh-card-details > span { display: none; }
-}
-@container (max-width: 140px) {
-  :is(.cherriva-home, .cherriva-listing) .lh-card-features li:nth-child(n+2) { display: none; }
 }
 @media (max-width: 899px) {
   .cherriva-home .lh-products > .lh-product { flex-basis: calc((100cqw - 18px) / 3); }
@@ -707,7 +707,7 @@
 }
 @media (max-width: 600px) {
   .cherriva-home .lh-products > .lh-product { flex-basis: calc((100% - var(--cv-rail-gap)) / 2); }
-  :is(.cherriva-home .lh-products, .cherriva-listing .plp-grid) > .lh-product {
+  :is(.cherriva-home .lh-products, .cherriva-listing .plp-grid, .wishlist-item, .recommendation-standard .recommendation-track) > .lh-product {
     block-size: 322px;
   }
 }

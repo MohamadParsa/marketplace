@@ -11,6 +11,7 @@ import {
   type RatingSummary,
 } from "./product-reviews";
 import { VariantAxis, type Axis } from "./variant-axis";
+import { productVariantChoices, type ProductVariant } from "./variant-choices";
 import { dispatchTime } from "./dispatch-time";
 import { ExpandableContent } from "./expandable-content";
 import { BusyRegion } from "./busy-region";
@@ -19,6 +20,7 @@ import { ProductSkeleton } from "./catalog-loading";
 import { setPageCanonical } from "./page-canonical";
 import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
 import { PurchaseControl } from "./purchase-control";
+import { RecommendationRail } from "./recommendations";
 import { useCommerce, apiBase, catalogActivityHeaders } from "./commerce";
 import { Modal } from "./components";
 import { money as tomanMoney } from "../../../packages/commerce-client/types";
@@ -84,12 +86,7 @@ type Detail = {
   content: Content;
   gallery: string[];
   axes: Axis[];
-  variants: {
-    id: string;
-    values: { attribute_id: string; value: string }[];
-    available: boolean;
-    image_url?: string;
-  }[];
+  variants: ProductVariant[];
   offers: Offer[];
   selected_variant_id: string;
   selected_offer_id: string;
@@ -158,14 +155,15 @@ export function ProductPage({ url }: { url: string }) {
   const commerce = useCommerce();
   const [adding, setAdding] = useState(false),
     [addError, setAddError] = useState(""),
-    [added, setAdded] = useState(false);
+    [added, setAdded] = useState<{ productId: string; offerId: string }>();
+  const addedItem = added ? commerce.cart?.items.find(i => i.offer_id === added.offerId) : undefined;
   async function changeCartQuantity(next: number) {
     if (!data || adding) return;
     setAdding(true);
     setAddError("");
     try {
       if (next === 1 && !pdpAddPaused && await commerce.addFirstGuestOffer(data.selected_offer_id)) {
-        setAdded(true);
+        setAdded({ productId: data.id, offerId: data.selected_offer_id });
         return;
       }
       const cart = commerce.currentCart() ?? await commerce.refreshCart();
@@ -177,7 +175,7 @@ export function ProductPage({ url }: { url: string }) {
         quantity: next,
         version: cart.version,
       });
-      if (!existing && next > 0) setAdded(true);
+      if (!existing && next > 0) setAdded({ productId: data.id, offerId: data.selected_offer_id });
     } catch (e) {
       setAddError((e as Error).message);
       if (commerce.currentCart() || commerce.token) await commerce.refreshCart().catch(() => {});
@@ -320,37 +318,7 @@ export function ProductPage({ url }: { url: string }) {
   const available = !!offer?.available;
   const canPurchase = available && status === 0;
   const content = data?.content;
-  const groupFor = (axis: Axis, value?: string) =>
-    axis.groups?.find((g) => g.active && g.values.includes(value ?? ""));
-  const matchesChoice = (axis: Axis, real: string, choice: string) =>
-    choice.startsWith("@group:")
-      ? !!axis.groups?.some(
-          (g) =>
-            g.active && "@group:" + g.id === choice && g.values.includes(real),
-        )
-      : real === choice;
-  const selectAxis = (axis: string, value: string) => {
-    if (!data || !selected) return;
-    const next = Object.fromEntries(
-      data.axes.map((a) => {
-        const real =
-          selected.values.find((v) => v.attribute_id === a.id)?.value ?? "";
-        const g = groupFor(a, real);
-        return [a.id, g ? "@group:" + g.id : real];
-      }),
-    );
-    next[axis] = value;
-    const candidates = data.variants.filter((v) =>
-      data.axes.every((a) =>
-        v.values.some(
-          (x) =>
-            x.attribute_id === a.id && matchesChoice(a, x.value, next[a.id]),
-        ),
-      ),
-    );
-    const target = candidates.find((v) => v.available) ?? candidates[0];
-    if (target) choose(target.id, undefined, true);
-  };
+  const variantChoices = data ? productVariantChoices(data.axes, data.variants, data.selected_variant_id) : [];
   return (
     <div
       className={`launch-home product-page${data && !status ? " has-purchase-bar" : ""}`}
@@ -469,52 +437,19 @@ export function ProductPage({ url }: { url: string }) {
                     <p className="pdp-short">{content.short_description}</p>
                   )}
                   <div className="pdp-axes">
-                    {data.axes.map((a) => {
-                      const groups = (a.groups ?? []).filter((g) => g.active),
-                        labels = Object.fromEntries(
-                          groups.map((g) => ["@group:" + g.id, g.name]),
-                        );
-                      const real = selected?.values.find(
-                          (v) => v.attribute_id === a.id,
-                        )?.value,
-                        group = groupFor(a, real);
-                      const values = a.options.map((v) => {
-                        const g = groupFor(a, v);
-                        return g ? "@group:" + g.id : v;
-                      });
-                      return (
-                        <VariantAxis
-                          key={a.id}
-                          axis={{ ...a, options: [...new Set(values)], labels }}
-                          selected={group ? "@group:" + group.id : real}
-                          disabled={loading}
-                          isDefined={(choice) =>
-                            data.variants.some((v) =>
-                              data.axes.every((other) =>
-                                v.values.some((x) => {
-                                  if (x.attribute_id !== other.id) return false;
-                                  const selectedValue =
-                                    selected?.values.find(
-                                      (s) => s.attribute_id === other.id,
-                                    )?.value ?? "";
-                                  const g = groupFor(other, selectedValue);
-                                  return matchesChoice(
-                                    other,
-                                    x.value,
-                                    other.id === a.id
-                                      ? choice
-                                      : g
-                                        ? "@group:" + g.id
-                                        : selectedValue,
-                                  );
-                                }),
-                              ),
-                            )
-                          }
-                          onSelect={(value) => selectAxis(a.id, value)}
-                        />
-                      );
-                    })}
+                    {variantChoices.filter(choice => choice.axis.options.length).map(choice => (
+                      <VariantAxis
+                        key={choice.axis.id}
+                        axis={choice.axis}
+                        selected={choice.selected}
+                        disabled={loading}
+                        selectable={choice.selectable}
+                        onSelect={value => {
+                          const target = choice.target(value);
+                          if (target) choose(target, undefined, true);
+                        }}
+                      />
+                    ))}
                   </div>
                 </div>
                 {!!data.features.length && (
@@ -538,7 +473,7 @@ export function ProductPage({ url }: { url: string }) {
                 <span className="pdp-buybox-tag">
                   {!data.active ? "محصول غیرفعال؛ غیرقابل خرید" : available ? "قیمت نقدی این انتخاب" : offer?.restricted ? "عرضه فعلاً قابل خرید نیست" : "این انتخاب موجود نیست"}
                 </span>
-                {!!selected?.values.length && <ul className="pdp-selected-details" aria-label="جزئیات انتخاب شما">
+                {!!selected?.values?.length && <ul className="pdp-selected-details" aria-label="جزئیات انتخاب شما">
                   {selected.values.map(value => {
                     const axis = data.axes.find(item => item.id === value.attribute_id);
                     return axis ? <li key={axis.id}>{axis.name} <bdi>{attributeLabel(axis.name, value.value)}</bdi></li> : null;
@@ -776,6 +711,7 @@ export function ProductPage({ url }: { url: string }) {
                 <ProductQA key={"questions:" + data.id} productId={data.id} />
               </div>
             </BusyRegion>
+            <RecommendationRail key={data.id} placement="product" productId={data.id} />
             {zoom && data.gallery[photo] && (
               <Lightbox
                 src={data.gallery[photo]}
@@ -796,34 +732,32 @@ export function ProductPage({ url }: { url: string }) {
             url: c.url,
           }))}
       />
-      {added && (
+      {added && added.productId === data?.id && !loading && (
         <Modal
           title="به سبد خرید اضافه شد"
           className="buy-add-popup"
-          onClose={() => setAdded(false)}
+          onClose={() => setAdded(undefined)}
         >
-          <ul>
-            {commerce.cart?.items.map((i) => (
-              <li key={i.offer_id}>
-                <img src={apiBase + i.image_url} alt="" />
-                <div>
-                  <b>{i.name}</b>
-                  <small>
-                    {warrantyDisplay(i.variant_label)} · {i.store_name} · تعداد {i.quantity}
-                  </small>
-                  <strong>{tomanMoney(i.total_toman)}</strong>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {addedItem && <div className="buy-added-item">
+            <div className="buy-added-item-photo">
+              <CatalogImage src={addedItem.image_url ? apiBase + addedItem.image_url : undefined} alt="" />
+            </div>
+            <div>
+              <b>{addedItem.name}</b>
+              <small>{warrantyDisplay(addedItem.variant_label)} · {addedItem.store_name} · تعداد {addedItem.quantity}</small>
+              <strong>{tomanMoney(addedItem.total_toman)}</strong>
+            </div>
+          </div>}
           <div className="buy-row">
             <a className="buy-primary" href="/cart">
               مشاهده سبد خرید
             </a>
-            <button className="buy-secondary" onClick={() => setAdded(false)}>
+            <button className="buy-secondary" onClick={() => setAdded(undefined)}>
               ادامه خرید
             </button>
           </div>
+          <RecommendationRail placement="added" productId={added.productId}
+            cartProductIds={commerce.cart?.items.map(item => item.product_id) ?? [added.productId]} />
         </Modal>
       )}
     </div>

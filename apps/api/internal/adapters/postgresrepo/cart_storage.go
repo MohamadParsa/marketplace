@@ -314,11 +314,12 @@ func loadCartSelection(ctx context.Context, tx pgx.Tx, query backoffice.CartSele
 					SELECT id FROM catalog_public_products
 					WHERE (payload->'offers') @> jsonb_build_array(jsonb_build_object('id', offer.id))
 				) AS matched))
-		FROM catalog_public_state WHERE singleton`, offerIDs).Scan(&catalog, &nextExpiry, &parts)
+		 , (SELECT public_payload FROM catalog_gold_pricing WHERE singleton)
+		FROM catalog_public_state WHERE singleton`, offerIDs).Scan(&catalog, &nextExpiry, &parts, &w.GoldPricing)
 	if err != nil || nextExpiry != nil && !query.Now.Before(*nextExpiry) {
 		return w, false, err
 	}
-	catalog.Commerce, catalog.Users = w.Commerce, w.Users
+	catalog.Commerce, catalog.Users, catalog.GoldPricing = w.Commerce, w.Users, w.GoldPricing
 	for _, part := range parts {
 		catalog.Products = append(catalog.Products, part.Products...)
 		catalog.Variants = append(catalog.Variants, part.Variants...)

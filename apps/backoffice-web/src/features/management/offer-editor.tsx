@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GoldOfferFields, isGoldProduct, useGoldOffer } from "../commerce/gold-pricing";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
@@ -12,7 +13,7 @@ import {
 import { useWorkspace } from "../../shared/workspace";
 import { ApiError } from "../../shared/api";
 import { dateTime, money, recordNumber } from "../../shared/format";
-import type { OfferView, ProductWorkspace } from "../../shared/types";
+import type { GoldOfferSpec, OfferView, ProductWorkspace } from "../../shared/types";
 const rial = (text: string) => {
   if (!/^\d+(\.\d)?$/.test(text)) return undefined;
   const [whole, fraction = "0"] = text.split(".");
@@ -31,7 +32,7 @@ export function OfferEditor({
   offer: OfferView;
   close: () => void;
 }) {
-  const { execute, loadProduct, surface } = useWorkspace(),
+  const { state, execute, loadProduct, surface } = useWorkspace(),
     cache = useQueryClient();
   const priceAllowed = w.permissions.price_stores.includes(offer.store_id);
   const stockAllowed = w.permissions.stock_stores.includes(offer.store_id);
@@ -42,6 +43,12 @@ export function OfferEditor({
     ),
     [cost, setCost] = useState(offer.purchase_cost_rial ? String(offer.purchase_cost_rial / 10) : ""),
     [stock, setStock] = useState(String(offer.stock));
+  const [gold, setGold] = useState<GoldOfferSpec | undefined>(offer.gold);
+  const goldProduct = isGoldProduct(state.categories ?? [], w.product.category_id);
+  const directory = useGoldOffer(w.product.id, offer.store_id, goldProduct && priceAllowed);
+  const forced = directory.data?.offer_policy?.mode === "formula";
+  const fixedOnly = directory.data?.offer_policy?.mode === "fixed";
+  const formula = !fixedOnly && (forced || gold?.profile_id !== undefined);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [conflict, setConflict] = useState(false),
@@ -63,13 +70,15 @@ export function OfferEditor({
             before = regular.trim() ? rial(regular) : 0,
             purchaseCost = rial(cost),
             quantity = Number(stock);
-          const pricing = priceAllowed && (amount !== current.price || before !== (current.regular_price ?? 0) ||
-            !!cost.trim() && purchaseCost !== current.purchase_cost_rial);
+          const goldChanged = JSON.stringify(gold) !== JSON.stringify(current.gold);
+          const priceChanged = !formula && !forced && (amount !== current.price || before !== (current.regular_price ?? 0));
+          const pricing = priceAllowed && (goldChanged || priceChanged || !!cost.trim() && purchaseCost !== current.purchase_cost_rial);
+          if (pricing && formula && !gold?.profile_id) { setError("پروفایل نرخ روز را انتخاب کنید."); return; }
           const inventory = stockAllowed && quantity !== current.stock;
           if (!pricing && !inventory) { setError("قیمت، قیمت خرید یا موجودی تغییری نکرده است."); return; }
           if (pricing && cost.trim() && purchaseCost === undefined) { setError("قیمت خرید باید مبلغ مثبت و معتبر به تومان باشد."); return; }
           if (
-            pricing &&
+            pricing && !formula &&
             (amount === undefined ||
               before === undefined ||
               (before > 0 && before <= amount))
@@ -99,7 +108,8 @@ export function OfferEditor({
               version: current.version,
               idempotency_key: key,
               offer: {
-                ...(pricing ? { price: amount, regular_price: before, purchase_cost_rial: purchaseCost } : {}),
+                ...(pricing ? { price: formula ? undefined : amount, regular_price: formula ? undefined : before,
+                  gold: formula ? gold : current.gold ? {} : undefined, purchase_cost_rial: purchaseCost } : {}),
                 ...(inventory ? { stock: quantity } : {}),
               },
             });
@@ -144,13 +154,19 @@ export function OfferEditor({
               موجودی فقط خواندنی است؛ مجوز شما برای قیمت اعمال می‌شود.
             </Alert>
           )}
+          {directory.error && <Alert severity="error">{directory.error.message}</Alert>}
+          {directory.data && <GoldOfferFields directory={directory.data} spec={gold} product={w.product.id}
+            offer={offer.id} store={offer.store_id} disabled={busy || !priceAllowed}
+            onChange={(value) => { setGold(value); changed(); }} />}
+          {fixedOnly && gold?.profile_id && priceAllowed && <Button type="button" onClick={() => { setGold({}); changed(); }}>استفاده از قیمت ثابت</Button>}
+          {current.gold_unavailable && <Alert severity="warning">این عرضه فعلاً قیمت قابل خرید ندارد. نرخ پایه، سیاست و مشخصات تنوع را بررسی کنید.</Alert>}
+          {current.gold_pricing && <Alert severity="info">قیمت فعلی نرخ روز: {money(current.gold_pricing.total_rial)}</Alert>}
           <div className="commerce-grid">
-            <TextField
+            {!formula && <><TextField
               label="قیمت نهایی نقدی (تومان)"
               type="number"
               value={price}
               disabled={busy || !priceAllowed}
-              required
               inputProps={{ min: 0.1, step: 0.1 }}
               onChange={(e) => {
                 setPrice(e.target.value);
@@ -169,7 +185,7 @@ export function OfferEditor({
                 changed();
               }}
               helperText="برای حذف تخفیف خالی بگذارید."
-            />
+            /></>}
             {priceAllowed && <TextField
               label="قیمت خرید هر واحد (تومان، اختیاری)"
               type="number" value={cost} disabled={busy}

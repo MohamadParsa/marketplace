@@ -104,6 +104,13 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /storefront/checkout/pending-payments", h.PendingGatewayPayments)
 		mux.HandleFunc("POST /storefront/checkout/purchases/{id}/gateway-payment", h.StartGatewayPayment)
 		mux.HandleFunc("GET /storefront/account/orders/{number}/payment-result/{attempt}", h.OrderPaymentResult)
+		mux.HandleFunc("GET /storefront/account/orders/{id}/invoice", h.orderPrint(identity.SurfaceCustomer, false))
+		if !cfg.StorefrontSurface {
+			mux.HandleFunc("GET /backoffice/order-workspace/{id}/invoice", h.orderPrint(identity.SurfaceBackoffice, false))
+			mux.HandleFunc("POST /backoffice/order-workspace/invoices", h.orderPrint(identity.SurfaceBackoffice, false))
+			mux.HandleFunc("GET /seller/checkout/orders/{id}/invoice", h.orderPrint(identity.SurfaceSeller, false))
+			mux.HandleFunc("GET /seller/checkout/orders/{id}/postal-label", h.orderPrint(identity.SurfaceSeller, true))
+		}
 		if !cfg.StorefrontSurface {
 			mux.HandleFunc("GET /backoffice/commerce/orders/{id}/gateway-attempts/{attempt}", h.GatewayDiagnostics)
 			mux.HandleFunc("GET /backoffice/commerce/orders/{id}/payment-flow", h.OrderPaymentFlow)
@@ -123,6 +130,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /seller/checkout/orders", h.Seller)
 		mux.HandleFunc("GET /storefront/checkout/shipping-options", h.ShippingChoices)
 		for _, surface := range []string{"backoffice", "seller"} {
+			mux.HandleFunc("GET /"+surface+"/gold-pricing", h.GoldPricing)
+			mux.HandleFunc("POST /"+surface+"/gold-pricing", h.GoldPricing)
 			mux.HandleFunc("GET /"+surface+"/shipments", h.Shipments)
 			mux.HandleFunc("GET /"+surface+"/shipments/{id}", h.Shipments)
 			mux.HandleFunc("GET /"+surface+"/orders/{id}/operations", h.OrderOperations)
@@ -184,6 +193,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	if cfg.Listing != nil {
 		mux.HandleFunc("GET /storefront/navigation", cfg.Listing.Navigation)
 		mux.HandleFunc("GET /storefront/catalog", cfg.Listing.Read)
+		mux.HandleFunc("GET /storefront/products/{id}/recommendations", publicCatalogHandler("p", cfg.Listing.ProductRecommendations))
+		mux.HandleFunc("POST /storefront/cart/recommendations", cfg.Listing.CartRecommendations)
 		mux.HandleFunc("GET /storefront/suggestions", cfg.Listing.Suggest)
 		if cfg.StorefrontSurface {
 			mux.HandleFunc("GET /category/{listingTail...}", cfg.Listing.Page)

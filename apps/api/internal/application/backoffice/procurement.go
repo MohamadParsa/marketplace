@@ -117,7 +117,7 @@ func resolveOfferPurchaseCost(c Command) (*int64, error) {
 	in := c.Offer
 	// Cost-only corrections go through the price permission by sending the
 	// current sale price as well. A stock payload cannot carry cost.
-	pricing := c.Action == "offer.create" || c.Action == "offer.price.update" || c.Action == "offer.update" && (in.Price != nil || in.RegularPrice != nil)
+	pricing := c.Action == "offer.create" || c.Action == "offer.price.update" || c.Action == "offer.update" && (in.Price != nil || in.RegularPrice != nil || in.Gold != nil)
 	if !pricing {
 		if in.PurchaseCost != nil {
 			return nil, ErrInvalid

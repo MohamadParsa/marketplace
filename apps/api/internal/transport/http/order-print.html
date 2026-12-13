@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Label}}برچسب پستی{{else}}فاکتور خرید{{end}} | چریوا</title>
+<style>
+@page { {{if .Label}}size: 100mm 150mm; margin: 6mm{{else}}size: A4; margin: 12mm{{end}}; }
+* { box-sizing: border-box }
+body { margin: 0; color: #242025; background: #f7f3f5; font: 14px/1.65 Tahoma, Arial, sans-serif }
+.toolbar { padding: .8rem; text-align: center; position: sticky; top: 0; background: #f7f3f5 }
+button { padding: 8px 18px; border: 0; border-radius: 6px; background: #802049; color: white; font: inherit; cursor: pointer }
+.paper { margin: 0 auto 1rem; background: white; width: min(100%, 210mm); padding: 12mm; }
+.heading { display: flex; justify-content: space-between; gap: .75rem; align-items: start; border-bottom: 2px solid #802049; margin-bottom: .65rem }
+h1 { margin: 0; color: #712041; font-size: 22px }
+[data-print-logo] { display: block; width: 126px; max-width: 100%; height: auto; margin-block-end: .4rem }
+h2 { font-size: 15px; margin: 0 0 .4rem }
+p { margin: .2rem 0; overflow-wrap: anywhere }
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem }
+.info { border: 1px solid #cfc5ca; border-radius: 6px; padding: .55rem; margin-bottom: .55rem; break-inside: avoid }
+.meta { text-align: end }
+table { width: 100%; border-collapse: collapse; margin: .8rem 0; font-size: 12px }
+th,td { border: 1px solid #cfc5ca; padding: .43rem; text-align: start; vertical-align: top }
+thead { display: table-header-group; background: #f6edf2 }
+tr { break-inside: avoid }
+.num { white-space: nowrap; text-align: end }
+small { display: block; color: #564851 }
+.totals { margin-inline-start: auto; width: min(100%, 85mm); break-inside: avoid }
+.totals p { display: flex; justify-content: space-between; gap: .45rem }
+.final { border-top: 1px solid #802049; padding-top: .35rem; font-weight: bold }
+.postal { width: min(100%, 100mm); padding: 6mm }
+.postal .info { border: 1.5px solid #444 }
+.postal .recipient { font-size: 17px; font-weight: bold }
+@media print {
+ body { background: white }
+ .toolbar { display: none }
+ .paper { padding: 0; margin: 0; width: auto }
+ .paper + .paper { break-before: page }
+}
+@media screen and (max-width: 650px) {
+ .paper { padding: .85rem }
+ .table-scroll { overflow-x: auto }
+}
+</style></head>
+<body>
+<div class="toolbar"><button type="button" id="print-order">چاپ / ذخیره به PDF</button></div>
+{{range .Documents}}
+{{if $.Label}}
+<main class="paper postal">
+<header class="heading"><div><img data-print-logo alt="چریوا" width="126" height="32"><h1>برچسب پستی</h1><p>{{.Platform.Name}}</p></div><div class="meta"><p>سفارش <bdi>{{digits .Number}}</bdi></p>{{if .ShipmentNumber}}<p>مرسوله <bdi>{{digits .ShipmentNumber}}</bdi></p>{{end}}</div></header>
+{{range .Sellers}}<section class="info"><h2>فرستنده</h2>{{template "party" .}}</section>{{end}}
+<section class="info"><h2>گیرنده</h2><p class="recipient">{{.Recipient.Name}}</p>{{template "address" .Recipient}}</section>
+{{range .Shipments}}{{if .Method}}<p>روش ارسال {{.Method}}</p>{{end}}{{end}}
+</main>
+{{else}}
+<main class="paper invoice">
+<header class="heading"><div><img data-print-logo alt="چریوا" width="126" height="32"><h1>فاکتور خرید</h1><p>{{.Platform.Name}}{{if .SellerCopy}} · نسخهٔ فروشگاه{{end}}</p></div>
+<div class="meta"><p>شماره سفارش <bdi>{{digits .Number}}</bdi></p>{{if .ShipmentNumber}}<p>مرسوله <bdi>{{digits .ShipmentNumber}}</bdi></p>{{end}}
+{{if not .Date.IsZero}}<p>تاریخ ثبت <time datetime="{{.Date.Format "2006-01-02T15:04:05Z07:00"}}">{{.Date.Format "2006/01/02"}}</time></p>{{end}}
+{{if .PaymentMethod}}<p>روش پرداخت {{.PaymentMethod}}</p>{{end}}</div></header>
+<div class="columns">
+<section class="info"><h2>فروشگاه اصلی</h2>{{template "party" .Platform}}</section>
+<section class="info"><h2>خریدار</h2>{{template "party" .Buyer}}</section>
+</div>
+<section class="info"><h2>گیرنده و نشانی ارسال</h2>{{template "party" .Recipient}}</section>
+<div class="columns">{{range .Sellers}}<section class="info"><h2>فروشنده</h2>{{template "party" .}}</section>{{end}}</div>
+<div class="table-scroll"><table aria-label="اقلام سفارش">
+<thead><tr><th>کالا و تنوع</th><th>فروشنده</th><th class="num">تعداد</th><th class="num">قیمت واحد<br>(تومان)</th><th class="num">تخفیف اعمال‌شده<br>(تومان)</th><th class="num">مبلغ ردیف<br>(تومان)</th></tr></thead>
+<tbody>{{range .Lines}}<tr><td>{{.Name}}{{if .Variant}}<small>{{.Variant}}</small>{{end}}</td><td>{{.Seller}}</td><td class="num">{{qty .Quantity}}</td><td class="num">{{money .Unit}}</td><td class="num">{{money .Discount}}</td><td class="num">{{money .Total}}</td></tr>{{end}}</tbody>
+</table></div>
+{{if .Shipments}}<section class="info"><h2>ارسال</h2>{{range .Shipments}}<p>{{.Seller}} · {{.Method}} · {{if .Collect}}پس‌کرایه{{else}}{{money .Fee}} تومان{{end}}</p>{{end}}</section>{{end}}
+<section class="totals" aria-label="جمع فاکتور">
+<p><span>جمع کالاها</span><strong>{{money .Subtotal}} تومان</strong></p>
+{{if .Coupon}}<p><span>تخفیف سفارش</span><strong>{{money .Coupon}} تومان</strong></p>{{end}}
+<p><span>جمع ارسال پیش‌پرداخت</span><strong>{{money .Shipping}} تومان</strong></p>
+<p class="final"><span>{{if .SellerCopy}}جمع فاکتور این فروشگاه{{else}}جمع فاکتور{{end}}</span><strong>{{money .Total}} تومان</strong></p>
+</section>
+</main>
+{{end}}
+{{end}}
+</body></html>
+{{define "party"}}<p><strong>{{.Name}}</strong></p>{{template "address" .}}{{if .Email}}<p><bdi dir="ltr">{{.Email}}</bdi></p>{{end}}{{end}}
+{{define "address"}}
+{{if or .Province .City}}<p>{{.Province}}{{if and .Province .City (ne .Province .City)}}، {{end}}{{if ne .City .Province}}{{.City}}{{end}}</p>{{end}}
+{{if .Address}}<p>{{.Address}}</p>{{end}}
+{{if or .HouseNumber .Unit}}<p>{{if .HouseNumber}}پلاک <bdi>{{digits .HouseNumber}}</bdi>{{end}}{{if and .HouseNumber .Unit}} · {{end}}{{if .Unit}}واحد <bdi>{{digits .Unit}}</bdi>{{end}}</p>{{end}}
+{{if .PostalCode}}<p>کد پستی <bdi dir="ltr">{{digits .PostalCode}}</bdi></p>{{end}}
+{{if .Phone}}<p>شماره تماس <bdi dir="ltr">{{digits .Phone}}</bdi></p>{{end}}
+{{end}}

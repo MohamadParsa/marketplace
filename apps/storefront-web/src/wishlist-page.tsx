@@ -108,7 +108,8 @@ export function WishlistPage() {
                         )}
                         <button
                           type="button"
-                          className="wishlist-remove"
+                          className={"wishlist-remove" + (item.product ? " is-corner" : "")}
+                          title="حذف از علاقه‌مندی‌ها"
                           disabled={!!removing || loading}
                           aria-label={`حذف از علاقه‌مندی‌ها: ${item.product?.name ?? "کالای غیرقابل‌دسترسی"}`}
                           onClick={() => {
@@ -119,7 +120,7 @@ export function WishlistPage() {
                               .finally(() => setRemoving(""));
                           }}
                         >
-                          <HeartIcon filled /> حذف از علاقه‌مندی‌ها
+                          <HeartIcon filled /> {!item.product && "حذف از علاقه‌مندی‌ها"}
                         </button>
                       </article>
                     ))}
