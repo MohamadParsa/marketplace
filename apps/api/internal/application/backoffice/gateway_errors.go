@@ -1,6 +1,7 @@
 package backoffice
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -47,6 +48,43 @@ func zibalCustomerError(code, status, httpCode int) string {
 	return "پاسخ زیبال کامل یا قابل تأیید نبود."
 }
 
+var zarinpalErrorMessages = map[int]string{
+	-9: "اطلاعات درخواست پرداخت معتبر نیست.", -10: "شناسهٔ پذیرنده یا IP سرور معتبر نیست.",
+	-11: "درگاه پذیرنده غیرفعال است.", -12: "تعداد تلاش‌ها بیش از حد مجاز است.",
+	-13: "درگاه پذیرنده محدودیت تراکنش دارد.", -14: "دامنهٔ بازگشت با دامنهٔ درگاه مطابقت ندارد.",
+	-15: "درگاه پذیرنده تعلیق شده است.", -16: "سطح تأیید پذیرنده کافی نیست.",
+	-17: "سطح پذیرنده برای این تراکنش محدودیت دارد.", -18: "نشانی ارجاع با دامنهٔ درگاه مطابقت ندارد.",
+	-19: "امکان ایجاد تراکنش برای این درگاه وجود ندارد.", -40: "مدت اعتبار درخواست پرداخت معتبر نیست.",
+	-41: "مبلغ از سقف مجاز درگاه بیشتر است.", -50: "مبلغ پرداخت‌شده با مبلغ مورد انتظار مطابقت ندارد.",
+	-51: "زرین‌پال پرداخت را ناموفق اعلام کرد.", -52: "درگاه با خطای داخلی روبه‌رو شد.",
+	-53: "پرداخت متعلق به این پذیرنده نیست.", -54: "شناسهٔ پرداخت معتبر نیست.",
+	-55: "تراکنش موردنظر پیدا نشد.",
+}
+
+func zarinpalCustomerError(call commerce.GatewayCall) string {
+	var response struct {
+		Code      int `json:"code"`
+		ErrorCode int `json:"error_code"`
+	}
+	if json.Unmarshal([]byte(call.Response), &response) == nil {
+		code := response.ErrorCode
+		if code == 0 {
+			code = response.Code
+		}
+		if code != 0 && code != 100 && code != 101 {
+			message := zarinpalErrorMessages[code]
+			if message == "" {
+				message = "درگاه پاسخ ناموفق داد."
+			}
+			return fmt.Sprintf("%s (کد %d)", message, code)
+		}
+	}
+	if call.HTTPStatus != 0 && call.HTTPStatus != 200 {
+		return fmt.Sprintf("پاسخ معتبر از زرین‌پال دریافت نشد (HTTP %d).", call.HTTPStatus)
+	}
+	return ""
+}
+
 func annotateGatewayError(call *commerce.GatewayCall, err error) {
 	if err == nil {
 		return
@@ -82,6 +120,11 @@ func gatewayCustomerMessage(a commerce.PaymentAttempt) string {
 	}
 	for i := len(a.Gateway.Calls) - 1; i >= 0; i-- {
 		call := a.Gateway.Calls[i]
+		if a.Gateway.Provider == "zarinpal" {
+			if message := zarinpalCustomerError(call); message != "" {
+				return message
+			}
+		}
 		if call.CustomerMessage != "" {
 			return call.CustomerMessage
 		}

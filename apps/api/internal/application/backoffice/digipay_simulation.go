@@ -146,15 +146,18 @@ func (s *Service) RecordDigipaySimulation(ctx context.Context, in DigipaySimulat
 		verify = in.Result == "success"
 		a.UpdatedAt = s.clock.Now()
 		call := gatewayCall("callback", http.MethodPost, "/payments/digipay/callback", map[string]any{"simulation": true, "result": in.Result, "plan": g.Plan, "type": digipayPlanType(plan), "amount": g.ProviderAmount})
-		appendGatewayCall(g, call)
 		switch in.Result {
 		case "failure":
 			a.Status, a.FailureCode = "failed", "gateway_payment_declined"
+			call.CustomerMessage = "شبیه‌ساز دیجی‌پی پرداخت را ناموفق اعلام کرد (کد failure)."
 		case "cancel":
 			a.Status, a.FailureCode = "cancelled", "customer_cancelled"
+			call.CustomerMessage = "پرداخت آزمایشی لغو شد (کد cancel)."
 		case "unknown":
 			a.Status, a.FailureCode = "gateway-error", "gateway_payment_pending"
+			call.CustomerMessage = "شبیه‌ساز دیجی‌پی نتیجهٔ قطعی برنگرداند (کد unknown)."
 		}
+		appendGatewayCall(g, call)
 		return nil
 	})
 	if err != nil || !verify {

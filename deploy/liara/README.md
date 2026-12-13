@@ -104,3 +104,7 @@ CI ساخت دو سطح و smoke کانتینر ایزوله با `APP_ENV=test`
 ## شاهد بررسی مسیر انتشار — ۲۰۲۶-۱۱-۲۹
 
 در [PR #184](https://github.com/MohamadParsa/marketplace/pull/184)، ۱۱آزمون validator/تشخیص نسخه و syntax Bash محلی موفق شدند. بسته‌بندی واقعی CLI9.7.0 روی snapshot گیت نیز حضور API، دو رابط، بسته‌های مشترک، migration و داده جغرافیا و نبود `.env`/node_modules را تأیید کرد. ساخت محلی Docker به403 دریافت image پایه برخورد کرد؛ [job ساخت CI](https://github.com/MohamadParsa/marketplace/actions/runs/46288364790/job/141426061938) ساخت **هر دو image**، اجرای server کامل در کانتینر ایزوله، کنترل مسیرها و اعتبارسنجی۳۱استان/۱۴۸۱شهر را موفق انجام داد. این شاهد build/smoke است؛ DB/SMS/دامنه و انتشار production را تأیید نمی‌کند.
+
+## ارسال ایمیل اعلان کالا
+
+در برنامهٔ storefront، پس از انتخاب رلهٔ SMTP و تأیید نشانی فرستنده، متغیرهای `SMTP_ADDRESS` (میزبان و پورت)، `SMTP_FROM`، `SMTP_USER` و `SMTP_PASSWORD` را ثبت کنید. پورت STARTTLS با `SMTP_IMPLICIT_TLS=false` و TLS ضمنی با `SMTP_IMPLICIT_TLS=true` کار می‌کند. مبدأ لینک تأیید از `STOREFRONT_PUBLIC_BASE_URL` (یا مبدأ بازگشت پرداخت در نبود آن) گرفته می‌شود. ارسال بدون TLS ممکن نیست. پس از اجرای مهاجرت ۲۰، ابتدا تأیید ایمیل یک حساب آزمون و سپس اعلان همان تنوع را بررسی کنید. پذیرش توسط SMTP و تحویل به صندوق ورودی دو وضعیت متفاوت‌اند.

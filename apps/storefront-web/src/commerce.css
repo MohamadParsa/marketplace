@@ -1144,3 +1144,11 @@
   .buy-payment-result-actions, .buy-payment-result-actions > .buy-primary { width:100%; }
   .buy-payment-result-actions > .buy-primary { text-align:center; justify-content:center; }
 }
+
+.buy-order-payment-receipt { max-width: 580px; margin: 20px auto 44px; }
+.buy-order-payment-summary { padding: clamp(16px, 4vw, 26px); }
+.buy-order-payment-summary h2 { margin: 0 0 6px; font-size: clamp(18px, 3vw, 23px); }
+.buy-order-payment-identifiers { margin-block: 18px; border-block: 1px solid var(--result-border); color: var(--result-ink); padding-block: 8px; }
+.buy-order-payment-identifiers > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding-block: 4px; }
+.buy-order-payment-identifiers dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.buy-order-payment-summary > a { display: inline-block; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }

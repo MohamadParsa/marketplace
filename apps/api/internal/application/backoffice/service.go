@@ -19,6 +19,8 @@ import (
 var errCommandUnchanged = errors.New("command_unchanged")
 
 type Service struct {
+	productAlertSender   ProductEmailSender
+	productAlertOrigin   string
 	operationLogs        *operationlog.Recorder
 	operationScanner     operationlog.Scanner
 	operationStats       func() any

@@ -1,4 +1,5 @@
 import type { Purchase } from "../../../packages/commerce-client/types";
+import { persianDigits } from "../../../packages/date-controls/calendar";
 
 function failureDetails(raw: string | undefined) {
   const text = raw?.trim() ?? "";
@@ -111,5 +112,51 @@ export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
         <span>{order.quote.payment_method.name} · <bdi>{code}</bdi></span>
       </details>}
     </div>}
+  </section>;
+}
+
+export type OrderReceipt = {
+  order_number: string;
+  status: string;
+  tracking_number?: string;
+  gateway_message?: string;
+  verification_pending?: boolean;
+};
+
+function orderReceiptFeedback(receipt: OrderReceipt): Feedback {
+  switch (receipt.status) {
+    case "paid":
+      return { tone: "success", title: "پرداخت شما با موفقیت انجام شد", description: "سفارش برای پردازش ثبت شد." };
+    case "paid-credit":
+      return { tone: "info", title: "پرداخت تأیید شد و مبلغ به کیف پول برگشت", description: "وضعیت سفارش را از لینک پایین بررسی کنید." };
+    case "paid-external-review":
+      return { tone: "warning", title: "پرداخت تأیید شد و سفارش نیاز به بررسی دارد", description: "وضعیت سفارش را پیگیری کنید و دوباره پرداخت نکنید." };
+    case "failed":
+    case "cancelled":
+      return { tone: "failure", title: "پرداخت موفق نبود", description: "برای پیگیری، جزئیات سفارش را ببینید." };
+    case "gateway-error":
+      if (!receipt.verification_pending) {
+        return { tone: "failure", title: "پرداخت موفق نبود", description: "درگاه نتوانست این پرداخت را انجام دهد." };
+      }
+  }
+  return { tone: "warning", title: "نتیجهٔ پرداخت هنوز قطعی نیست", description: "اگر مبلغ از حساب شما کسر شده، پیش از پرداخت مجدد وضعیت سفارش را بررسی کنید." };
+}
+
+export function OrderPaymentReceipt({ receipt }: { receipt: OrderReceipt }) {
+  const feedback = orderReceiptFeedback(receipt);
+  return <section className="buy-payment-result buy-order-payment-summary" data-tone={feedback.tone} aria-labelledby="order-payment-outcome">
+    <div className="buy-payment-result-main">
+      <span className="buy-payment-result-icon" aria-hidden="true">{feedback.tone === "success" ? "✓" : feedback.tone === "info" ? "…" : "!"}</span>
+      <div role={feedback.tone === "failure" ? "alert" : "status"}>
+        <h2 id="order-payment-outcome">{feedback.title}</h2>
+        <p>{feedback.description}</p>
+        {receipt.gateway_message && <p className="buy-payment-result-reason"><strong>پیام درگاه</strong> {receipt.gateway_message}</p>}
+      </div>
+    </div>
+    <dl className="buy-order-payment-identifiers">
+      <div><dt>شماره سفارش</dt><dd><bdi>{persianDigits(receipt.order_number)}</bdi></dd></div>
+      <div><dt>شماره پیگیری پرداخت</dt><dd>{receipt.tracking_number ? <bdi dir="ltr">{persianDigits(receipt.tracking_number)}</bdi> : "ثبت نشده"}</dd></div>
+    </dl>
+    <a className="buy-link" href={"/account/orders/" + encodeURIComponent(receipt.order_number)}>مشاهده جزئیات سفارش</a>
   </section>;
 }

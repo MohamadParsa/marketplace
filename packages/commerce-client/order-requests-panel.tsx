@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { money, type OrderRequest, type OrderRequests } from "./types";
+import { ReturnItemPanel } from "./return-item-panel";
 
 type Transport = <T>(path:string,body?:unknown,key?:string) => Promise<T>;
 const names:Record<string,string> = {cancel:"کنسلی پیش از ارسال",return:"مرجوعی",requested:"در انتظار بررسی",approved:"تأیید شده",rejected:"رد شده",approve:"تأیید درخواست",reject:"رد درخواست",receive:"ثبت دریافت فیزیکی کالا",inspect:"ثبت نتیجه بازرسی"};
@@ -12,6 +13,7 @@ export function OrderRequestsPanel({id,prefix,request,onChanged}:{id:string;pref
   const [kind,setKind]=useState("cancel");
   const [reason,setReason]=useState("");
   const [quantities,setQuantities]=useState<Record<string,string>>({});
+  const [itemReasons,setItemReasons]=useState<Record<string,string>>({});
   const running=useRef(false), keys=useRef(new Map<string,string>());
   const load=useCallback(async()=>setData(await request<OrderRequests>(`${prefix}/${encodeURIComponent(id)}/requests`)),[request,prefix,id]);
   useEffect(()=>{void load().catch(e=>setError(e.message));},[load]);
@@ -26,9 +28,9 @@ export function OrderRequestsPanel({id,prefix,request,onChanged}:{id:string;pref
   }
   function submit(e:FormEvent) {
     e.preventDefault();if(!data)return;
-    const items=data.items.map(item=>({order_id:item.order_id,item_id:item.item_id,quantity:Number(quantities[item.item_id]??0)})).filter(item=>item.quantity>0);
+    const items=data.items.map(item=>({order_id:item.order_id,item_id:item.item_id,quantity:Number(quantities[item.item_id]??0),reason:itemReasons[item.item_id]?.trim() || undefined})).filter(item=>item.quantity>0);
     if(!items.length){setError("حداقل یک قلم و تعداد را انتخاب کنید.");return;}
-    void mutate(`${prefix}/${encodeURIComponent(id)}/requests`,{version:data.version,kind,reason,items},()=>{setReason("");setQuantities({});});
+    void mutate(`${prefix}/${encodeURIComponent(id)}/requests`,{version:data.version,kind,reason,items},()=>{setReason("");setQuantities({});setItemReasons({});});
   }
   return <section className="order-requests-panel" aria-label="درخواست‌های کنسلی و مرجوعی">
     <h3>درخواست‌های کنسلی و مرجوعی</h3>
@@ -38,9 +40,16 @@ export function OrderRequestsPanel({id,prefix,request,onChanged}:{id:string;pref
       {data.legacy_requested&&<p role="status">درخواست قدیمی بدون جزئیات اقلام: {data.legacy_reason}؛ نیازمند بررسی پشتیبانی.</p>}
       {data.can_create&&<details><summary>ثبت درخواست جدید</summary><form onSubmit={submit}>
         <fieldset disabled={busy}>
-          <label>نوع درخواست<select value={kind} onChange={e=>{setKind(e.target.value);setQuantities({});}}><option value="cancel">کنسلی پیش از ارسال</option><option value="return">مرجوعی حین حمل یا پس از تحویل</option></select></label>
+          <label>نوع درخواست<select value={kind} onChange={e=>{setKind(e.target.value);setQuantities({});setItemReasons({});}}><option value="cancel">کنسلی پیش از ارسال</option><option value="return">مرجوعی حین حمل یا پس از تحویل</option></select></label>
           {kind==="cancel"&&data.items.some(item=>item.withdrawal_restricted)&&<p role="note">انصراف اختیاری از بعضی اقلام طبق شرایط زمان خرید محدود است؛ برای خرابی، مرجوعی یا سایر مشکلات با پشتیبانی تماس بگیرید.</p>}
-          {data.items.filter(item=>(kind==="cancel"?item.available_cancel:item.available_return)>0).map(item=><label key={item.item_id}>{item.name} · {item.store_name} · حداکثر {fa(kind==="cancel"?item.available_cancel:item.available_return)} عدد<input type="number" inputMode="numeric" min={0} max={kind==="cancel"?item.available_cancel:item.available_return} step={1} value={quantities[item.item_id]??"0"} onChange={e=>setQuantities({...quantities,[item.item_id]:e.target.value})}/></label>)}
+          {data.items.filter(item=>(kind==="cancel"?item.available_cancel:item.available_return)>0).map(item=><div key={item.item_id} className="return-line">
+            <label>{item.name} · {item.store_name} · حداکثر {fa(kind==="cancel"?item.available_cancel:item.available_return)} عدد
+              <input type="number" inputMode="numeric" min={0} max={kind==="cancel"?item.available_cancel:item.available_return} step={1} value={quantities[item.item_id]??"0"} onChange={e=>setQuantities({...quantities,[item.item_id]:e.target.value})}/>
+            </label>
+            {kind==="return" && Number(quantities[item.item_id])>0 && <label>دلیل این قلم (اختیاری)
+              <input maxLength={1000} value={itemReasons[item.item_id]??""} onChange={e=>setItemReasons({...itemReasons,[item.item_id]:e.target.value})}/>
+            </label>}
+          </div>)}
           <label>دلیل درخواست<textarea required maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
           <button className="buy-primary" type="submit">ثبت درخواست برای بررسی</button>
         </fieldset>
@@ -49,12 +58,25 @@ export function OrderRequestsPanel({id,prefix,request,onChanged}:{id:string;pref
       {data.requests.map(row=><article key={row.id} className="order-request-card">
         <h4>درخواست {fa(row.number)} · {names[row.kind]} · {names[row.status]}</h4>
         <p>{new Date(row.created_at).toLocaleString("fa-IR",{timeZone:"Asia/Tehran"})}</p>
-        {row.items.map(item=><p key={item.item_id}>{item.name} · {item.store_name} · {fa(item.quantity)} عدد</p>)}
         {row.reason&&<p>دلیل: {row.reason}</p>}{row.review_reason&&<p>نتیجه رسیدگی: {row.review_reason}</p>}
-        {row.kind==="return"&&<p>دریافت کالا: {row.goods_received?"ثبت شده":"ثبت نشده"} · بازرسی: {row.inspected?(row.healthy?"سالم":"ناسالم"):"انجام نشده"} · برگشت موجودی: {row.stock_applied?"انجام شده":"انجام نشده"}</p>}
-        {row.refund&&<div><p>بازگشت سفارش: {money(row.refund.amount_toman)} · {row.refund.status==="bank-pending"?"انتقال دستی در انتظار؛ مبلغ در کیف پول مسدود است":row.refund.status==="bank-completed"?"انتقال بانکی ثبت شده":"به کیف پول برگشته است"}</p><p>سهم ارسال: {money(row.refund.shipping_toman)}</p>{row.refund.withdrawal?.status==="rejected"&&<p>مسیر بانکی پایان یافته و مبلغ در کیف پول باقی مانده است؛ استرداد سفارش دوباره انجام نمی‌شود.</p>}{row.refund.settlement_status&&<p>تعدیل سهم فروشگاه/کمیسیون برای رسیدگی مالی ثبت شده است؛ تسویه خودکار نیست.</p>}</div>}
+        {row.items.map(item=>item.return
+          ? <ReturnItemPanel key={item.item_id+":"+row.version} row={row} item={item} details={item.return} prefix={prefix} busy={busy} submit={(path,body)=>void mutate(path,body)}/>
+          : <p key={item.item_id}>{item.name} · {item.store_name} · {fa(item.quantity)} عدد</p>)}
+        {row.kind==="return"&&!row.items.some(item=>item.return)&&<p>دریافت کالا: {row.goods_received?"ثبت شده":"ثبت نشده"} · بازرسی: {row.inspected?(row.healthy?"سالم":"ناسالم"):"انجام نشده"} · برگشت موجودی: {row.stock_applied?"انجام شده":"انجام نشده"}</p>}
+        {(row.refunds ?? (row.refund ? [row.refund] : [])).map(refund=><div key={refund.id ?? refund.at}>
+          <p>بازپرداخت {money(refund.amount_toman)} · {refund.method==="seller-bank"?"پرداخت مستقیم فروشنده ثبت شده":refund.status==="bank-pending"?"انتقال دستی در انتظار؛ مبلغ در کیف پول مسدود است":refund.status==="bank-completed"?"انتقال بانکی ثبت شده":"به کیف پول برگشته است"}</p>
+          {refund.external_reference && <p>شماره پیگیری <bdi>{refund.external_reference}</bdi></p>}
+          {refund.shipping_toman!=="0" && <p>سهم ارسال {money(refund.shipping_toman)}</p>}
+          {refund.withdrawal?.status==="rejected"&&<p>مسیر بانکی پایان یافته و مبلغ در کیف پول باقی مانده است.</p>}
+          {refund.settlement_status&&<p>تعدیل سهم فروشگاه برای رسیدگی مالی ثبت شده است.</p>}
+        </div>)}
         {row.can_refund&&<RefundForm row={row} busy={busy} submit={body=>void mutate(`/backoffice/order-requests/${encodeURIComponent(row.id)}/refund`,body)}/>}
-        {!!row.allowed_actions.length&&<Review key={row.id+row.version} row={row} busy={busy} submit={(body)=>void mutate(`/backoffice/order-requests/${encodeURIComponent(row.id)}/review`,body)}/>}
+        {(() => {
+          const actions = row.items.some(item=>item.return)
+            ? row.allowed_actions.filter(action=>action!=="receive"&&action!=="inspect")
+            : row.allowed_actions;
+          return !!actions.length && <Review key={row.id+row.version} row={{...row, allowed_actions:actions}} busy={busy} submit={body=>void mutate(`/backoffice/order-requests/${encodeURIComponent(row.id)}/review`,body)}/>;
+        })()}
       </article>)}
     </>}
   </section>;

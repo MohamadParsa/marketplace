@@ -8,7 +8,18 @@ import { apiRequest } from "../../shared/api";
 export function PurchaseRequests({id,onChanged}:{id:string;onChanged?:()=>void|Promise<void>}) {
  const {authToken,surface}=useWorkspace();
  const request=useCallback(<T,>(path:string,body?:unknown,key?:string)=>apiRequest<T>(path,authToken,body,key),[authToken]);
- return <OrderRequestsPanel id={id} prefix={`/${surface}/purchases`} request={request} onChanged={onChanged}/>;
+ return <>
+  {surface === "seller" && <details className="panel">
+    <summary>راهنمای رسیدگی به مرجوعی</summary>
+    <ol>
+      <li>در پرونده، قلم مربوط به فروشگاه و مسئول دریافت را بررسی کنید.</li>
+      <li>اگر کالا به فروشگاه ارجاع شده، فقط تعداد واقعاً رسیده را ثبت کنید. بعد نتیجهٔ بازرسی همان تعداد را وارد کنید.</li>
+      <li>برای کالای پذیرفته‌شده، کد رهگیری جایگزین یا تاریخ و مرجع پرداختی را که واقعاً انجام داده‌اید ثبت کنید.</li>
+      <li>اگر چریوا گیرنده بوده، پس از دریافت بسته از چریوا، تحویل کالا به فروشگاه را تأیید کنید.</li>
+    </ol>
+  </details>}
+  <OrderRequestsPanel id={id} prefix={`/${surface}/purchases`} request={request} onChanged={onChanged}/>
+ </>;
 }
 
 export function PurchaseHistory({id,version}:{id:string;version:number}) {

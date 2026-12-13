@@ -2,6 +2,8 @@ import { attributeLabel } from "./display-numbers";
 import { warrantyDisplay, cancellationNotice, type CancellationSnapshot } from "../../../packages/commerce-client/cancellation";
 import { useRecordRecentlyViewed } from "./recently-viewed";
 import { WishlistButton } from "./wishlist";
+import { CompareButton } from "./product-comparison";
+import { ProductAlertButton } from "./product-alerts";
 import { ProductQA } from "./product-qa";
 import {
   ProductReviews,
@@ -407,7 +409,11 @@ export function ProductPage({ url }: { url: string }) {
             >
               <section className="pdp-overview">
                 <div className="pdp-gallery">
-                  <WishlistButton productID={data.id} />
+                  <div className="pdp-image-actions">
+                    <WishlistButton productID={data.id} />
+                    <ProductAlertButton key={data.selected_variant_id} product={data.id} variant={data.selected_variant_id} />
+                    <CompareButton product={data.id} category={data.category.id} />
+                  </div>
                   <button
                     className="pdp-large-photo"
                     disabled={!data.gallery.length}

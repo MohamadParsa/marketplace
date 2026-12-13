@@ -114,6 +114,9 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 	}
 	registerRecentHistoryCleanup(lifecycle, workspace)
 	registerMessageWorker(lifecycle, workspace, cfg)
+	if (cfg.WebSurface == "storefront" || cfg.WebSurface == "") && cfg.SMTPAddress != "" {
+		registerProductAlerts(lifecycle, workspace)
+	}
 	if cfg.WebSurface == "storefront" {
 		registerCommerceExpiry(lifecycle, workspace)
 	}

@@ -74,7 +74,7 @@ func BuildCatalogSales(w Workspace) CatalogSales {
 	}
 	paid := map[string]time.Time{}
 	for _, p := range w.Commerce.Purchases {
-		if p.ConfirmedAt != nil && !p.ConfirmedAt.IsZero() && p.Status != "cancelled" {
+		if p.ConfirmedAt != nil && !p.ConfirmedAt.IsZero() && p.Status != "cancelled" && p.Replacement == nil {
 			paid[p.ID] = p.ConfirmedAt.UTC()
 		}
 	}

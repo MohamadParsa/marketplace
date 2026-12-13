@@ -64,7 +64,7 @@ func recordDigipayLiveCallback(g *commerce.GatewayAttempt, a *commerce.PaymentAt
 		switch {
 		case input.Result == "FAILURE":
 			detail["result"] = "FAILURE"
-			customerMessage = "دیجی‌پی نتیجهٔ پرداخت را ناموفق اعلام کرد."
+			customerMessage = "دیجی‌پی نتیجهٔ پرداخت را ناموفق اعلام کرد (کد FAILURE)."
 			outcome = "failed"
 		case input.Result == "SUCCESS":
 			detail["result"] = "SUCCESS"

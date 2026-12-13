@@ -5,6 +5,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficeidentity"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficememory"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/neshan"
+	"github.com/cherriva/marketplace/apps/api/internal/adapters/productemail"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/smsir"
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
@@ -14,6 +15,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/config"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	httptransport "github.com/cherriva/marketplace/apps/api/internal/transport/http"
+	"log/slog"
 	"net/http"
 	"strings"
 )
@@ -84,6 +86,15 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	homeWarmOrigin := cfg.StorefrontPublicBaseURL
 	if homeWarmOrigin == "" {
 		homeWarmOrigin = cfg.PaymentPublicBaseURL
+	}
+	if cfg.SMTPAddress != "" {
+		sender, err := productemail.New(cfg.SMTPAddress, cfg.SMTPFrom, cfg.SMTPUser, cfg.SMTPPassword, cfg.SMTPImplicitTLS)
+		if err == nil {
+			err = workspace.ConfigureProductAlerts(sender, homeWarmOrigin, testData)
+		}
+		if err != nil {
+			slog.Warn("product alerts email configuration is invalid")
+		}
 	}
 	seoOrigin := ""
 	if cfg.WebSurface == "storefront" {

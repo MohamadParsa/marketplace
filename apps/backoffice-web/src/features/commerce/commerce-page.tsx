@@ -8,6 +8,7 @@ import { normalizeTransferReference, transferReferenceError } from "../../../../
 import { PersianDateField, PersianDatesField } from "../../../../../packages/date-controls/persian-date-field";
 import { tehranCapacityDate, persianCapacityDate, persianDigits, validISODate } from "../../../../../packages/date-controls/calendar";
 import { PurchaseRequests, PurchaseHistory } from "../operations/order-requests-panel";
+import { ReturnFinancePanel } from "./return-finance-panel";
 import { OrderOperationsPanel } from "../operations/order-operations-panel";
 import { MultiChoiceField } from "../../shared/option-select";
 import {
@@ -444,8 +445,9 @@ export function CommercePage({
             {!financialOnly && <Tab value={0} label={"سفارش‌ها (" + data.purchases.length + ")"} />}
             <Tab value={1} label={"اعلام واریز (" + data.deposits.length + ")"} />
             <Tab value={2} label={"بازپرداخت (" + data.refunds.length + ")"} />
+            {data.permissions["commerce.refunds.resolve"] && <Tab value={3} label="تعدیلات مرجوعی اقلام" />}
           </Tabs>
-          <section className="panel commerce-list">
+          {tab === 3 ? <ReturnFinancePanel token={token} /> : <section className="panel commerce-list">
             {tab === 0 ? (
               <DataTable
                 key="purchases"
@@ -542,7 +544,7 @@ export function CommercePage({
                 ]}
               />
             )}
-          </section>
+          </section>}
           <details className="panel commerce-audit">
             <summary>تاریخچه عملیات مالی</summary>
             <p>سابقه ثبت و بررسی عملیات در محدوده دسترسی شما؛ این بخش برای پیگیری است و اقدامی برای تکمیل پرداخت ندارد.</p>

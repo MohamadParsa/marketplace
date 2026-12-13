@@ -152,6 +152,17 @@ func TestGatewayCheckoutRetryCallbackAndDiagnostics(t *testing.T) {
 			if err != nil || rows[0].PaymentStatus != "failed" || rows[0].OrderStatus != "placed" || rows[0].PaymentAttempts[1].Gateway != nil {
 				t.Fatal("invalid/cancelled callback altered order or exposed tokens", err)
 			}
+			failed, err := h.s.ReadOrderPaymentResult(ctx, h.buyer, p.Number, first.AttemptID)
+			code := "(کد -51)"
+			if provider == "zibal" {
+				code = "(وضعیت 3)"
+			}
+			if err != nil || failed.Status != "failed" || failed.TrackingNumber != "" || !strings.Contains(failed.GatewayMessage, code) {
+				t.Fatalf("unexpected failed receipt: %+v, %v", failed, err)
+			}
+			if _, err := h.s.ReadOrderPaymentResult(ctx, h.other, p.Number, first.AttemptID); err != backoffice.ErrNotFound {
+				t.Fatalf("another customer could read the receipt: %v", err)
+			}
 			next, err := h.s.StartGatewayPayment(ctx, h.buyer, p.ID, backoffice.GatewayStartInput{AttemptID: first.AttemptID}, h.key())
 			if err != nil || next.AttemptID == first.AttemptID || len(f.sessions) != 2 {
 				t.Fatal("replacement session", next, err)
@@ -185,6 +196,14 @@ func TestGatewayCheckoutRetryCallbackAndDiagnostics(t *testing.T) {
 			list, err = h.s.PendingGatewayPayments(ctx, h.buyer)
 			if err != nil || len(list) != 0 {
 				t.Fatal("paid order still listed", list, err)
+			}
+			receipt, err := h.s.ReadOrderPaymentResult(ctx, h.buyer, p.Number, first.AttemptID)
+			if err != nil || receipt.Status != "paid" || receipt.TrackingNumber != "40000" || receipt.GatewayMessage != "" {
+				t.Fatalf("expected the verified receipt for the older attempt: %+v, %v", receipt, err)
+			}
+			replaced, err := h.s.ReadOrderPaymentResult(ctx, h.buyer, p.Number, next.AttemptID)
+			if err != nil || replaced.Status != "cancelled" || replaced.TrackingNumber != "" {
+				t.Fatalf("newer attempt should not inherit the verified receipt: %+v, %v", replaced, err)
 			}
 			admin, err := h.s.ReadOrderWorkspace(ctx, h.admin, p.ID)
 			if err != nil || admin.Purchase.PaymentAttempts[1].Gateway.Reference != "40000" {

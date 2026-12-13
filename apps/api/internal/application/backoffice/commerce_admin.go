@@ -471,6 +471,11 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 			updateOrderPayment(c, p.QuoteID, "failed", "staff_cancelled", now)
 			closeGatewayAttempts(c, p.ID, "", "staff_cancelled", now)
 		}
+		if p.Replacement != nil {
+			if err := releaseReplacementUnits(c, p); err != nil {
+				return nil, err
+			}
+		}
 		p.CancelledAt = &now
 		p.Reason = in.Reason
 		p.Version++
@@ -478,7 +483,7 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 			if w.Orders[i].CheckoutID == p.ID {
 				w.Orders[i].Status = "cancelled"
 				w.Orders[i].Version++
-				if p.ConfirmedAt != nil {
+				if p.ConfirmedAt != nil && p.Replacement == nil {
 					w.Orders[i].Payment = "returned-to-wallet"
 				}
 			}

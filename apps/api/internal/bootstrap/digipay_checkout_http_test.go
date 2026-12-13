@@ -56,7 +56,7 @@ func TestDigipayLoopbackProviderHTTPFullRoundTrip(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "http://localhost:5197/payments/digipay/callback", strings.NewReader(fields.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		h.ServeHTTP(write, req)
-		if write.Code != 303 || !strings.HasPrefix(write.Header().Get("Location"), "/account/orders/"+order.Number) || write.Header().Get("Referrer-Policy") != "no-referrer" {
+		if write.Code != 303 || write.Header().Get("Location") != "/checkout/payment-result/"+order.Number+"?payment="+url.QueryEscape(result.AttemptID) || write.Header().Get("Referrer-Policy") != "no-referrer" {
 			t.Fatal("callback failed", write.Code)
 		}
 	}
@@ -64,6 +64,13 @@ func TestDigipayLoopbackProviderHTTPFullRoundTrip(t *testing.T) {
 	if paid.PaymentStatus != "paid" {
 		t.Fatal("verified payment not visible to the buyer")
 	}
+	receiptPath := "/storefront/account/orders/" + order.Number + "/payment-result/" + result.AttemptID
+	receipt := readJSON[backoffice.OrderPaymentResult](t, commerceHTTP(t, h, buyer, "", http.MethodGet, receiptPath, nil, "", http.StatusOK))
+	if receipt.OrderNumber != order.Number || receipt.Status != "paid" || !strings.HasPrefix(receipt.TrackingNumber, "TEST-") || receipt.GatewayMessage != "" {
+		t.Fatalf("unexpected receipt: %+v", receipt)
+	}
+	commerceHTTP(t, h, "", "", http.MethodGet, receiptPath, nil, "", http.StatusUnauthorized)
+	commerceHTTP(t, h, buyer, "", http.MethodGet, receiptPath+"unknown", nil, "", http.StatusNotFound)
 	state, err := repo.Snapshot(context.Background())
 	if err != nil || len(state.Commerce.Entries) != 0 || len(state.Commerce.Messages) != 0 {
 		t.Fatal("simulated funding or announcements leaked", err)

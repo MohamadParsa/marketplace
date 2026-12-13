@@ -1,12 +1,15 @@
 import { RecentlyViewedPage } from "./recently-viewed-page";
 import { WishlistProvider } from "./wishlist";
 import { WishlistPage } from "./wishlist-page";
+import { ComparisonPage } from "./product-comparison";
+import { ProductAlertConfirm } from "./product-alerts";
 import { CommerceProvider } from "./commerce";
 import {
   LoginPage,
   CartPage,
   CheckoutPage,
   OrderPage,
+  OrderPaymentResultPage,
   WalletPage,
   AccountPage,
   BusinessPage,
@@ -27,6 +30,7 @@ import "./home.css";
 import "./listing.css";
 import "./catalog-density.css";
 import "./cherriva-catalog.css";
+import "./product-utilities.css";
 function App() {
   const [url, setURL] = useState(location.pathname + location.search);
   useEffect(() => {
@@ -51,7 +55,14 @@ function App() {
   const path = url.split("?")[0];
   if (path === "/login") return <LoginPage />;
   if (path === "/cart") return <CartPage />;
+  if (path === "/compare") return <ComparisonPage search={url.split("?")[1] ?? ""} />;
+  if (path === "/product-alerts/confirm") return <ProductAlertConfirm />;
   if (path === "/checkout") return <CheckoutPage />;
+  const paymentResult = path.match(/^\/checkout\/payment-result\/(\d+)$/);
+  if (paymentResult) {
+    const attempt = new URLSearchParams(url.split("?")[1]).get("payment") ?? "";
+    return <OrderPaymentResultPage key={url} number={paymentResult[1]} attempt={attempt} />;
+  }
   if (path === "/account/recently-viewed") return <RecentlyViewedPage />;
   if (path === "/account/wishlist") return <WishlistPage />;
   if (path === "/wallet") return <WalletPage />;

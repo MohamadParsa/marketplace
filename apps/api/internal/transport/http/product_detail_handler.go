@@ -207,3 +207,28 @@ func (h *ProductDetailHandler) SalesPrices(w http.ResponseWriter, r *http.Reques
 	}
 	writeCatalogJSON(w, r, out)
 }
+
+func (h *ProductDetailHandler) Compare(w http.ResponseWriter, r *http.Request) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(r.URL.RawQuery) > 1600 || len(query["q"]) > 1 {
+		productError(w, backoffice.ErrInvalid)
+		return
+	}
+	for key := range query {
+		if key != "q" && key != "product" {
+			productError(w, backoffice.ErrInvalid)
+			return
+		}
+	}
+	result, err := h.service.CompareProducts(r.Context(), query["product"], query.Get("q"))
+	if errors.Is(err, backoffice.ErrConflict) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeError(w, http.StatusConflict, "comparison_category_mismatch")
+		return
+	}
+	if err != nil {
+		productError(w, err)
+		return
+	}
+	writeCatalogJSON(w, r, result)
+}
