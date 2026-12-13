@@ -185,22 +185,25 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 		}
 		a.Groups = groups
 	}
+	availableOffers := publicOffers(w, p)
 	if variantID == "" {
-		offers := publicOffers(w, p)
-		if len(offers) > 0 {
-			variantID = offers[0].VariantID
+		if len(availableOffers) > 0 {
+			cheapest := availableOffers[0]
+			variantID = cheapest.VariantID
+			if offerID == "" {
+				offerID = cheapest.ID
+			}
 		} else if len(vs) > 0 {
 			variantID = vs[0].ID
 		}
 	}
+	inStock := make(map[string]bool, len(availableOffers))
+	for _, o := range availableOffers {
+		inStock[o.VariantID] = true
+	}
 	var selected *catalog.Variant
-	availableOffers := publicOffers(w, p)
 	for i, v := range vs {
-		available := false
-		for _, o := range availableOffers {
-			available = available || o.VariantID == v.ID
-		}
-		result.Variants = append(result.Variants, PublicProductVariant{v.ID, v.Values, available, productPhotoURL(w, v.ImageID)})
+		result.Variants = append(result.Variants, PublicProductVariant{v.ID, append([]catalog.AttributeValue{}, v.Values...), inStock[v.ID], productPhotoURL(w, v.ImageID)})
 		if v.ID == variantID {
 			selected = &vs[i]
 		}
@@ -210,7 +213,11 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 	}
 	result.SelectedVariantID = variantID
 	for _, o := range w.Offers {
-		if o.ProductID != p.ID || !equivalentVariant(result.Axes, vs, variantID, o.VariantID) || o.Price <= 0 {
+		if o.ProductID != p.ID || !equivalentVariant(result.Axes, vs, variantID, o.VariantID) {
+			continue
+		}
+		o, _ = effectiveGoldOffer(w, p.CategoryID, o)
+		if o.Price <= 0 {
 			continue
 		}
 		if p.Model == "independent" && p.OwnerStoreID != o.StoreID {
@@ -373,7 +380,7 @@ func (s *Service) ValidateSelection(ctx context.Context, id string, in ProductSe
 		if v.ID == in.OfferID && v.Available {
 			for _, o := range w.Offers {
 				if o.ID == v.ID && o.VariantID == in.VariantID && o.Stock-o.Reserved >= in.Quantity {
-					return ProductSelection{p.ID, in.VariantID, o.ID, in.Quantity, o.Price, o.Version}, nil
+					return ProductSelection{p.ID, in.VariantID, o.ID, in.Quantity, *v.Price, o.Version}, nil
 				}
 			}
 		}

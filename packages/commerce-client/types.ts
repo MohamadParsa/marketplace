@@ -253,6 +253,7 @@ export interface Deposit {
   created_at: string;
 }
 export interface Purchase {
+  can_print_invoice?: boolean;
   replacement_for?: string;
   wallet_consumed_toman?: string;
   payment_stage?: string;

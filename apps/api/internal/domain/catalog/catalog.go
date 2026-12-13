@@ -202,13 +202,14 @@ type CardPreview struct {
 	Features  []CardFeature `json:"features"`
 }
 type Offer struct {
-	RegularPrice int64  `json:"regular_price,omitempty"`
-	ID           string `json:"id"`
-	ProductID    string `json:"product_id"`
-	StoreID      string `json:"store_id"`
-	Stock        int    `json:"stock"`
-	Price        int64  `json:"price"`
-	VariantID    string `json:"variant_id"`
-	Reserved     int    `json:"reserved"`
-	Version      int    `json:"version"`
+	Gold         *GoldOffer `json:"gold,omitempty"`
+	RegularPrice int64      `json:"regular_price,omitempty"`
+	ID           string     `json:"id"`
+	ProductID    string     `json:"product_id"`
+	StoreID      string     `json:"store_id"`
+	Stock        int        `json:"stock"`
+	Price        int64      `json:"price"`
+	VariantID    string     `json:"variant_id"`
+	Reserved     int        `json:"reserved"`
+	Version      int        `json:"version"`
 }

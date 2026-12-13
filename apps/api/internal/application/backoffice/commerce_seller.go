@@ -16,6 +16,7 @@ type SellerCheckoutLine struct {
 	UnitPriceToman string `json:"unit_price_toman"`
 }
 type SellerCheckoutOrder struct {
+	CanPrint          bool                   `json:"can_print,omitempty"`
 	OrderStatus       string                 `json:"order_status"`
 	Delivery          *shipping.DeliveryPlan `json:"delivery,omitempty"`
 	CollectionMode    string                 `json:"collection_mode,omitempty"`
@@ -60,6 +61,7 @@ func (s *Service) ReadSellerCheckoutOrders(ctx context.Context, a identity.User,
 			continue
 		}
 		v := SellerCheckoutOrder{PurchaseNumber: o.PurchaseNumber, ID: o.ID, PurchaseID: o.PurchaseID, StoreID: o.StoreID, City: o.City, Status: o.Status, PaymentStatus: o.Payment, Items: []SellerCheckoutLine{}, ShippingMethod: o.ShippingMethod, DeliveryFrom: o.DeliveryFrom, DeliveryTo: o.DeliveryTo}
+		v.CanPrint = w.Commerce != nil && sellerOrderCanPrint(&o, findPurchase(w.Commerce, o.CheckoutID))
 		v.Delivery = o.Delivery
 		v.OrderStatus = o.OrderStatus
 		if o.ShippingTerms != nil {

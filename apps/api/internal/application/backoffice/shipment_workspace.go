@@ -37,6 +37,7 @@ type ShipmentPage struct {
 	Size   int                `json:"size"`
 }
 type ShipmentDetail struct {
+	CanPrint   bool                `json:"can_print,omitempty"`
 	Number     string              `json:"number"`
 	Operations OrderOperationsView `json:"operations"`
 }
@@ -144,5 +145,5 @@ func (s *Service) ReadShipment(ctx context.Context, a identity.User, id string) 
 	if !shipmentEligible(*o, p.ConfirmedAt != nil) {
 		return ShipmentDetail{}, ErrNotFound
 	}
-	return ShipmentDetail{Number: strconv.FormatInt(recordNumber(&w, "order", o.ID), 10), Operations: orderOperationsView(w, a, *o, *p)}, nil
+	return ShipmentDetail{CanPrint: a.Surface == identity.SurfaceSeller && sellerOrderCanPrint(o, p), Number: strconv.FormatInt(recordNumber(&w, "order", o.ID), 10), Operations: orderOperationsView(w, a, *o, *p)}, nil
 }

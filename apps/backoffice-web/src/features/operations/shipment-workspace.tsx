@@ -10,6 +10,7 @@ import { ChoiceField } from "../../shared/option-select";
 import { dateTime } from "../../shared/format";
 import { label } from "../../../../../packages/commerce-client/types";
 import { OrderOperationsPanel } from "./order-operations-panel";
+import { SellerOrderPrintButtons } from "./order-print-button";
 
 interface Row {id:string;number:string;purchase_id:string;purchase_number:string;store_id:string;store_name:string;status:string;order_status:string;payment_status:string;shipping_name:string;quantity:number;started_at:string}
 interface Page {items:Row[];stores:{id:string;name:string}[];total:number;page:number;size:number}
@@ -39,10 +40,10 @@ export function ShipmentWorkspace(){
 }
 export function ShipmentWorkspaceDetail(){
  const {id=""}=useParams();const {authToken,surface}=useWorkspace();
- const query=useQuery({queryKey:["shipment-detail",authToken,surface,id],queryFn:()=>apiRequest<{number:string;operations:{purchase_id:string;purchase_number:string}}>(`/${surface}/shipments/${encodeURIComponent(id)}`,authToken)});
+ const query=useQuery({queryKey:["shipment-detail",authToken,surface,id],queryFn:()=>apiRequest<{number:string;can_print?:boolean;operations:{purchase_id:string;purchase_number:string}}>(`/${surface}/shipments/${encodeURIComponent(id)}`,authToken)});
  if(query.isPending)return <p role="status">دریافت مرسوله…</p>;
  if(query.error)return <Alert severity="error" action={<Button onClick={()=>void query.refetch()}>تلاش مجدد</Button>}>{query.error.message}</Alert>;
  return <><PageHeader title={`مرسوله ${fa(query.data.number)}`} description={`مربوط به سفارش ${fa(query.data.operations.purchase_number)}`}/>
- <Stack direction="row" spacing={1}><Button component={Link} to="/shipments">بازگشت به مرسوله‌ها</Button><Button component={Link} to={`/orders/${encodeURIComponent(surface==="seller"?id:query.data.operations.purchase_id)}`}>مشاهده سفارش</Button></Stack>
+ <Stack direction="row" spacing={1}><Button component={Link} to="/shipments">بازگشت به مرسوله‌ها</Button><Button component={Link} to={`/orders/${encodeURIComponent(surface==="seller"?id:query.data.operations.purchase_id)}`}>مشاهده سفارش</Button>{surface==="seller"&&query.data.can_print&&<SellerOrderPrintButtons id={id}/>}</Stack>
  <OrderOperationsPanel id={id} onChanged={async()=>{await query.refetch()}}/></>;
 }

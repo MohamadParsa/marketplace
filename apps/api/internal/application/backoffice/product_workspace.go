@@ -17,13 +17,14 @@ type VariantInput struct {
 	Values    []catalog.AttributeValue `json:"values"`
 }
 type OfferInput struct {
-	PurchaseCost *int64 `json:"purchase_cost_rial,omitempty"`
-	RegularPrice *int64 `json:"regular_price,omitempty"`
-	ProductID    string `json:"product_id"`
-	VariantID    string `json:"variant_id"`
-	StoreID      string `json:"store_id"`
-	Price        *int64 `json:"price,omitempty"`
-	Stock        *int   `json:"stock,omitempty"`
+	Gold         *catalog.GoldOffer `json:"gold,omitempty"`
+	PurchaseCost *int64             `json:"purchase_cost_rial,omitempty"`
+	RegularPrice *int64             `json:"regular_price,omitempty"`
+	ProductID    string             `json:"product_id"`
+	VariantID    string             `json:"variant_id"`
+	StoreID      string             `json:"store_id"`
+	Price        *int64             `json:"price,omitempty"`
+	Stock        *int               `json:"stock,omitempty"`
 }
 type ProductPermissions struct {
 	RequestStores     []string `json:"request_stores"`
@@ -35,9 +36,11 @@ type ProductPermissions struct {
 	StockStores       []string `json:"stock_stores"`
 }
 type OfferView struct {
-	PurchaseCost        *int64            `json:"purchase_cost_rial,omitempty"`
-	PurchaseCostHistory []OfferCostChange `json:"purchase_cost_history,omitempty"`
-	SaleRestricted      bool              `json:"sale_restricted,omitempty"`
+	GoldPricing         *catalog.GoldPriceSnapshot `json:"gold_pricing,omitempty"`
+	GoldUnavailable     bool                       `json:"gold_unavailable,omitempty"`
+	PurchaseCost        *int64                     `json:"purchase_cost_rial,omitempty"`
+	PurchaseCostHistory []OfferCostChange          `json:"purchase_cost_history,omitempty"`
+	SaleRestricted      bool                       `json:"sale_restricted,omitempty"`
 	catalog.Offer
 	Available    int    `json:"available"`
 	LeadDayBasis string `json:"lead_day_basis"`
@@ -219,7 +222,8 @@ func (s *Service) ReadProductWorkspace(ctx context.Context, actor identity.User,
 		}
 		for _, st := range result.Stores {
 			if st.ID == o.StoreID {
-				row := OfferView{SaleRestricted: !StoreAllowsCategory(state, st, p.CategoryID) || !StoreAllowsMethod(st, "cash"), Offer: o, Available: o.Stock - o.Reserved, LeadDayBasis: string(preparationPolicy(st).DayBasis), LeadDays: st.LeadDays, StoreActive: st.Active}
+				priced, gold := effectiveGoldOffer(state, p.CategoryID, o)
+				row := OfferView{GoldPricing: gold, GoldUnavailable: priced.Price <= 0 && (o.Gold != nil || goldPolicyFor(state, p.CategoryID, o.StoreID).Mode == goldFormula), SaleRestricted: !StoreAllowsCategory(state, st, p.CategoryID) || !StoreAllowsMethod(st, "cash"), Offer: o, Available: o.Stock - o.Reserved, LeadDayBasis: string(preparationPolicy(st).DayBasis), LeadDays: st.LeadDays, StoreActive: st.Active}
 				if canStore(state, actor, o.StoreID, "price") || actor.Surface == identity.SurfaceBackoffice && allowsAction(actor, ProcurementReport) {
 					row.PurchaseCost = purchaseCost(state, o.ID)
 					if state.Procurement != nil {
@@ -285,6 +289,7 @@ func sellerWorkspace(state Workspace, actor identity.User) Workspace {
 	result.SellerOfferControls = &controls
 	result.OfferRevisions = visibleOfferRevisions(state, actor, "")
 	visible := map[string]bool{}
+	categories := map[string]string{}
 	for _, p := range state.Products {
 		if visibleProduct(state, actor, p) {
 			if p.RequestStoreID != "" && !canRequestCatalog(state, actor, p.RequestStoreID, p.CategoryID) {
@@ -293,6 +298,7 @@ func sellerWorkspace(state Workspace, actor identity.User) Workspace {
 			}
 			result.Products = append(result.Products, p)
 			visible[p.ID] = true
+			categories[p.ID] = p.CategoryID
 		}
 	}
 	for _, st := range state.Stores {
@@ -303,7 +309,8 @@ func sellerWorkspace(state Workspace, actor identity.User) Workspace {
 	}
 	for _, o := range state.Offers {
 		if visible[o.ProductID] && canStore(state, actor, o.StoreID, "read") {
-			result.Offers = append(result.Offers, o)
+			priced, _ := effectiveGoldOffer(state, categories[o.ProductID], o)
+			result.Offers = append(result.Offers, priced)
 		}
 	}
 	for _, v := range state.Variants {
@@ -372,18 +379,24 @@ func (s *Service) ResolveVariant(ctx context.Context, actor identity.User, produ
 		}
 		result := VariantResolution{Variant: v, Offers: []OfferView{}}
 		for _, o := range w.Offers {
-			if o.VariantID == v.ID && o.StoreActive && o.Available > 0 && o.Price > 0 {
+			if o.VariantID == v.ID && o.StoreActive && o.Available > 0 && !o.GoldUnavailable && (o.Price > 0 || o.GoldPricing != nil) {
 				result.Offers = append(result.Offers, o)
 			}
 		}
 		sort.Slice(result.Offers, func(i, j int) bool {
-			if result.Offers[i].Price == result.Offers[j].Price {
+			price := func(o OfferView) int64 {
+				if o.GoldPricing != nil {
+					return o.GoldPricing.Total
+				}
+				return o.Price
+			}
+			if price(result.Offers[i]) == price(result.Offers[j]) {
 				if result.Offers[i].LeadDays != result.Offers[j].LeadDays {
 					return result.Offers[i].LeadDays < result.Offers[j].LeadDays
 				}
 				return result.Offers[i].ID < result.Offers[j].ID
 			}
-			return result.Offers[i].Price < result.Offers[j].Price
+			return price(result.Offers[i]) < price(result.Offers[j])
 		})
 		return result, nil
 	}
@@ -427,10 +440,10 @@ func authorizeProductCommand(state Workspace, actor identity.User, c Command) er
 	}
 	permission := "create"
 	if c.Action == "offer.update" {
-		if c.Offer == nil || (c.Offer.Price == nil && c.Offer.Stock == nil) {
+		if c.Offer == nil || (c.Offer.Price == nil && c.Offer.Stock == nil && c.Offer.Gold == nil) {
 			return ErrInvalid
 		}
-		if (c.Offer.Price != nil || c.Offer.RegularPrice != nil) && !canStore(state, current, storeID, "price") {
+		if (c.Offer.Price != nil || c.Offer.RegularPrice != nil || c.Offer.Gold != nil) && !canStore(state, current, storeID, "price") {
 			return ErrForbidden
 		}
 		if c.Offer.Stock != nil && !canStore(state, current, storeID, "stock") {

@@ -184,8 +184,10 @@ func (r *Repository) CatalogStamp(ctx context.Context, id string) (backoffice.Ca
 	r.stampQueries.Add(1)
 	var s backoffice.CatalogStamp
 	e := r.db.QueryRow(ctx, `SELECT s.namespace,s.generation,s.dependency_revision,coalesce(p.revision,0),s.next_expiry,
- (SELECT revision FROM catalog_public_home_cache WHERE singleton)
- FROM catalog_public_state s LEFT JOIN catalog_public_products p ON p.id=$1 WHERE s.singleton`, id).Scan(&s.Namespace, &s.Generation, &s.Dependencies, &s.Product, &s.NextExpiry, &s.Home)
+ (SELECT revision FROM catalog_public_home_cache WHERE singleton), g.revision,
+ (SELECT count(*) FROM unnest(g.expiries) AS expiry WHERE expiry <= statement_timestamp())
+ FROM catalog_public_state s CROSS JOIN catalog_gold_pricing g
+ LEFT JOIN catalog_public_products p ON p.id=$1 WHERE s.singleton AND g.singleton`, id).Scan(&s.Namespace, &s.Generation, &s.Dependencies, &s.Product, &s.NextExpiry, &s.Home, &s.GoldRevision, &s.GoldExpiryEpoch)
 	// Namespace is unique per persistent database/schema, unrelated to its credentials.
 	return s, e
 }
@@ -194,13 +196,16 @@ func (r *Repository) PublicCatalog(ctx context.Context, id string) (backoffice.W
 	queryStart := time.Now()
 	var data []byte
 	var e error
+	var w backoffice.Workspace
 	if id != "" {
-		e = r.db.QueryRow(ctx, `SELECT s.payload || coalesce(p.payload,'{}'::jsonb) FROM catalog_public_state s LEFT JOIN catalog_public_products p ON p.id=$1 WHERE s.singleton`, id).Scan(&data)
+		e = r.db.QueryRow(ctx, `SELECT s.payload || coalesce(p.payload,'{}'::jsonb), g.public_payload
+			FROM catalog_public_state s CROSS JOIN catalog_gold_pricing g
+			LEFT JOIN catalog_public_products p ON p.id=$1 WHERE s.singleton AND g.singleton`, id).Scan(&data, &w.GoldPricing)
 	} else {
-		e = r.db.QueryRow(ctx, "SELECT full_payload FROM catalog_public_state WHERE singleton").Scan(&data)
+		e = r.db.QueryRow(ctx, `SELECT full_payload, g.public_payload FROM catalog_public_state s
+			CROSS JOIN catalog_gold_pricing g WHERE s.singleton AND g.singleton`).Scan(&data, &w.GoldPricing)
 	}
 	r.projectionSQLMicros.Add(uint64(time.Since(queryStart).Microseconds()))
-	var w backoffice.Workspace
 	if e == nil {
 		decodeStart := time.Now()
 		e = json.Unmarshal(data, &w)

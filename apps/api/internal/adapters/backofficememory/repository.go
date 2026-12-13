@@ -29,6 +29,7 @@ func clone(state backoffice.Workspace) (backoffice.Workspace, error) {
 	}
 	var copy backoffice.Workspace
 	err = json.Unmarshal(encoded, &copy)
+	copy.GoldPricing = state.GoldPricing // Published values are immutable; mutations replace the pointer.
 	copy.Users = slices.Clone(state.Users)
 	copy.StoreMemberships = slices.Clone(state.StoreMemberships)
 	copy.Purchases = slices.Clone(state.Purchases)

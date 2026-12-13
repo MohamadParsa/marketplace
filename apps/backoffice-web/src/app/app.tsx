@@ -61,6 +61,7 @@ import { WarrantySettingsPage } from "../features/management/warranty-settings";
 import { SharedAttributesPage } from "../features/management/shared-attributes";
 import { ProductDetailsPage } from "../features/management/product-workspace";
 import { ProfilePage } from "../features/management/profile-page";
+import { GoldPricingPage } from "../features/commerce/gold-pricing";
 import { SalesMethodsPage } from "../features/commerce/sales-methods-page";
 import { CatalogPage } from "../features/management/catalog-pages";
 import { LegacyCatalogRoute } from "../features/management/legacy-catalog-route";
@@ -145,6 +146,7 @@ const menu = [
   {
     heading: "مدیریت بازارگاه",
     items: [
+      { path: "/gold-pricing", label: "قیمت‌گذاری طلا", icon: <PercentOutlined /> },
       { path: "/store-preparation", label: "وقفه و تقویم فروشگاه", icon: <LocalShippingOutlined /> },
       {
         path: "/pricing",
@@ -325,7 +327,8 @@ function Workspace({
       ...group,
       items: group.items.filter((i) =>
         session.user.Surface === "seller"
-          ? ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores"].includes(i.path)
+          ? ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores", "/gold-pricing"].includes(i.path)
+          : i.path === "/gold-pricing" ? role === "super-admin" || permissions.some(p => p.startsWith("gold-pricing."))
           : i.path === "/my-stores" ? false
           : i.path === "/warranties" ? ["super-admin", "operations"].includes(role) || permissions.includes("attribute.groups.set")
           : i.path === "/procurement-missing" ? canReportProcurement
@@ -548,6 +551,7 @@ function Workspace({
             >
               <PageErrorBoundary key={location.pathname}>
               <Routes>
+                <Route path="/gold-pricing" element={<GoldPricingPage />} />
                 <Route path="/sales-methods" element={<SalesMethodsPage />} />
                 <Route
                   path="/coupons"
@@ -746,6 +750,7 @@ function Workspace({
           )}
           <footer className="page-footer">
             <span>مارکت‌پلیس · بک‌آفیس</span>
+            <a href={session.user.Surface === "seller" ? "/guides/seller-guide.html" : "/guides/backoffice-guide.html"} target="_blank" rel="noopener">راهنمای کاربری</a>
             {showReviewLabels && <span>داده آزمون · بدون اتصال واقعی</span>}
           </footer>
         </main>

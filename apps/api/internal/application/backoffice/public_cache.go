@@ -55,6 +55,7 @@ func stampKey(st CatalogStamp, kind, id string, args any) string {
 		rev = st.Product
 	}
 	key := fmt.Sprintf("cherriva:public:v9:%s:%s:%s:%d:%d:%s", st.Namespace, kind, checksum([]byte(id))[:20], rev, st.Dependencies, checksum(b))
+	key += fmt.Sprintf(":gold:%d:%d", st.GoldRevision, st.GoldExpiryEpoch)
 	if kind == "home" {
 		key += fmt.Sprintf(":home-revision:%d", st.Home)
 	}
@@ -70,7 +71,7 @@ func stampKey(st CatalogStamp, kind, id string, args any) string {
 	return key
 }
 func sameStamp(a, b CatalogStamp, kind, id string) bool {
-	if a.Namespace != b.Namespace || a.Dependencies != b.Dependencies {
+	if a.Namespace != b.Namespace || a.Dependencies != b.Dependencies || a.GoldRevision != b.GoldRevision || a.GoldExpiryEpoch != b.GoldExpiryEpoch {
 		return false
 	}
 	if id != "" {

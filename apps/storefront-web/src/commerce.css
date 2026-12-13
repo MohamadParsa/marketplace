@@ -444,28 +444,27 @@
   text-align: center;
   padding: 60px;
 }
-.buy-add-popup {
-  max-width: 520px;
-}
-.buy-add-popup ul {
-  padding: 0;
-  list-style: none;
-  max-height: 280px;
-  overflow: auto;
-}
-.buy-add-popup li {
+.buy-added-item {
   display: flex;
   gap: 15px;
   align-items: center;
   border-bottom: 1px solid #f0e9ef;
   padding: 15px 0;
 }
-.buy-add-popup img {
-  width: 58px;
-  height: 58px;
+.buy-added-item-photo {
+  flex: 0 0 64px;
+  inline-size: 64px;
+  block-size: 64px;
+  border: 1px solid #f0e9ef;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.buy-added-item-photo img {
+  inline-size: 100%;
+  block-size: 100%;
   object-fit: contain;
 }
-.buy-add-popup small {
+.buy-added-item small {
   display: block;
   color: #796e7c;
 }

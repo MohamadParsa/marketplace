@@ -11,12 +11,14 @@ import (
 
 // CatalogStamp is durable and changes in the same transaction as its inputs.
 type CatalogStamp struct {
-	Namespace    string
-	Generation   int64
-	Dependencies int64
-	Product      int64
-	Home         int64
-	NextExpiry   *time.Time
+	GoldRevision    int64
+	GoldExpiryEpoch int64
+	Namespace       string
+	Generation      int64
+	Dependencies    int64
+	Product         int64
+	Home            int64
+	NextExpiry      *time.Time
 }
 type PublicCatalogRepository interface {
 	CatalogStamp(context.Context, string) (CatalogStamp, error)
@@ -81,34 +83,45 @@ func CatalogReadWorkspace(w Workspace) Workspace {
 	return r
 }
 func (s *Service) publicSnapshot(ctx context.Context, id string) (Workspace, error) {
+	var w Workspace
+	var err error
 	if r, ok := s.repository.(PublicCatalogRepository); ok {
-		return r.PublicCatalog(ctx, id)
+		w, err = r.PublicCatalog(ctx, id)
+	} else {
+		w, err = s.repository.Snapshot(ctx)
 	}
-	return s.repository.Snapshot(ctx)
+	w.goldAt = s.clock.Now()
+	return w, err
 }
 
 type publicCatalogIndex struct {
-	categories  map[string]catalog.Category
-	visible     map[string]bool
-	brands      map[string]bool
-	media       map[string]bool
-	stores      map[string]store.Store
-	variants    map[string][]catalog.Variant
-	offers      map[string][]catalog.Offer
-	definitions map[string]catalog.AttributeDefinition
+	productsByID       map[string]catalog.Product
+	productsByCategory map[string][]string
+	categories         map[string]catalog.Category
+	visible            map[string]bool
+	brands             map[string]bool
+	media              map[string]bool
+	stores             map[string]store.Store
+	variants           map[string][]catalog.Variant
+	offers             map[string][]catalog.Offer
+	definitions        map[string]catalog.AttributeDefinition
 }
 
 func indexedCatalog(w Workspace) Workspace {
 	if w.publicIndex != nil {
 		return w
 	}
-	idx := &publicCatalogIndex{categories: map[string]catalog.Category{}, visible: map[string]bool{}, brands: map[string]bool{}, media: map[string]bool{}, stores: map[string]store.Store{}, variants: map[string][]catalog.Variant{}, offers: map[string][]catalog.Offer{}, definitions: map[string]catalog.AttributeDefinition{}}
+	idx := &publicCatalogIndex{productsByID: map[string]catalog.Product{}, productsByCategory: map[string][]string{}, categories: map[string]catalog.Category{}, visible: map[string]bool{}, brands: map[string]bool{}, media: map[string]bool{}, stores: map[string]store.Store{}, variants: map[string][]catalog.Variant{}, offers: map[string][]catalog.Offer{}, definitions: map[string]catalog.AttributeDefinition{}}
 	for _, c := range w.Categories {
 		idx.categories[c.ID] = c
 	}
 	// Compute using the existing cycle-safe visibility rule, before attaching the index.
 	for _, c := range w.Categories {
 		idx.visible[c.ID] = publicCategory(w, c.ID) != nil
+	}
+	for _, p := range w.Products {
+		idx.productsByID[p.ID] = p
+		idx.productsByCategory[p.CategoryID] = append(idx.productsByCategory[p.CategoryID], p.ID)
 	}
 	for _, b := range w.Brands {
 		idx.brands[b.ID] = b.Active

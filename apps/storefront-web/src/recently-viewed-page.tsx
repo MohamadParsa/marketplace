@@ -157,12 +157,16 @@ export function RecentlyViewedPage() {
                         </p>
                         <button
                           type="button"
-                          className="wishlist-remove"
+                          className={"wishlist-remove" + (item.product ? " is-corner" : "")}
+                          title="حذف از بازدیدهای اخیر"
                           disabled={action.busy || loading}
                           aria-label={`حذف از سابقه: ${item.product?.name ?? "کالای غیرقابل‌دسترسی"}`}
                           onClick={() => void remove(item.product_id)}
                         >
-                          <span aria-hidden="true">×</span> حذف از سابقه
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M4 6h16M9 6V3h6v3m2 0-.8 14H7.8L7 6m3 4v6m4-6v6" />
+                          </svg>
+                          {!item.product && "حذف از سابقه"}
                         </button>
                       </article>
                     ))}

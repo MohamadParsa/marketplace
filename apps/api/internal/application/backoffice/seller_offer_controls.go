@@ -28,6 +28,7 @@ type OfferEvaluation struct {
 }
 
 type OfferRevision struct {
+	ClearGold            bool             `json:"clear_gold,omitempty"`
 	PurchaseCost         *int64           `json:"purchase_cost_rial,omitempty"`
 	Stale                bool             `json:"stale,omitempty"`
 	ID                   string           `json:"id"`
@@ -84,6 +85,7 @@ func evaluateSellerOffer(w Workspace, candidate catalog.Offer) OfferEvaluation {
 			}
 			for _, stored := range w.Offers {
 				if stored.ID == o.ID && stored.StoreID != candidate.StoreID {
+					stored.Price, stored.RegularPrice = o.Price, o.RegularPrice
 					references = append(references, stored)
 					sum.Add(sum, big.NewInt(offerBase(stored)))
 					e.ReferenceCount++
@@ -156,7 +158,7 @@ func applyReviewedSellerOffer(w *Workspace, a identity.User, c Command, id strin
 				r.Version++
 			}
 		}
-		revision := OfferRevision{ID: id, OfferID: offerID, ProductID: candidate.ProductID, StoreID: candidate.StoreID, State: "applied", Price: candidate.Price, RegularPrice: candidate.RegularPrice, PreviousPrice: previousPrice, PreviousRegularPrice: previousRegular, BaseOfferVersion: candidate.Version, Version: 1, Evaluation: e, SubmittedBy: a.ID, SubmittedAt: now}
+		revision := OfferRevision{ClearGold: c.Offer.Gold != nil && c.Offer.Gold.ProfileID == "", ID: id, OfferID: offerID, ProductID: candidate.ProductID, StoreID: candidate.StoreID, State: "applied", Price: candidate.Price, RegularPrice: candidate.RegularPrice, PreviousPrice: previousPrice, PreviousRegularPrice: previousRegular, BaseOfferVersion: candidate.Version, Version: 1, Evaluation: e, SubmittedBy: a.ID, SubmittedAt: now}
 		if e.PriceReview || e.DiscountReview {
 			copy.Offers[i].Price, copy.Offers[i].RegularPrice = previousPrice, previousRegular
 			revision.State = "pending"
@@ -210,6 +212,10 @@ func applyOfferControl(w *Workspace, a identity.User, c Command, now time.Time, 
 				if o.Version != r.BaseOfferVersion {
 					return ErrConflict
 				}
+				product, err := findProduct(w, o.ProductID)
+				if err != nil || goldPolicyFor(*w, product.CategoryID, o.StoreID).Mode == goldFormula || o.Gold != nil && !r.ClearGold {
+					return ErrConflict
+				}
 				candidate := *o
 				candidate.Price, candidate.RegularPrice = r.Price, r.RegularPrice
 				e := evaluateSellerOffer(*w, candidate)
@@ -223,6 +229,9 @@ func applyOfferControl(w *Workspace, a identity.User, c Command, now time.Time, 
 					return err
 				}
 				*o = check.Offers[j]
+				if r.ClearGold {
+					o.Gold = nil
+				}
 				r.ApprovedEvaluation = &e
 				r.State = "approved"
 				break

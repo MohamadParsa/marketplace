@@ -8,6 +8,7 @@ COPY apps/storefront-web/ apps/storefront-web/
 COPY packages/commerce-client/ packages/commerce-client/
 COPY packages/date-controls/ packages/date-controls/
 COPY packages/identity-client/ packages/identity-client/
+COPY docs/user-guides/ docs/user-guides/
 # مقدارهای انتشار صریح‌اند و هیچ .env محلی در context وارد نمی‌شود.
 RUN VITE_BACKOFFICE_REVIEW_LABELS=false npm --prefix apps/backoffice-web run build && VITE_CATALOG_ONLY=false VITE_PDP_ADD_TO_CART=true npm --prefix apps/storefront-web run build
 RUN find apps/backoffice-web/build/assets apps/storefront-web/build/assets -type f \( -name '*.js' -o -name '*.css' \) -exec sh -c 'for f do gzip -9 -c "$f" > "$f.gz" || exit; done' sh {} +

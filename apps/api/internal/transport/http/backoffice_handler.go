@@ -79,6 +79,11 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	err = h.service.ExecuteWithReauthentication(r.Context(), session.User, input.Command, confirm)
 	if err != nil {
+		var gold *backoffice.GoldError
+		if errors.As(err, &gold) {
+			commerceError(w, err)
+			return
+		}
 		status := 500
 		code := "internal_error"
 		switch {

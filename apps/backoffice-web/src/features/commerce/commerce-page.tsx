@@ -10,6 +10,7 @@ import { tehranCapacityDate, persianCapacityDate, persianDigits, validISODate } 
 import { PurchaseRequests, PurchaseHistory } from "../operations/order-requests-panel";
 import { ReturnFinancePanel } from "./return-finance-panel";
 import { OrderOperationsPanel } from "../operations/order-operations-panel";
+import { SellerOrderPrintButtons } from "../operations/order-print-button";
 import { MultiChoiceField } from "../../shared/option-select";
 import {
   deliveryPromise,
@@ -1562,6 +1563,7 @@ export function SellerCheckoutPage({ token }: { token: string }) {
           id: string;
           purchase_number: string;
           store_id: string;
+          can_print?: boolean;
           city: string;
           status: string;
           order_status: string;
@@ -1632,6 +1634,7 @@ export function SellerCheckoutPage({ token }: { token: string }) {
                   {label(o.payment_status)}
                 </p>
                 <Button onClick={() => setSelectedOrder(current => current === o.id ? null : o.id)}>{selectedOrder === o.id ? "بستن عملیات" : "مشاهده و عملیات سفارش"}</Button>
+                {o.can_print && <SellerOrderPrintButtons id={o.id} />}
                 {o.items.map((i, index) => (
                   <p key={index}>
                     {i.name} · تعداد {i.quantity.toLocaleString("fa-IR")} · {money(i.unit_price_toman)}
