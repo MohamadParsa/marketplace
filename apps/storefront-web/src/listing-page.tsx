@@ -1,3 +1,4 @@
+import { useVitrine, vitrineBrand } from "./storefront-vitrine";
 import { CardSkeleton } from "./catalog-loading";
 import { BusyRegion } from "./busy-region";
 import { ToggleSwitch } from "./toggle-switch";
@@ -151,6 +152,7 @@ function FiltersPanel({
   );
 }
 export function ListingPage({ url }: { url: string }) {
+  const site = useVitrine();
   const current = new URL(url, location.origin);
   const {params:rawParams,status:pathError}=readListingLocation(current);
   const categoryPath=rawParams.has("category");
@@ -282,11 +284,11 @@ export function ListingPage({ url }: { url: string }) {
   useEffect(() => {
     if (error) {
       setPageCanonical("");
-      document.title = "صفحه در دسترس نیست | Cherriva";
+      document.title = vitrineBrand("صفحه در دسترس نیست | Cherriva", site);
       return;
     }
     if (!data) return;
-    document.title = data.seo.meta_title;
+    document.title = vitrineBrand(data.seo.meta_title, site);
     setPageCanonical(data.canonical_url ? data.canonical_url+(data.page>1?"?page="+data.page:"") : "");
     for (const [name, content] of [
       ["description", data.seo.meta_description],
@@ -303,7 +305,7 @@ export function ListingPage({ url }: { url: string }) {
       el.content = content;
     }
     return () => setPageCanonical("");
-  }, [data, error]);
+  }, [data, error, site]);
   const change = (edit: (p: URLSearchParams) => void) => {
     const next = new URLSearchParams(params);
     edit(next);
@@ -418,7 +420,7 @@ export function ListingPage({ url }: { url: string }) {
           <>
             <div className="plp-title">
               <div className="plp-title-heading">
-                <p className="plp-brand-line">دنیای چریوا</p>
+                <p className="plp-brand-line">دنیای {site.name}</p>
                 <h1>{heading}</h1>
               </div>
               <span className="plp-title-count">

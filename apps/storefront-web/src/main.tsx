@@ -31,6 +31,8 @@ import "./listing.css";
 import "./catalog-density.css";
 import "./cherriva-catalog.css";
 import "./product-utilities.css";
+import { StorefrontVitrineProvider } from "./storefront-vitrine";
+import "./vitrine-themes.css";
 function App() {
   const [url, setURL] = useState(location.pathname + location.search);
   useEffect(() => {
@@ -84,10 +86,12 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <CommerceProvider>
-      <WishlistProvider>
-        <App />
-      </WishlistProvider>
-    </CommerceProvider>
+    <StorefrontVitrineProvider>
+      <CommerceProvider>
+        <WishlistProvider>
+          <App />
+        </WishlistProvider>
+      </CommerceProvider>
+    </StorefrontVitrineProvider>
   </StrictMode>,
 );
