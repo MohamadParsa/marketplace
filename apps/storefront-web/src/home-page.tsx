@@ -1,3 +1,4 @@
+import { useVitrine, VitrineLogo, vitrineBrand } from "./storefront-vitrine";
 import { setPageCanonical } from "./page-canonical";
 import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
 import { usePublicBusiness, businessPages, SocialIcon } from "./business-content";
@@ -439,12 +440,13 @@ function legacyCategoryTiles(categories: HomeCategory[]) {
   );
 }
 export function HomePage() {
+  const site = useVitrine();
   useEffect(() => {
-    document.title = "Cherriva | دنیایی برای انتخاب تو";
+    document.title = site.kind === "main" ? "Cherriva | دنیایی برای انتخاب تو" : site.name;
     for (const [name, content] of [
       [
         "description",
-        "چریوا؛ انتخاب‌های دیجیتال با اطلاعات روشن و قیمت نقدی مشخص.",
+        vitrineBrand("چریوا؛ انتخاب‌های دیجیتال با اطلاعات روشن و قیمت نقدی مشخص.", site),
       ],
       ["keywords", ""],
     ]) {
@@ -453,7 +455,7 @@ export function HomePage() {
       );
       if (m) m.content = content;
     }
-  }, []);
+  }, [site]);
   const [availableCategories, setAvailableCategories] = useState<
     HomeCategory[]
   >([]);
@@ -554,6 +556,8 @@ export function HomePage() {
     if (section.kind === "slideshow") return <ManagedSlideshow key={section.id} {...section} eager={index === 0} />;
     return <ManagedBanners key={section.id} {...section} />;
   }
+  const digitalLead = site.theme === "digital" && managed?.[0]?.kind === "slideshow" && managed[1]?.kind === "banner-pair";
+  const sections = digitalLead && managed ? <><div className="vitrine-digital-hero">{managed.slice(0, 2).map(renderManaged)}</div>{managed.slice(2).map((section, index) => renderManaged(section, index + 2))}</> : managed?.map(renderManaged);
   return (
     <div className="launch-home cherriva-home" dir="rtl">
       <a className="lh-skip" href="#main">
@@ -583,7 +587,7 @@ export function HomePage() {
                   تلاش دوباره
                 </button>
               </div>
-            ) : managed?.map(renderManaged)}
+            ) : sections}
           </>
         )}
       </main>
@@ -621,6 +625,7 @@ function HeaderActionIcon({ kind }: { kind: "account" | "cart" }) {
   );
 }
 export function SiteHeader() {
+  const site = useVitrine();
   const { token, cart, logout } = useCommerce();
   const wishlist = useWishlist();
   const profileRef = useRef<HTMLDetailsElement>(null);
@@ -674,16 +679,11 @@ export function SiteHeader() {
   return (
     <>
       {" "}
-      <div className="lh-topline">چریوا؛ انتخابی ساده برای زندگی امروز</div>
+      <div className="lh-topline">{vitrineBrand("چریوا؛ انتخابی ساده برای زندگی امروز", site)}</div>
       <header className="lh-header">
         <div className="lh-header-main lh-wrap">
-          <a href="/" className="lh-logo" aria-label="چریوا؛ صفحه اصلی">
-            <img
-              src="/brand/cherriva-wordmark.svg"
-              alt="Cherriva"
-              width="177"
-              height="48"
-            />
+          <a href="/" className="lh-logo" aria-label={site.name + "؛ صفحه اصلی"}>
+            <VitrineLogo width={177} height={48} />
           </a>
           <SearchBox />
           <div className="lh-header-actions">
@@ -708,7 +708,7 @@ export function SiteHeader() {
                 id="header-account-status"
                 className="header-action-description"
               >
-                {token ? "وارد حساب شده‌اید" : "ورود یا ثبت‌نام در چریوا"}
+                {token ? "وارد حساب شده‌اید" : "ورود یا ثبت‌نام در " + site.name}
               </span>
               <nav aria-label="منوی حساب">
                 {token ? (
@@ -779,6 +779,7 @@ export function SiteHeader() {
   );
 }
 export function SiteFooter({ categories }: { categories: HeaderCategory[] }) {
+  const site = useVitrine();
   const {data:business,loading,error,refresh}=usePublicBusiness();
   const pages=businessPages.filter(([,key])=>business?.[key]?.trim());
   const footerLinks = business?.social_links?.filter((link) => link.kind !== "bale") ?? [];
@@ -787,17 +788,12 @@ export function SiteFooter({ categories }: { categories: HeaderCategory[] }) {
       <div className="lh-wrap lh-footer-main">
         <div>
           <a href="/" className="lh-logo">
-            <img
-              src="/brand/cherriva-wordmark.svg"
-              alt="Cherriva"
-              width="160"
-              height="44"
-            />
+            <VitrineLogo width={160} height={44} />
           </a>
           <p>انتخابی ساده، برای همراه‌های هر روز.</p>
         </div>
         <div>
-          {categories.length>0&&<h2>دسته‌های چریوا</h2>}
+          {categories.length>0&&<h2>دسته‌های {site.name}</h2>}
           {categories.map((r) => (
             <a href={r.url} key={r.key}>
               {r.title}
@@ -807,17 +803,17 @@ export function SiteFooter({ categories }: { categories: HeaderCategory[] }) {
         <div>
           {loading&&!business?<div className="footer-skeleton" aria-label="در حال دریافت اطلاعات عمومی"><i/><i/><i/></div>:null}
           {error&&<div role="status"><p>{error}</p><button onClick={refresh}>تلاش مجدد اطلاعات عمومی</button></div>}
-          {pages.length>0&&<h2>درباره چریوا</h2>}
-          {pages.map(([slug,,label])=><a href={'/info/'+slug} key={slug}>{label}</a>)}
+          {pages.length>0&&<h2>درباره {site.name}</h2>}
+          {pages.map(([slug,,label])=><a href={'/info/'+slug} key={slug}>{vitrineBrand(label, site)}</a>)}
           {business?.support_phone&&<a href={'tel:'+business.support_phone.replace(/[^0-9+۰-۹]/g,'')}>پشتیبانی: <span dir="ltr">{business.support_phone}</span></a>}
           {business?.support_email&&<a href={'mailto:'+encodeURIComponent(business.support_email)}>{business.support_email}</a>}
-          {!!footerLinks.length&&<nav className="footer-social-links" aria-label="شبکه‌های اجتماعی چریوا">{footerLinks.map(link=><a href={link.url} key={link.id} target="_blank" rel="noopener noreferrer" aria-label={link.title+'؛ باز شدن در پنجره جدید'} title={link.title}><SocialIcon kind={link.kind}/></a>)}</nav>}
+          {!!footerLinks.length&&<nav className="footer-social-links" aria-label={"شبکه‌های اجتماعی " + site.name}>{footerLinks.map(link=><a href={link.url} key={link.id} target="_blank" rel="noopener noreferrer" aria-label={link.title+'؛ باز شدن در پنجره جدید'} title={link.title}><SocialIcon kind={link.kind}/></a>)}</nav>}
         </div>
-        <EnamadSeal />
+        {site.kind === "main" && <EnamadSeal />}
       </div>
       <div className="lh-wrap lh-copyright">
-        <span>تمام حقوق این وب‌سایت برای چریوا محفوظ است.</span>
-        <span dir="ltr">cherriva.ir</span>
+        <span>تمام حقوق این وب‌سایت برای {site.name} محفوظ است.</span>
+        <span dir="ltr">{site.canonical_host || "cherriva.ir"}</span>
       </div>
     </footer>
   );

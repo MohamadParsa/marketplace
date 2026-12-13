@@ -1,3 +1,4 @@
+import { useVitrine, vitrineBrand } from "./storefront-vitrine";
 import { attributeLabel } from "./display-numbers";
 import { warrantyDisplay, cancellationNotice, type CancellationSnapshot } from "../../../packages/commerce-client/cancellation";
 import { useRecordRecentlyViewed } from "./recently-viewed";
@@ -152,6 +153,7 @@ function Lightbox({
   );
 }
 export function ProductPage({ url }: { url: string }) {
+  const site = useVitrine();
   const commerce = useCommerce();
   const [adding, setAdding] = useState(false),
     [addError, setAddError] = useState(""),
@@ -270,7 +272,6 @@ export function ProductPage({ url }: { url: string }) {
         }
 
         setPhoto(0);
-        document.title = d.content.seo.meta_title;
         setPageCanonical(d.url);
         for (const [name, content] of Object.entries({
           ...d.content.seo,
@@ -303,6 +304,9 @@ export function ProductPage({ url }: { url: string }) {
       setPageCanonical("");
     };
   }, [url, attempt]);
+  useEffect(() => {
+    document.title = vitrineBrand(data?.content.seo.meta_title || "محصول | Cherriva", site);
+  }, [data, site]);
   const choose = (variant: string, offer?: string, group = false) => {
     const u = new URL(data?.url ?? url, location.origin);
     u.search = "";

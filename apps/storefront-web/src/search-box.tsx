@@ -1,3 +1,4 @@
+import { useVitrine } from "./storefront-vitrine";
 import { BusyOverlay } from "./busy-region";
 import { useEffect, useId, useRef, useState } from "react";
 import { navigate } from "./navigation";
@@ -9,6 +10,7 @@ type Suggestion = {
   kind: "product" | "category" | "brand";
 };
 export function SearchBox() {
+  const { name: siteName } = useVitrine();
   const [query, setQuery] = useState(
     new URLSearchParams(location.search).get("q") ?? "",
   );
@@ -100,8 +102,8 @@ export function SearchBox() {
       <input
         role="combobox"
         type="search"
-        aria-label="جست‌وجو در چریوا"
-        placeholder="جست‌وجو در چریوا"
+        aria-label={"جست‌وجو در " + siteName}
+        placeholder={"جست‌وجو در " + siteName}
         autoComplete="off"
         maxLength={80}
         aria-autocomplete="list"

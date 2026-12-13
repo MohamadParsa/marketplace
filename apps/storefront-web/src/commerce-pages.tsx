@@ -1,3 +1,4 @@
+import { useVitrine, VitrineLogo, vitrineBrand } from "./storefront-vitrine";
 import { CustomerRequests } from "./order-requests";
 import { addressText } from "../../../packages/commerce-client/presentation";
 import { openOrderPrint, type OrderPrintResponse } from "../../../packages/commerce-client/order-print";
@@ -126,8 +127,9 @@ export function CommerceShell({
 }) {
   const { token } = useCommerce();
   const purchaseAccess = usePurchaseAccessStatus(checkPurchaseAccess, token);
+  const site = useVitrine();
   useEffect(() => {
-    document.title = title + " | Cherriva";
+    document.title = title + " | " + (site.kind === "main" ? "Cherriva" : site.name);
     scrollTo(0, 0);
     let meta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (!meta) {
@@ -136,7 +138,7 @@ export function CommerceShell({
       document.head.append(meta);
     }
     meta.content = "noindex,nofollow";
-  }, [title]);
+  }, [title, site]);
   return (
     <div className={`launch-home${checkoutStyle ? " cherriva-checkout" : ""}`}>
       <SiteHeader />
@@ -196,8 +198,9 @@ function safeReturn() {
     : "/account";
 }
 function LoginShell({ title, children }: { title: string; children: ReactNode }) {
+  const site = useVitrine();
   useEffect(() => {
-    document.title = title + " | Cherriva";
+    document.title = title + " | " + (site.kind === "main" ? "Cherriva" : site.name);
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (!robots) {
       robots = document.createElement("meta");
@@ -206,17 +209,18 @@ function LoginShell({ title, children }: { title: string; children: ReactNode })
     }
     robots.content = "noindex,nofollow";
     scrollTo(0, 0);
-  }, [title]);
+  }, [title, site]);
   return <main className="launch-home buy-page sf-login-page" dir="rtl">
     <div className="sf-login-shell">
-      <a className="sf-login-brand" href="/" aria-label="بازگشت به فروشگاه چریوا">
-        <img src="/brand/cherriva-wordmark.svg" alt="چریوا" width="146" height="42" />
+      <a className="sf-login-brand" href="/" aria-label={"بازگشت به فروشگاه " + site.name}>
+        <VitrineLogo width={146} height={42} />
       </a>
       {children}
     </div>
   </main>;
 }
 export function LoginPage() {
+  const { name: siteName } = useVitrine();
   const [restricted,setRestricted]=useState<{token:string;user?:{PasswordChangeRequired?:boolean}}|null>(null);
   const returnTo = useRef(safeReturn()).current;
   const { token, login } = useCommerce(),
@@ -250,7 +254,7 @@ export function LoginPage() {
     }, "otp:" + identifier);
   if(restricted)return <LoginShell title="تعیین رمز شخصی"><TemporaryPassword<{token:string}> token={restricted.token} surface="storefront" base={apiBase} onCancel={()=>setRestricted(null)} onComplete={r=>login(r.token).then(()=>navigate(returnTo))}/></LoginShell>;
   if (recover) return (
-    <LoginShell title="ورود به چریوا">
+    <LoginShell title={"ورود به " + siteName}>
       <div className="buy-panel buy-auth">
         <PasswordRecovery
           identifier={identifier}
@@ -263,10 +267,10 @@ export function LoginPage() {
     </LoginShell>
   );
   return (
-    <LoginShell title="ورود به چریوا">
+    <LoginShell title={"ورود به " + siteName}>
       <BusyRegion busy={action.busy}>
         <section className="buy-panel buy-auth">
-          <h1>ورود به چریوا</h1>
+          <h1>ورود به {siteName}</h1>
           <p>شماره موبایل یا ایمیل حساب خود را وارد کنید.</p>
           <Input
             name="identifier"
@@ -2397,19 +2401,20 @@ export function AccountPage({ addresses = false }: { addresses?: boolean }) {
   );
 }
 export function BusinessPage({ slug }: { slug: string }) {
+  const site = useVitrine();
   const { data: business, loading, error, refresh } = usePublicBusiness();
   const entry = businessPages.find(([key]) => key === slug);
   const text = entry && business?.[entry[1]];
   const bale = business?.social_links?.find((link) => link.kind === "bale");
   return (
-    <CommerceShell title={entry?.[2] ?? "صفحه پیدا نشد"}>
+    <CommerceShell title={vitrineBrand(entry?.[2] ?? "صفحه پیدا نشد", site)}>
       <section className="buy-panel buy-prose business-public-page">
         {loading && !business ? <p role="status">در حال دریافت اطلاعات صفحه…</p> :
           error ? <div role="alert"><p>{error}</p><button onClick={refresh}>تلاش مجدد</button></div> :
           text ? <>
             <div className="business-page-body">{text}</div>
             {slug === "contact" && (
-              <nav className="business-contact-actions" aria-label="راه‌های ارتباط با چریوا">
+              <nav className="business-contact-actions" aria-label={"راه‌های ارتباط با " + site.name}>
                 <a className="buy-link" href="/account/support">ثبت تیکت پشتیبانی</a>
                 {bale && <a className="buy-link" href={bale.url} target="_blank" rel="noopener noreferrer">
                   <SocialIcon kind="bale" /> پیام در بله
