@@ -246,6 +246,8 @@ type ReplacementOrder struct {
 
 type Purchase struct {
 	VitrineID             string            `json:"vitrine_id,omitempty"`
+	VitrineName           string            `json:"vitrine_name,omitempty"`
+	VitrineHost           string            `json:"vitrine_host,omitempty"`
 	Replacement           *ReplacementOrder `json:"replacement,omitempty"`
 	OrderState            string            `json:"order_state,omitempty"`
 	FulfillmentState      string            `json:"fulfillment_state,omitempty"`

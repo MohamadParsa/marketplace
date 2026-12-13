@@ -1,0 +1,286 @@
+import { Alert, Autocomplete, Box, Button, Checkbox, Chip, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Stack, Tab, Tabs, TextField, Tooltip } from "@mui/material";
+import { HelpOutline } from "@mui/icons-material";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState, type FormEvent } from "react";
+import { apiRequest, loadVitrineAsset, uploadVitrineAsset } from "../../shared/api";
+import { PageHeader } from "../../shared/components";
+import { useWorkspace } from "../../shared/workspace";
+import { HomeSectionsPage, sectionKinds } from "./home-sections-page";
+import { HomeLayoutPage } from "./home-layout-page";
+
+type Surface = "backoffice" | "seller";
+type Theme = "cherriva" | "gold" | "digital" | "pet";
+type Palette = { primary?: string; secondary?: string; background?: string };
+type Domain = { host: string; custom?: boolean; verified: boolean; challenge?: string };
+type Option = { id: string; name: string };
+type Site = {
+  id: string; version: number; kind: "category" | "seller"; name: string; logo_url?: string;
+  theme: Theme; palette: Palette; domains: Domain[]; canonical_host: string; published: boolean;
+  seller_ready: boolean; store_id?: string; category_ids?: string[];
+  payment_method_ids?: string[]; shipping_method_ids?: string[];
+};
+type Directory = { items: Site[]; base_domain?: string; categories?: Option[]; stores?: Option[]; shipping?: Option[]; payments?: Option[] };
+type Form = {
+  version: number; kind: Site["kind"]; name: string; theme: Theme; palette: Palette; subdomain: string;
+  custom_host: string; custom_primary: boolean; published: boolean; seller_ready: boolean;
+  store_id: string; category_ids: string[]; payment_method_ids: string[]; shipping_method_ids: string[];
+};
+type PreviewSection = {
+  id: string; title: string; description: string; kind: keyof typeof sectionKinds; hide_heading?: boolean;
+  banners?: { desktop_url: string; mobile_url: string; alt?: string }[];
+  circles?: { title: string }[];
+  rail?: { products: { id: string; name: string; image_url?: string; price: number }[] };
+};
+type Preview = { site: Site; home: { managed_sections?: PreviewSection[] } };
+const labels: Record<Theme,string> = { cherriva:"چریوا", gold:"طلا", digital:"دیجیتال", pet:"پت‌شاپ" };
+const palettes: Record<Theme,Required<Palette>> = {
+  cherriva:{primary:"#8b2450",secondary:"#691737",background:"#fbf3f6"},
+  gold:{primary:"#765016",secondary:"#50320f",background:"#fcf9f2"},
+  digital:{primary:"#354ad4",secondary:"#202e68",background:"#f4f6fb"},
+  pet:{primary:"#215842",secondary:"#174534",background:"#fbf8f2"},
+};
+const empty: Form = {
+  version:0,kind:"category",name:"چریوا",theme:"cherriva",palette:{},subdomain:"",custom_host:"",
+  custom_primary:false,published:false,seller_ready:false,store_id:"",category_ids:[],payment_method_ids:[],shipping_method_ids:[],
+};
+function formFor(site?: Site): Form {
+  if (!site) return empty;
+  const sub = site.domains.find(domain => !domain.custom);
+  const custom = site.domains.find(domain => domain.custom);
+  return {...empty,...site,subdomain:sub?.host.split(".")[0] ?? "",custom_host:custom?.host ?? "",
+    custom_primary:Boolean(custom && custom.host===site.canonical_host),store_id:site.store_id ?? "",
+    category_ids:site.category_ids ?? [],payment_method_ids:site.payment_method_ids ?? [],shipping_method_ids:site.shipping_method_ids ?? []};
+}
+function inputFor(form: Form): Form {
+  const { version,kind,name,theme,palette,subdomain,custom_host,custom_primary,published,seller_ready,store_id,category_ids,payment_method_ids,shipping_method_ids } = form;
+  return {version,kind,name,theme,palette,subdomain,custom_host,custom_primary,published,seller_ready,store_id,category_ids,payment_method_ids,shipping_method_ids};
+}
+export function useVitrines(token: string, surface: Surface, enabled: boolean) {
+  return useQuery({
+    queryKey:["vitrines",surface,token],
+    queryFn:()=>apiRequest<Directory>("/"+surface+"/vitrines",token),
+    enabled,
+    staleTime:15_000,
+  });
+}
+function ChoiceList({ label, all = [], selected, change, help }: {
+  label: string; all?: Option[]; selected: string[]; change: (ids: string[])=>void; help?: string;
+}) {
+  const options = [...all, ...selected.filter(id=>!all.some(option=>option.id===id)).map(id=>({id,name:id}))];
+  return <Autocomplete multiple options={options} value={options.filter(option=>selected.includes(option.id))}
+    isOptionEqualToValue={(a,b)=>a.id===b.id} getOptionLabel={option=>option.name}
+    onChange={(_,items)=>change(items.map(item=>item.id))}
+    renderInput={params=><TextField {...params} label={label} helperText={help} />} />;
+}
+function Media({ endpoint, token, id, alt, compact = false }: { endpoint:string; token:string; id?:string; alt:string; compact?:boolean }) {
+  const [url,setURL] = useState("");
+  useEffect(()=>{
+    setURL("");
+    if (!id) return;
+    let active=true;
+    let local="";
+    void loadVitrineAsset(endpoint,token,id).then(blob=>{
+      if(!active)return;
+      local=URL.createObjectURL(blob);
+      setURL(local);
+    }).catch(()=>{});
+    return ()=>{active=false;if(local)URL.revokeObjectURL(local);};
+  },[endpoint,id,token]);
+  return url ? <Box component="img" src={url} alt={alt} sx={{width:compact?90:"100%",maxHeight:compact?54:190,objectFit:"contain",background:"white",borderRadius:1}} /> : null;
+}
+function VitrinePreviewDialog({ site, endpoint, token, onClose }: { site: Site; endpoint: string; token:string; onClose:()=>void }) {
+  const [mobile,setMobile]=useState(false);
+  const query=useQuery({queryKey:["vitrine-preview",endpoint,site.version],queryFn:()=>apiRequest<Preview>(endpoint+"/preview",token)});
+  const palette={...palettes[site.theme],...site.palette};
+  const mediaID=(url?:string)=>url?.split("/").pop();
+  const money=(price:number)=>Intl.NumberFormat("fa-IR").format(Math.round(price/10))+" تومان";
+  return <Dialog open fullWidth maxWidth="lg" onClose={onClose}>
+    <DialogTitle>پیش‌نمایش {site.name}</DialogTitle>
+    <DialogContent>
+      <Stack direction="row" gap={1} mb={2}>
+        <Button variant={mobile?"text":"contained"} onClick={()=>setMobile(false)}>دسکتاپ</Button>
+        <Button variant={mobile?"contained":"text"} onClick={()=>setMobile(true)}>موبایل</Button>
+      </Stack>
+      {query.isPending&&<p role="status">در حال بارگذاری…</p>}
+      {query.isError&&<Alert severity="error">دریافت پیش‌نمایش انجام نشد.</Alert>}
+      <Box sx={{width:"100%",maxWidth:mobile?390:980,mx:"auto",border:"1px solid",borderColor:"divider",borderRadius:2,overflow:"hidden",background:palette.background,color:"#242424"}}>
+        <Stack sx={{background:palette.secondary,color:"white",p:2}} direction="row" alignItems="center" gap={1}>
+          <Media endpoint={endpoint} token={token} id={mediaID(site.logo_url)} alt="" compact />
+          <strong>{site.name}</strong>
+          <span dir="ltr">{site.canonical_host}</span>
+        </Stack>
+        <Stack gap={1.5} p={1.5}>
+          {query.data?.home.managed_sections?.map(section=><Box key={section.id} sx={{p:1,borderRadius:2,background:"white",border:"1px solid #0002"}}>
+            {!section.hide_heading&&<><b>{section.title}</b><p>{section.description}</p></>}
+            {!!section.banners?.length&&<Box sx={{display:"grid",gridTemplateColumns:"repeat("+(!mobile&&section.kind==="banner-pair"?2:1)+", minmax(0, 1fr))",gap:1}}>
+              {(section.kind==="slideshow"?section.banners.slice(0,1):section.banners).map((b,i)=>
+                <Media key={i} endpoint={endpoint} token={token} id={mediaID(mobile?b.mobile_url:b.desktop_url)} alt={b.alt ?? section.title} />)}
+            </Box>}
+            {!!section.circles?.length&&<Stack direction="row" gap={1} flexWrap="wrap">{section.circles.map((row,i)=><Chip key={i} label={row.title} />)}</Stack>}
+            {!!section.rail?.products.length&&<Box sx={{display:"grid",gap:1,gridTemplateColumns:"repeat("+(mobile?2:4)+", minmax(0, 1fr))"}}>
+              {section.rail.products.map(row=><Box key={row.id} sx={{p:1,borderRadius:1,border:"1px solid #0002"}}>
+                <p>{row.name}</p><b style={{color:palette.secondary}}>{money(row.price)}</b>
+              </Box>)}
+            </Box>}
+          </Box>)}
+          {query.data&&!query.data.home.managed_sections?.length&&<p>سکشن منتشرشده‌ای در چینش این ویترین نیست.</p>}
+        </Stack>
+      </Box>
+      <Button sx={{mt:2}} onClick={onClose}>بستن</Button>
+    </DialogContent>
+  </Dialog>;
+}
+
+export function VitrinesPage() {
+  const {authToken:token,surface}=useWorkspace();
+  const seller=surface==="seller";
+  const base="/"+surface+"/vitrines";
+  const query=useVitrines(token,surface,true);
+  const [chosen,setChosen]=useState("");
+  const [tab,setTab]=useState("settings");
+  const [draft,setDraft]=useState<Form>(empty);
+  const [pending,setPending]=useState(false);
+  const [message,setMessage]=useState("");
+  const [error,setError]=useState("");
+  const [preview,setPreview]=useState(false);
+  const site=query.data?.items.find(row=>row.id===chosen);
+  const endpoint=site?base+"/"+encodeURIComponent(site.id):"";
+  function select(next?: Site){
+    setChosen(next?.id??"");
+    setDraft(formFor(next));
+    setTab("settings");
+    setError("");
+    setMessage("");
+  }
+  useEffect(()=>{
+    if (seller && query.data?.items.length && !chosen) select(query.data.items[0]);
+  },[seller,query.data,chosen]);
+  async function perform(action:()=>Promise<void>){
+    setPending(true);setError("");setMessage("");
+    try{await action();}
+    catch(error){setError(error instanceof Error ? error.message : "ذخیره انجام نشد.");}
+    finally{setPending(false);}
+  }
+  function change<K extends keyof Form>(key:K,value:Form[K]){
+    setDraft(previous=>({...previous,[key]:value}));
+  }
+  async function save(event:FormEvent){
+    event.preventDefault();
+    await perform(async()=>{
+      const currentVersion=draft.version;
+      const out=seller
+        ? await apiRequest<Site>(endpoint+"/brand",token,{version:currentVersion,name:draft.name,theme:draft.theme,palette:draft.palette},undefined,"PATCH")
+        : await apiRequest<Site>(endpoint||base,token,inputFor({...draft,version:currentVersion}),undefined,endpoint?"PUT":"POST");
+      await query.refetch();
+      select(out);
+      setMessage("تنظیمات ویترین ذخیره شد.");
+    });
+  }
+  const custom=site?.domains.find(domain=>domain.custom);
+  const guide= seller ? "seller-guide" : "backoffice-guide";
+
+  return <>
+    <PageHeader title={seller?"ویترین فروشگاه":"ویترین‌ها"} description="هویت، دامنه و سکشن‌های مستقل هر ویترین"
+      action={<Tooltip title="راهنمای ویترین"><IconButton component="a" href={"/guides/"+guide+".html#vitrines"} target="_blank" rel="noopener" aria-label="راهنمای ویترین"><HelpOutline /></IconButton></Tooltip>} />
+    {query.isPending&&<p role="status">در حال دریافت ویترین‌ها…</p>}
+    {query.isError&&<Alert severity="error" action={<Button onClick={()=>void query.refetch()}>تلاش مجدد</Button>}>دریافت ویترین‌ها انجام نشد.</Alert>}
+    {seller&&query.data?.items.length===0&&<Alert severity="info">ادمین هنوز ویترینی برای این حساب فعال نکرده است.</Alert>}
+    {!seller&&query.data&&!query.data.base_domain&&<Alert severity="warning">دامنهٔ پایهٔ ویترین‌ها هنوز در تنظیمات محیط وارد نشده است.</Alert>}
+    {query.data&&(!seller||query.data.items.length>0)&&<Stack gap={2}>
+      <TextField select label="ویترین" value={chosen} onChange={e=>select(query.data?.items.find(row=>row.id===e.target.value))}>
+        {!seller&&<MenuItem value="">ویترین جدید</MenuItem>}
+        {query.data.items.map(row=><MenuItem key={row.id} value={row.id}>{row.name} · {row.canonical_host}</MenuItem>)}
+      </TextField>
+      {site && <Tabs value={tab} onChange={(_,value:string)=>{
+        setTab(value);
+        if(value==="settings"&&site)void query.refetch().then(fresh=>{const row=fresh.data?.items.find(row=>row.id===site.id);if(row)setDraft(formFor(row));});
+      }} variant="scrollable" scrollButtons="auto">
+        <Tab value="settings" label="تنظیمات" /><Tab value="sections" label="سکشن‌ها" /><Tab value="layout" label="چینش صفحهٔ اصلی" />
+      </Tabs>}
+      {tab==="sections"&&site&&<HomeSectionsPage key={endpoint} vitrineEndpoint={endpoint} />}
+      {tab==="layout"&&site&&<HomeLayoutPage key={endpoint} vitrineEndpoint={endpoint} />}
+      {tab==="settings"&&(!seller||site)&&<section className="panel">
+        <Stack component="form" gap={2} onSubmit={save}>
+          {error&&<Alert severity="error" action={<Button onClick={()=>void query.refetch()}>بازخوانی ویترین</Button>}>{error}</Alert>}
+          {message&&<Alert severity="success">{message}</Alert>}
+          <Stack component="fieldset" disabled={pending} gap={2} sx={{border:0,p:0,m:0,minWidth:0}}>
+            {!seller&&<>
+              <TextField select label="نوع ویترین" disabled={!!site} value={draft.kind} onChange={event=>{
+                const kind=event.target.value as Site["kind"];
+                setDraft({...draft,kind,name:kind==="category"?"چریوا":"",store_id:"",category_ids:[],seller_ready:kind==="seller"});
+              }}>
+                <MenuItem value="category">تخصصی دسته</MenuItem><MenuItem value="seller">اختصاصی فروشنده</MenuItem>
+              </TextField>
+              {draft.kind==="category"
+                ? <ChoiceList label="دسته‌ها و زیرمجموعه‌هایشان" all={query.data.categories} selected={draft.category_ids} change={value=>change("category_ids",value)} />
+                : <TextField select required label="فروشگاه" disabled={!!site} value={draft.store_id} onChange={e=>change("store_id",e.target.value)}>
+                    {query.data.stores?.map(row=><MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
+                  </TextField>}
+            </>}
+            <TextField required label="نام نمایشی سایت" value={draft.name} disabled={draft.kind==="category"}
+              onChange={event=>change("name",event.target.value)} slotProps={{htmlInput:{maxLength:100}}} />
+            <TextField select label="تم" value={draft.theme} onChange={event=>change("theme",event.target.value as Theme)}>
+              {Object.entries(labels).map(([id,label])=><MenuItem key={id} value={id}>{label}</MenuItem>)}
+            </TextField>
+            <Stack direction={{xs:"column",md:"row"}} gap={2}>
+              {([["primary","رنگ اصلی"],["secondary","رنگ مکمل"],["background","رنگ زمینه"]] as const).map(([key,label])=>
+                <TextField key={key} fullWidth dir="ltr" label={label} value={draft.palette[key]??""}
+                  placeholder={palettes[draft.theme][key]} helperText="خالی بماند، رنگ پیش‌فرض تم استفاده می‌شود."
+                  slotProps={{htmlInput:{pattern:"#[0-9a-fA-F]{6}",maxLength:7}}}
+                  onChange={event=>change("palette",{...draft.palette,[key]:event.target.value||undefined})} />)}
+            </Stack>
+            {!seller&&<>
+              <TextField required dir="ltr" label="زیردامنه" value={draft.subdomain} onChange={event=>change("subdomain",event.target.value)}
+                helperText={(draft.subdomain||"gold")+"."+(query.data.base_domain||"cherriva.ir")} />
+              <TextField dir="ltr" label="دامنهٔ مستقل اختیاری" value={draft.custom_host} onChange={event=>setDraft(previous=>({...previous,custom_host:event.target.value,custom_primary:false}))}
+                helperText="نمونه cherrivagold.ir، بدون https و مسیر" />
+              {!!draft.custom_host&&<FormControlLabel label="دامنهٔ مستقل آدرس اصلی ویترین باشد"
+                control={<Checkbox checked={draft.custom_primary} disabled={!custom?.verified||custom.host!==draft.custom_host} onChange={(_,checked)=>change("custom_primary",checked)} />} />}
+              <ChoiceList label="روش‌های ارسال قابل استفاده" all={query.data.shipping} selected={draft.shipping_method_ids} change={value=>change("shipping_method_ids",value)} help="خالی بگذارید تا روش‌های مجاز فعلی اعمال شوند." />
+              <ChoiceList label="روش‌های پرداخت چریوا" all={query.data.payments} selected={draft.payment_method_ids} change={value=>change("payment_method_ids",value)} help="خالی بگذارید تا روش‌های مجاز فعلی اعمال شوند." />
+              {draft.kind==="seller"&&<FormControlLabel label="منوی ویترین برای کاربران مجاز این فروشگاه فعال باشد"
+                control={<Checkbox checked={draft.seller_ready} onChange={(_,checked)=>change("seller_ready",checked)} />} />}
+              <FormControlLabel label="ویترین منتشر باشد"
+                control={<Checkbox checked={draft.published} onChange={(_,checked)=>change("published",checked)} />} />
+            </>}
+          </Stack>
+          <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+            <Button type="submit" variant="contained" disabled={pending||(!seller&&!query.data.base_domain)}>ذخیرهٔ ویترین</Button>
+            {site&&<Button onClick={()=>setPreview(true)}>پیش‌نمایش</Button>}
+            {site?.published&&<Button component="a" href={"https://"+site.canonical_host} target="_blank" rel="noopener noreferrer">مشاهدهٔ ویترین</Button>}
+          </Stack>
+        </Stack>
+        {site&&<Stack mt={2} gap={1}>
+          <Stack direction="row" alignItems="center" gap={1}>
+            <Media endpoint={endpoint} token={token} id={site.logo_url?.split("/").pop()} alt="لوگوی ویترین" compact />
+            <Button component="label" variant="outlined" disabled={pending}>بارگذاری لوگوی ویترین
+              <input type="file" accept="image/png,image/jpeg,image/webp" hidden tabIndex={-1} onChange={event=>{
+                const file=event.target.files?.[0];event.target.value="";
+                if(!file)return;
+                void perform(async()=>{
+                  await uploadVitrineAsset(endpoint+"/logo",token,file,site.version);
+                  const fresh=await query.refetch();
+                  select(fresh.data?.items.find(row=>row.id===site.id));
+                  setMessage("لوگوی ویترین ذخیره شد.");
+                });
+              }} />
+            </Button>
+          </Stack>
+          {!seller&&site.domains.map(row=><Stack key={row.host} direction="row" alignItems="center" gap={1} flexWrap="wrap">
+            <b dir="ltr">{row.host}</b>
+            <Chip size="small" label={row.verified?(row.custom?"مالکیت DNS تأییدشده":"زیردامنهٔ چریوا"):"در انتظار تأیید DNS"} />
+          </Stack>)}
+          {!seller&&custom&&!custom.verified&&<Alert severity="info" action={<Button disabled={pending} onClick={()=>void perform(async()=>{
+            await apiRequest(endpoint+"/verify-domain",token,{version:site.version});
+            await query.refetch();
+            setMessage("مالکیت دامنه تأیید شد.");
+          })}>بررسی DNS</Button>}>
+            رکورد TXT با نام <bdi>{"_cherriva-vitrine."+custom.host}</bdi> و مقدار <bdi>{custom.challenge}</bdi> بسازید.
+            اتصال دامنه و HTTPS را در لیارا کامل کنید.
+          </Alert>}
+        </Stack>}
+      </section>}
+    </Stack>}
+    {preview&&site&&<VitrinePreviewDialog site={site} endpoint={endpoint} token={token} onClose={()=>setPreview(false)} />}
+  </>;
+}

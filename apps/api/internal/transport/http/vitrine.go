@@ -28,8 +28,13 @@ func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Hand
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := backoffice.VitrineHost(r.Host)
-		if r.URL.Path == "/health/live" || r.URL.Path == "/health/ready" || main[host] {
+		if r.URL.Path == "/health/live" || r.URL.Path == "/health/ready" {
 			next.ServeHTTP(w, r)
+			return
+		}
+		if main[host] {
+			site := backoffice.Vitrine{VitrinePublic: backoffice.VitrinePublic{Kind: "main", Name: "چریوا", Theme: "cherriva"}, RequestHost: host}
+			next.ServeHTTP(w, r.WithContext(backoffice.WithVitrine(r.Context(), site)))
 			return
 		}
 		site, err := service.FindPublicVitrine(r.Context(), host)
@@ -49,6 +54,7 @@ func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Hand
 			http.Redirect(w, r, target.String(), http.StatusPermanentRedirect)
 			return
 		}
+		site.RequestHost = host
 		next.ServeHTTP(w, r.WithContext(backoffice.WithVitrine(r.Context(), site)))
 	})
 }

@@ -15,17 +15,18 @@ type OrderWorkspaceQuery struct {
 	Page, Size                                         int
 }
 type OrderWorkspaceRow struct {
-	CanPrintInvoice   bool     `json:"can_print_invoice,omitempty"`
-	ID                string   `json:"id"`
-	Number            string   `json:"number"`
-	Customer          string   `json:"customer"`
-	Stores            []string `json:"stores"`
-	TotalToman        string   `json:"total_toman"`
-	OrderStatus       string   `json:"order_status"`
-	PaymentStatus     string   `json:"payment_status"`
-	FulfillmentStatus string   `json:"fulfillment_status"`
-	Groups            int      `json:"groups"`
-	Legacy            bool     `json:"legacy"`
+	Vitrine           VitrineOrderOrigin `json:"vitrine,omitempty"`
+	CanPrintInvoice   bool               `json:"can_print_invoice,omitempty"`
+	ID                string             `json:"id"`
+	Number            string             `json:"number"`
+	Customer          string             `json:"customer"`
+	Stores            []string           `json:"stores"`
+	TotalToman        string             `json:"total_toman"`
+	OrderStatus       string             `json:"order_status"`
+	PaymentStatus     string             `json:"payment_status"`
+	FulfillmentStatus string             `json:"fulfillment_status"`
+	Groups            int                `json:"groups"`
+	Legacy            bool               `json:"legacy"`
 }
 type OrderStoreOption struct {
 	ID   string `json:"id"`
@@ -103,14 +104,14 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 			return false
 		}
 		needle := strings.ToLower(normalizeDigits(q.Search))
-		return needle == "" || strings.Contains(strings.ToLower(row.Number+" "+row.Customer+" "+strings.Join(row.Stores, " ")), needle)
+		return needle == "" || strings.Contains(strings.ToLower(row.Number+" "+row.Customer+" "+strings.Join(row.Stores, " ")+" "+row.Vitrine.Name+" "+row.Vitrine.Host), needle)
 	}
 	rows := []OrderWorkspaceRow{}
 	c := commerceState(&w)
 	for _, p := range c.Purchases {
 		mobile := ""
 		order, payment := purchaseStatuses(p)
-		row := OrderWorkspaceRow{ID: p.ID, Number: strconv.FormatInt(p.Number, 10), OrderStatus: order, PaymentStatus: payment, FulfillmentStatus: p.FulfillmentState, Groups: len(p.OrderIDs), Stores: []string{}}
+		row := OrderWorkspaceRow{Vitrine: purchaseOrigin(p), ID: p.ID, Number: strconv.FormatInt(p.Number, 10), OrderStatus: order, PaymentStatus: payment, FulfillmentStatus: p.FulfillmentState, Groups: len(p.OrderIDs), Stores: []string{}}
 		row.CanPrintInvoice = purchaseCanPrint(&p)
 		for _, user := range w.Users {
 			if user.ID == p.UserID {
@@ -140,7 +141,7 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 		if o.CheckoutID != "" && findPurchase(c, o.CheckoutID) != nil {
 			continue
 		}
-		row := OrderWorkspaceRow{ID: o.ID, Number: strconv.FormatInt(recordNumber(&w, "order", o.ID), 10), Customer: "سابقه قدیمی", Stores: []string{storeName(o.StoreID)}, TotalToman: commerce.Toman(commerce.Amount(o.Total() + o.ShippingFee)), OrderStatus: orderLifecycle(o), PaymentStatus: o.Payment, FulfillmentStatus: o.Status, Groups: 1, Legacy: true}
+		row := OrderWorkspaceRow{Vitrine: purchaseOrigin(commerce.Purchase{}), ID: o.ID, Number: strconv.FormatInt(recordNumber(&w, "order", o.ID), 10), Customer: "سابقه قدیمی", Stores: []string{storeName(o.StoreID)}, TotalToman: commerce.Toman(commerce.Amount(o.Total() + o.ShippingFee)), OrderStatus: orderLifecycle(o), PaymentStatus: o.Payment, FulfillmentStatus: o.Status, Groups: 1, Legacy: true}
 		if matches(row, []string{o.StoreID}, "") {
 			rows = append(rows, row)
 		}

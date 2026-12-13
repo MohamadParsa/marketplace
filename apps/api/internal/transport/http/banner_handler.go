@@ -58,6 +58,11 @@ func (h *BannerHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, result)
 }
 func (h *BannerHandler) Media(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.PathValue("id"), "vitrine-") && r.PathValue("access") != "private" {
+		asset, err := h.service.ReadVitrineImage(r.Context(), nil, "", r.PathValue("id"))
+		writeVitrineMedia(w, asset, err)
+		return
+	}
 	var actor *identity.User
 	if r.PathValue("access") == "private" {
 		current, ok := h.actor(w, r)

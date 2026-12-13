@@ -42,6 +42,7 @@ type VitrinePublic struct {
 
 type Vitrine struct {
 	VitrinePublic
+	RequestHost       string            `json:"-"`
 	Version           int               `json:"version"`
 	StoreID           string            `json:"store_id,omitempty"`
 	CategoryIDs       []string          `json:"category_ids,omitempty"`
@@ -97,7 +98,7 @@ func (s *Service) FindPublicVitrine(ctx context.Context, host string) (Vitrine, 
 
 var hostnameLabel = regexp.MustCompile("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 var vitrineColor = regexp.MustCompile("^#[0-9a-fA-F]{6}$")
-var vitrineAsset = regexp.MustCompile("^/catalog/icons/[A-Za-z0-9_-]+$")
+var vitrineAsset = regexp.MustCompile("^/(?:catalog/icons|vitrine-media)/[A-Za-z0-9_-]+$")
 
 func VitrineHost(raw string) string {
 	if host, _, err := net.SplitHostPort(raw); err == nil {

@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/content"
 )
 
 func (r *Repository) PublicVitrineByHost(ctx context.Context, host string) (backoffice.Vitrine, error) {
@@ -55,6 +56,28 @@ func (r *Repository) Vitrines(ctx context.Context) ([]backoffice.Vitrine, error)
 }
 
 func (r *Repository) SaveVitrine(ctx context.Context, site backoffice.Vitrine, previous int) (backoffice.Vitrine, error) {
+	return r.saveVitrine(ctx, site, previous, nil)
+}
+
+func (r *Repository) SaveVitrineWithMedia(ctx context.Context, site backoffice.Vitrine, previous int, asset content.BannerAsset) (backoffice.Vitrine, error) {
+	return r.saveVitrine(ctx, site, previous, &asset)
+}
+
+func (r *Repository) VitrineMedia(ctx context.Context, site, id string) (content.BannerAsset, error) {
+	if err := ctx.Err(); err != nil {
+		return content.BannerAsset{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	asset, ok := r.vitrineMedia[site][id]
+	if !ok {
+		return asset, backoffice.ErrNotFound
+	}
+	asset.Data = slices.Clone(asset.Data)
+	return asset, nil
+}
+
+func (r *Repository) saveVitrine(ctx context.Context, site backoffice.Vitrine, previous int, asset *content.BannerAsset) (backoffice.Vitrine, error) {
 	if err := ctx.Err(); err != nil {
 		return backoffice.Vitrine{}, err
 	}
@@ -79,6 +102,14 @@ func (r *Repository) SaveVitrine(ctx context.Context, site backoffice.Vitrine, p
 		return site, err
 	}
 	r.vitrines[site.ID] = copy
+	if asset != nil {
+		if r.vitrineMedia[site.ID] == nil {
+			r.vitrineMedia[site.ID] = make(map[string]content.BannerAsset)
+		}
+		a := *asset
+		a.Data = slices.Clone(a.Data)
+		r.vitrineMedia[site.ID][a.ID] = a
+	}
 	return site, nil
 }
 

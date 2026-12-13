@@ -5,23 +5,25 @@ import (
 	"encoding/json"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/content"
 	"slices"
 	"sync"
 )
 
 // Repository contains synthetic staging data only. A restart restores the fixture.
 type Repository struct {
-	vitrines    map[string]backoffice.Vitrine
-	mu          sync.Mutex
-	state       backoffice.Workspace
-	qaQuestions map[string][]catalog.ProductQuestion
-	qaReceipts  map[qaReceiptKey]string
-	qaCursor    int64
+	vitrines     map[string]backoffice.Vitrine
+	vitrineMedia map[string]map[string]content.BannerAsset
+	mu           sync.Mutex
+	state        backoffice.Workspace
+	qaQuestions  map[string][]catalog.ProductQuestion
+	qaReceipts   map[qaReceiptKey]string
+	qaCursor     int64
 }
 
 func New(state backoffice.Workspace) *Repository {
 	backoffice.EnsureRecordNumbers(&state)
-	return &Repository{vitrines: make(map[string]backoffice.Vitrine), state: state, qaQuestions: map[string][]catalog.ProductQuestion{}, qaReceipts: map[qaReceiptKey]string{}}
+	return &Repository{vitrines: make(map[string]backoffice.Vitrine), vitrineMedia: make(map[string]map[string]content.BannerAsset), state: state, qaQuestions: map[string][]catalog.ProductQuestion{}, qaReceipts: map[qaReceiptKey]string{}}
 }
 func clone(state backoffice.Workspace) (backoffice.Workspace, error) {
 	encoded, err := json.Marshal(state)

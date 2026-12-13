@@ -10,6 +10,7 @@ import (
 )
 
 type RouterConfig struct {
+	Vitrines          *VitrineHandler
 	AddressMap        *AddressMapHandler
 	Commerce          *CommerceHandler
 	ProductQA         *ProductQAHandler
@@ -31,6 +32,9 @@ type RouterConfig struct {
 func NewRouter(cfg RouterConfig) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /storefront/vitrine", storefrontVitrine)
+	if cfg.Vitrines != nil {
+		cfg.Vitrines.Register(mux, !cfg.StorefrontSurface)
+	}
 	if !cfg.StorefrontSurface {
 		mux.HandleFunc("POST /backoffice/auth/resolve-login", cfg.Auth.ResolveStaffLogin)
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/orders"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/shipping"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -98,7 +99,22 @@ type QuoteView struct {
 	ReservedUntil            time.Time             `json:"reserved_until"`
 	Currency                 string                `json:"currency"`
 }
+type VitrineOrderOrigin struct {
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
+	Host string `json:"host,omitempty"`
+}
+
+func purchaseOrigin(p commerce.Purchase) VitrineOrderOrigin {
+	name := p.VitrineName
+	if name == "" {
+		name = "چریوا"
+	}
+	return VitrineOrderOrigin{ID: p.VitrineID, Name: name, Host: p.VitrineHost}
+}
+
 type PurchaseView struct {
+	Vitrine               VitrineOrderOrigin   `json:"vitrine,omitempty"`
 	CanPrintInvoice       bool                 `json:"can_print_invoice,omitempty"`
 	ReplacementFor        string               `json:"replacement_for,omitempty"`
 	GatewayPayment        bool                 `json:"gateway_payment,omitempty"`
@@ -277,7 +293,7 @@ func customerPurchaseView(w Workspace, c *commerce.State, p commerce.Purchase) P
 func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 	q := findQuote(c, p.QuoteID)
 	orderStatus, paymentStatus := purchaseStatuses(p)
-	v := PurchaseView{Number: strconv.FormatInt(p.Number, 10), OrderStatus: orderStatus, PaymentStatus: paymentStatus, Events: []OrderEventView{}, CancellationRequested: p.CancellationRequested, CancellationReason: p.CancellationReason, ID: p.ID, Status: p.Status, Version: p.Version, OrderIDs: p.OrderIDs, CreatedAt: p.CreatedAt, ConfirmedAt: p.ConfirmedAt, Deposits: []DepositView{}, Reason: p.Reason}
+	v := PurchaseView{Vitrine: purchaseOrigin(p), Number: strconv.FormatInt(p.Number, 10), OrderStatus: orderStatus, PaymentStatus: paymentStatus, Events: []OrderEventView{}, CancellationRequested: p.CancellationRequested, CancellationReason: p.CancellationReason, ID: p.ID, Status: p.Status, Version: p.Version, OrderIDs: p.OrderIDs, CreatedAt: p.CreatedAt, ConfirmedAt: p.ConfirmedAt, Deposits: []DepositView{}, Reason: p.Reason}
 	v.CanPrintInvoice = purchaseCanPrint(&p)
 	if p.Replacement != nil {
 		if source := findPurchase(c, p.Replacement.PurchaseID); source != nil {
@@ -832,7 +848,20 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 			if pending >= 10 {
 				return nil, ErrConflict
 			}
-			c.Purchases = append(c.Purchases, commerce.Purchase{Number: c.NextPurchaseNumber, ID: id, VitrineID: site.ID, UserID: a.ID, QuoteID: q.ID, Status: "awaiting-confirmation", Version: 1, CreatedAt: now, PreviousQuotes: []string{}})
+			host := site.RequestHost
+			if host == "" {
+				host = site.CanonicalHost
+			}
+			if host == "" {
+				if origin, err := url.Parse(s.gatewayPublicBaseURL); err == nil {
+					host = origin.Hostname()
+				}
+			}
+			name := site.Name
+			if name == "" {
+				name = "چریوا"
+			}
+			c.Purchases = append(c.Purchases, commerce.Purchase{Number: c.NextPurchaseNumber, ID: id, VitrineID: site.ID, VitrineName: name, VitrineHost: host, UserID: a.ID, QuoteID: q.ID, Status: "awaiting-confirmation", Version: 1, CreatedAt: now, PreviousQuotes: []string{}})
 			c.NextPurchaseNumber++
 			p = &c.Purchases[len(c.Purchases)-1]
 			w.Purchases = append(w.Purchases, PurchaseOwner{PurchaseID: id, UserID: a.ID})

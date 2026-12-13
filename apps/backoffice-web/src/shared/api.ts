@@ -40,6 +40,7 @@ export class ApiError extends Error {
   ) {
     super(
       code?.startsWith("gold_") && detail ? detail :
+      code === "vitrine_dns_unverified" ? "رکورد TXT تأیید دامنه هنوز پیدا نشد یا مقدار آن با تنظیمات هم‌خوانی ندارد." :
       code === "invalid_purchase_cost" ? "اگر قیمت خرید وارد می‌شود باید مثبت و معتبر باشد." :
       code === "sales_restricted"
         ? "امکان خرید برای این مشتری موقتاً محدود است؛ تنظیم کنترل فروش را بررسی کنید."
@@ -75,6 +76,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 export function apiRequest<T>(path:string, token:string, body?:unknown, key?:string, method = body === undefined ? "GET" : "POST") {
   return request<T>(path,{method,cache:"no-store",body:body===undefined?undefined:JSON.stringify(body),headers:{Authorization:`Bearer ${token}`,...(key?{"Idempotency-Key":key}:{})}});
+}
+export async function loadVitrineAsset(path: string, token: string, id: string) {
+  const response = await fetch(base + path + "/assets/" + encodeURIComponent(id), { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+  if (!response.ok) throw new ApiError(response.status);
+  return response.blob();
+}
+export function uploadVitrineAsset(path: string, token: string, file: File, version: number) {
+  const body = new FormData();
+  body.set("file", file);
+  body.set("version", String(version));
+  return request<{ asset_id: string; version: number }>(path, { method: "POST", body, headers: { Authorization: "Bearer " + token } });
 }
 export const api = {
   resolveStaffLogin: (phone: string, surface: "backoffice" | "seller") =>

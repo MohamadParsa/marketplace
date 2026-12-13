@@ -112,3 +112,48 @@
   :root[data-vitrine-theme="gold"] .cherriva-listing .plp-grid,
   :root[data-vitrine-theme="pet"] .cherriva-listing .plp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+
+/* Checkout keeps the shared stages and pricing logic; visual roles follow the same site palette. */
+:root[data-vitrine-theme] .launch-home :is(.buy-panel, .buy-steps, .buy-method-card, .buy-address-card, .buy-order-item) {
+  border-color: var(--cv-edge);
+}
+:root[data-vitrine-theme] .launch-home .buy-panel:not(.buy-checkout-summary),
+:root[data-vitrine-theme] .launch-home .buy-steps {
+  background: color-mix(in srgb, var(--vitrine-background) 34%, white);
+  color: #242424;
+}
+:root[data-vitrine-theme] .launch-home :is(.buy-page > h1, .buy-panel h2, .buy-summary-products-heading h3, .buy-link, .buy-step-link) {
+  color: color-mix(in srgb, var(--vitrine-primary) 68%, #151515);
+}
+:root[data-vitrine-theme] .launch-home :is(.buy-steps li.active, .buy-address-card[data-selected="true"], .buy-method-card.selected) {
+  background: var(--cv-rose);
+  border-color: var(--vitrine-primary);
+  color: #242424;
+}
+:root[data-vitrine-theme] .launch-home :is(.buy-steps li.active .buy-step-number, .buy-method-card.selected .buy-method-choice, .buy-method-card.selected .buy-method-selected-label) {
+  background: var(--vitrine-primary);
+  border-color: var(--vitrine-primary);
+  color: var(--vitrine-on-primary);
+}
+:root[data-vitrine-theme] .launch-home .buy-checkout-summary {
+  background: var(--cv-rose);
+  border-color: var(--cv-edge);
+  color: #242424;
+}
+:root[data-vitrine-theme] .launch-home .buy-checkout-summary > h2 {
+  background: var(--vitrine-secondary);
+  color: var(--vitrine-on-secondary);
+}
+:root[data-vitrine-theme] .launch-home .buy-checkout-summary .buy-grand {
+  background: color-mix(in srgb, var(--vitrine-primary) 13%, white);
+  color: color-mix(in srgb, var(--vitrine-primary) 62%, #151515);
+}
+:root[data-vitrine-theme] .launch-home .buy-order-item { background: #fff; }
+:root[data-vitrine-theme="digital"] .launch-home :is(.buy-address-card, .buy-method-card, .buy-panel) { border-radius: 12px; }
+:root[data-vitrine-theme="pet"] .launch-home :is(.buy-address-card, .buy-method-card, .buy-panel) { border-radius: 20px; }
+:root[data-vitrine-theme="gold"] .launch-home .buy-checkout-summary { border-radius: 14px; }
+:root[data-vitrine-theme] .launch-home .buy-panel :is(a, button, input, select):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--vitrine-primary) 60%, #151515);
+  outline-offset: 3px;
+}

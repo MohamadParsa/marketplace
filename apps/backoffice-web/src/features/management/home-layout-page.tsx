@@ -2,13 +2,14 @@ import { Alert, Box, Button, Chip, Stack } from "@mui/material";
 import { useState, type DragEvent } from "react";
 import { PageHeader } from "../../shared/components";
 import { useWorkspace } from "../../shared/workspace";
+import { apiRequest } from "../../shared/api";
 import { sectionKinds, useHomeSections } from "./home-sections-page";
 
 type LayoutDraft = { version: number; order: string[] };
 
-export function HomeLayoutPage() {
-  const { execute } = useWorkspace();
-  const query = useHomeSections();
+export function HomeLayoutPage({ vitrineEndpoint }: { vitrineEndpoint?: string } = {}) {
+  const { execute, authToken } = useWorkspace();
+  const query = useHomeSections(vitrineEndpoint);
   const [draft, setDraft] = useState<LayoutDraft>();
   const [dragged, setDragged] = useState<string>();
   const [error, setError] = useState("");
@@ -54,7 +55,9 @@ export function HomeLayoutPage() {
     setBusy(true);
     setError("");
     try {
-      await execute({ action: "home-section.layout", version, home_order: order });
+      const action = { action: "home-section.layout", version, home_order: order };
+      if(vitrineEndpoint)await apiRequest<void>(vitrineEndpoint+"/sections", authToken, action);
+      else await execute(action);
       await query.refetch();
       setDraft(undefined);
       setSaved(true);
