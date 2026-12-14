@@ -1,3 +1,4 @@
+import { useVitrine } from "./storefront-vitrine";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CommerceShell } from "./commerce-pages";
 import { call, CommerceError, useCommerce } from "./commerce";
@@ -89,6 +90,7 @@ function ProductAlertDialog({token,product,variant,onClose,onStatus}: {
 }
 
 export function ProductAlertConfirm() {
+  const { name: siteName } = useVitrine();
   const [token] = useState(()=>new URLSearchParams(location.hash.slice(1)).get("token") ?? "");
   const [status,setStatus] = useState<"ready"|"busy"|"confirmed">("ready");
   const [error,setError] = useState("");
@@ -109,7 +111,7 @@ export function ProductAlertConfirm() {
     <section className="buy-panel product-alert-confirm">
       {status==="confirmed" ? <p role="status">ایمیل تأیید شد و اعلان‌های ثبت‌شده فعال شدند.</p>
         : !token ? <p>پیوند تأیید ایمیل ناقص است.</p>
-          : <><p>برای فعال کردن اعلان‌هایی که در چریوا ثبت کردید، ایمیل را تأیید کنید.</p>
+          : <><p>برای فعال کردن اعلان‌هایی که در {siteName} ثبت کردید، ایمیل را تأیید کنید.</p>
             <button className="buy-primary" type="button" disabled={status==="busy"} onClick={()=>void confirm()}>تأیید ایمیل</button></>}
       {error && <p className="buy-error" role="alert">{error}</p>}
     </section>

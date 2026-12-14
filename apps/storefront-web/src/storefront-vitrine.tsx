@@ -51,11 +51,22 @@ function luminance(hex: string) {
   return .2126 * values[0] + .7152 * values[1] + .0722 * values[2];
 }
 
+function initialVitrine(): StorefrontVitrine | undefined {
+  const script = document.getElementById("initial-vitrine");
+  if (!script?.textContent) return;
+  try {
+    const data = JSON.parse(script.textContent) as Partial<StorefrontVitrine> | null;
+    if (data && validSite(data)) return data;
+  } catch {
+    // Use the JSON endpoint when the shell has no usable embedded settings.
+  }
+}
+
 export function StorefrontVitrineProvider({ children }: { children: ReactNode }) {
-  const [preview] = useState(localPreview);
-  const [site, setSite] = useState<StorefrontVitrine>(preview ?? main);
+  const [initial] = useState(() => localPreview() ?? initialVitrine());
+  const [site, setSite] = useState<StorefrontVitrine>(initial ?? main);
   useEffect(() => {
-    if (preview) return;
+    if (initial) return;
     const controller = new AbortController();
     fetch(api + "/storefront/vitrine", { signal: controller.signal, headers: { Accept: "application/json" } })
       .then(async response => {
@@ -65,7 +76,7 @@ export function StorefrontVitrineProvider({ children }: { children: ReactNode })
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [preview]);
+  }, [initial]);
   useLayoutEffect(() => {
     const root = document.documentElement;
     const overrides = site.palette;

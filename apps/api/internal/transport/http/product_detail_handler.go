@@ -176,14 +176,17 @@ func (h *ProductDetailHandler) Page(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Storefront build unavailable", 503)
 		return
 	}
-	body := robotsMeta.ReplaceAllString(string(b), "")
+	body := robotsMeta.ReplaceAllString(string(vitrineHTML(r.Context(), b)), "")
 	a, z := "<!--cherriva-page-meta:start-->", "<!--cherriva-page-meta:end-->"
 	start, end := strings.Index(body, a), strings.Index(body, z)
 	if start < 0 || end < start {
 		http.Error(w, "Storefront metadata template unavailable", 503)
 		return
 	}
+	site := backoffice.VitrineFromContext(r.Context())
 	seo := d.Content.SEO
+	seo.MetaTitle = vitrineBrandText(site, seo.MetaTitle)
+	seo.MetaDescription = vitrineBrandText(site, seo.MetaDescription)
 	meta := "<title>" + html.EscapeString(seo.MetaTitle) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(seo.MetaDescription) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(seo.MetaKeywords) + "\">\n<meta name=\"robots\" content=\"" + h.robots(d) + "\">"
 	if status == 200 {
 		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(d.URL) + "\">"

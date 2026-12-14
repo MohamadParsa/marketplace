@@ -42,6 +42,7 @@ type VitrinePublic struct {
 
 type Vitrine struct {
 	VitrinePublic
+	RequestHost       string            `json:"-"`
 	Version           int               `json:"version"`
 	StoreID           string            `json:"store_id,omitempty"`
 	CategoryIDs       []string          `json:"category_ids,omitempty"`
@@ -54,7 +55,7 @@ type Vitrine struct {
 }
 
 type VitrineRepository interface {
-	PublicVitrineByHost(context.Context, string) (Vitrine, error)
+	VerifiedVitrineByHost(context.Context, string, bool) (Vitrine, error)
 	Vitrines(context.Context) ([]Vitrine, error)
 	Vitrine(context.Context, string) (Vitrine, error)
 	SaveVitrine(context.Context, Vitrine, int) (Vitrine, error)
@@ -87,17 +88,17 @@ func VitrineFromContext(ctx context.Context) Vitrine {
 	return site
 }
 
-func (s *Service) FindPublicVitrine(ctx context.Context, host string) (Vitrine, error) {
+func (s *Service) FindVitrineByHost(ctx context.Context, host string, publishedOnly bool) (Vitrine, error) {
 	repo, ok := s.repository.(VitrineRepository)
 	if !ok {
 		return Vitrine{}, ErrNotFound
 	}
-	return repo.PublicVitrineByHost(ctx, host)
+	return repo.VerifiedVitrineByHost(ctx, host, publishedOnly)
 }
 
 var hostnameLabel = regexp.MustCompile("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 var vitrineColor = regexp.MustCompile("^#[0-9a-fA-F]{6}$")
-var vitrineAsset = regexp.MustCompile("^/catalog/icons/[A-Za-z0-9_-]+$")
+var vitrineAsset = regexp.MustCompile("^/(?:catalog/icons|vitrine-media)/[A-Za-z0-9_-]+$")
 
 func VitrineHost(raw string) string {
 	if host, _, err := net.SplitHostPort(raw); err == nil {

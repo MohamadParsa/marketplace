@@ -67,6 +67,7 @@ import { CatalogPage } from "../features/management/catalog-pages";
 import { LegacyCatalogRoute } from "../features/management/legacy-catalog-route";
 import { ProductReviewsPage } from "../features/management/product-reviews-page";
 import { ProductQuestionsPage } from "../features/management/product-questions-page";
+import { VitrinesPage, useVitrines } from "../features/management/vitrines-page";
 import { HomeSectionsPage } from "../features/management/home-sections-page";
 import { HomeLayoutPage } from "../features/management/home-layout-page";
 import { HomeCachePage } from "../features/management/home-cache-page";
@@ -189,6 +190,7 @@ const menu = [
   {
     heading: "محتوا",
     items: [
+      { path: "/vitrines", label: "ویترین‌ها", icon: <DashboardOutlined />, roles: ["super-admin"] },
       { path: "/home-sections", label: "سکشن‌ها", icon: <DashboardOutlined /> },
       { path: "/home-section-layout", label: "سکشن‌های صفحهٔ اصلی", icon: <DashboardOutlined /> },
     ],
@@ -264,6 +266,8 @@ function Workspace({
     [session.token],
   );
   const account = useQuery({queryKey:["account-profile",session.token],queryFn:loadProfile});
+  const sellerSites = useVitrines(session.token, session.user.Surface, session.user.Surface === "seller");
+  const sellerVitrineVisible = session.user.Surface === "seller" && Boolean(sellerSites.data?.items.length);
   const accountName=accountDisplayName(account.data?.name,session.user.Name);
   const section = location.pathname.split("/")[1];
   const overview = session.user.Surface === "backoffice" &&
@@ -327,7 +331,7 @@ function Workspace({
       ...group,
       items: group.items.filter((i) =>
         session.user.Surface === "seller"
-          ? ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores", "/gold-pricing"].includes(i.path)
+          ? i.path === "/vitrines" ? sellerVitrineVisible : ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores", "/gold-pricing"].includes(i.path)
           : i.path === "/gold-pricing" ? role === "super-admin" || permissions.some(p => p.startsWith("gold-pricing."))
           : i.path === "/my-stores" ? false
           : i.path === "/warranties" ? ["super-admin", "operations"].includes(role) || permissions.includes("attribute.groups.set")
@@ -637,6 +641,7 @@ function Workspace({
                 )}
                 <Route path="/products/:id" element={<ProductDetailsPage />} />
                 <Route path="/procurement-missing" element={session.user.Surface === "backoffice" && canReportProcurement ? <MissingProcurementReport/> : <Navigate to="/" replace/>} />
+                <Route path="/vitrines" element={session.user.Surface === "seller" ? (sellerSites.isPending ? <p role="status">در حال بررسی ویترین…</p> : sellerVitrineVisible ? <VitrinesPage /> : <Navigate to="/products" replace />) : role === "super-admin" ? <VitrinesPage /> : <Navigate to="/" replace />} />
                 <Route path="/home-settings" element={<Navigate to="/home-section-layout" replace />} />
                 <Route path="/banners" element={<Navigate to="/home-sections" replace />} />
                 <Route path="/home-sections" element={session.user.Surface === "backoffice" ? <HomeSectionsPage /> : <Navigate to="/products" replace />} />

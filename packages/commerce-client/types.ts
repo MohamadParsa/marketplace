@@ -252,7 +252,9 @@ export interface Deposit {
   reason?: string;
   created_at: string;
 }
+export type VitrineOrderOrigin = { id?: string; name: string; host?: string };
 export interface Purchase {
+  vitrine?: VitrineOrderOrigin;
   can_print_invoice?: boolean;
   replacement_for?: string;
   wallet_consumed_toman?: string;

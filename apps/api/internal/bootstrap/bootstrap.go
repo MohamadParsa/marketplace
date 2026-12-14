@@ -79,6 +79,7 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 		panic("PAYMENT_PUBLIC_BASE_URL must be a valid public HTTPS origin (local HTTP only in local/test)")
 	}
 	workspace.UsePublicCache(c)
+	workspace.ConfigureVitrines(cfg.StorefrontVitrineBaseDomain, cfg.StorefrontVitrineMainHosts)
 	storefrontRoot := ""
 	if cfg.WebSurface == "storefront" {
 		storefrontRoot = cfg.WebRoot
@@ -110,6 +111,7 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	router.CustomerAccount = httptransport.NewCustomerAccountHandler(customer.NewAccounts(repository), service)
 	router.ProductQA = httptransport.NewProductQAHandler(workspace, service)
 	router.Commerce = httptransport.NewCommerceHandler(workspace, service)
+	router.Vitrines = httptransport.NewVitrineHandler(workspace, service)
 	workspace.ConfigureAddressMap(cfg.NeshanWebKey, cfg.NeshanServiceKey, cfg.AddressMapDailyLimit)
 	router.AddressMap = httptransport.NewAddressMapHandler(workspace, service, func(key string) httptransport.ReverseGeocoder {
 		return neshan.New(key)

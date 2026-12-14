@@ -1,10 +1,12 @@
 import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, apiRequest } from "../../shared/api";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
+import { api, apiRequest, loadVitrineAsset, uploadVitrineAsset } from "../../shared/api";
 import { DataTable, PageHeader } from "../../shared/components";
 import type { HomePalette, HomeSectionConfig, HomeSectionKind } from "../../shared/types";
 import { useWorkspace } from "../../shared/workspace";
+
+const MediaEndpoint = createContext<string | undefined>(undefined);
 
 type Section = { id: string; version: number; draft: HomeSectionConfig; published?: HomeSectionConfig };
 type SectionList = { items: Section[]; can_edit: boolean; can_publish: boolean; can_upload: boolean; order: string[]; layout_version: number };
@@ -36,14 +38,16 @@ function sectionDraft(kind: HomeSectionKind, title = "", description = ""): Home
   };
 }
 
-export function useHomeSections() {
+export function useHomeSections(vitrineEndpoint?: string) {
   const { authToken } = useWorkspace();
-  return useQuery({ queryKey: ["home-sections", authToken], queryFn: () => apiRequest<SectionList>("/backoffice/home-sections", authToken) });
+  const path = vitrineEndpoint ? vitrineEndpoint+"/sections" : "/backoffice/home-sections";
+  return useQuery({ queryKey: ["home-sections", authToken, path], queryFn: () => apiRequest<SectionList>(path, authToken) });
 }
 
-export function HomeSectionsPage() {
+export function HomeSectionsPage({ vitrineEndpoint }: { vitrineEndpoint?: string } = {}) {
   const { authToken, execute } = useWorkspace();
-  const query = useHomeSections();
+  const query = useHomeSections(vitrineEndpoint);
+  const saveCommand: typeof execute = action => vitrineEndpoint ? apiRequest<void>(vitrineEndpoint+"/sections", authToken, action) : execute(action);
   const [edit, setEdit] = useState<Edit>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -54,7 +58,7 @@ export function HomeSectionsPage() {
     setBusy(true);
     setError("");
     try {
-      await execute({ action: "home-section.save", target: edit.id, version: edit.version, home_section: edit.draft });
+      await saveCommand({ action: "home-section.save", target: edit.id, version: edit.version, home_section: edit.draft });
       await query.refetch();
       setEdit(undefined);
     } catch (e) {
@@ -68,7 +72,7 @@ export function HomeSectionsPage() {
     setBusy(true);
     setError("");
     try {
-      await execute({ action: "home-section.publish", target: row.id, version: row.version, value });
+      await saveCommand({ action: "home-section.publish", target: row.id, version: row.version, value });
       await query.refetch();
     } catch (e) {
       setError(e instanceof Error ? e.message : "تغییر وضعیت انتشار انجام نشد.");
@@ -84,7 +88,9 @@ export function HomeSectionsPage() {
     setBusy(true);
     setError("");
     try {
-      const { asset_id, version } = await api.uploadHomeSectionImage(authToken, { id: edit.id, slot, file, version: edit.version, key: crypto.randomUUID() });
+      const { asset_id, version } = vitrineEndpoint
+        ? await uploadVitrineAsset(vitrineEndpoint+"/sections/"+encodeURIComponent(edit.id)+"/media/"+slot, authToken, file, edit.version)
+        : await api.uploadHomeSectionImage(authToken, { id: edit.id, slot, file, version: edit.version, key: crypto.randomUUID() });
       const [device, position] = slot.split("-");
       const index = Number(position);
       setEdit(current => {
@@ -105,7 +111,7 @@ export function HomeSectionsPage() {
       setBusy(false);
     }
   }
-  return <>
+  return <MediaEndpoint.Provider value={vitrineEndpoint}>
     <PageHeader title="سکشن‌ها" description="ایجاد و انتشار بخش‌های صفحهٔ اصلی" action={
       <Button variant="contained" disabled={!query.data?.can_edit} onClick={() => {
         setError("");
@@ -168,7 +174,7 @@ export function HomeSectionsPage() {
         </DialogActions>
       </form>
     </Dialog>}
-  </>;
+  </MediaEndpoint.Provider>;
 }
 
 function PaletteFields({ title, value, tone = false, onChange }: { title: string; value?: HomePalette; tone?: boolean; onChange: (value: HomePalette) => void }) {
@@ -303,6 +309,7 @@ function CircleFields({ items, saved, upload, onChange, tiles }: { items: Circle
 
 function SectionMediaField({ title, id, slot, upload, lazy = false }: { title: string; id: string; slot: MediaSlot; upload?: UploadMedia; lazy?: boolean }) {
   const { authToken } = useWorkspace();
+  const mediaEndpoint = useContext(MediaEndpoint);
   const [preview, setPreview] = useState("");
   const [nearViewport, setNearViewport] = useState(false);
   const field = useRef<HTMLDivElement>(null);
@@ -319,7 +326,7 @@ function SectionMediaField({ title, id, slot, upload, lazy = false }: { title: s
     if (!id || !authToken || (lazy && !nearViewport)) return;
     let active = true;
     let url = "";
-    void api.bannerAsset(authToken, id).then(blob => {
+    void (mediaEndpoint ? loadVitrineAsset(mediaEndpoint, authToken, id) : api.bannerAsset(authToken, id)).then(blob => {
       if (!active) return;
       url = URL.createObjectURL(blob);
       setPreview(url);
@@ -328,7 +335,7 @@ function SectionMediaField({ title, id, slot, upload, lazy = false }: { title: s
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [authToken, id, lazy, nearViewport]);
+  }, [authToken, id, lazy, nearViewport, mediaEndpoint]);
   return <Stack ref={field} direction="row" spacing={2} alignItems="center">
     {preview && <img src={preview} alt={title} style={{ maxWidth: 96, maxHeight: 64, objectFit: "contain" }} />}
     <Button component="label" disabled={!upload} variant="outlined">

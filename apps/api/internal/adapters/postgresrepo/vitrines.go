@@ -5,13 +5,14 @@ import (
 	"errors"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/content"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func (r *Repository) PublicVitrineByHost(ctx context.Context, host string) (backoffice.Vitrine, error) {
+func (r *Repository) VerifiedVitrineByHost(ctx context.Context, host string, publishedOnly bool) (backoffice.Vitrine, error) {
 	var site backoffice.Vitrine
-	err := r.db.QueryRow(ctx, "SELECT v.payload FROM storefront_vitrines v JOIN storefront_vitrine_domains d ON d.vitrine_id=v.id WHERE d.host=$1 AND d.verified AND v.published", host).Scan(&site)
+	err := r.db.QueryRow(ctx, "SELECT v.payload FROM storefront_vitrines v JOIN storefront_vitrine_domains d ON d.vitrine_id=v.id WHERE d.host=$1 AND d.verified AND (NOT $2 OR v.published)", host, publishedOnly).Scan(&site)
 	return site, vitrineError(err)
 }
 
@@ -30,6 +31,20 @@ func (r *Repository) Vitrines(ctx context.Context) ([]backoffice.Vitrine, error)
 }
 
 func (r *Repository) SaveVitrine(ctx context.Context, site backoffice.Vitrine, previous int) (backoffice.Vitrine, error) {
+	return r.saveVitrine(ctx, site, previous, nil)
+}
+
+func (r *Repository) SaveVitrineWithMedia(ctx context.Context, site backoffice.Vitrine, previous int, asset content.BannerAsset) (backoffice.Vitrine, error) {
+	return r.saveVitrine(ctx, site, previous, &asset)
+}
+
+func (r *Repository) VitrineMedia(ctx context.Context, site, id string) (content.BannerAsset, error) {
+	asset := content.BannerAsset{ID: id}
+	err := r.db.QueryRow(ctx, "SELECT width,height,media FROM storefront_vitrine_media WHERE vitrine_id=$1 AND id=$2", site, id).Scan(&asset.Width, &asset.Height, &asset.Data)
+	return asset, vitrineError(err)
+}
+
+func (r *Repository) saveVitrine(ctx context.Context, site backoffice.Vitrine, previous int, asset *content.BannerAsset) (backoffice.Vitrine, error) {
 	site.Version = previous + 1
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		if previous == 0 {
@@ -50,6 +65,11 @@ func (r *Repository) SaveVitrine(ctx context.Context, site backoffice.Vitrine, p
 		}
 		for _, domain := range site.Domains {
 			if _, err := tx.Exec(ctx, "INSERT INTO storefront_vitrine_domains(host,vitrine_id,verified) VALUES($1,$2,$3)", domain.Host, site.ID, domain.Verified); err != nil {
+				return err
+			}
+		}
+		if asset != nil {
+			if _, err := tx.Exec(ctx, "INSERT INTO storefront_vitrine_media(vitrine_id,id,width,height,media) VALUES($1,$2,$3,$4,$5)", site.ID, asset.ID, asset.Width, asset.Height, asset.Data); err != nil {
 				return err
 			}
 		}
@@ -77,6 +97,9 @@ func vitrineError(err error) error {
 	}
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {
+		if pg.ConstraintName == "storefront_vitrine_domains_pkey" {
+			return backoffice.ErrVitrineDomainTaken
+		}
 		return backoffice.ErrConflict
 	}
 	return err

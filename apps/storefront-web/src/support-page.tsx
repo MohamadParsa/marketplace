@@ -1,3 +1,4 @@
+import { useVitrine } from "./storefront-vitrine";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ticketDate, ticketKinds, ticketStatuses, type Ticket, type TicketDetail, type TicketMutation, type TicketOrder, type TicketPage } from "../../../packages/commerce-client/support";
 import { call, operationKey, useCommerce } from "./commerce";
@@ -24,6 +25,7 @@ function TicketLinks({ tickets }: { tickets: Ticket[] }) {
 }
 
 function SupportContent({ token, ticketID, orderNumber }: { token: string; ticketID?: string; orderNumber: string }) {
+  const { name: siteName } = useVitrine();
   const path = ticketID ? endpoint + "/" + encodeURIComponent(ticketID) : endpoint;
   const [detail, setDetail] = useState<TicketDetail>();
   const [order, setOrder] = useState<TicketOrder>();
@@ -102,7 +104,7 @@ function SupportContent({ token, ticketID, orderNumber }: { token: string; ticke
       <h2>{detail.subject}</h2><p>{ticketKinds[detail.kind]} · {ticketStatuses[detail.status]}</p>
       {detail.purchase_number && <p><a href={"/account/orders/" + encodeURIComponent(detail.purchase_number)}>سفارش {detail.purchase_number}</a>{detail.related_label && " · " + detail.related_label}</p>}
       {detail.next_before ? <button className="buy-secondary" type="button" onClick={older} disabled={busy || loading}>پیام‌های قبلی</button> : null}
-      <ol className="ticket-messages">{detail.messages?.map(m => <li key={m.id} data-author={m.author}><strong>{m.author === "customer" ? "شما" : "پشتیبانی چریوا"}</strong><time dateTime={m.created_at}>{ticketDate(m.created_at)}</time><p>{m.body}</p></li>)}</ol>
+      <ol className="ticket-messages">{detail.messages?.map(m => <li key={m.id} data-author={m.author}><strong>{m.author === "customer" ? "شما" : "پشتیبانی " + siteName}</strong><time dateTime={m.created_at}>{ticketDate(m.created_at)}</time><p>{m.body}</p></li>)}</ol>
     </section>}
     {!ticketID && (!orderNumber || order) && <section className="buy-panel ticket-panel">
       <h2>{order ? "پیام‌های سفارش " + order.purchase_number : "همه پیام‌های من"}</h2>

@@ -89,7 +89,7 @@ func createReturnReplacement(w *Workspace, parent *commerce.Purchase, r *commerc
 		sourceUnits = append(sourceUnits, line.Return.Units[i].Index)
 		line.Return.Units[i].ReplacementID = op
 	}
-	p := commerce.Purchase{ID: op, UserID: parent.UserID, QuoteID: op + ":quote", Number: c.NextPurchaseNumber,
+	p := commerce.Purchase{ID: op, VitrineID: parent.VitrineID, VitrineName: parent.VitrineName, VitrineHost: parent.VitrineHost, UserID: parent.UserID, QuoteID: op + ":quote", Number: c.NextPurchaseNumber,
 		Status: "confirmed", Version: 1, CreatedAt: now, ConfirmedAt: &now,
 		Replacement: &commerce.ReplacementOrder{PurchaseID: parent.ID, RequestID: r.ID, OrderID: original.ID,
 			ItemID: item.ID, UnitIndices: sourceUnits, StoreID: offer.StoreID, ShippingPayer: line.Return.ReplacementShippingPayer, SupplyCost: cost},

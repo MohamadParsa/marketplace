@@ -19,6 +19,8 @@ import (
 var errCommandUnchanged = errors.New("command_unchanged")
 
 type Service struct {
+	vitrineBaseDomain    string
+	vitrineReservedHosts []string
 	productAlertSender   ProductEmailSender
 	productAlertOrigin   string
 	operationLogs        *operationlog.Recorder
