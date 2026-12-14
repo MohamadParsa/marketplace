@@ -125,12 +125,12 @@ func TestGatewaySettingsPostgresPersistenceRollbackReplayAndUnchangedFinancialSt
 	edit := saved.GatewaySettingsInput
 	edit.AllowWalletTopup = false
 	edit.MaxAutomaticRetries = 0
-	_, err = db.Exec(ctx, `CREATE FUNCTION fail_gateway_settings() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'isolated gateway settings persistence failure'; END $$; CREATE TRIGGER fail_gateway_settings BEFORE UPDATE ON review_workspace FOR EACH ROW EXECUTE FUNCTION fail_gateway_settings()`)
+	_, err = db.Exec(ctx, `CREATE FUNCTION fail_gateway_settings() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'isolated gateway settings persistence failure'; END $$; CREATE TRIGGER fail_gateway_settings BEFORE UPDATE ON review_workspace_storage FOR EACH ROW EXECUTE FUNCTION fail_gateway_settings()`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	commerceHTTP(t, h2, a2, "", "POST", "/backoffice/commerce/gateways", edit, "edit-gateway", 503)
-	_, err = db.Exec(ctx, `DROP TRIGGER fail_gateway_settings ON review_workspace; DROP FUNCTION fail_gateway_settings()`)
+	_, err = db.Exec(ctx, `DROP TRIGGER fail_gateway_settings ON review_workspace_storage; DROP FUNCTION fail_gateway_settings()`)
 	if err != nil {
 		t.Fatal(err)
 	}

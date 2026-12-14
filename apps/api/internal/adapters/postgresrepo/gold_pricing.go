@@ -12,7 +12,7 @@ import (
 // profile and policy changes in their own small row. No catalog JSON is rewritten.
 func (r *Repository) UpdateGold(ctx context.Context, apply func(*backoffice.Workspace) error) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		w, err := load(ctx, tx, true)
+		w, _, err := loadWorkspace(ctx, tx, true, false, r.splitWorkspace)
 		if err != nil {
 			return err
 		}

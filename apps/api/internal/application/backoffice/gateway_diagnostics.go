@@ -41,7 +41,7 @@ func addGatewayPaymentDetails(c *commerce.State, p commerce.Purchase, v *Purchas
 }
 
 func (s *Service) GatewayDiagnostics(ctx context.Context, actor identity.User, id, attemptID string) ([]commerce.GatewayCall, error) {
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return nil, err
 	}

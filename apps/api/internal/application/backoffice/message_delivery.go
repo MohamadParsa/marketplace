@@ -39,7 +39,7 @@ func (s *Service) ReadMessages(ctx context.Context, a identity.User) ([]MessageV
 	if a.Surface != identity.SurfaceBackoffice {
 		return nil, ErrForbidden
 	}
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return nil, e
 	}
@@ -177,7 +177,7 @@ func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender
 			return count, e
 		}
 		now := s.clock.Now()
-		e = s.repository.Update(ctx, func(w *Workspace) error {
+		e = s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 			if w.Commerce == nil {
 				return errMessageWorkerIdle
 			}
@@ -251,7 +251,7 @@ func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender
 		// Finalize even if the request context was cancelled; a stale lease may never
 		// overwrite a result finalized by another worker.
 		saveCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		e = s.repository.Update(saveCtx, func(w *Workspace) error {
+		e = s.updateWithoutBannerMedia(saveCtx, func(w *Workspace) error {
 			for i := range w.Commerce.Messages {
 				m := &w.Commerce.Messages[i]
 				if m.ID != chosen.ID || m.Lease != lease || m.Status != "sending" {

@@ -115,7 +115,7 @@ func TestCashGatewayStartStorageDoesNotRewriteWorkspace(t *testing.T) {
 	}
 	var original, updated string
 	var originalBytes, updatedBytes int64
-	if err := db.QueryRow(ctx, "SELECT xmin::text, pg_column_size(payload)::bigint FROM review_workspace WHERE singleton").Scan(&original, &originalBytes); err != nil {
+	if err := db.QueryRow(ctx, "SELECT s.xmin::text, pg_column_size(v.payload)::bigint FROM review_workspace_storage s JOIN review_workspace v USING(singleton) WHERE s.singleton").Scan(&original, &originalBytes); err != nil {
 		t.Fatal(err)
 	}
 	handled, err := repo.UpdateOrderGateway(ctx, purchase, buyer, func(w *backoffice.Workspace) error {
@@ -136,7 +136,7 @@ func TestCashGatewayStartStorageDoesNotRewriteWorkspace(t *testing.T) {
 	if err != nil || !handled {
 		t.Fatal(handled, err)
 	}
-	if err := db.QueryRow(ctx, "SELECT xmin::text, pg_column_size(payload)::bigint FROM review_workspace WHERE singleton").Scan(&updated, &updatedBytes); err != nil {
+	if err := db.QueryRow(ctx, "SELECT s.xmin::text, pg_column_size(v.payload)::bigint FROM review_workspace_storage s JOIN review_workspace v USING(singleton) WHERE s.singleton").Scan(&updated, &updatedBytes); err != nil {
 		t.Fatal(err)
 	}
 	if original != updated || originalBytes != updatedBytes {

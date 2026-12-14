@@ -14,11 +14,15 @@ import (
 // public projections consistent in a single transaction.
 func RunCatalogCuration(ctx context.Context, db *pgxpool.Pool, plan backoffice.CatalogCurationPlan, apply bool) (backoffice.CatalogCurationResult, error) {
 	var result backoffice.CatalogCurationResult
+	split, err := workspaceSectionsAvailable(ctx, db)
+	if err != nil {
+		return result, err
+	}
 	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	if apply {
 		options = pgx.TxOptions{}
 	}
-	err := pgx.BeginTxFunc(ctx, db, options, func(tx pgx.Tx) error {
+	err = pgx.BeginTxFunc(ctx, db, options, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '10s'"); err != nil {
 			return err
 		}
@@ -34,17 +38,19 @@ func RunCatalogCuration(ctx context.Context, db *pgxpool.Pool, plan backoffice.C
 				return err
 			}
 		}
-		state, err := load(ctx, tx, apply)
-		if err != nil {
-			return fmt.Errorf("read catalog workspace: %w", err)
-		}
-		media := workspaceMediaIDs(state)
-		carts := copyCartRecords(state.Commerce)
-		result, err = backoffice.CurateCatalog(&state, plan, time.Now().UTC())
-		if err != nil || !apply {
+		curate := func(state *backoffice.Workspace) error {
+			var err error
+			result, err = backoffice.CurateCatalog(state, plan, time.Now().UTC())
 			return err
 		}
-		if err := save(ctx, tx, state, media, carts); err != nil {
+		if !apply {
+			state, _, err := loadWorkspace(ctx, tx, false, false, split)
+			if err != nil {
+				return fmt.Errorf("read catalog workspace: %w", err)
+			}
+			return curate(&state)
+		}
+		if err := mutateWorkspace(ctx, tx, split, true, curate); err != nil {
 			return fmt.Errorf("save curated catalog and public projections: %w", err)
 		}
 		batch := &pgx.Batch{}

@@ -167,7 +167,7 @@ func TestListingFacetPostgresProjectionAndAliases(t *testing.T) {
 		t.Helper()
 		var xmin string
 		var bytes int64
-		if e := db.QueryRow(ctx, "SELECT xmin::text,pg_column_size(payload)::bigint FROM review_workspace WHERE singleton").Scan(&xmin, &bytes); e != nil {
+		if e := db.QueryRow(ctx, "SELECT s.xmin::text,pg_column_size(v.payload)::bigint FROM review_workspace_storage s JOIN review_workspace v USING(singleton) WHERE s.singleton").Scan(&xmin, &bytes); e != nil {
 			t.Fatal(e)
 		}
 		return xmin, bytes

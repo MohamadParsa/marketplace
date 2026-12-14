@@ -55,7 +55,7 @@ func TestGoldPricingPostgresCheckoutAndPolicies(t *testing.T) {
 		return out
 	}
 	var before, after string
-	if err := db.QueryRow(ctx, "SELECT xmin::text FROM review_workspace WHERE singleton").Scan(&before); err != nil {
+	if err := db.QueryRow(ctx, "SELECT xmin::text FROM review_workspace_storage WHERE singleton").Scan(&before); err != nil {
 		t.Fatal(err)
 	}
 	rate := backoffice.GoldRateInput{Kind: "grams", Fineness: 18, Toman: "8000000", Reason: "نرخ آزمایشی"}
@@ -65,7 +65,7 @@ func TestGoldPricingPostgresCheckoutAndPolicies(t *testing.T) {
 		t.Fatal(string(gramRate))
 	}
 	change(admin, gold, backoffice.GoldMutation{Action: "publish-rate", Rate: &backoffice.GoldRateInput{Kind: "coin", Coin: "full", Toman: "125000000", Reason: "سکه مستقل"}}, 200)
-	if err := db.QueryRow(ctx, "SELECT xmin::text FROM review_workspace WHERE singleton").Scan(&after); err != nil || after != before {
+	if err := db.QueryRow(ctx, "SELECT xmin::text FROM review_workspace_storage WHERE singleton").Scan(&after); err != nil || after != before {
 		t.Fatalf("publishing rates rewrote workspace: %s %s %v", before, after, err)
 	}
 	profile := backoffice.GoldProfile{Name: "پارسیان پایتخت", CategoryID: "parsian", Kind: "grams", ReferenceFineness: 18,

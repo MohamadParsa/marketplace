@@ -46,7 +46,7 @@ func (s *Service) ReadWishlist(ctx context.Context, actor identity.User, page, s
 	if page < 1 || page > 1000000 || size < 1 || size > 48 {
 		return result, ErrInvalid
 	}
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return result, err
 	}
@@ -89,7 +89,7 @@ func (s *Service) ReadWishlistMembership(ctx context.Context, actor identity.Use
 	if !validWishlistID(product) {
 		return WishlistMembership{}, ErrInvalid
 	}
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return WishlistMembership{}, e
 	}
@@ -108,7 +108,7 @@ func (s *Service) SetWishlist(ctx context.Context, actor identity.User, product 
 	if !validWishlistID(product) {
 		return result, ErrInvalid
 	}
-	e := s.repository.Update(ctx, func(w *Workspace) error {
+	e := s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		if e := customerActor(*w, actor); e != nil {
 			return e
 		}

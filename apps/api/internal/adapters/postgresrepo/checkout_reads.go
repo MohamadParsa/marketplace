@@ -34,7 +34,7 @@ func (r *Repository) CheckoutSnapshot(ctx context.Context, selection backoffice.
 			}
 		}
 		var state commerce.State
-		if err := tx.QueryRow(ctx, checkoutSnapshotSQL, selection.UserID, addressID, stores).Scan(&state); err != nil {
+		if err := tx.QueryRow(ctx, r.checkoutSnapshotQuery(), selection.UserID, addressID, stores).Scan(&state); err != nil {
 			return err
 		}
 		state.Carts = w.Commerce.Carts
@@ -44,10 +44,12 @@ func (r *Repository) CheckoutSnapshot(ctx context.Context, selection backoffice.
 	return w, available, err
 }
 
-const checkoutSnapshotSQL = `
+func (r *Repository) checkoutSnapshotQuery() string {
+	relation, column := r.workspaceCommerceRelation()
+	return `
 WITH src AS MATERIALIZED (
-	SELECT coalesce(nullif(payload->'commerce', 'null'), '{}') AS c
-	FROM review_workspace WHERE singleton
+	SELECT coalesce(nullif(` + column + `, 'null'), '{}') AS c
+	FROM ` + relation + ` WHERE singleton
 ), quotes AS MATERIALIZED (
 	SELECT q FROM src, jsonb_array_elements(coalesce(nullif(c->'quotes','null'), '[]')) q
 ), legacy AS MATERIALIZED (
@@ -76,10 +78,19 @@ SELECT jsonb_build_object(
 	'purchases', (SELECT jsonb_agg(p) FROM jsonb_array_elements(coalesce(nullif(c->'purchases','null'),'[]')) p
 		WHERE p->>'status'='confirmed' AND p->>'id' IN (SELECT q->>'purchase_id' FROM legacy))
 ) FROM src`
+}
+
+func (r *Repository) workspaceCommerceRelation() (relation, column string) {
+	if r.splitWorkspace {
+		return "review_workspace_storage", "section_commerce"
+	}
+	return "review_workspace", "(payload->'commerce')"
+}
 
 func (r *Repository) CheckoutSettings(ctx context.Context) (commerce.Settings, error) {
 	var raw []byte
-	err := r.db.QueryRow(ctx, `SELECT payload#>'{commerce,settings}' FROM review_workspace WHERE singleton`).Scan(&raw)
+	relation, column := r.workspaceCommerceRelation()
+	err := r.db.QueryRow(ctx, "SELECT "+column+"->'settings' FROM "+relation+" WHERE singleton").Scan(&raw)
 	if err != nil {
 		return commerce.Settings{}, err
 	}
@@ -99,7 +110,8 @@ func (r *Repository) PurchaseAccessSnapshot(ctx context.Context, user string) (b
 	var state backoffice.Workspace
 	err := pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT payload#>'{commerce,purchase_policy}' FROM review_workspace WHERE singleton`).Scan(&raw); err != nil {
+		relation, column := r.workspaceCommerceRelation()
+		if err := tx.QueryRow(ctx, "SELECT "+column+"->'purchase_policy' FROM "+relation+" WHERE singleton").Scan(&raw); err != nil {
 			return err
 		}
 		var policy *commerce.PurchasePolicy
@@ -112,7 +124,7 @@ func (r *Repository) PurchaseAccessSnapshot(ctx context.Context, user string) (b
 		if user == "" || policy == nil || policy.Mode != "roles" {
 			return nil
 		}
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(payload->'stores','[]'::jsonb) FROM review_workspace WHERE singleton`).Scan(&state.Stores); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT coalesce(payload->'stores','[]'::jsonb) FROM "+relation+" WHERE singleton").Scan(&state.Stores); err != nil {
 			return err
 		}
 		return loadIdentity(ctx, tx, &state)

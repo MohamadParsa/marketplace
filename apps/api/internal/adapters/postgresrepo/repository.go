@@ -21,6 +21,7 @@ import (
 // Its row serializes commands; identity and financial projections enforce relational constraints.
 type Repository struct {
 	db                                                                                              *pgxpool.Pool
+	splitWorkspace                                                                                  bool
 	stampQueries, projectionQueries, projectionSQLMicros, decodeMicros, mediaQueries, fullSnapshots atomic.Uint64
 }
 
@@ -52,6 +53,9 @@ func initialize(ctx context.Context, db *pgxpool.Pool, seed backoffice.Workspace
 		return nil, fmt.Errorf("initialize marketplace repository: %w", err)
 	}
 	repo := &Repository{db: db}
+	if repo.splitWorkspace, err = workspaceSectionsAvailable(ctx, db); err != nil {
+		return nil, err
+	}
 	if err = repo.ensureCatalogSales(ctx); err != nil {
 		return nil, err
 	}
@@ -81,7 +85,7 @@ func (r *Repository) snapshot(ctx context.Context, withBannerMedia bool) (backof
 	var state backoffice.Workspace
 	err := pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var err error
-		state, err = loadWorkspace(ctx, tx, false, withBannerMedia)
+		state, _, err = loadWorkspace(ctx, tx, false, withBannerMedia, r.splitWorkspace)
 		return err
 	})
 	return state, err
@@ -112,38 +116,96 @@ func (r *Repository) updateWorkspace(ctx context.Context, withBannerMedia bool, 
 				return err
 			}
 		}
-		state, err := loadWorkspace(ctx, tx, true, withBannerMedia)
-		if err != nil {
-			return err
-		}
-		previousMediaIDs := workspaceMediaIDs(state)
-		carts := copyCartRecords(state.Commerce)
-		before, err := captureWorkspaceProjections(state)
-		if err != nil {
-			return err
-		}
-		if err := apply(&state); err != nil {
-			return err
-		}
-		return saveWorkspace(ctx, tx, state, previousMediaIDs, carts, &before, withBannerMedia)
+		return mutateWorkspace(ctx, tx, r.splitWorkspace, withBannerMedia, apply)
 	})
 }
 
-func load(ctx context.Context, tx pgx.Tx, write bool) (backoffice.Workspace, error) {
-	return loadWorkspace(ctx, tx, write, true)
+func mutateWorkspace(ctx context.Context, tx pgx.Tx, split, withBannerMedia bool, apply func(*backoffice.Workspace) error) error {
+	state, storage, err := loadWorkspace(ctx, tx, true, withBannerMedia, split)
+	if err != nil {
+		return err
+	}
+	previousMediaIDs := workspaceMediaIDs(state)
+	carts := copyCartRecords(state.Commerce)
+	before, err := captureWorkspaceProjections(state, !split)
+	if err != nil {
+		return err
+	}
+	var sections workspaceSectionHashes
+	if split {
+		stored := state
+		stored.Commerce = workspaceCommerceForStorage(state.Commerce, storage)
+		sections, err = captureWorkspaceSections(stored, withBannerMedia)
+		if err != nil {
+			return err
+		}
+	}
+	if err := apply(&state); err != nil {
+		return err
+	}
+	return saveWorkspace(ctx, tx, state, previousMediaIDs, carts, &before, withBannerMedia, sections)
 }
 
-func loadWorkspace(ctx context.Context, tx pgx.Tx, write, withBannerMedia bool) (backoffice.Workspace, error) {
+func load(ctx context.Context, tx pgx.Tx, write bool) (backoffice.Workspace, error) {
+	state, _, err := loadWorkspace(ctx, tx, write, true, false)
+	return state, err
+}
+
+func workspaceSectionsAvailable(ctx context.Context, db *pgxpool.Pool) (bool, error) {
+	var available bool
+	err := db.QueryRow(ctx, "SELECT to_regclass('review_workspace_storage') IS NOT NULL").Scan(&available)
+	return available, err
+}
+
+type commerceStorage struct{ carts, gateways bool }
+
+func loadWorkspace(ctx context.Context, tx pgx.Tx, write, withBannerMedia, split bool) (backoffice.Workspace, commerceStorage, error) {
 	var state backoffice.Workspace
+	storage, err := readCommerceStorage(ctx, tx)
+	if err != nil {
+		return state, storage, err
+	}
+	if split {
+		state, err = readSplitWorkspace(ctx, tx, write, withBannerMedia)
+	} else {
+		state, err = readLegacyWorkspace(ctx, tx, write, withBannerMedia)
+	}
+	if err != nil {
+		return state, storage, err
+	}
+	if err := tx.QueryRow(ctx, "SELECT payload FROM catalog_gold_pricing WHERE singleton").Scan(&state.GoldPricing); err != nil {
+		return state, storage, err
+	}
+	if err := loadIdentity(ctx, tx, &state); err != nil {
+		return state, storage, err
+	}
+	if storage.carts {
+		if err := loadCartRecords(ctx, tx, &state); err != nil {
+			return state, storage, err
+		}
+	}
+	if storage.gateways {
+		if err := loadGatewayRows(ctx, tx, &state); err != nil {
+			return state, storage, err
+		}
+	}
+	backoffice.EnsureRecordNumbers(&state)
+	return state, storage, nil
+}
+
+func readCommerceStorage(ctx context.Context, tx pgx.Tx) (commerceStorage, error) {
 	// Acquire the shared migration lock before a possible workspace row lock.
-	cartsActive, err := cartStorageActive(ctx, tx)
-	if err != nil {
-		return state, err
+	var storage commerceStorage
+	var err error
+	storage.carts, err = cartStorageActive(ctx, tx)
+	if err == nil {
+		storage.gateways, err = gatewayStorageActive(ctx, tx)
 	}
-	gatewayActive, err := gatewayStorageActive(ctx, tx)
-	if err != nil {
-		return state, err
-	}
+	return storage, err
+}
+
+func readLegacyWorkspace(ctx context.Context, tx pgx.Tx, write, withBannerMedia bool) (backoffice.Workspace, error) {
+	var state backoffice.Workspace
 	query := "SELECT payload FROM review_workspace WHERE singleton"
 	if !withBannerMedia {
 		query = "SELECT payload - 'banner_assets' FROM review_workspace WHERE singleton"
@@ -155,27 +217,8 @@ func loadWorkspace(ctx context.Context, tx pgx.Tx, write, withBannerMedia bool) 
 	if err := tx.QueryRow(ctx, query).Scan(&payload); err != nil {
 		return state, err
 	}
-	if err := json.Unmarshal(payload, &state); err != nil {
-		return state, err
-	}
-	if err := tx.QueryRow(ctx, "SELECT payload FROM catalog_gold_pricing WHERE singleton").Scan(&state.GoldPricing); err != nil {
-		return state, err
-	}
-	if err := loadIdentity(ctx, tx, &state); err != nil {
-		return state, err
-	}
-	if cartsActive {
-		if err := loadCartRecords(ctx, tx, &state); err != nil {
-			return state, err
-		}
-	}
-	if gatewayActive {
-		if err := loadGatewayRows(ctx, tx, &state); err != nil {
-			return state, err
-		}
-	}
-	backoffice.EnsureRecordNumbers(&state)
-	return state, nil
+	err := json.Unmarshal(payload, &state)
+	return state, err
 }
 
 func loadIdentity(ctx context.Context, tx pgx.Tx, state *backoffice.Workspace) error {
@@ -246,15 +289,15 @@ func workspaceMediaIDs(state backoffice.Workspace) map[string]struct{} {
 }
 
 func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMediaIDs map[string]struct{}, previousCarts cartRecords) error {
-	return saveWorkspace(ctx, tx, state, previousMediaIDs, previousCarts, nil, true)
+	return saveWorkspace(ctx, tx, state, previousMediaIDs, previousCarts, nil, true, nil)
 }
 
-func saveWorkspace(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMediaIDs map[string]struct{}, previousCarts cartRecords, before *workspaceProjections, withBannerMedia bool) error {
-	cartsActive, err := cartStorageActive(ctx, tx)
+func saveWorkspace(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMediaIDs map[string]struct{}, previousCarts cartRecords, before *workspaceProjections, withBannerMedia bool, sections workspaceSectionHashes) error {
+	storage, err := readCommerceStorage(ctx, tx)
 	if err != nil {
 		return err
 	}
-	if cartsActive {
+	if storage.carts {
 		if err := saveCartRecords(ctx, tx, previousCarts, state.Commerce); err != nil {
 			return err
 		}
@@ -263,7 +306,7 @@ func saveWorkspace(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, p
 	if _, err := syncCatalogURLs(ctx, tx, &state); err != nil {
 		return err
 	}
-	changes, err := changedWorkspaceProjections(before, state)
+	changes, err := changedWorkspaceProjections(before, state, sections == nil)
 	if err != nil {
 		return err
 	}
@@ -292,49 +335,22 @@ func saveWorkspace(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, p
 		batch.Queue("DELETE FROM catalog_media WHERE id = ANY($1::text[])", removed)
 	}
 	financialState := state.Commerce
-	gatewayActive, err := gatewayStorageActive(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if gatewayActive && changes.gateways {
+	if storage.gateways && changes.gateways {
 		if err := saveGatewayRows(ctx, tx, financialState); err != nil {
 			return err
 		}
 	}
-	if financialState != nil {
-		copyState := *financialState
-		if cartsActive {
-			copyState.Carts = nil
-			copyState.Operations = nil
-			for _, op := range financialState.Operations {
-				if !isCartOperation(op) {
-					copyState.Operations = append(copyState.Operations, op)
-				}
-			}
-		}
-		if gatewayActive {
-			detachGatewayRows(&copyState)
-		}
-		copyState.Receipts = append([]commerce.Receipt{}, financialState.Receipts...)
-		for i := range copyState.Receipts {
-			copyState.Receipts[i].Data = nil
-		}
-		state.Commerce = &copyState
+	state.Commerce = workspaceCommerceForStorage(financialState, storage)
+	if !withBannerMedia && len(state.BannerAssets) > 0 {
+		return fmt.Errorf("a workspace mutation requires banner media")
 	}
-	payload, err := json.Marshal(state)
+	if sections != nil {
+		changes.products, err = queueSplitWorkspace(batch, state, sections, withBannerMedia)
+	} else {
+		err = queueLegacyWorkspace(batch, state, withBannerMedia)
+	}
 	if err != nil {
 		return err
-	}
-	if withBannerMedia {
-		batch.Queue("UPDATE review_workspace SET payload=$1::jsonb WHERE singleton AND payload IS DISTINCT FROM $1::jsonb", payload)
-	} else {
-		if len(state.BannerAssets) > 0 {
-			return fmt.Errorf("a workspace mutation requires banner media")
-		}
-		batch.Queue(`UPDATE review_workspace SET payload=
-			CASE WHEN payload ? 'banner_assets' THEN jsonb_set($1::jsonb,'{banner_assets}',payload->'banner_assets')
-			ELSE $1::jsonb END
-			WHERE singleton AND (payload - 'banner_assets') IS DISTINCT FROM $1::jsonb`, payload)
 	}
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 		return err
@@ -348,6 +364,46 @@ func saveWorkspace(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, p
 		return err
 	}
 	return savePublicCatalog(ctx, tx, state, changes.products, withBannerMedia)
+}
+
+func workspaceCommerceForStorage(c *commerce.State, storage commerceStorage) *commerce.State {
+	if c == nil {
+		return nil
+	}
+	out := *c
+	if storage.carts {
+		out.Carts = nil
+		out.Operations = nil
+		for _, op := range c.Operations {
+			if !isCartOperation(op) {
+				out.Operations = append(out.Operations, op)
+			}
+		}
+	}
+	if storage.gateways {
+		detachGatewayRows(&out)
+	}
+	out.Receipts = append([]commerce.Receipt{}, c.Receipts...)
+	for i := range out.Receipts {
+		out.Receipts[i].Data = nil
+	}
+	return &out
+}
+
+func queueLegacyWorkspace(batch *pgx.Batch, state backoffice.Workspace, withBannerMedia bool) error {
+	payload, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	if withBannerMedia {
+		batch.Queue("UPDATE review_workspace SET payload=$1::jsonb WHERE singleton AND payload IS DISTINCT FROM $1::jsonb", payload)
+	} else {
+		batch.Queue(`UPDATE review_workspace SET payload=
+			CASE WHEN payload ? 'banner_assets' THEN jsonb_set($1::jsonb,'{banner_assets}',payload->'banner_assets')
+			ELSE $1::jsonb END
+			WHERE singleton AND (payload - 'banner_assets') IS DISTINCT FROM $1::jsonb`, payload)
+	}
+	return nil
 }
 
 func queueAccessProjection(batch *pgx.Batch, state backoffice.Workspace) {
@@ -398,32 +454,28 @@ func (r *Repository) UpdateCatalogWithFiles(ctx context.Context, files []backoff
 }
 func (r *Repository) updateCatalogWithFiles(ctx context.Context, files []backoffice.CatalogSeedFile, apply func(*backoffice.Workspace) error) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		state, e := load(ctx, tx, true)
-		if e != nil {
-			return e
-		}
-		previousMediaIDs := workspaceMediaIDs(state)
-		carts := copyCartRecords(state.Commerce)
-		if e = apply(&state); e != nil {
-			return e
-		}
-		for _, f := range files {
-			info, e := os.Stat(f.Path)
-			if e != nil || info.Size() != f.Bytes || info.Size() > backoffice.MaxProductImageBytes {
-				return fmt.Errorf("invalid seed media file")
+		return mutateWorkspace(ctx, tx, r.splitWorkspace, true, func(state *backoffice.Workspace) error {
+			if err := apply(state); err != nil {
+				return err
 			}
-			data, e := os.ReadFile(f.Path)
-			if e != nil {
-				return e
+			for _, f := range files {
+				info, e := os.Stat(f.Path)
+				if e != nil || info.Size() != f.Bytes || info.Size() > backoffice.MaxProductImageBytes {
+					return fmt.Errorf("invalid seed media file")
+				}
+				data, e := os.ReadFile(f.Path)
+				if e != nil {
+					return e
+				}
+				sum := sha256.Sum256(data)
+				if hex.EncodeToString(sum[:]) != f.SHA256 {
+					return fmt.Errorf("seed media changed during import")
+				}
+				if _, e = tx.Exec(ctx, "INSERT INTO catalog_media(id,data) VALUES($1,$2) ON CONFLICT(id) DO NOTHING", f.ID, data); e != nil {
+					return e
+				}
 			}
-			sum := sha256.Sum256(data)
-			if hex.EncodeToString(sum[:]) != f.SHA256 {
-				return fmt.Errorf("seed media changed during import")
-			}
-			if _, e = tx.Exec(ctx, "INSERT INTO catalog_media(id,data) VALUES($1,$2) ON CONFLICT(id) DO NOTHING", f.ID, data); e != nil {
-				return e
-			}
-		}
-		return save(ctx, tx, state, previousMediaIDs, carts)
+			return nil
+		})
 	})
 }

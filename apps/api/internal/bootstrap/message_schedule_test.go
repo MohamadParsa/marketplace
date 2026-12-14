@@ -2,11 +2,14 @@ package bootstrap_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/cherriva/marketplace/apps/api/internal/adapters/reviewpostgres"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 )
@@ -94,9 +97,17 @@ func TestMessageScheduleAvoidsIdleWorkspaceLockAndPreservesDelivery(t *testing.T
 }
 
 func TestMessageWorkerSkipsIdleWriteDuringRollingMigration(t *testing.T) {
-	repo, pool := cachePostgres(t)
+	_, pool := cachePostgres(t)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, "DROP TRIGGER review_workspace_message_due_at_trigger ON review_workspace; ALTER TABLE review_workspace DROP COLUMN next_message_at"); err != nil {
+	down, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "db", "migrations", "000025-workspace-sections.down.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(down)+"\nDROP TRIGGER review_workspace_message_due_at_trigger ON review_workspace; ALTER TABLE review_workspace DROP COLUMN next_message_at"); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := reviewpostgres.New(ctx, pool, backoffice.Workspace{})
+	if err != nil {
 		t.Fatal(err)
 	}
 	workspaceVersion := func() string {

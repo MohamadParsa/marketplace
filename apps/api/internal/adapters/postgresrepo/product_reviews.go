@@ -12,10 +12,11 @@ import (
 func (r *Repository) ReadPublicReviewPage(ctx context.Context, productID, cursor string, limit int) (backoffice.Workspace, []backoffice.PublicProductReview, backoffice.ReviewRatingTotals, error) {
 	var catalogJSON, reviewsJSON []byte
 	var totals backoffice.ReviewRatingTotals
+	relation, _ := r.workspaceCommerceRelation()
 	err := r.db.QueryRow(ctx, `
 		WITH review_rows AS MATERIALIZED (
 			SELECT review, position
-			FROM review_workspace w
+			FROM `+relation+` w
 			CROSS JOIN LATERAL jsonb_array_elements(w.payload->'product_reviews')
 				WITH ORDINALITY AS rows(review, position)
 			WHERE w.singleton AND review->>'ProductID' = $1

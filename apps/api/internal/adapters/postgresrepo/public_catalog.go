@@ -84,20 +84,39 @@ func savePublicCatalog(ctx context.Context, tx pgx.Tx, state backoffice.Workspac
 	if !withBannerMedia {
 		return nil
 	}
-	publicBannerIDs := []string{}
-	bannerBatch := &pgx.Batch{}
-	allowedBanners := map[string]bool{}
+	return syncPublicBannerMedia(ctx, tx, w, state.BannerAssets)
+}
+
+func syncPublicBannerMedia(ctx context.Context, tx pgx.Tx, w backoffice.Workspace, assets []content.BannerAsset) error {
+	allowed := map[string]bool{}
 	for _, id := range backoffice.PublicBannerAssetIDs(w) {
-		allowedBanners[id] = true
+		allowed[id] = true
 	}
-	for _, a := range state.BannerAssets {
-		if allowedBanners[a.ID] {
-			publicBannerIDs = append(publicBannerIDs, a.ID)
-			bannerBatch.Queue("INSERT INTO catalog_public_banner_media VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING", a.ID, a.Data, a.Width, a.Height)
+	publicIDs := make([]string, 0, len(allowed))
+	for _, asset := range assets {
+		if allowed[asset.ID] {
+			publicIDs = append(publicIDs, asset.ID)
 		}
 	}
-	bannerBatch.Queue("DELETE FROM catalog_public_banner_media WHERE NOT(id=ANY($1::text[]))", publicBannerIDs)
-	return tx.SendBatch(ctx, bannerBatch).Close()
+	rows, err := tx.Query(ctx, "SELECT id FROM catalog_public_banner_media WHERE id=ANY($1::text[])", publicIDs)
+	if err != nil {
+		return err
+	}
+	existingIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, id := range existingIDs {
+		delete(allowed, id)
+	}
+	batch := &pgx.Batch{}
+	for _, asset := range assets {
+		if allowed[asset.ID] {
+			batch.Queue("INSERT INTO catalog_public_banner_media VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING", asset.ID, asset.Data, asset.Width, asset.Height)
+		}
+	}
+	batch.Queue("DELETE FROM catalog_public_banner_media WHERE NOT(id=ANY($1::text[]))", publicIDs)
+	return tx.SendBatch(ctx, batch).Close()
 }
 
 func savePublicProductProjections(ctx context.Context, tx pgx.Tx, w backoffice.Workspace) (bool, error) {

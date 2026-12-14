@@ -79,7 +79,7 @@ func (s *Service) observeGatewayStartFailure(ctx context.Context, actor identity
 }
 
 func (s *Service) OrderPaymentFlow(ctx context.Context, actor identity.User, order string) (OrderPaymentFlowView, error) {
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return OrderPaymentFlowView{}, err
 	}
