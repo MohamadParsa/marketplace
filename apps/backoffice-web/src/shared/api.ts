@@ -40,6 +40,7 @@ export class ApiError extends Error {
   ) {
     super(
       code?.startsWith("gold_") && detail ? detail :
+      code === "vitrine_domain_taken" ? "این آدرس قبلاً برای ویترین دیگری ثبت شده است." :
       code === "vitrine_dns_unverified" ? "رکورد TXT تأیید دامنه هنوز پیدا نشد یا مقدار آن با تنظیمات هم‌خوانی ندارد." :
       code === "invalid_purchase_cost" ? "اگر قیمت خرید وارد می‌شود باید مثبت و معتبر باشد." :
       code === "sales_restricted"

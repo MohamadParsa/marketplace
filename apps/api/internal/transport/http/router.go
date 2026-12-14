@@ -1,6 +1,7 @@
 package httptransport
 
 import (
+	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"net/http"
 	"os"
@@ -317,6 +318,10 @@ func staticSite(root string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		if r.URL.Path == "/index.html" && backoffice.VitrineFromContext(r.Context()).ID != "" {
+			serveStorefrontShell(w, r, root)
+			return
+		}
 		path := filepath.Join(root, filepath.Clean("/"+r.URL.Path))
 		if info, err := os.Stat(path); err == nil && !info.IsDir() {
 			if strings.HasPrefix(r.URL.Path, "/assets/") && strings.HasSuffix(r.URL.Path, ".gz") {
@@ -335,8 +340,25 @@ func staticSite(root string) http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
+		if backoffice.VitrineFromContext(r.Context()).ID != "" {
+			serveStorefrontShell(w, r, root)
+			return
+		}
 		http.ServeFile(w, r, filepath.Join(root, "index.html"))
 	})
+}
+
+func serveStorefrontShell(w http.ResponseWriter, r *http.Request, root string) {
+	body, err := os.ReadFile(filepath.Join(root, "index.html"))
+	if err != nil {
+		http.Error(w, "Storefront build unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Add("Vary", "Accept-Encoding")
+	body = vitrineHTML(r.Context(), body)
+	writePublicBody(w, http.StatusOK, body, len(body) >= 1024 && acceptsWorkspaceGzip(r.Header))
 }
 
 func securityHeaders(next http.Handler) http.Handler {

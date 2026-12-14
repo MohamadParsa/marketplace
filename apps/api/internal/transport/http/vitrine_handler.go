@@ -74,6 +74,10 @@ func (h *VitrineHandler) save(w http.ResponseWriter, r *http.Request, actor iden
 		return
 	}
 	out, err := h.service.SaveVitrineSettings(r.Context(), actor, r.PathValue("id"), in)
+	if errors.Is(err, backoffice.ErrVitrineDomainTaken) {
+		writeError(w, http.StatusConflict, "vitrine_domain_taken")
+		return
+	}
 	commerceResult(w, r, out, err)
 }
 

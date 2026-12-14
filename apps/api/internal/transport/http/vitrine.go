@@ -2,7 +2,9 @@ package httptransport
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,7 +13,7 @@ import (
 )
 
 type vitrineResolver interface {
-	FindPublicVitrine(context.Context, string) (backoffice.Vitrine, error)
+	FindVitrineByHost(context.Context, string, bool) (backoffice.Vitrine, error)
 }
 
 // Only the Host selected by the storefront ingress is used. An unregistered
@@ -32,12 +34,23 @@ func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Hand
 			next.ServeHTTP(w, r)
 			return
 		}
+		if r.Method == http.MethodGet && r.URL.Path == "/.well-known/cherriva-vitrine" {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Cache-Control", "no-store")
+			site, err := service.FindVitrineByHost(r.Context(), host, false)
+			if err != nil || main[host] || host == "" {
+				http.NotFound(w, r)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]string{"id": site.ID, "host": host})
+			return
+		}
 		if main[host] {
 			site := backoffice.Vitrine{VitrinePublic: backoffice.VitrinePublic{Kind: "main", Name: "چریوا", Theme: "cherriva"}, RequestHost: host}
 			next.ServeHTTP(w, r.WithContext(backoffice.WithVitrine(r.Context(), site)))
 			return
 		}
-		site, err := service.FindPublicVitrine(r.Context(), host)
+		site, err := service.FindVitrineByHost(r.Context(), host, true)
 		if errors.Is(err, backoffice.ErrNotFound) || host == "" {
 			w.Header().Set("Cache-Control", "no-store")
 			http.NotFound(w, r)
@@ -66,4 +79,32 @@ func storefrontVitrine(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-cache")
 	writeJSON(w, http.StatusOK, site)
+}
+
+func vitrineBrandText(site backoffice.Vitrine, text string) string {
+	if site.Kind != backoffice.VitrineSeller {
+		return text
+	}
+	return strings.NewReplacer("چریوا", site.Name, "Cherriva", site.Name).Replace(text)
+}
+
+func vitrineHTML(ctx context.Context, body []byte) []byte {
+	site := backoffice.VitrineFromContext(ctx)
+	if site.ID == "" {
+		return body
+	}
+	payload, _ := json.Marshal(site.VitrinePublic)
+	page := string(body)
+	if site.Kind == backoffice.VitrineSeller {
+		const start = "<!--cherriva-page-meta:start-->"
+		const end = "<!--cherriva-page-meta:end-->"
+		if prefix, tail, found := strings.Cut(page, start); found {
+			if meta, suffix, found := strings.Cut(tail, end); found {
+				brand := html.EscapeString(site.Name)
+				meta = strings.NewReplacer("چریوا", brand, "Cherriva", brand).Replace(meta)
+				page = prefix + start + meta + end + suffix
+			}
+		}
+	}
+	return []byte(strings.Replace(page, "</head>", `<script type="application/json" id="initial-vitrine">`+string(payload)+"</script>\n</head>", 1))
 }

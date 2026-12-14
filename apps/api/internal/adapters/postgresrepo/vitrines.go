@@ -10,9 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func (r *Repository) PublicVitrineByHost(ctx context.Context, host string) (backoffice.Vitrine, error) {
+func (r *Repository) VerifiedVitrineByHost(ctx context.Context, host string, publishedOnly bool) (backoffice.Vitrine, error) {
 	var site backoffice.Vitrine
-	err := r.db.QueryRow(ctx, "SELECT v.payload FROM storefront_vitrines v JOIN storefront_vitrine_domains d ON d.vitrine_id=v.id WHERE d.host=$1 AND d.verified AND v.published", host).Scan(&site)
+	err := r.db.QueryRow(ctx, "SELECT v.payload FROM storefront_vitrines v JOIN storefront_vitrine_domains d ON d.vitrine_id=v.id WHERE d.host=$1 AND d.verified AND (NOT $2 OR v.published)", host, publishedOnly).Scan(&site)
 	return site, vitrineError(err)
 }
 
@@ -97,6 +97,9 @@ func vitrineError(err error) error {
 	}
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {
+		if pg.ConstraintName == "storefront_vitrine_domains_pkey" {
+			return backoffice.ErrVitrineDomainTaken
+		}
 		return backoffice.ErrConflict
 	}
 	return err

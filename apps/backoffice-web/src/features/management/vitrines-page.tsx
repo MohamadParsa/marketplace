@@ -1,4 +1,4 @@
-import { Alert, Autocomplete, Box, Button, Checkbox, Chip, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Stack, Tab, Tabs, TextField, Tooltip } from "@mui/material";
+import { Alert, Autocomplete, Box, Button, Checkbox, Chip, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Stack, Step, StepLabel, Stepper, Tab, Tabs, TextField, Tooltip } from "@mui/material";
 import { HelpOutline } from "@mui/icons-material";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
@@ -123,7 +123,7 @@ function VitrinePreviewDialog({ site, endpoint, token, onClose }: { site: Site; 
               </Box>)}
             </Box>}
           </Box>)}
-          {query.data&&!query.data.home.managed_sections?.length&&<p>سکشن منتشرشده‌ای در چینش این ویترین نیست.</p>}
+          {query.data&&!query.data.home.managed_sections?.length&&<p>هنوز سکشنی برای چینش این ویترین انتخاب نشده است.</p>}
         </Stack>
       </Box>
       <Button sx={{mt:2}} onClick={onClose}>بستن</Button>
@@ -137,16 +137,34 @@ export function VitrinesPage() {
   const base="/"+surface+"/vitrines";
   const query=useVitrines(token,surface,true);
   const [chosen,setChosen]=useState("");
+  const [step,setStep]=useState(0);
   const [tab,setTab]=useState("settings");
   const [draft,setDraft]=useState<Form>(empty);
   const [pending,setPending]=useState(false);
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const [preview,setPreview]=useState(false);
+  const [httpsStatus,setHTTPSStatus]=useState<Record<string, "checking" | "ready" | "failed">>({});
+  async function checkHTTPS(siteID: string, host: string) {
+    const key=siteID+"/"+host;
+    const setStatus=(status: "checking" | "ready" | "failed")=>setHTTPSStatus(current=>({...current,[key]:status}));
+    setStatus("checking");
+    try {
+      const response=await fetch("https://"+host+"/.well-known/cherriva-vitrine",{
+        credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(6000),
+      });
+      const proof=response.ok ? await response.json() : null;
+      setStatus(proof?.id===siteID&&proof.host===host ? "ready" : "failed");
+    } catch {
+      setStatus("failed");
+    }
+  }
   const site=query.data?.items.find(row=>row.id===chosen);
   const endpoint=site?base+"/"+encodeURIComponent(site.id):"";
+  const creating=!seller&&!site;
   function select(next?: Site){
     setChosen(next?.id??"");
+    setStep(0);
     setDraft(formFor(next));
     setTab("settings");
     setError("");
@@ -166,6 +184,12 @@ export function VitrinesPage() {
   }
   async function save(event:FormEvent){
     event.preventDefault();
+    if(creating&&step<2){
+      if(step===0&&draft.kind==="category"&&!draft.category_ids.length){setError("حداقل یک دسته را انتخاب کنید.");return;}
+      setError("");
+      setStep(step+1);
+      return;
+    }
     await perform(async()=>{
       const currentVersion=draft.version;
       const out=seller
@@ -203,11 +227,14 @@ export function VitrinesPage() {
         <Stack component="form" gap={2} onSubmit={save}>
           {error&&<Alert severity="error" action={<Button onClick={()=>void query.refetch()}>بازخوانی ویترین</Button>}>{error}</Alert>}
           {message&&<Alert severity="success">{message}</Alert>}
+          {creating&&<Stepper activeStep={step} alternativeLabel>
+            {["نوع و محدوده","هویت و دامنه","ارسال، پرداخت و انتشار"].map(label=><Step key={label}><StepLabel>{label}</StepLabel></Step>)}
+          </Stepper>}
           <Stack component="fieldset" disabled={pending} gap={2} sx={{border:0,p:0,m:0,minWidth:0}}>
-            {!seller&&<>
+            {!seller&&(!creating||step===0)&&<>
               <TextField select label="نوع ویترین" disabled={!!site} value={draft.kind} onChange={event=>{
                 const kind=event.target.value as Site["kind"];
-                setDraft({...draft,kind,name:kind==="category"?"چریوا":"",store_id:"",category_ids:[],seller_ready:kind==="seller"});
+                setDraft({...draft,kind,name:kind==="category"?"چریوا":"",store_id:"",category_ids:[],seller_ready:false});
               }}>
                 <MenuItem value="category">تخصصی دسته</MenuItem><MenuItem value="seller">اختصاصی فروشنده</MenuItem>
               </TextField>
@@ -217,6 +244,7 @@ export function VitrinesPage() {
                     {query.data.stores?.map(row=><MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
                   </TextField>}
             </>}
+            {(!creating||step===1)&&<>
             <TextField required label="نام نمایشی سایت" value={draft.name} disabled={draft.kind==="category"}
               onChange={event=>change("name",event.target.value)} slotProps={{htmlInput:{maxLength:100}}} />
             <TextField select label="تم" value={draft.theme} onChange={event=>change("theme",event.target.value as Theme)}>
@@ -236,6 +264,9 @@ export function VitrinesPage() {
                 helperText="نمونه cherrivagold.ir، بدون https و مسیر" />
               {!!draft.custom_host&&<FormControlLabel label="دامنهٔ مستقل آدرس اصلی ویترین باشد"
                 control={<Checkbox checked={draft.custom_primary} disabled={!custom?.verified||custom.host!==draft.custom_host} onChange={(_,checked)=>change("custom_primary",checked)} />} />}
+            </>}
+            </>}
+            {!seller&&(!creating||step===2)&&<>
               <ChoiceList label="روش‌های ارسال قابل استفاده" all={query.data.shipping} selected={draft.shipping_method_ids} change={value=>change("shipping_method_ids",value)} help="خالی بگذارید تا روش‌های مجاز فعلی اعمال شوند." />
               <ChoiceList label="روش‌های پرداخت چریوا" all={query.data.payments} selected={draft.payment_method_ids} change={value=>change("payment_method_ids",value)} help="خالی بگذارید تا روش‌های مجاز فعلی اعمال شوند." />
               {draft.kind==="seller"&&<FormControlLabel label="منوی ویترین برای کاربران مجاز این فروشگاه فعال باشد"
@@ -245,7 +276,8 @@ export function VitrinesPage() {
             </>}
           </Stack>
           <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
-            <Button type="submit" variant="contained" disabled={pending||(!seller&&!query.data.base_domain)}>ذخیرهٔ ویترین</Button>
+            <Button type="submit" variant="contained" disabled={pending||(!seller&&!query.data.base_domain)}>{creating&&step<2?"ادامه":"ذخیرهٔ ویترین"}</Button>
+            {creating&&step>0&&<Button onClick={()=>{setError("");setStep(step-1);}}>بازگشت</Button>}
             {site&&<Button onClick={()=>setPreview(true)}>پیش‌نمایش</Button>}
             {site?.published&&<Button component="a" href={"https://"+site.canonical_host} target="_blank" rel="noopener noreferrer">مشاهدهٔ ویترین</Button>}
           </Stack>
@@ -269,10 +301,15 @@ export function VitrinesPage() {
           {!seller&&site.domains.map(row=><Stack key={row.host} direction="row" alignItems="center" gap={1} flexWrap="wrap">
             <b dir="ltr">{row.host}</b>
             <Chip size="small" label={row.verified?(row.custom?"مالکیت DNS تأییدشده":"زیردامنهٔ چریوا"):"در انتظار تأیید DNS"} />
+            {row.verified&&<Button size="small" disabled={httpsStatus[site.id+"/"+row.host]==="checking"}
+              onClick={()=>void checkHTTPS(site.id,row.host)}>بررسی HTTPS</Button>}
+            {httpsStatus[site.id+"/"+row.host]==="ready"&&<Chip size="small" color="success" label="HTTPS تأیید شد" />}
+            {httpsStatus[site.id+"/"+row.host]==="failed"&&<Chip size="small" color="warning" label="اتصال امن به این ویترین تأیید نشد" />}
           </Stack>)}
           {!seller&&custom&&!custom.verified&&<Alert severity="info" action={<Button disabled={pending} onClick={()=>void perform(async()=>{
             await apiRequest(endpoint+"/verify-domain",token,{version:site.version});
-            await query.refetch();
+            const fresh=await query.refetch();
+            select(fresh.data?.items.find(row=>row.id===site.id));
             setMessage("مالکیت دامنه تأیید شد.");
           })}>بررسی DNS</Button>}>
             رکورد TXT با نام <bdi>{"_cherriva-vitrine."+custom.host}</bdi> و مقدار <bdi>{custom.challenge}</bdi> بسازید.

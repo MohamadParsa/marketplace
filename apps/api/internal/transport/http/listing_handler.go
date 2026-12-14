@@ -241,7 +241,9 @@ func (h *ListingHandler) Page(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Storefront metadata template unavailable", 503)
 		return
 	}
-	meta := "<title>" + html.EscapeString(data.SEO.MetaTitle) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(data.SEO.MetaDescription) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(data.SEO.MetaKeywords) + "\">"
+	site := backoffice.VitrineFromContext(r.Context())
+	b = vitrineHTML(r.Context(), b)
+	meta := "<title>" + html.EscapeString(vitrineBrandText(site, data.SEO.MetaTitle)) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(vitrineBrandText(site, data.SEO.MetaDescription)) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(data.SEO.MetaKeywords) + "\">"
 	if status == http.StatusOK && data.CanonicalURL != "" {
 		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(canonicalListingPath(data)) + "\">"
 		meta += structuredDataTag(h.seo.scoped(r.Context()).listing(q, data))

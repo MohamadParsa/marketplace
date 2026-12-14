@@ -30,6 +30,7 @@ func (h *HomeHandler) Page(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Storefront build unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	b = vitrineHTML(r.Context(), b)
 	if data := h.seo.scoped(r.Context()).home(); data != nil {
 		meta := "\n<link rel=\"canonical\" href=\"" + html.EscapeString(h.seo.scoped(r.Context()).absolute("/")) + "\">" + structuredDataTag(data)
 		b = []byte(strings.Replace(string(b), "</head>", meta+"\n</head>", 1))

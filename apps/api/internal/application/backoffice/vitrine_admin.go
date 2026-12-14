@@ -16,6 +16,7 @@ import (
 )
 
 var ErrVitrineDNS = errors.New("vitrine_dns_unverified")
+var ErrVitrineDomainTaken = errors.New("vitrine_domain_taken")
 
 type VitrineSettingsInput struct {
 	Version           int            `json:"version"`
@@ -150,6 +151,9 @@ func (s *Service) vitrineDomainConfig(current Vitrine, in VitrineSettingsInput) 
 		return nil, "", ErrInvalid
 	}
 	primary := sub + "." + s.vitrineBaseDomain
+	if slices.ContainsFunc(s.vitrineReservedHosts, func(value string) bool { return primary == VitrineHost(value) }) {
+		return nil, "", ErrInvalid
+	}
 	domains := []VitrineDomain{{Host: primary, Verified: true}}
 	if raw := strings.TrimSpace(in.CustomHost); raw != "" {
 		host := VitrineHost(raw)
@@ -381,6 +385,13 @@ func (s *Service) PreviewVitrine(ctx context.Context, actor identity.User, id st
 	_, w, site, err := s.managedVitrine(ctx, actor, id)
 	if err != nil {
 		return VitrinePreview{}, err
+	}
+	site.Home.Items = slices.Clone(site.Home.Items)
+	for index := range site.Home.Items {
+		row := &site.Home.Items[index]
+		if draft, err := normalizeHomeSection(row.Draft); err == nil {
+			row.Published = &draft
+		}
 	}
 	projected := scopeVitrineCatalog(w, site)
 	return VitrinePreview{Site: site.VitrinePublic, Home: BuildHome(projected)}, nil

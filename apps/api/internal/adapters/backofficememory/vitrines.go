@@ -10,14 +10,14 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/content"
 )
 
-func (r *Repository) PublicVitrineByHost(ctx context.Context, host string) (backoffice.Vitrine, error) {
+func (r *Repository) VerifiedVitrineByHost(ctx context.Context, host string, publishedOnly bool) (backoffice.Vitrine, error) {
 	if err := ctx.Err(); err != nil {
 		return backoffice.Vitrine{}, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, site := range r.vitrines {
-		if site.Published && slices.ContainsFunc(site.Domains, func(d backoffice.VitrineDomain) bool { return d.Verified && d.Host == host }) {
+		if (!publishedOnly || site.Published) && slices.ContainsFunc(site.Domains, func(d backoffice.VitrineDomain) bool { return d.Verified && d.Host == host }) {
 			return cloneVitrine(site)
 		}
 	}
@@ -92,7 +92,7 @@ func (r *Repository) saveVitrine(ctx context.Context, site backoffice.Vitrine, p
 		}
 		for _, domain := range site.Domains {
 			if slices.ContainsFunc(item.Domains, func(other backoffice.VitrineDomain) bool { return other.Host == domain.Host }) {
-				return site, backoffice.ErrConflict
+				return site, backoffice.ErrVitrineDomainTaken
 			}
 		}
 	}

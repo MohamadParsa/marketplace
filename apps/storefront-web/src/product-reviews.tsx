@@ -1,3 +1,4 @@
+import { useVitrine } from "./storefront-vitrine";
 import { ReviewStar, ReviewStars } from "./review-stars";
 import { FeedbackDisclosure } from "./feedback-disclosure";
 import { FeedbackCarousel } from "./feedback-carousel";
@@ -187,6 +188,7 @@ export function ProductReviews({
 }
 
 function ReviewCard({ review }: { review: Review }) {
+  const { name: siteName } = useVitrine();
   return (
     <article className="pdp-review-card">
       <header>
@@ -202,7 +204,7 @@ function ReviewCard({ review }: { review: Review }) {
       <p>{review.text}</p>
       {review.reply && (
         <div className="pdp-review-reply">
-          <strong>پاسخ چریوا</strong>
+          <strong>پاسخ {siteName}</strong>
           <p>{review.reply}</p>
         </div>
       )}

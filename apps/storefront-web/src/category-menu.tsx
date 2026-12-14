@@ -307,7 +307,7 @@ export function CategoryMenu() {
             className={`category-menu-panel ${selected ? "has-active" : ""}`}
           >
             <div className="category-menu-heading">
-              <strong>دسته‌های چریوا</strong>
+              <strong>دسته‌بندی کالاها</strong>
               <button
                 type="button"
                 aria-label="بستن دسته‌بندی‌ها"
