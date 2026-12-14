@@ -33,6 +33,7 @@ export interface WorkspaceContext {
   updateProfile: (input: ProfileUpdate) => Promise<void>;
   loadCatalogMedia: (id: string) => Promise<Blob>;
   state: Workspace;
+  refreshWorkspace?: () => Promise<unknown>;
   role: Role;
   surface: "backoffice" | "seller";
   loadProductQA: (id: string, after: number) => Promise<ProductQAPage>;

@@ -156,7 +156,8 @@ export function StorePreparationPage({
         </Alert>
       )}
       {!embedded && !!rows.length && (
-        <DataTable rows={rows} showExport={false} searchPlacement="inline" columns={[
+        <DataTable
+          refresh={() => query.refetch({ throwOnError: true })} rows={rows} showExport={false} searchPlacement="inline" columns={[
           { title: "فروشگاه", render: row => <b>{row.name}</b> },
           { title: "وقفه تأمین", render: row => row.lead_days.toLocaleString("fa-IR") + (row.policy.day_basis === "working" ? " روز کاری" : " روز تقویمی") },
           { title: "تقویم", render: row => row.policy.calendar_mode === "override" ? "اختصاصی" : "تقویم چریوا" },

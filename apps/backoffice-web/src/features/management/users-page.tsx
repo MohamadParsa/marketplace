@@ -210,120 +210,8 @@ export function UsersPage() {
       <PageHeader
         title="کاربران"
         description="یک حساب برای مشتری، کارکنان و اعضای فروشگاه؛ اطلاعات و انتساب‌ها مستقل مدیریت می‌شوند."
-        action={
-          <CreateButton
-            variant="contained"
-            disabled={!data?.can_write}
-            onClick={() => setEditing("new")}
-          >
-            کاربر جدید
-          </CreateButton>
-        }
       />
       <section className="panel user-directory">
-        <FilterPanel>
-          <form
-            className="user-filter-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (JSON.stringify(filter) === JSON.stringify(draft))
-                void query.refetch();
-              else setFilter({ ...draft });
-              setPage(0);
-            }}
-          >
-            <h2 className="filter-panel-title">فیلترهای کاربران</h2>
-            <div className="user-form-grid">
-              {(
-                [
-                  ["first_name", "نام"],
-                  ["last_name", "نام خانوادگی"],
-                  ["phone", "شماره موبایل"],
-                  ["email", "ایمیل"],
-                ] as const
-              ).map(([k, label]) => (
-                <TextField
-                  size="small"
-                  key={k}
-                  label={`فیلتر ${label}`}
-                  value={draft[k]}
-                  onChange={(e) => setField(k, e.target.value)}
-                />
-              ))}
-              <Choices
-                label="وضعیت کاربر"
-                value={draft.active}
-                change={(v) => setField("active", v)}
-                options={[
-                  { id: "", name: "همه" },
-                  { id: "true", name: "فعال" },
-                  { id: "false", name: "غیرفعال" },
-                ]}
-              />
-              <Choices
-                label="جنسیت"
-                value={draft.gender}
-                change={(v) => setField("gender", v)}
-                options={[
-                  { id: "", name: "همه" },
-                  { id: "female", name: "زن" },
-                  { id: "male", name: "مرد" },
-                  { id: "unspecified", name: "تعیین‌نشده" },
-                ]}
-              />
-
-              <Choices
-                label="نقش کاربر"
-                value={draft.role}
-                change={(v) => setField("role", v)}
-                options={[
-                  { id: "", name: "همه نقش‌ها" },
-                  ...baseRoles.filter((r) => r.id),
-                  ...(data?.roles ?? []).map((r) => ({
-                    id: r.id,
-                    name: r.name,
-                  })),
-                ]}
-              />
-              <Choices
-                label="فروشگاه"
-                value={draft.store}
-                change={(v) => setField("store", v)}
-                options={[
-                  { id: "", name: "همه فروشگاه‌ها" },
-                  ...(state.stores ?? []).map((s) => ({
-                    id: s.id,
-                    name: s.name,
-                  })),
-                ]}
-              />
-              <Choices
-                label="مرتب‌سازی کاربران"
-                value={draft.sort}
-                change={(v) => setField("sort", v)}
-                options={[
-                  { id: "name", name: "نام صعودی" },
-                  { id: "name-desc", name: "نام نزولی" },
-                  { id: "id", name: "شناسه" },
-                ]}
-              />
-            </div>
-            <div className="user-inline-actions">
-              <Button type="submit" variant="contained">
-                جست‌وجو
-              </Button>
-              <Button
-                onClick={() => {
-                  setDraft(defaults);
-                  setFilter(defaults);
-                  setPage(0);
-                }}
-              >
-                پاک‌کردن فیلترها
-              </Button>
-            </div>
-          </form>
-        </FilterPanel>
         {query.isFetching && <LinearProgress aria-label="دریافت کاربران" />}
         {query.error && <Alert severity="error">{query.error.message}</Alert>}
         <fieldset
@@ -332,6 +220,121 @@ export function UsersPage() {
           aria-busy={query.isFetching}
         >
           <DataTable
+            actions={
+              <CreateButton
+                variant="contained"
+                disabled={!data?.can_write}
+                onClick={() => setEditing("new")}
+              >
+                کاربر جدید
+              </CreateButton>
+            }
+            refresh={() => query.refetch({ throwOnError: true })}
+            filters={
+              <FilterPanel>
+                <form
+                  className="user-filter-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (JSON.stringify(filter) === JSON.stringify(draft))
+                      void query.refetch();
+                    else setFilter({ ...draft });
+                    setPage(0);
+                  }}
+                >
+                  <h2 className="filter-panel-title">فیلترهای کاربران</h2>
+                  <div className="user-form-grid">
+                    {(
+                      [
+                        ["first_name", "نام"],
+                        ["last_name", "نام خانوادگی"],
+                        ["phone", "شماره موبایل"],
+                        ["email", "ایمیل"],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <TextField
+                        size="small"
+                        key={k}
+                        label={`فیلتر ${label}`}
+                        value={draft[k]}
+                        onChange={(e) => setField(k, e.target.value)}
+                      />
+                    ))}
+                    <Choices
+                      label="وضعیت کاربر"
+                      value={draft.active}
+                      change={(v) => setField("active", v)}
+                      options={[
+                        { id: "", name: "همه" },
+                        { id: "true", name: "فعال" },
+                        { id: "false", name: "غیرفعال" },
+                      ]}
+                    />
+                    <Choices
+                      label="جنسیت"
+                      value={draft.gender}
+                      change={(v) => setField("gender", v)}
+                      options={[
+                        { id: "", name: "همه" },
+                        { id: "female", name: "زن" },
+                        { id: "male", name: "مرد" },
+                        { id: "unspecified", name: "تعیین‌نشده" },
+                      ]}
+                    />
+
+                    <Choices
+                      label="نقش کاربر"
+                      value={draft.role}
+                      change={(v) => setField("role", v)}
+                      options={[
+                        { id: "", name: "همه نقش‌ها" },
+                        ...baseRoles.filter((r) => r.id),
+                        ...(data?.roles ?? []).map((r) => ({
+                          id: r.id,
+                          name: r.name,
+                        })),
+                      ]}
+                    />
+                    <Choices
+                      label="فروشگاه"
+                      value={draft.store}
+                      change={(v) => setField("store", v)}
+                      options={[
+                        { id: "", name: "همه فروشگاه‌ها" },
+                        ...(state.stores ?? []).map((s) => ({
+                          id: s.id,
+                          name: s.name,
+                        })),
+                      ]}
+                    />
+                    <Choices
+                      label="مرتب‌سازی کاربران"
+                      value={draft.sort}
+                      change={(v) => setField("sort", v)}
+                      options={[
+                        { id: "name", name: "نام صعودی" },
+                        { id: "name-desc", name: "نام نزولی" },
+                        { id: "id", name: "شناسه" },
+                      ]}
+                    />
+                  </div>
+                  <div className="user-inline-actions">
+                    <Button type="submit" variant="contained">
+                      جست‌وجو
+                    </Button>
+                    <Button
+                      onClick={() => {
+                        setDraft(defaults);
+                        setFilter(defaults);
+                        setPage(0);
+                      }}
+                    >
+                      پاک‌کردن فیلترها
+                    </Button>
+                  </div>
+                </form>
+              </FilterPanel>
+            }
             rows={data?.rows ?? []}
             remote={{
               filterKey: JSON.stringify(filter),

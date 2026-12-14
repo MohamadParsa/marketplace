@@ -167,89 +167,8 @@ export function ShippingMethodsPage() {
       <PageHeader
         title="روش‌های عمومی حمل"
         description="دریافت هزینه، زمان حمل و پوشش مجاز هر روش"
-        action={
-          <CreateButton
-            disabled={!directory?.can_write}
-            variant="contained"
-            onClick={() => {
-              setEditing({ method: blank(), create: true });
-              setNotice("");
-            }}
-          >
-            روش حمل جدید
-          </CreateButton>
-        }
       />
       {notice && <Alert severity="success">{notice}</Alert>}
-      <FilterPanel
-        onSearch={() => {
-          if (JSON.stringify(filter) === JSON.stringify(draftFilter))
-            void query.refetch();
-          else setFilter({ ...draftFilter });
-          setPage(0);
-        }}
-      >
-        <section className="store-detail-box shipping-method-filters">
-          <h2 className="filter-panel-title">فیلترهای روش حمل</h2>
-          <div className="shipping-filter-fields">
-            <TextField
-              label="جست‌وجوی نام روش"
-              value={draftFilter.query}
-              onChange={(event) => change({ query: event.target.value })}
-              size="small"
-            />
-            {choices("active", "وضعیت", [
-              ["", "همه"],
-              ["true", "فعال"],
-              ["false", "غیرفعال"],
-            ])}
-            {choices("collection_mode", "دریافت هزینه", [
-              ["", "همه"],
-              ["prepaid", "پیش‌کرایه"],
-              ["collect", "پس‌کرایه"],
-            ])}
-            {choices("delivery_mode", "زمان تحویل", [
-              ["", "همه"],
-              ["range", "بازهٔ روز"],
-              ["slots", "بازهٔ ساعت"],
-            ])}
-          </div>
-          <details>
-            <summary>فیلتر دسته و شهر</summary>
-            <CategoryTree
-              categories={state.categories ?? []}
-              value={draftFilter.category_id}
-              onChange={(category_id) => change({ category_id })}
-            />
-            <ChoiceField
-              label="شهر"
-              value={draftFilter.city_id}
-              clearLabel="همه شهرها"
-              options={(directory?.geography ?? []).flatMap((p) =>
-                p.cities.map((c) => ({
-                  id: c.id,
-                  name: p.name + " / " + c.name,
-                })),
-              )}
-              onChange={(city_id) => change({ city_id })}
-            />
-          </details>
-          <div className="toolbar">
-            <Button
-              onClick={() => {
-                setFilter(defaults);
-                setDraftFilter(defaults);
-                setPage(0);
-              }}
-            >
-              پاک‌کردن فیلترها
-            </Button>
-            <Button component={Link} to="/commerce-settings">
-              تقویم عمومی و ساعت آماده‌سازی
-            </Button>
-          </div>
-        </section>
-      </FilterPanel>
       {query.isFetching && <LinearProgress aria-label="دریافت روش‌های حمل" />}
       {query.error && (
         <Alert severity="error">
@@ -265,6 +184,90 @@ export function ShippingMethodsPage() {
             </Alert>
           )}
           <DataTable
+            actions={
+              <CreateButton
+                disabled={!directory?.can_write}
+                variant="contained"
+                onClick={() => {
+                  setEditing({ method: blank(), create: true });
+                  setNotice("");
+                }}
+              >
+                روش حمل جدید
+              </CreateButton>
+            }
+            refresh={() => query.refetch({ throwOnError: true })}
+            filters={
+              <FilterPanel
+                onSearch={() => {
+                  if (JSON.stringify(filter) === JSON.stringify(draftFilter))
+                    void query.refetch();
+                  else setFilter({ ...draftFilter });
+                  setPage(0);
+                }}
+              >
+                <section className="store-detail-box shipping-method-filters">
+                  <h2 className="filter-panel-title">فیلترهای روش حمل</h2>
+                  <div className="shipping-filter-fields">
+                    <TextField
+                      label="جست‌وجوی نام روش"
+                      value={draftFilter.query}
+                      onChange={(event) => change({ query: event.target.value })}
+                      size="small"
+                    />
+                    {choices("active", "وضعیت", [
+                      ["", "همه"],
+                      ["true", "فعال"],
+                      ["false", "غیرفعال"],
+                    ])}
+                    {choices("collection_mode", "دریافت هزینه", [
+                      ["", "همه"],
+                      ["prepaid", "پیش‌کرایه"],
+                      ["collect", "پس‌کرایه"],
+                    ])}
+                    {choices("delivery_mode", "زمان تحویل", [
+                      ["", "همه"],
+                      ["range", "بازهٔ روز"],
+                      ["slots", "بازهٔ ساعت"],
+                    ])}
+                  </div>
+                  <details>
+                    <summary>فیلتر دسته و شهر</summary>
+                    <CategoryTree
+                      categories={state.categories ?? []}
+                      value={draftFilter.category_id}
+                      onChange={(category_id) => change({ category_id })}
+                    />
+                    <ChoiceField
+                      label="شهر"
+                      value={draftFilter.city_id}
+                      clearLabel="همه شهرها"
+                      options={(directory?.geography ?? []).flatMap((p) =>
+                        p.cities.map((c) => ({
+                          id: c.id,
+                          name: p.name + " / " + c.name,
+                        })),
+                      )}
+                      onChange={(city_id) => change({ city_id })}
+                    />
+                  </details>
+                  <div className="toolbar">
+                    <Button
+                      onClick={() => {
+                        setFilter(defaults);
+                        setDraftFilter(defaults);
+                        setPage(0);
+                      }}
+                    >
+                      پاک‌کردن فیلترها
+                    </Button>
+                    <Button component={Link} to="/commerce-settings">
+                      تقویم عمومی و ساعت آماده‌سازی
+                    </Button>
+                  </div>
+                </section>
+              </FilterPanel>
+            }
             rows={directory.rows}
             remote={{
               controls: {

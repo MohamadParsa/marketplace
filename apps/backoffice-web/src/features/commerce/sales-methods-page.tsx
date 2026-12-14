@@ -127,7 +127,11 @@ export function SalesMethodsPage() {
       <PageHeader
         title="روش‌های فروش"
         description="مارکاپ پیش‌فرض و ارتباط روش پرداخت؛ کمیسیون و هزینه ارسال مستقل‌اند."
-        action={
+      />
+      {dir.error && <Alert severity="error">{dir.error}</Alert>}
+      {dir.notice && <Alert severity="success">{dir.notice}</Alert>}
+      <DataTable
+        actions={
           <CreateButton
             disabled={!dir.data?.can_write}
             onClick={() => {
@@ -145,11 +149,7 @@ export function SalesMethodsPage() {
             روش فروش جدید
           </CreateButton>
         }
-      />
-      {dir.error && <Alert severity="error">{dir.error}</Alert>}
-      {dir.notice && <Alert severity="success">{dir.notice}</Alert>}
-      <Button onClick={() => void dir.load()}>به‌روزرسانی فهرست</Button>
-      <DataTable
+        refresh={dir.load}
         rows={dir.data?.methods ?? []}
         columns={[
           { title: "نام", render: (m) => m.name },

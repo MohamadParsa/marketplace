@@ -1,3 +1,4 @@
+import { CreateButton } from "../../shared/create-button";
 import { Alert, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -177,29 +178,31 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme}: {
     }
   }
   return <MediaEndpoint.Provider value={vitrineEndpoint}>
-    <PageHeader title="سکشن‌ها" description="ایجاد و انتشار بخش‌های صفحهٔ اصلی" action={
-      <Stack direction="row" flexWrap="wrap" gap={1}>
-      {!vitrineEndpoint&&<Button component={Link} to="/home-section-layout">چینش صفحهٔ اصلی چریوا</Button>}
-      {vitrineEndpoint && <Button variant="outlined" disabled={!query.data?.can_edit || busy} onClick={() => {
-        setError("");
-        setCopySource("");
-        setCopyOpen(true);
-      }}>کپی از سایت اصلی</Button>}
-      {vitrineEndpoint && <Button variant="outlined" disabled={!query.data?.can_edit || busy}
-        onClick={()=>{setError("");setPreset(vitrineTheme && vitrineTheme!=="cherriva"?vitrineTheme:"gold");}}>بنرهای نمونه</Button>}
-      <Button variant="contained" disabled={!query.data?.can_edit} onClick={() => {
-        setError("");
-        setEdit({ version: 0, draft: sectionDraft("banner-single") });
-      }}>سکشن جدید</Button>
-      </Stack>
-    } />
+    <PageHeader title="سکشن‌ها" description="ایجاد و انتشار بخش‌های صفحهٔ اصلی"  />
     {!edit && notice && <Alert severity="success">{notice}</Alert>}
     {!edit && !copyOpen && !preset && error && <Alert severity="error">{error}</Alert>}
     {query.isPending && <p role="status">در حال دریافت سکشن‌ها…</p>}
     {query.isError && <Alert severity="error" action={<Button onClick={() => void query.refetch()}>تلاش مجدد</Button>}>دریافت سکشن‌ها انجام نشد.</Alert>}
     {vitrineEndpoint && list?.items.some(row => row.published && !list.order.includes(row.id)) &&
       <Alert severity="info" sx={{mb:2}}>سکشن منتشرشده‌ای که در چینش نیست، در سایت نمایش داده نمی‌شود. از دکمهٔ «افزودن به صفحهٔ اصلی» استفاده کنید.</Alert>}
-    {list && <section className="panel"><DataTable rows={list.items} empty="هنوز سکشنی تعریف نشده است." columns={[
+    {list && <section className="grid-page-panel"><DataTable
+          actions={
+            <Stack direction="row" flexWrap="wrap" gap={1}>
+            {!vitrineEndpoint&&<Button component={Link} to="/home-section-layout">چینش صفحهٔ اصلی چریوا</Button>}
+            {vitrineEndpoint && <Button variant="outlined" disabled={!query.data?.can_edit || busy} onClick={() => {
+              setError("");
+              setCopySource("");
+              setCopyOpen(true);
+            }}>کپی از سایت اصلی</Button>}
+            {vitrineEndpoint && <Button variant="outlined" disabled={!query.data?.can_edit || busy}
+              onClick={()=>{setError("");setPreset(vitrineTheme && vitrineTheme!=="cherriva"?vitrineTheme:"gold");}}>بنرهای نمونه</Button>}
+            <CreateButton disabled={!query.data?.can_edit} onClick={() => {
+              setError("");
+              setEdit({ version: 0, draft: sectionDraft("banner-single") });
+            }}>سکشن جدید</CreateButton>
+            </Stack>
+          }
+          refresh={() => query.refetch({ throwOnError: true })} rows={list.items} empty="هنوز سکشنی تعریف نشده است." columns={[
       { title: "عنوان", render: row => <b>{row.draft.title}</b> },
       { title: "نوع", render: row => sectionKinds[row.draft.kind] },
       { title: "انتشار", render: row => <Chip size="small" color={row.published ? "success" : "default"} label={row.published ? "منتشرشده" : "پیش‌نویس"} /> },

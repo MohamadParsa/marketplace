@@ -116,165 +116,210 @@ export function CategoryCatalogGrid({
       </div>
     </div>
   );
+  const renderName = (c: Category) => (
+    <div className="catalog-name">
+      <CatalogIcon
+        kind="category"
+        name={c.name}
+        iconId={c.icon_id}
+      />
+      <div>
+        <b>{c.name}</b>
+        <small>{c.english_name || "نام انگلیسی ثبت نشده"}</small>
+        <small>{categoryPath(categories, c.id)}</small>
+        <small>
+          {c.display_priority == null
+            ? "بدون اولویت"
+            : `اولویت: ${c.display_priority.toLocaleString("fa-IR")}`}
+        </small>
+      </div>
+    </div>
+  );
+  const renderActions = (c: Category) => (
+    <div className="catalog-row-actions">
+      <Button
+        disabled={
+          busy ||
+          c.archived ||
+          !can("catalog.category.update", "management")
+        }
+        onClick={() => onEdit(c)}
+      >
+        ویرایش
+      </Button>
+      <Button onClick={() => setBindings(c)}>تنظیم خصوصیات</Button>
+      <Button
+        disabled={
+          busy ||
+          c.archived ||
+          !can("category.icon.set", "management")
+        }
+        onClick={() => setIcon({ ...c, kind: "category" })}
+      >
+        آیکن
+      </Button>
+      <Button onClick={() => setSales(c.id)}>
+        مارکاپ روش فروش
+      </Button>
+      {can("catalog.cancellation.set","management")&&<Button onClick={()=>setPolicy(c)}>سیاست انصراف</Button>}
+      <Button
+        disabled={
+          busy ||
+          c.archived ||
+          !can("category.archive", "management")
+        }
+        onClick={() => {
+          setArchiveKey(crypto.randomUUID());
+          setArchive(c);
+        }}
+      >
+        بایگانی
+      </Button>
+    </div>
+  );
   return (
     <>
-      <div className="toolbar catalog-create-toolbar">
-        <CreateButton
-          variant="contained"
-          disabled={busy || !can("catalog.category.create", "management")}
-          onClick={() => onEdit()}
-        >
-          دسته جدید
-        </CreateButton>
-      </div>
-      <FilterPanel
-        onSearch={() =>
-          setApplied({
-            name,
-            english,
-            published,
-            archived,
-            attribute,
-            parent,
-            branch,
-          })
-        }
-      >
-        <section
-          className="panel catalog-filters"
-          aria-label="فیلترهای دسته‌بندی"
-        >
-          <h2 className="filter-panel-title">فیلترهای دسته‌بندی</h2>
-          <div className="catalog-filter-text">
-            <TextField
-              size="small"
-              label="فیلتر نام فارسی"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <TextField
-              size="small"
-              label="فیلتر نام انگلیسی"
-              value={english}
-              onChange={(e) => setEnglish(e.target.value)}
-            />
-          </div>
-          {chips("انتشار", published, setPublished, [
-            ["all", "همه انتشارها"],
-            ["yes", "منتشرشده"],
-            ["no", "پیش‌نویس"],
-          ])}
-          {chips("بایگانی", archived, setArchived, [
-            ["active", "غیربایگانی"],
-            ["archived", "بایگانی‌شده"],
-            ["all", "همه وضعیت‌ها"],
-          ])}
-          {chips("خصوصیت", attribute, setAttribute, [
-            ["all", "همه دسته‌ها"],
-            ["bound", "دارای خصوصیت"],
-            ["none", "بدون خصوصیت"],
-            ["axis", "دارای محور تنوع"],
-          ])}
-          <details className="catalog-branch-filter">
-            <summary>
-              والد و شاخه:{" "}
-              {branch === "root"
-                ? "دسته‌های اصلی"
-                : parent
-                  ? categoryPath(categories, parent)
-                  : "همه دسته‌ها"}
-            </summary>
-            {chips("محدوده شاخه", branch, setBranch, [
-              ["direct", "فرزندان مستقیم"],
-              ["branch", "والد و همه زیرشاخه‌ها"],
-              ["root", "فقط دسته‌های اصلی"],
-            ])}
-            {branch !== "root" && (
-              <CategoryTree
-                categories={categories}
-                value={parent}
-                includeArchived
-                allowRoot={false}
-                onChange={setParent}
-              />
-            )}
-            <Button
-              onClick={() => {
-                setParent("");
-                setBranch("direct");
-              }}
-            >
-              حذف فیلتر شاخه
-            </Button>
-          </details>
-          <div className="toolbar">
-            <span aria-live="polite">
-              {rows.length.toLocaleString("fa-IR")} دسته از{" "}
-              {categories.length.toLocaleString("fa-IR")}
-            </span>
-            <Button
-              onClick={() => {
-                setApplied({
-                  name: "",
-                  english: "",
-                  published: "all",
-                  archived: "active",
-                  attribute: "all",
-                  parent: "",
-                  branch: "direct",
-                });
-                setName("");
-                setEnglish("");
-                setPublished("all");
-                setArchived("active");
-                setAttribute("all");
-                setParent("");
-                setBranch("direct");
-              }}
-            >
-              پاک‌کردن فیلترهای دسته
-            </Button>
-          </div>
-        </section>
-      </FilterPanel>
       <section
-        className="panel category-catalog-grid"
+        className="grid-page-panel category-catalog-grid"
         aria-label="فهرست دسته‌بندی‌ها"
       >
         <DataTable
+          mobileRow={(row) => (
+            <>
+              {renderName(row)}
+              <div className="mobile-row-statuses"><span>{row.published ? "منتشرشده" : "پیش‌نویس"} · {row.archived ? "بایگانی‌شده" : "غیربایگانی"}</span></div>
+              {renderActions(row)}
+            </>
+          )}
+          actions={
+            <CreateButton
+              variant="contained"
+              disabled={busy || !can("catalog.category.create", "management")}
+              onClick={() => onEdit()}
+            >
+              دسته جدید
+            </CreateButton>
+          }
+          refresh={true}
+          filters={
+            <FilterPanel
+              onSearch={() =>
+                setApplied({
+                  name,
+                  english,
+                  published,
+                  archived,
+                  attribute,
+                  parent,
+                  branch,
+                })
+              }
+            >
+              <section
+                className="panel catalog-filters"
+                aria-label="فیلترهای دسته‌بندی"
+              >
+                <h2 className="filter-panel-title">فیلترهای دسته‌بندی</h2>
+                <div className="catalog-filter-text">
+                  <TextField
+                    size="small"
+                    label="فیلتر نام فارسی"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                  <TextField
+                    size="small"
+                    label="فیلتر نام انگلیسی"
+                    value={english}
+                    onChange={(e) => setEnglish(e.target.value)}
+                  />
+                </div>
+                {chips("انتشار", published, setPublished, [
+                  ["all", "همه انتشارها"],
+                  ["yes", "منتشرشده"],
+                  ["no", "پیش‌نویس"],
+                ])}
+                {chips("بایگانی", archived, setArchived, [
+                  ["active", "غیربایگانی"],
+                  ["archived", "بایگانی‌شده"],
+                  ["all", "همه وضعیت‌ها"],
+                ])}
+                {chips("خصوصیت", attribute, setAttribute, [
+                  ["all", "همه دسته‌ها"],
+                  ["bound", "دارای خصوصیت"],
+                  ["none", "بدون خصوصیت"],
+                  ["axis", "دارای محور تنوع"],
+                ])}
+                <details className="catalog-branch-filter">
+                  <summary>
+                    والد و شاخه:{" "}
+                    {branch === "root"
+                      ? "دسته‌های اصلی"
+                      : parent
+                        ? categoryPath(categories, parent)
+                        : "همه دسته‌ها"}
+                  </summary>
+                  {chips("محدوده شاخه", branch, setBranch, [
+                    ["direct", "فرزندان مستقیم"],
+                    ["branch", "والد و همه زیرشاخه‌ها"],
+                    ["root", "فقط دسته‌های اصلی"],
+                  ])}
+                  {branch !== "root" && (
+                    <CategoryTree
+                      categories={categories}
+                      value={parent}
+                      includeArchived
+                      allowRoot={false}
+                      onChange={setParent}
+                    />
+                  )}
+                  <Button
+                    onClick={() => {
+                      setParent("");
+                      setBranch("direct");
+                    }}
+                  >
+                    حذف فیلتر شاخه
+                  </Button>
+                </details>
+                <div className="toolbar">
+                  <span aria-live="polite">
+                    {rows.length.toLocaleString("fa-IR")} دسته از{" "}
+                    {categories.length.toLocaleString("fa-IR")}
+                  </span>
+                  <Button
+                    onClick={() => {
+                      setApplied({
+                        name: "",
+                        english: "",
+                        published: "all",
+                        archived: "active",
+                        attribute: "all",
+                        parent: "",
+                        branch: "direct",
+                      });
+                      setName("");
+                      setEnglish("");
+                      setPublished("all");
+                      setArchived("active");
+                      setAttribute("all");
+                      setParent("");
+                      setBranch("direct");
+                    }}
+                  >
+                    پاک‌کردن فیلترهای دسته
+                  </Button>
+                </div>
+              </section>
+            </FilterPanel>
+          }
           searchable={false}
-          key={JSON.stringify([
-            name,
-            english,
-            published,
-            archived,
-            attribute,
-            parent,
-            branch,
-          ])}
+          filterKey={JSON.stringify(applied)}
           rows={rows}
           columns={[
             {
               title: "دسته",
-              render: (c) => (
-                <div className="catalog-name">
-                  <CatalogIcon
-                    kind="category"
-                    name={c.name}
-                    iconId={c.icon_id}
-                  />
-                  <div>
-                    <b>{c.name}</b>
-                    <small>{c.english_name || "نام انگلیسی ثبت نشده"}</small>
-                    <small>{categoryPath(categories, c.id)}</small>
-                    <small>
-                      {c.display_priority == null
-                        ? "بدون اولویت"
-                        : `اولویت: ${c.display_priority.toLocaleString("fa-IR")}`}
-                    </small>
-                  </div>
-                </div>
-              ),
+              render: renderName,
             },
             {
               title: "انتشار و بایگانی",
@@ -287,48 +332,7 @@ export function CategoryCatalogGrid({
             },
             {
               title: "عملیات",
-              render: (c) => (
-                <div className="catalog-row-actions">
-                  <Button
-                    disabled={
-                      busy ||
-                      c.archived ||
-                      !can("catalog.category.update", "management")
-                    }
-                    onClick={() => onEdit(c)}
-                  >
-                    ویرایش
-                  </Button>
-                  <Button onClick={() => setBindings(c)}>تنظیم خصوصیات</Button>
-                  <Button
-                    disabled={
-                      busy ||
-                      c.archived ||
-                      !can("category.icon.set", "management")
-                    }
-                    onClick={() => setIcon({ ...c, kind: "category" })}
-                  >
-                    آیکن
-                  </Button>
-                  <Button onClick={() => setSales(c.id)}>
-                    مارکاپ روش فروش
-                  </Button>
-                  {can("catalog.cancellation.set","management")&&<Button onClick={()=>setPolicy(c)}>سیاست انصراف</Button>}
-                  <Button
-                    disabled={
-                      busy ||
-                      c.archived ||
-                      !can("category.archive", "management")
-                    }
-                    onClick={() => {
-                      setArchiveKey(crypto.randomUUID());
-                      setArchive(c);
-                    }}
-                  >
-                    بایگانی
-                  </Button>
-                </div>
-              ),
+              render: renderActions,
             },
           ]}
         />

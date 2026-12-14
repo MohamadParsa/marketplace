@@ -60,87 +60,122 @@ export function BrandCatalogGrid({
       </div>
     </div>
   );
+  const renderName = (b: Brand) => (
+    <div className="catalog-name">
+      <CatalogIcon
+        kind="brand"
+        name={b.name}
+        iconId={b.active ? b.icon_id : undefined}
+      />
+      <b>{b.name}</b>
+    </div>
+  );
+  const renderActions = (b: Brand) => (
+    <div className="catalog-row-actions">
+      <Button
+        disabled={
+          busy || !can("catalog.brand.update", "management")
+        }
+        onClick={() => onEdit(b)}
+      >
+        ویرایش برند
+      </Button>
+      <Button
+        disabled={
+          busy ||
+          !(
+            can("brand.icon.set", "management") ||
+            can("brand.icon.remove", "management")
+          )
+        }
+        onClick={() => setIcon({ ...b, kind: "brand" })}
+      >
+        تصویر برند
+      </Button>
+    </div>
+  );
   return (
     <>
-      <div className="toolbar">
-        <CreateButton
-          variant="contained"
-          disabled={busy || !can("catalog.brand.create", "management")}
-          onClick={() => onEdit()}
-        >
-          برند جدید
-        </CreateButton>
-      </div>
-      <FilterPanel
-        onSearch={() => setApplied({ name, english, active, image })}
-      >
-        <section className="catalog-filters" aria-label="فیلترهای برند">
-          <h2 className="filter-panel-title">فیلترهای برند</h2>
-          <div className="catalog-filter-text">
-            <TextField
-              size="small"
-              label="فیلتر نام فارسی برند"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <TextField
-              size="small"
-              label="فیلتر نام انگلیسی برند"
-              value={english}
-              onChange={(e) => setEnglish(e.target.value)}
-            />
-          </div>
-          {choice("وضعیت برند", active, setActive, [
-            ["all", "همه وضعیت‌ها"],
-            ["yes", "فعال"],
-            ["no", "غیرفعال"],
-          ])}
-          {choice("تصویر برند", image, setImage, [
-            ["all", "همه تصاویر"],
-            ["yes", "دارای تصویر"],
-            ["no", "بدون تصویر"],
-          ])}
-          <div className="toolbar">
-            <span aria-live="polite">
-              {rows.length.toLocaleString("fa-IR")} برند
-            </span>
-            <Button
-              onClick={() => {
-                setApplied({
-                  name: "",
-                  english: "",
-                  active: "all",
-                  image: "all",
-                });
-                setName("");
-                setEnglish("");
-                setActive("all");
-                setImage("all");
-              }}
-            >
-              پاک‌کردن فیلترهای برند
-            </Button>
-          </div>
-        </section>
-      </FilterPanel>
       <section aria-label="فهرست برندها" className="category-catalog-grid">
         <DataTable
+          mobileRow={(row) => (
+            <>
+              {renderName(row)}
+              <div className="mobile-row-statuses"><span>{row.active ? "فعال" : "غیرفعال"}</span></div>
+              {renderActions(row)}
+            </>
+          )}
+          actions={
+            <CreateButton
+              variant="contained"
+              disabled={busy || !can("catalog.brand.create", "management")}
+              onClick={() => onEdit()}
+            >
+              برند جدید
+            </CreateButton>
+          }
+          refresh={true}
+          filters={
+            <FilterPanel
+              onSearch={() => setApplied({ name, english, active, image })}
+            >
+              <section className="catalog-filters" aria-label="فیلترهای برند">
+                <h2 className="filter-panel-title">فیلترهای برند</h2>
+                <div className="catalog-filter-text">
+                  <TextField
+                    size="small"
+                    label="فیلتر نام فارسی برند"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                  <TextField
+                    size="small"
+                    label="فیلتر نام انگلیسی برند"
+                    value={english}
+                    onChange={(e) => setEnglish(e.target.value)}
+                  />
+                </div>
+                {choice("وضعیت برند", active, setActive, [
+                  ["all", "همه وضعیت‌ها"],
+                  ["yes", "فعال"],
+                  ["no", "غیرفعال"],
+                ])}
+                {choice("تصویر برند", image, setImage, [
+                  ["all", "همه تصاویر"],
+                  ["yes", "دارای تصویر"],
+                  ["no", "بدون تصویر"],
+                ])}
+                <div className="toolbar">
+                  <span aria-live="polite">
+                    {rows.length.toLocaleString("fa-IR")} برند
+                  </span>
+                  <Button
+                    onClick={() => {
+                      setApplied({
+                        name: "",
+                        english: "",
+                        active: "all",
+                        image: "all",
+                      });
+                      setName("");
+                      setEnglish("");
+                      setActive("all");
+                      setImage("all");
+                    }}
+                  >
+                    پاک‌کردن فیلترهای برند
+                  </Button>
+                </div>
+              </section>
+            </FilterPanel>
+          }
           searchable={false}
-          key={JSON.stringify(applied)}
+          filterKey={JSON.stringify(applied)}
           rows={rows}
           columns={[
             {
               title: "نام فارسی",
-              render: (b) => (
-                <div className="catalog-name">
-                  <CatalogIcon
-                    kind="brand"
-                    name={b.name}
-                    iconId={b.active ? b.icon_id : undefined}
-                  />
-                  <b>{b.name}</b>
-                </div>
-              ),
+              render: renderName,
             },
             {
               title: "نام انگلیسی",
@@ -168,30 +203,7 @@ export function BrandCatalogGrid({
             },
             {
               title: "عملیات",
-              render: (b) => (
-                <div className="catalog-row-actions">
-                  <Button
-                    disabled={
-                      busy || !can("catalog.brand.update", "management")
-                    }
-                    onClick={() => onEdit(b)}
-                  >
-                    ویرایش برند
-                  </Button>
-                  <Button
-                    disabled={
-                      busy ||
-                      !(
-                        can("brand.icon.set", "management") ||
-                        can("brand.icon.remove", "management")
-                      )
-                    }
-                    onClick={() => setIcon({ ...b, kind: "brand" })}
-                  >
-                    تصویر برند
-                  </Button>
-                </div>
-              ),
+              render: renderActions,
             },
           ]}
         />

@@ -1,3 +1,4 @@
+import Add from "@mui/icons-material/Add";
 import { Alert, Autocomplete, Box, Button, Checkbox, Chip, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Stack, Step, StepLabel, Stepper, Tab, Tabs, TextField, Tooltip } from "@mui/material";
 import { HelpOutline } from "@mui/icons-material";
 import { useQuery } from "@tanstack/react-query";
@@ -156,11 +157,12 @@ function VitrineDirectoryPage() {
       action={<div className="vitrine-actions">
         <Tooltip title="راهنمای ویترین"><IconButton component="a" href={"/guides/" + (seller ? "seller-guide" : "backoffice-guide") + ".html#vitrines"}
           target="_blank" rel="noopener" aria-label="راهنمای ویترین"><HelpOutline /></IconButton></Tooltip>
-        {!seller && <Button component={Link} to="/vitrines/new" variant="contained">ویترین جدید</Button>}
       </div>} />
     {query.isPending && <p role="status">در حال دریافت ویترین‌ها…</p>}
     {query.error && <Alert severity="error" action={<Button onClick={() => void query.refetch()}>تلاش مجدد</Button>}>{query.error.message}</Alert>}
-    {query.isSuccess && <DataTable rows={query.data.items} showExport={false} searchPlacement="inline"
+    {query.isSuccess && <DataTable
+          actions={!seller && <Button component={Link} to="/vitrines/new" className="admin-create-button" variant="contained" startIcon={<Add />}>ویترین جدید</Button>}
+          refresh={() => query.refetch({ throwOnError: true })} rows={query.data.items} showExport={false} searchPlacement="inline"
       empty={seller ? "ادمین هنوز ویترینی برای این حساب فعال نکرده است." : "هنوز ویترینی تعریف نشده است."}
       columns={[
         { title: "نام ویترین", render: row => <Link to={"/vitrines/" + encodeURIComponent(row.id)}>{row.name}</Link> },

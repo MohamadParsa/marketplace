@@ -64,10 +64,6 @@
 .workspace-main .panel.store-directory,
 .workspace-main .panel.user-directory { border: 0; background: transparent; padding: 0; box-shadow: none; }
 .data-grid { min-width: 0; max-width: 100%; border: 1px solid #eadfe5; border-radius: 14px; background: #fff; overflow: hidden; }
-.data-grid .grid-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; padding: 16px; border-bottom: 1px solid #f0e7ec; }
-.data-grid .grid-tools > .MuiTextField-root { flex: 1 1 240px; max-width: 360px; }
-.data-grid .grid-tools > span { margin-inline-start: auto; color: #7c6b77; font-size: 12px; white-space: nowrap; }
-.data-grid .grid-tools .MuiButton-root { font-size: 11px; min-height: 34px; }
 .data-grid .table-scroll { margin: 0; border: 0; border-radius: 0; overflow-x: auto; max-width: 100%; }
 .data-grid .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .data-grid .data-table th { background: #fcfafc; color: #756370; font-size: 12px; font-weight: 600; padding: 13px 14px; border-bottom: 1px solid #eadfe5; text-align: right; }
@@ -97,8 +93,6 @@
 @media(max-width:700px) {
   .shipping-filter-fields { grid-template-columns: 1fr; }
   .workspace-main .catalog-filters,.workspace-main .user-filter-form,.workspace-main .shipping-method-filters { padding: 14px; }
-  .data-grid .grid-tools { padding: 12px; }
-  .data-grid .grid-tools > span { margin-inline-start: 0; }
   .data-grid .data-pagination { align-items: flex-start; padding: 12px; }
   .data-grid .data-table th,.data-grid .data-table td { padding: 11px 12px; }
 }
@@ -129,7 +123,6 @@
 .sales-method-editor > p {margin:0;font-size:12px;line-height:1.9;color:#756370;}
 .commerce-settings-tabs .commerce-settings {margin-block:0;}
 .store-preparation-page > .store-detail-box {margin-block:18px;}
-.catalog-create-toolbar{justify-content:flex-end;}
 .product-grid-name{display:flex;align-items:center;gap:10px;}.product-grid-thumbnail{width:42px;height:42px;flex:0 0 42px;object-fit:contain;border:1px solid #eee5ea;border-radius:7px;background:#fff;}.product-grid-thumbnail-empty{display:grid;place-items:center;color:#a18a98;}
 .attribute-zones{display:grid;grid-template-columns:1.15fr repeat(3,minmax(0,1fr));gap:14px;align-items:start;}
 .attribute-zone{border:1px solid #e6dce3;border-radius:12px;padding:12px;min-width:0;background:#fcfafc;}
@@ -192,10 +185,6 @@
 .home-layout-zone { min-block-size: 160px; }
 .home-layout-zone[data-zone=chosen] { border-color: #d7beca; background: #fdf8fa; }
 .home-layout-zone > h2 { margin-block-start: 0; }
-
-.grid-export-menu { position:relative; }
-.grid-export-menu summary { cursor:pointer; padding:6px 10px; border:1px solid #e8d7e0; border-radius:8px; color:#78334f; }
-.grid-export-options { display:flex; flex-wrap:wrap; gap:4px; padding-block-start:5px; }
 .quick-status-links { display:flex; flex-wrap:wrap; gap:8px; margin-block:0 12px; }
 .quick-order-search { margin-block:12px; }
 .mobile-grid-rows { display:none; }
@@ -231,14 +220,9 @@
 .workspace-quick-filters { display:flex; flex-wrap:wrap; gap:.5rem; margin-block:0 .9rem; }
 
 /* Compact result toolbars and consistent editor controls. */
-.data-grid .grid-tools { min-block-size: 32px; padding: 3px 10px; gap: 5px 8px; }
-.data-grid .grid-tools .MuiButton-root { min-height: 27px; padding-block: 2px; }
-.data-grid > .admin-filter-panel { margin-block-end: 0; border-radius: 0; border-inline: 0; border-block-start: 0; }
+
 .admin-filter-panel .admin-filter-toggle { min-height: 34px; padding: 5px 11px; }
 .admin-filter-body { padding: 12px; }
-.grid-export-menu summary { min-block-size: 25px; padding: 2px 7px; font-size: .73rem; }
-.grid-export-options { position:absolute; inset-inline-end:0; inset-block-start:calc(100% + 4px); z-index:5; inline-size:max-content; max-inline-size:min(75vw, 270px); padding:4px; background:white; border:1px solid #e8dce2; border-radius:8px; box-shadow:0 6px 16px #392b3520; }
-.grid-export-options > .MuiButton-root { display:block; text-align:start; }
 .grid-expand-header,.grid-expand { inline-size:65px; white-space:nowrap; }
 .data-table .grid-details-row > td { background:#fbf7f9; padding:10px 13px; }
 .compact-editor-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 210px),1fr)); gap:10px 14px; align-items:start; }
@@ -291,7 +275,6 @@
 .MuiAutocomplete-listbox .MuiCheckbox-root { padding:4px; }
 .settings-form-group .MuiInputBase-root,.compact-editor-box .MuiInputBase-root { min-height:36px; }
 
-.data-grid > .grid-search-form { padding:7px 10px; }
 .grid-search-form > .MuiTextField-root { flex-basis:190px; }
 .preparation-editor h2 { margin:0; font-size:1.04rem; }
 .preparation-editor fieldset { border:0; padding:0; margin:0; }
@@ -325,3 +308,48 @@
   .category-editor-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   .category-editor-section { padding: 10px 12px; }
 }
+
+/* Result grids share one header for filters, record count and commands. */
+.data-grid > .grid-filters { border-bottom: 1px solid #eadfe5; background: #fcf8fa; }
+.grid-filters > .admin-filter-panel { margin: 0; border: 0; border-radius: 0; }
+.grid-filters > .admin-filter-panel .admin-filter-toggle { border-radius: 0; }
+.admin-filter-chevron { transition: transform .15s ease; }
+.admin-filter-toggle[aria-expanded=true] .admin-filter-chevron { transform: rotate(180deg); }
+.grid-filters > .grid-search-form { padding: 8px 12px; }
+.grid-filters > :is(.grid-quick-filters,.order-filter-shell) { padding: 8px 12px; }
+.grid-quick-filters { display: flex; flex-wrap: wrap; gap: 5px 8px; align-items: center; }
+.grid-quick-filters .MuiButton-root { font-size: .76rem; min-height: 32px; }
+.grid-filters > .grid-quick-filters { border-top: 1px solid #f0e7ec; }
+.data-grid .grid-tools { display: flex; align-items: center; flex-wrap: wrap; min-block-size: 41px; margin: 0; padding: 5px 12px; gap: 4px 10px; border-bottom: 1px solid #f0e7ec; }
+.data-grid .mobile-grid-row .catalog-name { min-inline-size: 0; }
+.data-grid .mobile-grid-row .catalog-name small { display: block; }
+.grid-tools .grid-count { color: #665762; font-size: .78rem; white-space: nowrap; }
+.grid-tool-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; margin-inline-start: auto; }
+.grid-tool-actions .MuiButton-root { min-block-size: 32px; padding: 3px 10px; font-size: .75rem; }
+.grid-tool-actions .MuiButton-startIcon { margin-inline: 0 5px; }
+.grid-tool-actions .MuiButton-endIcon { margin-inline: 5px 0; }
+.grid-tool-actions .MuiButton-icon > svg { font-size: 17px; }
+.grid-tool-actions .grid-reload { width: 32px; height: 32px; border: 1px solid #e8dce2; border-radius: 8px; color: #775464; }
+.grid-tool-actions .grid-export { border-color: #dfc3d1; background: #fff9fb; color: #87304f; }
+.grid-tool-actions .grid-export:hover { background: #f9eaf0; }
+.grid-tool-actions .grid-export.Mui-disabled { color: #74676d; border-color: #eee3e9; background: #faf8f9; }
+.workspace-main .content { padding-block-start: 18px; }
+.workspace-main .content :is(.page-heading,.page-header) { margin-block: 0 12px; gap: 8px 12px; }
+.workspace-main .content :is(.page-heading,.page-header) h1 { margin: 0; font-size: clamp(1.16rem, 2vw, 1.65rem); line-height: 1.45; }
+.workspace-main .content :is(.page-heading,.page-header) p { margin: 3px 0 0; }
+.workspace-main .content .catalog-page-content { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.workspace-main .content :is(.workspace-quick-filters,.catalog-page-content > .quick-status-links) { margin-block: 0 8px; }
+.workspace-main .content .grid-page-panel { min-inline-size: 0; }
+.workspace-main .content .grid-page-panel,
+.workspace-main .content .panel:has(> .data-grid:only-child) { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.grid-filters .order-primary-filters > .quick-status-links,
+.grid-filters .order-filter-shell > .quick-status-links { margin-block: 0 6px; }
+.grid-filters .order-filter-shell .admin-filter-body { padding: 8px; }
+@media (max-width: 700px) {
+  .workspace-main .content { padding-block-start: 12px; }
+  .workspace-main .content :is(.page-heading,.page-header) { margin-block-end: 8px; }
+  .data-grid .grid-tools { padding: 5px 8px; }
+  .grid-tool-actions { gap: 4px; }
+  .grid-tool-actions .MuiButton-root { padding-inline: 7px; }
+}
+@media (prefers-reduced-motion: reduce) { .admin-filter-chevron { transition: none; } }

@@ -218,18 +218,6 @@ export function StoresPage() {
       <PageHeader
         title="فروشگاه‌ها"
         description="پروفایل، تصویر و اطلاعات ارتباطی خصوصی فروشگاه؛ عضویت کاربران از فرم کاربران مدیریت می‌شود."
-        action={
-          <CreateButton
-            variant="contained"
-            disabled={!data?.can_write}
-            onClick={() => {
-              closeEditing();
-              setEditing("new");
-            }}
-          >
-            فروشگاه جدید
-          </CreateButton>
-        }
       />
       {linkedStore &&
         query.isSuccess &&
@@ -241,102 +229,6 @@ export function StoresPage() {
           </Alert>
         )}
       <section className="panel store-directory">
-        <FilterPanel>
-          <form
-            className="user-filter-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (JSON.stringify(filter) === JSON.stringify(draft))
-                void query.refetch();
-              else setFilter({ ...draft });
-              setPage(0);
-            }}
-          >
-            <h2 className="filter-panel-title">فیلترهای فروشگاه</h2>
-            <div className="user-form-grid">
-              {(
-                [
-                  ["name", "نام فروشگاه"],
-                  ["city", "شهر"],
-                  ["member", "عضو فروشگاه"],
-                ] as const
-              )
-                .filter(([key]) => key !== "member" || data?.can_members)
-                .map(([key, label]) => (
-                  <TextField
-                    key={key}
-                    size="small"
-                    label={`فیلتر ${label}`}
-                    value={draft[key]}
-                    onChange={(e) =>
-                      setDraft({ ...draft, [key]: e.target.value })
-                    }
-                  />
-                ))}
-              <div
-                className="toolbar"
-                role="group"
-                aria-label="فیلتر وضعیت فروشگاه"
-              >
-                <OptionSelect
-                  label={"فیلتر وضعیت فروشگاه"}
-                  multiple={false}
-                  options={[
-                    ["", "همه وضعیت‌ها"],
-                    ["true", "فعال"],
-                    ["false", "غیرفعال"],
-                  ].map(([id, name]) => ({
-                    id: String(id),
-                    name: String("" + name + ""),
-                    selected: draft.active === id,
-                    disabled: false,
-                    onSelect: () => setDraft({ ...draft, active: id }),
-                  }))}
-                />
-              </div>
-              <ChoiceField
-                label="استان"
-                value={draft.province}
-                clearLabel="همه استان‌ها"
-                options={(data?.geography ?? []).map((p) => ({
-                  id: p.name,
-                  name: p.name,
-                }))}
-                onChange={(province) => setDraft({ ...draft, province })}
-              />
-              <ChoiceField
-                label="روش فروش"
-                value={draft.sales_method}
-                clearLabel="همه روش‌ها"
-                options={(data?.sales_methods ?? []).map((m) => ({
-                  id: m.id,
-                  name: m.name,
-                }))}
-                onChange={(sales_method) =>
-                  setDraft({ ...draft, sales_method })
-                }
-              />
-            </div>
-            <div className="toolbar">
-              <Button
-                variant="contained"
-                type="submit"
-                disabled={query.isFetching}
-              >
-                جست‌وجو
-              </Button>
-              <Button
-                onClick={() => {
-                  setDraft(defaults);
-                  setFilter(defaults);
-                  setPage(0);
-                }}
-              >
-                پاک‌کردن فیلترهای فروشگاه
-              </Button>
-            </div>
-          </form>
-        </FilterPanel>
         {query.isFetching && <LinearProgress aria-label="دریافت فروشگاه‌ها" />}
         {query.isError && (
           <Alert severity="error">{message(query.error)}</Alert>
@@ -344,6 +236,117 @@ export function StoresPage() {
         {data && (
           <fieldset className="store-grid-region" disabled={query.isFetching}>
             <DataTable
+              actions={
+                <CreateButton
+                  variant="contained"
+                  disabled={!data?.can_write}
+                  onClick={() => {
+                    closeEditing();
+                    setEditing("new");
+                  }}
+                >
+                  فروشگاه جدید
+                </CreateButton>
+              }
+              refresh={() => query.refetch({ throwOnError: true })}
+              filters={
+                <FilterPanel>
+                  <form
+                    className="user-filter-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (JSON.stringify(filter) === JSON.stringify(draft))
+                        void query.refetch();
+                      else setFilter({ ...draft });
+                      setPage(0);
+                    }}
+                  >
+                    <h2 className="filter-panel-title">فیلترهای فروشگاه</h2>
+                    <div className="user-form-grid">
+                      {(
+                        [
+                          ["name", "نام فروشگاه"],
+                          ["city", "شهر"],
+                          ["member", "عضو فروشگاه"],
+                        ] as const
+                      )
+                        .filter(([key]) => key !== "member" || data?.can_members)
+                        .map(([key, label]) => (
+                          <TextField
+                            key={key}
+                            size="small"
+                            label={`فیلتر ${label}`}
+                            value={draft[key]}
+                            onChange={(e) =>
+                              setDraft({ ...draft, [key]: e.target.value })
+                            }
+                          />
+                        ))}
+                      <div
+                        className="toolbar"
+                        role="group"
+                        aria-label="فیلتر وضعیت فروشگاه"
+                      >
+                        <OptionSelect
+                          label={"فیلتر وضعیت فروشگاه"}
+                          multiple={false}
+                          options={[
+                            ["", "همه وضعیت‌ها"],
+                            ["true", "فعال"],
+                            ["false", "غیرفعال"],
+                          ].map(([id, name]) => ({
+                            id: String(id),
+                            name: String("" + name + ""),
+                            selected: draft.active === id,
+                            disabled: false,
+                            onSelect: () => setDraft({ ...draft, active: id }),
+                          }))}
+                        />
+                      </div>
+                      <ChoiceField
+                        label="استان"
+                        value={draft.province}
+                        clearLabel="همه استان‌ها"
+                        options={(data?.geography ?? []).map((p) => ({
+                          id: p.name,
+                          name: p.name,
+                        }))}
+                        onChange={(province) => setDraft({ ...draft, province })}
+                      />
+                      <ChoiceField
+                        label="روش فروش"
+                        value={draft.sales_method}
+                        clearLabel="همه روش‌ها"
+                        options={(data?.sales_methods ?? []).map((m) => ({
+                          id: m.id,
+                          name: m.name,
+                        }))}
+                        onChange={(sales_method) =>
+                          setDraft({ ...draft, sales_method })
+                        }
+                      />
+                    </div>
+                    <div className="toolbar">
+                      <Button
+                        variant="contained"
+                        type="submit"
+                        disabled={query.isFetching}
+                      >
+                        جست‌وجو
+                      </Button>
+                      <Button
+                        onClick={() => {
+                          setDraft(defaults);
+                          setFilter(defaults);
+                          setPage(0);
+                        }}
+                      >
+                        پاک‌کردن فیلترهای فروشگاه
+                      </Button>
+                    </div>
+                  </form>
+                </FilterPanel>
+              }
               rows={data.rows}
               remote={{
                 filterKey: JSON.stringify(filter),

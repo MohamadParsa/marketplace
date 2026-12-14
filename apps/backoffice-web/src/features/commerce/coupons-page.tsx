@@ -207,36 +207,39 @@ export function CouponsPage({ token }: { token: string }) {
       <PageHeader
         title="کدهای تخفیف"
         description="قانون نسخه‌دار؛ رزرو سهمیه همراه سفارش و ثبت سهم هزینه چریوا و فروشنده"
-        action={
-          <CreateButton
-            variant="contained"
-            disabled={busy || !permitted("create")}
-            onClick={() => {
-              setDraft(empty());
-              setKey(crypto.randomUUID());
-              setPreview("");
-              setError("");
-            }}
-          >
-            کد تخفیف جدید
-          </CreateButton>
-        }
       />
       {!draft && error && <Alert severity="error">{error}</Alert>}
       <section className="panel">
-        <FilterPanel onSearch={() => setSearch(searchDraft)}>
-          <TextField
-            label="جست‌وجوی کوپن"
-            value={searchDraft}
-            onChange={(e) => setSearchDraft(e.target.value)}
-          />
-        </FilterPanel>
         {!data ? (
           <p role="status">
             {busy ? "در حال دریافت کوپن‌ها…" : "فهرست دریافت نشد."}
           </p>
         ) : (
           <DataTable
+            actions={
+              <CreateButton
+                variant="contained"
+                disabled={busy || !permitted("create")}
+                onClick={() => {
+                  setDraft(empty());
+                  setKey(crypto.randomUUID());
+                  setPreview("");
+                  setError("");
+                }}
+              >
+                کد تخفیف جدید
+              </CreateButton>
+            }
+            refresh={load}
+            filters={
+              <FilterPanel onSearch={() => setSearch(searchDraft)}>
+                <TextField
+                  label="جست‌وجوی کوپن"
+                  value={searchDraft}
+                  onChange={(e) => setSearchDraft(e.target.value)}
+                />
+              </FilterPanel>
+            }
             searchable={false}
             rows={data.items.filter((c) =>
               (c.name + " " + c.code)
