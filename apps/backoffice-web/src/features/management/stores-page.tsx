@@ -883,6 +883,7 @@ function StoreEditor({
     <>
       <section className="store-detail-box">
         <h3>کاربران متصل به فروشگاه</h3>
+        {directory.can_users && directory.can_members && <Button component={Link} to={"/users?new-for-store=" + encodeURIComponent(current.id)}>ایجاد نماینده برای این فروشگاه</Button>}
         {directory.can_members ? (
           <>
             {current.members?.length ? (

@@ -458,7 +458,12 @@ export const statuses: Record<string, string> = {
   "reservation.expired": "پایان رزرو",
   "order.reconfirmation-required": "نیازمند تأیید مجدد",
 };
-export const label = (value: string) => statuses[value] ?? value;
+const operationalLabels: Record<string, string> = {
+  preparing: "در حال آماده‌سازی",
+  "on-hold": "توقف تأمین",
+  "supply-exception": "عدم تأمین",
+};
+export const label = (value: string) => statuses[value] ?? operationalLabels[value] ?? value;
 // Formatting only; all calculations and validation of financial amounts are server-side.
 export function money(value: string) {
   if (!value) return "—";

@@ -120,9 +120,10 @@ export const api = {
     token: string,
     status: ProductReviewStatus,
     cursor: string,
+    filters?: { q: string; category: string },
   ) =>
     request<{ reviews: AdminProductReview[]; next_cursor?: string }>(
-      "/backoffice/product-reviews?" + new URLSearchParams({ status, cursor }),
+      "/backoffice/product-reviews?" + new URLSearchParams({ status, cursor, ...filters }),
       { headers: { Authorization: `Bearer ${token}` } },
     ),
   decideProductReview: (
@@ -201,8 +202,8 @@ export const api = {
     request<import("../../../../packages/commerce-client/types").OrderOperations>(`/${surface}/orders/${encodeURIComponent(id)}/operations`, {
       method: "POST", body: JSON.stringify(input), headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": key },
     }),
-  productQuestions: (token: string, product: string, status: string, after: number) => {
-    const query = new URLSearchParams({ product, status });
+  productQuestions: (token: string, product: string, status: string, after: number, filters?: { q: string; category: string }) => {
+    const query = new URLSearchParams({ product, status, ...filters });
     if (after) query.set("after", String(after));
     return request<ProductQAPage>(`/backoffice/product-questions?${query}`, {
       cache: "no-store", headers: { Authorization: `Bearer ${token}` },

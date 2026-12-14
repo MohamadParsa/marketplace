@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Button, Tab, Tabs } from "@mui/material";
+import { Link } from "react-router-dom";
+import { Alert, Button, MenuItem, Tab, Tabs, TextField } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
 import {
   ActionDialog,
@@ -14,6 +15,16 @@ export function FinancePage() {
   const [tab, setTab] = useState("all");
   const [selected, setSelected] = useState<Transfer | null>(null);
   const transfers = state.transfers ?? [];
+  const [status, setStatus] = useState("");
+  const [orderQuery, setOrderQuery] = useState("");
+  const [store, setStore] = useState("");
+  const orders = new Map((state.orders ?? []).map(order => [order.id, order]));
+  const orderNumber = (id: string) => orders.get(id)?.purchase_number ?? recordNumber(state, "order", id);
+  const numberQuery = orderQuery.trim().replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632));
+  function matchesContext(transfer: Transfer) {
+    return (!store || transfer.store_id === store) &&
+      (!numberQuery || (!!transfer.order_id && (transfer.order_id.includes(numberQuery) || String(orderNumber(transfer.order_id)).includes(numberQuery))));
+  }
   return (
     <>
       <PageHeader
@@ -65,15 +76,29 @@ export function FinancePage() {
             ),
           )}
         </Tabs>
+        <div className="workspace-filter-fields">
+          <TextField size="small" label="شماره یا شناسهٔ سفارش" value={orderQuery} onChange={event => setOrderQuery(event.target.value)} />
+          <TextField select size="small" label="فروشگاه" value={store} onChange={event => setStore(event.target.value)}>
+            <MenuItem value="">همهٔ فروشگاه‌ها</MenuItem>
+            {(state.stores ?? []).map(row => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
+          </TextField>
+          <TextField select size="small" label="مرحلهٔ رسیدگی" value={status} onChange={event => setStatus(event.target.value)}>
+            <MenuItem value="">همهٔ مراحل</MenuItem>
+            <MenuItem value="action">نیاز به تصمیم</MenuItem>
+            <MenuItem value="final">نتیجهٔ ثبت‌شده</MenuItem>
+          </TextField>
+        </div>
         <DataTable
-          rows={transfers.filter((t) => tab === "all" || t.kind === tab)}
+          rows={transfers.filter(t => (tab === "all" || t.kind === tab) && matchesContext(t) &&
+            (!status || (status === "action") === ["pending", "unknown"].includes(t.status)))}
+          empty="تراکنشی با فیلترهای انتخابی پیدا نشد."
           columns={[
             {
               title: "مرجع",
               render: (t) => (
                 <>
                   <b>{recordNumber(state, "transfer", t.id)}</b>
-                  <small>{t.order_id || "کیف پول"}</small>
+                  <small>{t.order_id ? <Link to={"/orders/" + encodeURIComponent(t.order_id)}>سفارش {orderNumber(t.order_id)}</Link> : "کیف پول"}</small>
                 </>
               ),
             },
@@ -122,7 +147,7 @@ export function FinancePage() {
           </div>
         </div>
         <DataTable
-          rows={state.ledger ?? []}
+          rows={(state.ledger ?? []).filter(entry => (!store && !numberQuery) || transfers.some(transfer => transfer.id === entry.transfer_id && matchesContext(transfer)))}
           columns={[
             { title: "شناسه انتقال", render: (e) => recordNumber(state, "transfer", e.transfer_id) },
             { title: "نوع", render: (e) => labels[e.kind] },

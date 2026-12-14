@@ -612,8 +612,9 @@ export function MethodEditor({
           </Alert>
         )}
         {busy && <LinearProgress aria-label="ثبت روش حمل" />}
-        <fieldset disabled={busy || !allowed} className="axis-inputs">
-          <TextField
+        <fieldset disabled={busy || !allowed} className="compact-editor-stack shipping-editor-sections">
+          <details open className="compact-editor-box"><summary>مشخصات و نوع رهگیری</summary>
+          <div className="compact-editor-grid editor-section-body"><TextField size="small"
             fullWidth
             label="نام روش حمل"
             disabled={custom}
@@ -643,7 +644,9 @@ export function MethodEditor({
             options={[{id:"tracking",name:"کد رهگیری"},{id:"delivery",name:"کد تحویل"},{id:"none",name:"بدون کد"}]}
             onChange={value => patch({dispatch_identifier:value as Method["dispatch_identifier"]})}
           />
-          <div className="toolbar" role="group" aria-label="شیوه دریافت هزینه">
+          </div></details>
+          <details open className="compact-editor-box"><summary>هزینهٔ ارسال</summary>
+          <div className="compact-editor-grid editor-section-body"><div role="group" aria-label="شیوه دریافت هزینه">
             <OptionSelect
               label={"شیوه دریافت هزینه"}
               multiple={false}
@@ -680,6 +683,8 @@ export function MethodEditor({
               onChange={(event) => patch({ fee_toman: event.target.value })}
             />
           )}
+          </div></details>
+          <details open className="compact-editor-box"><summary>زمان تحویل و ظرفیت</summary><div className="compact-editor-stack editor-section-body">
           <div className="toolbar" role="group" aria-label="نوع زمان تحویل">
             <OptionSelect
               label={"نوع زمان تحویل"}
@@ -817,7 +822,8 @@ export function MethodEditor({
               })
             }
           />
-          <h3>پوشش شهر</h3>
+          </div></details>
+          <details className="compact-editor-box"><summary>پوشش شهر{fields.city_ids ? " · نیاز به بررسی" : ""}</summary><div className="compact-editor-stack editor-section-body">
           <ChoiceField
             label="پوشش شهر"
             value={draft.all_cities ? "all" : "selected"}
@@ -837,7 +843,7 @@ export function MethodEditor({
             <p>شهر فعال تازه نیز خودکار پوشش داده می‌شود.</p>
           ) : (
             <MultiChoiceField
-              label="شهرهای تحت پوشش"
+              compactSummary label="شهرهای تحت پوشش"
               value={draft.city_ids ?? []}
               options={geography.flatMap((p) =>
                 p.cities.map((c) => ({
@@ -850,7 +856,8 @@ export function MethodEditor({
             />
           )}
           {!draft.all_cities && <></>}
-          <h3>پوشش دسته</h3>
+          </div></details>
+          <details className="compact-editor-box"><summary>پوشش دسته</summary><div className="compact-editor-stack editor-section-body">
           <div className="toolbar" role="group" aria-label="حالت پوشش دسته">
             <OptionSelect
               label={"حالت پوشش دسته"}
@@ -911,6 +918,7 @@ export function MethodEditor({
           )}
           <h4>دسته‌های ممنوع</h4>
           {list("denied_categories")}
+          </div></details>
         </fieldset>
       </DialogContent>
       <DialogActions>

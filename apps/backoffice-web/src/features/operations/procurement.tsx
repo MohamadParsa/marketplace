@@ -1,58 +1,13 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, MenuItem, Stack, TextField } from "@mui/material";
-import { Link } from "react-router-dom";
 import { apiRequest } from "../../shared/api";
-import { PageHeader, DataTable } from "../../shared/components";
 import { dateTime, money } from "../../shared/format";
 import { useWorkspace } from "../../shared/workspace";
-import { ChoiceField } from "../../shared/option-select";
-import { FilterPanel } from "../../shared/filter-panel";
 
 type Option = {id:string;name:string};
-type MissingRow = {offer_id:string;product_id:string;product:string;variant_id:string;store:string;category:string;active:boolean};
-type Missing = {items:MissingRow[];stores:Option[];categories:Option[];total:number;active_missing:number};
 const message = (e:unknown) => e instanceof Error ? e.message : "عملیات انجام نشد.";
 const fa = (n:number) => n.toLocaleString("fa-IR");
-
-export function MissingProcurementReport(){
-  const {authToken} = useWorkspace();
-  const [draft,setDraft] = useState({store_id:"",category_id:"",active:""});
-  const [filter,setFilter] = useState(draft);
-  const [offset,setOffset] = useState(0);
-  const limit=30;
-  const path = "/backoffice/procurement/missing?"+new URLSearchParams({...filter,offset:String(offset),limit:String(limit)});
-  const query = useQuery({queryKey:["missing-procurement",authToken,path],queryFn:()=>apiRequest<Missing>(path,authToken)});
-  const data = query.data;
-  return <>
-    <PageHeader title="پیشنهادهای فاقد قیمت خرید" description="قیمت خرید واقعی هر فروشگاه را از فرم قیمت‌گذاری همان پیشنهاد ثبت کنید. برای داده‌های قبلی مبلغی حدس زده نمی‌شود."/>
-    {query.isPending && <p role="status">دریافت گزارش…</p>}
-    {query.error && <Alert severity="error">{message(query.error)}</Alert>}
-    {!!data && <Stack spacing={2} mb={2}>
-      <Alert severity={data.active_missing>0?"warning":"info"}>
-        {fa(data.active_missing)} پیشنهاد فعال بدون قیمت خرید
-      </Alert>
-      <FilterPanel onSearch={()=>{setFilter({...draft});setOffset(0);}}>
-        <div className="admin-filter-grid">
-          <ChoiceField label="فروشگاه" options={data.stores} value={draft.store_id} clearLabel="همه" onChange={store_id=>setDraft({...draft,store_id})}/>
-          <ChoiceField label="دسته و زیرمجموعه‌ها" options={data.categories} value={draft.category_id} clearLabel="همه" onChange={category_id=>setDraft({...draft,category_id})}/>
-          <ChoiceField label="وضعیت پیشنهاد" options={[{id:"active",name:"فعال"},{id:"inactive",name:"غیرفعال"}]} value={draft.active} clearLabel="همه" onChange={active=>setDraft({...draft,active})}/>
-        </div>
-      </FilterPanel>
-      <DataTable rows={data.items.map(row=>({...row,id:row.offer_id}))} searchable={false} columns={[
-        {title:"محصول",render:r=><Link to={"/products/"+encodeURIComponent(r.product_id)}>{r.product}</Link>},
-        {title:"فروشگاه",render:r=>r.store},{title:"دسته",render:r=>r.category||"—"},
-        {title:"تنوع / پیشنهاد",render:r=><span dir="ltr">{r.variant_id} / {r.offer_id}</span>},
-        {title:"وضعیت",render:r=>r.active?"فعال":"غیرفعال"},
-      ]}/>
-      {!data.items.length && <p>پیشنهاد فاقد قیمت خرید برای این فیلترها پیدا نشد.</p>}
-    </Stack>}
-    {(offset>0 || (data?.total??0)>limit) && <Stack direction="row" spacing={1}>
-      <Button disabled={!offset||query.isFetching} onClick={()=>setOffset(Math.max(0,offset-limit))}>صفحه قبل</Button>
-      <Button disabled={!data || offset+limit>=data.total || query.isFetching} onClick={()=>setOffset(offset+limit)}>صفحه بعد</Button>
-    </Stack>}
-  </>;
-}
 
 type Actual={id:string;quantity:number;unit_cost_rial:number;supplier_store_id:string;reason:string;document_reference?:string;replaces_id?:string;actor:string;at:string};
 type Line={item_id:string;offer_id:string;variant_id:string;name:string;store_id:string;quantity:number;offer_version?:number;purchase_cost_rial:number|null;actual?:Actual[]};

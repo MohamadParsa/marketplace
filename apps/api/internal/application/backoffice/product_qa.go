@@ -18,7 +18,7 @@ const productQAPageSize = 20
 
 type ProductQARepository interface {
 	ListProductQA(context.Context, string, int64, int, bool) (Workspace, []catalog.ProductQuestion, error)
-	ListAdminProductQA(context.Context, string, catalog.QAStatus, int64, int) (Workspace, []AdminProductQuestion, error)
+	ListAdminProductQA(context.Context, string, ProductModerationFilter, catalog.QAStatus, int64, int) (Workspace, []AdminProductQuestion, error)
 	// The callback reads current catalog/identity state and Q&A under the same
 	// write lock as catalog settings. A nil question means an idempotent replay.
 	UpdateProductQA(context.Context, string, string, string, string, string, func(Workspace, string, *catalog.ProductQuestion) (*catalog.ProductQuestion, error)) error
@@ -50,6 +50,29 @@ type AdminProductQAPage struct {
 	CanReply bool `json:"can_reply"`
 }
 
+type ProductModerationFilter struct {
+	Search   string
+	Category string
+}
+
+func NormalizeModerationSearch(text string) string {
+	return strings.ToLower(strings.NewReplacer("ي", "ی", "ك", "ک").Replace(normalizeDigits(strings.TrimSpace(text))))
+}
+
+func (filter ProductModerationFilter) Valid() bool {
+	return textBound(filter.Search, 150) && textBound(filter.Category, 128)
+}
+
+func (filter ProductModerationFilter) MatchesProduct(product catalog.Product) bool {
+	if filter.Category != "" && filter.Category != product.CategoryID {
+		return false
+	}
+	if filter.Search == "" {
+		return true
+	}
+	return strings.Contains(NormalizeModerationSearch(strings.Join([]string{product.Name, product.EnglishName, product.PublicCode, product.ID}, " ")), NormalizeModerationSearch(filter.Search))
+}
+
 type AdminProductQuestion struct {
 	catalog.ProductQuestion
 	ProductID   string `json:"product_id"`
@@ -57,7 +80,7 @@ type AdminProductQuestion struct {
 	CanReply    bool   `json:"can_reply"`
 }
 
-func (s *Service) ListAdminProductQuestions(ctx context.Context, actor identity.User, product string, status catalog.QAStatus, after int64) (ProductQAPage[AdminProductQuestion], error) {
+func (s *Service) ListAdminProductQuestions(ctx context.Context, actor identity.User, product string, status catalog.QAStatus, after int64, filter ProductModerationFilter) (ProductQAPage[AdminProductQuestion], error) {
 	result := ProductQAPage[AdminProductQuestion]{Questions: []AdminProductQuestion{}}
 	if !qaAdmin(actor) {
 		return result, ErrForbidden
@@ -65,14 +88,14 @@ func (s *Service) ListAdminProductQuestions(ctx context.Context, actor identity.
 	if status != "" && status != catalog.QAPending && status != catalog.QAApproved && status != catalog.QARejected {
 		return result, ErrInvalid
 	}
-	if len(product) > 128 || after < 0 {
+	if len(product) > 128 || after < 0 || !filter.Valid() {
 		return result, ErrInvalid
 	}
 	store := s.qaRepository()
 	if store == nil {
 		return result, ErrNotFound
 	}
-	w, rows, err := store.ListAdminProductQA(ctx, product, status, after, productQAPageSize+1)
+	w, rows, err := store.ListAdminProductQA(ctx, product, filter, status, after, productQAPageSize+1)
 	if err != nil {
 		return result, err
 	}

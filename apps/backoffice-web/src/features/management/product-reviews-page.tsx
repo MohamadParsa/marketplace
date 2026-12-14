@@ -1,5 +1,5 @@
-import { ChoiceField } from "../../shared/option-select";
-import { FilterPanel } from "../../shared/filter-panel";
+import { ModerationFilters, emptyModerationFilters } from "./moderation-filters";
+import { Link } from "react-router-dom";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -34,13 +34,12 @@ const reviewTextStyle = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" };
 export function ProductReviewsPage({ token }: { token: string }) {
   const cache = useQueryClient();
   const [status, setStatus] = useState<ProductReviewStatus>("pending");
-  const [draftStatus, setDraftStatus] =
-    useState<ProductReviewStatus>("pending");
+  const [filters, setFilters] = useState(emptyModerationFilters);
   const [cursors, setCursors] = useState<string[]>([""]);
   const cursor = cursors[cursors.length - 1];
   const query = useQuery({
-    queryKey: ["product-reviews", token, status, cursor],
-    queryFn: () => api.productReviews(token, status, cursor),
+    queryKey: ["product-reviews", token, status, cursor, filters],
+    queryFn: () => api.productReviews(token, status, cursor, filters),
   });
   const page = query.data;
 
@@ -53,20 +52,11 @@ export function ProductReviewsPage({ token }: { token: string }) {
       <Typography component="h1" variant="h5">
         نظرات محصولات
       </Typography>
-      <FilterPanel
-        onSearch={() => {
-          setStatus(draftStatus);
-          setCursors([""]);
-          if (status === draftStatus) void query.refetch();
-        }}
-      >
-        <ChoiceField
-          label="وضعیت بررسی نظرات"
-          value={draftStatus}
-          options={statusTabs.map((t) => ({ id: t.value, name: t.label }))}
-          onChange={(value) => setDraftStatus(value as ProductReviewStatus)}
-        />
-      </FilterPanel>
+      <Tabs value={status} aria-label="وضعیت نظرات" variant="scrollable" onChange={(_, value: ProductReviewStatus) => { setStatus(value); setCursors([""]); }}>
+        {statusTabs.map(tab => <Tab key={tab.value} value={tab.value} label={tab.label} />)}
+      </Tabs>
+      <ModerationFilters value={filters} onApply={value => { setFilters(value); setCursors([""]); }} />
+      {page && <p className="muted">{number.format(page.reviews.length)} نظر در این صفحه</p>}
       {query.isPending && (
         <CircularProgress size={24} aria-label="در حال دریافت نظرات" />
       )}
@@ -177,7 +167,7 @@ function ReviewDecisionCard({
   return (
     <Paper component="article" variant="outlined" sx={{ p: 2 }}>
       <Typography component="h2" fontWeight={700}>
-        {review.product_name || review.product_id}
+        <Link to={"/products/" + encodeURIComponent(review.product_id)}>{review.product_name || review.product_id}</Link>
       </Typography>
       <Typography color="text.secondary">
         {review.anonymous

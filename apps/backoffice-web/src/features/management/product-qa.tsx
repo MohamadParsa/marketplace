@@ -92,11 +92,13 @@ type QAAction =
 
 export function QuestionEditor({
   productId,
+  productName,
   question,
   canReply,
   refresh,
 }: {
   productId: string;
+  productName?: string;
   question: ProductQAQuestion;
   canReply: boolean;
   refresh: () => Promise<unknown>;
@@ -195,7 +197,10 @@ export function QuestionEditor({
       spacing={1}
       sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}
     >
-      <strong>پرسش مشتری</strong>
+      <header className="moderation-card-heading">
+        {productName ? <a href={"/products/" + encodeURIComponent(productId)}><strong>{productName}</strong></a> : <strong>پرسش مشتری</strong>}
+        <Chip size="small" label={labels[question.status]} />
+      </header>
       <p
         dir="auto"
         style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
@@ -220,6 +225,7 @@ export function QuestionEditor({
         </Stack>
       ))}
       {canReply && (
+        <details open={productName ? undefined : true} className="compact-editor-box"><summary>نوشتن پاسخ</summary>
         <Stack
           component="form"
           onSubmit={submit}
@@ -244,7 +250,7 @@ export function QuestionEditor({
           >
             ثبت پاسخ برای بررسی
           </Button>
-        </Stack>
+        </Stack></details>
       )}
       {error && <Alert severity="error">{error}</Alert>}
     </Stack>

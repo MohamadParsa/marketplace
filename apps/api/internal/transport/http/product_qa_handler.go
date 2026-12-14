@@ -94,7 +94,7 @@ func (h *ProductQAHandler) AdminList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, err := h.service.ListAdminProductQuestions(r.Context(), actor, r.URL.Query().Get("product"), catalog.QAStatus(r.URL.Query().Get("status")), after)
+	page, err := h.service.ListAdminProductQuestions(r.Context(), actor, r.URL.Query().Get("product"), catalog.QAStatus(r.URL.Query().Get("status")), after, backoffice.ProductModerationFilter{Search: r.URL.Query().Get("q"), Category: r.URL.Query().Get("category")})
 	if err != nil {
 		qaError(w, err)
 		return

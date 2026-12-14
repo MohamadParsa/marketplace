@@ -74,12 +74,11 @@ import { HomeCachePage } from "../features/management/home-cache-page";
 import { api, ApiError } from "../shared/api";
 import type { Command, Role, Session } from "../shared/types";
 import { can, WorkspaceContext } from "../shared/workspace";
-import { DashboardPage } from "../features/dashboard/dashboard-page";
+import { DashboardPage, SellerDashboardPage } from "../features/dashboard/dashboard-page";
 import { ManagementPage } from "../features/management/management-page";
 import { OperationsPage } from "../features/operations/operations-page";
 import { SupportTicketsPage } from "../features/operations/support-tickets-page";
 import { OperationReportsPage } from "../features/operations/operation-reports-page";
-import { MissingProcurementReport } from "../features/operations/procurement";
 import { OrderWorkspaceList, OrderWorkspaceDetail } from "../features/operations/order-workspace";
 import { ShipmentWorkspace, ShipmentWorkspaceDetail } from "../features/operations/shipment-workspace";
 import { FinancePage } from "../features/finance/finance-page";
@@ -151,7 +150,7 @@ const menu = [
       { path: "/store-preparation", label: "وقفه و تقویم فروشگاه", icon: <LocalShippingOutlined /> },
       {
         path: "/pricing",
-        label: "وضعیت قوانین کمیسیون",
+        label: "راهنمای کمیسیون",
         icon: <PercentOutlined />,
         roles: ["super-admin", "finance"],
       },
@@ -182,7 +181,6 @@ const menu = [
         label: "محصولات و محتوا",
         icon: <Inventory2Outlined />,
       },
-      { path: "/procurement-missing", label: "پیشنهادهای فاقد قیمت خرید", icon: <AssessmentOutlined /> },
       { path: "/product-reviews", label: "نظرات محصولات", icon: <RateReviewOutlined />, roles: ["super-admin"] },
       { path: "/product-questions", label: "پرسش و پاسخ محصولات", icon: <RateReviewOutlined />, roles: ["super-admin"] },
     ],
@@ -191,8 +189,8 @@ const menu = [
     heading: "محتوا",
     items: [
       { path: "/vitrines", label: "ویترین‌ها", icon: <DashboardOutlined />, roles: ["super-admin"] },
-      { path: "/home-sections", label: "سکشن‌ها", icon: <DashboardOutlined /> },
-      { path: "/home-section-layout", label: "سکشن‌های صفحهٔ اصلی", icon: <DashboardOutlined /> },
+      { path: "/home-sections", label: "سکشن‌های چریوا", icon: <DashboardOutlined /> },
+      { path: "/home-section-layout", label: "چینش صفحهٔ اصلی چریوا", icon: <DashboardOutlined /> },
     ],
   },
   {
@@ -325,7 +323,6 @@ function Workspace({
     !roles ||
     roles.includes(role) ||
     (roles.includes("finance") && financeVisible);
-  const canReportProcurement = ["super-admin","operations","finance"].includes(role) || permissions.includes("procurement.report");
   const visibleMenu = menu
     .map((group) => ({
       ...group,
@@ -335,7 +332,6 @@ function Workspace({
           : i.path === "/gold-pricing" ? role === "super-admin" || permissions.some(p => p.startsWith("gold-pricing."))
           : i.path === "/my-stores" ? false
           : i.path === "/warranties" ? ["super-admin", "operations"].includes(role) || permissions.includes("attribute.groups.set")
-          : i.path === "/procurement-missing" ? canReportProcurement
           : i.path === "/support-tickets" ? canTickets
           : i.path === "/wallet-operations" ? role === "super-admin" || role === "finance" || permissions.some(p=>["commerce.deposits.read","commerce.refunds.resolve"].includes(p))
           : i.path === "/users"
@@ -348,6 +344,13 @@ function Workspace({
       ),
     }))
     .filter((group) => group.items.length > 0);
+  const sellerItems = [
+    {path:"/", label:"خانهٔ فروشنده", icon:<DashboardOutlined />},
+    ...["/orders","/products","/shipments","/my-stores","/store-preparation","/gold-pricing","/vitrines"].flatMap(path=>{
+      const item=visibleMenu.flatMap(group=>group.items).find(row=>row.path===path);
+      return item ? [item] : [];
+    }),
+  ];
   return (
     <div className="app-layout">
       <aside className={"sidebar " + (menuOpen ? "is-open" : "")}>
@@ -372,7 +375,11 @@ function Workspace({
           <span className="live-dot" />
         </div>
         <nav>
-          {visibleMenu.map((group,index) => (
+          {session.user.Surface === "seller" ? <div className="seller-navigation" aria-label="کارهای فروشگاه">
+            {sellerItems.map(item=><NavLink key={item.path} to={item.path} end={item.path==="/"} onClick={()=>setMenuOpen(false)}>
+              {item.icon}<span>{item.label}</span>
+            </NavLink>)}
+          </div> : visibleMenu.map((group,index) => (
             <section className="nav-group nav-panel" key={group.heading}>
               <button className="nav-panel-heading" id={`nav-panel-heading-${index}`} aria-expanded={!!expandedPanels[group.heading]} aria-controls={`nav-panel-content-${index}`} onClick={()=>setExpandedPanels(previous=>({...previous,[group.heading]:!previous[group.heading]}))}>
                 <span>{group.heading}</span><span className="nav-panel-arrow" aria-hidden="true">⌄</span>
@@ -617,7 +624,7 @@ function Workspace({
                   path="/"
                   element={
                     session.user.Surface === "seller" ? (
-                      <Navigate to="/products" replace />
+                      <SellerDashboardPage key={session.user.ID} canManageVitrine={sellerVitrineVisible} />
                     ) : (
                       <DashboardPage />
                     )
@@ -640,8 +647,8 @@ function Workspace({
                   ),
                 )}
                 <Route path="/products/:id" element={<ProductDetailsPage />} />
-                <Route path="/procurement-missing" element={session.user.Surface === "backoffice" && canReportProcurement ? <MissingProcurementReport/> : <Navigate to="/" replace/>} />
                 <Route path="/vitrines" element={session.user.Surface === "seller" ? (sellerSites.isPending ? <p role="status">در حال بررسی ویترین…</p> : sellerVitrineVisible ? <VitrinesPage /> : <Navigate to="/products" replace />) : role === "super-admin" ? <VitrinesPage /> : <Navigate to="/" replace />} />
+                <Route path="/vitrines/:vitrineId" element={session.user.Surface === "seller" ? (sellerSites.isPending ? <p role="status">در حال بررسی ویترین…</p> : sellerVitrineVisible ? <VitrinesPage /> : <Navigate to="/products" replace />) : role === "super-admin" ? <VitrinesPage /> : <Navigate to="/" replace />} />
                 <Route path="/home-settings" element={<Navigate to="/home-section-layout" replace />} />
                 <Route path="/banners" element={<Navigate to="/home-sections" replace />} />
                 <Route path="/home-sections" element={session.user.Surface === "backoffice" ? <HomeSectionsPage /> : <Navigate to="/products" replace />} />

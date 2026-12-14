@@ -7,7 +7,7 @@ import { sectionKinds, useHomeSections } from "./home-sections-page";
 
 type LayoutDraft = { version: number; order: string[] };
 
-export function HomeLayoutPage({ vitrineEndpoint }: { vitrineEndpoint?: string } = {}) {
+export function HomeLayoutPage({vitrineEndpoint, embedded}: {vitrineEndpoint?: string; embedded?: boolean} = {}) {
   const { execute, authToken } = useWorkspace();
   const query = useHomeSections(vitrineEndpoint);
   const [draft, setDraft] = useState<LayoutDraft>();
@@ -92,7 +92,7 @@ export function HomeLayoutPage({ vitrineEndpoint }: { vitrineEndpoint?: string }
   }
 
   return <>
-    <PageHeader title="سکشن‌های صفحهٔ اصلی" description="ترتیب سمت «چینش صفحهٔ اصلی» ترتیب نمایش سکشن‌های منتشرشده در فروشگاه است."
+    <PageHeader title={embedded ? "ترتیب نمایش سکشن‌ها" : "سکشن‌های صفحهٔ اصلی"} description="سکشن‌های منتشرشده طبق ترتیب ستون «چینش صفحهٔ اصلی» دیده می‌شوند."
       action={<Button variant="contained" disabled={!editable || (!draft && version > 0)} onClick={() => void save()}>ذخیرهٔ چینش</Button>} />
     {query.isPending && <p role="status">در حال دریافت سکشن‌ها…</p>}
     {query.isError && <Alert severity="error" action={<Button onClick={() => void query.refetch()}>تلاش مجدد</Button>}>دریافت چینش انجام نشد.</Alert>}
@@ -105,11 +105,11 @@ export function HomeLayoutPage({ vitrineEndpoint }: { vitrineEndpoint?: string }
     }}>بازخوانی نسخه و حفظ تغییرات</Button>}>{error}</Alert>}
     {saved && <Alert severity="success">چینش ذخیره شد.</Alert>}
     {list && <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" } }}>
-      <section className="panel" onDragOver={event => event.preventDefault()} onDrop={event => drop(event, undefined, true)}>
+      <section className="panel home-layout-zone" onDragOver={event => event.preventDefault()} onDrop={event => drop(event, undefined, true)}>
         <h2>سکشن‌های در دسترس</h2>
         {available.length ? <Stack component="ul" gap={1} sx={{ listStyle: "none", p: 0 }}>{available.map(row => card(row.id))}</Stack> : <p>سکشنی برای افزودن وجود ندارد.</p>}
       </section>
-      <section className="panel" onDragOver={event => event.preventDefault()} onDrop={event => drop(event)}>
+      <section className="panel home-layout-zone" data-zone="chosen" onDragOver={event => event.preventDefault()} onDrop={event => drop(event)}>
         <h2>چینش صفحهٔ اصلی</h2>
         {order.length ? <Stack component="ol" gap={1} sx={{ listStyle: "none", p: 0 }}>{order.map(card)}</Stack> : <p>سکشنی در چینش نیست.</p>}
       </section>

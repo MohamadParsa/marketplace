@@ -1,3 +1,4 @@
+import { SectionHelp } from "../../shared/section-help";
 import { PurchasePolicyPanel } from "./purchase-policy-panel";
 import { AddressMapSettingsPanel } from "./address-map-settings-panel";
 import {IntegrationSettingsPanel} from "./integration-settings-panel";
@@ -17,7 +18,7 @@ import {
   shippingCharge,
 } from "../../../../../packages/commerce-client/shipping-presentation";
 import { SupplyOverduePanel } from "../operations/supply-overdue-panel";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   BusinessContentEditor,
   businessDraft,
@@ -292,7 +293,7 @@ export function CommercePage({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [tab, setTab] = useState(financialOnly ? 1 : 0),
-    [settingsTab, setSettingsTab] = useState("geography"),
+    [settingsTab, setSettingsTab] = useState("sales-control"),
     [selected, setSelected] = useState<{
       kind: "deposit" | "purchase" | "refund";
       id: string;
@@ -1240,6 +1241,12 @@ function SettingsForm({
   );
   return (
     <div className="commerce-settings-tabs">
+      <div className="quick-status-links" role="group" aria-label="گروه‌های تنظیمات">
+        {settingsGroups.map(([first,name,tabs])=><Button key={first} disabled={busy}
+          aria-pressed={(tabs as readonly string[]).includes(activeTab)}
+          variant={(tabs as readonly string[]).includes(activeTab)?"contained":"outlined"}
+          onClick={()=>onTabChange(first)}>{name}</Button>)}
+      </div>
       <EditorTabs
         label="بخش‌های تنظیمات خرید و حمل"
         value={activeTab}
@@ -1549,14 +1556,28 @@ function SettingsForm({
               </>
             ),
           },
-        ]}
+        ].filter(panel=>settingsGroups.some(([, , tabs])=>(tabs as readonly string[]).includes(activeTab)&&(tabs as readonly string[]).includes(panel.id)))}
       />
     </div>
   );
 }
 
+const settingsGroups = [["sales-control","فروش و پرداخت",["sales-control","payment"]],["geography","ارسال و مقصد",["geography","shipping"]],["integrations","سرویس‌ها",["integrations","address-map"]],["business","هویت و قوانین",["business"]]] as const;
+
 export function SellerCheckoutPage({ token }: { token: string }) {
   const { state } = useWorkspace();
+  const [params, setParams] = useSearchParams();
+  const status = params.get("status") ?? "";
+  const search = params.get("q") ?? "";
+  const matches = (value: string) => value.replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).trim();
+  const filters = [
+    {id:"work", name:"نیاز به تأمین"}, {id:"ready",name:"آماده‌سازی و ارسال"}, {id:"shipped",name:"ارسال‌شده"},
+  ];
+  const changeFilter = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if(value)next.set(key,value);else next.delete(key);
+    setParams(next);
+  };
   const [selectedOrder,setSelectedOrder] = useState<string | null>(null);
   const [rows, setRows] = useState<
       | {
@@ -1590,6 +1611,15 @@ export function SellerCheckoutPage({ token }: { token: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+  const filtered = (rows ?? []).filter(row=>{
+    if (search && !matches(row.purchase_number).includes(matches(search))) return false;
+    switch(status){
+      case "work": return ["placed","awaiting-supply","supply-exception","on-hold","confirmed"].includes(row.status);
+      case "ready": return ["supplied","preparing","packing"].includes(row.status);
+      case "shipped": return ["shipped","delivered"].includes(row.status);
+      default: return true;
+    }
+  });
   return (
     <>
       <div className="page-heading">
@@ -1597,17 +1627,22 @@ export function SellerCheckoutPage({ token }: { token: string }) {
           <h1>سفارش‌های فروشگاه</h1>
           <p>نمایش فقط با عضویت و مجوز مشاهده سفارش همان فروشگاه</p>
         </div>
-        <Button onClick={() => void load()}>به‌روزرسانی فهرست</Button>
+        <div className="vitrine-actions"><SectionHelp section="orders" label="راهنمای سفارش‌ها" /><Button onClick={() => void load()}>به‌روزرسانی فهرست</Button></div>
       </div>
-      <SupplyOverduePanel />
+      <div className="quick-status-links" aria-label="صف‌های سفارش" role="group">
+        {filters.map(filter=><Button key={filter.id} variant={status===filter.id?"contained":"outlined"}
+          aria-pressed={status===filter.id} onClick={()=>changeFilter("status",status===filter.id?"":filter.id)}>{filter.name}</Button>)}
+        <TextField label="شماره سفارش" value={search} onChange={event=>changeFilter("q",event.target.value)}/>
+      </div>
+      <details className="panel"><summary>مهلت‌های تأمین</summary><SupplyOverduePanel /></details>
       {error && <Alert severity="error">{error}</Alert>}
       <section className="panel commerce-list">
         {rows === null ? (
           <p>دریافت سفارش…</p>
-        ) : !rows.length ? (
-          <p>سفارشی در محدوده مجاز شما وجود ندارد.</p>
+        ) : !filtered.length ? (
+          <p>{rows.length?"سفارشی با این فیلترها پیدا نشد.":"هنوز سفارشی برای فروشگاه شما ثبت نشده است."}</p>
         ) : (
-          rows.map((o) => (
+          filtered.map((o) => (
             <article key={o.id} className="seller-order-card">
               <div>
                 <h2>سفارش {o.purchase_number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)]) || "قدیمی"} · {state.stores?.find(store=>store.id===o.store_id)?.name || "فروشگاه مجاز"}</h2>
@@ -1633,7 +1668,7 @@ export function SellerCheckoutPage({ token }: { token: string }) {
                   وضعیت سفارش: {label(o.order_status)} · عملیات: {label(o.status)} · وضعیت پرداخت:{" "}
                   {label(o.payment_status)}
                 </p>
-                <Button onClick={() => setSelectedOrder(current => current === o.id ? null : o.id)}>{selectedOrder === o.id ? "بستن عملیات" : "مشاهده و عملیات سفارش"}</Button>
+                <Button variant="outlined" onClick={() => setSelectedOrder(current => current === o.id ? null : o.id)}>{selectedOrder === o.id ? "بستن عملیات" : ["supplied","packing","preparing"].includes(o.status) ? "آماده‌سازی و ارسال" : "مشاهده و عملیات سفارش"}</Button>
                 {o.can_print && <SellerOrderPrintButtons id={o.id} />}
                 {o.items.map((i, index) => (
                   <p key={index}>

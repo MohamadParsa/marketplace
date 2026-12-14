@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (r *Repository) ListAdminProductQA(ctx context.Context, product string, status catalog.QAStatus, after int64, limit int) (backoffice.Workspace, []backoffice.AdminProductQuestion, error) {
+func (r *Repository) ListAdminProductQA(ctx context.Context, product string, filter backoffice.ProductModerationFilter, status catalog.QAStatus, after int64, limit int) (backoffice.Workspace, []backoffice.AdminProductQuestion, error) {
 	var workspace backoffice.Workspace
 	questions := []backoffice.AdminProductQuestion{}
 	err := pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
@@ -21,7 +21,10 @@ func (r *Repository) ListAdminProductQA(ctx context.Context, product string, sta
 		rows, err := tx.Query(ctx, `SELECT q.product_id,q.payload,q.cursor,p.payload->'products'
 		 FROM product_qa_questions q LEFT JOIN catalog_public_products p ON p.id=q.product_id
 		 WHERE ($1='' OR q.product_id=$1) AND ($2='' OR q.status=$2)
-		 AND ($3=0 OR q.cursor<$3) ORDER BY q.cursor DESC LIMIT $4`, product, string(status), after, limit)
+		 AND ($3=0 OR q.cursor<$3)
+   AND ($5='' OR strpos(lower(translate(concat_ws(' ',p.payload#>>'{products,0,name}',p.payload#>>'{products,0,english_name}',p.payload#>>'{products,0,public_code}',q.product_id),'يك۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩','یک01234567890123456789')),$5)>0)
+   AND ($6='' OR p.payload#>>'{products,0,category_id}'=$6)
+   ORDER BY q.cursor DESC LIMIT $4`, product, string(status), after, limit, backoffice.NormalizeModerationSearch(filter.Search), filter.Category)
 		if err != nil {
 			return err
 		}

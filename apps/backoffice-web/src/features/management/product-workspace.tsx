@@ -10,9 +10,9 @@ import { ProductContentReview } from "./product-content-review";
 import { ProductMediaDialog } from "./product-media-dialog";
 import { GoldOfferFields, isGoldProduct, useGoldOffer } from "../commerce/gold-pricing";
 import type { GoldOfferSpec } from "../../shared/types";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -77,6 +77,8 @@ export function ProductQuickDialog({
 
 export function ProductDetailsPage() {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  const offer=params.get("offer") ?? undefined;
   return (
     <>
       <PageHeader
@@ -89,13 +91,13 @@ export function ProductDetailsPage() {
         }
       />
       <section className="panel product-detail">
-        <ProductPanel id={id ?? ""} initialTab={0} />
+        <ProductPanel key={id} id={id ?? ""} initialTab={offer||params.get("tab")==="offers"?1:0} initialOffer={offer} />
       </section>
     </>
   );
 }
 
-function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
+function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab: number; initialOffer?: string }) {
   const { loadProduct, surface, can, role } = useWorkspace();
   const [mediaOpen, setMediaOpen] = useState(false);
   const [policy,setPolicy]=useState<PolicyTarget>();
@@ -107,6 +109,14 @@ function ProductPanel({ id, initialTab }: { id: string; initialTab: number }) {
     queryKey: ["product", surface, id],
     queryFn: () => loadProduct(id),
   });
+  useEffect(()=>{
+    const w=query.data;
+    const offer=w?.offers.find(row=>row.id===initialOffer);
+    if(offer?.store_active && (w?.permissions.price_stores.includes(offer.store_id)||w?.permissions.stock_stores.includes(offer.store_id))){
+      setTab(1);
+      setEditor({offer});
+    }
+  },[query.isSuccess,initialOffer,id]);
   if (query.isPending)
     return (
       <div className="loading">

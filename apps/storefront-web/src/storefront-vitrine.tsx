@@ -79,6 +79,8 @@ export function StorefrontVitrineProvider({ children }: { children: ReactNode })
   }, [initial]);
   useLayoutEffect(() => {
     const root = document.documentElement;
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const oldThemeColor = themeColor?.content;
     const overrides = site.palette;
     const hasOverrides = Object.values(overrides ?? {}).some(value => typeof value === "string" && color.test(value));
     const active = site.theme !== "cherriva" || hasOverrides;
@@ -90,6 +92,7 @@ export function StorefrontVitrineProvider({ children }: { children: ReactNode })
         return value && color.test(value) ? value : defaults[key];
       };
       const primary = pick("primary");
+      if (themeColor) themeColor.content = primary;
       const secondary = pick("secondary");
       const background = pick("background");
       const primaryText = luminance(primary) > .179 ? "#000000" : "#ffffff";
@@ -106,6 +109,7 @@ export function StorefrontVitrineProvider({ children }: { children: ReactNode })
         root.style.removeProperty("--vitrine-" + name);
       }
       if (favicon && oldIcon) favicon.href = oldIcon;
+      if (themeColor && oldThemeColor !== undefined) themeColor.content = oldThemeColor;
     };
   }, [site]);
   return <VitrineContext.Provider value={site}>{children}</VitrineContext.Provider>;

@@ -216,8 +216,8 @@ func (s *Service) PublicProductReviews(ctx context.Context, productID, cursor st
 	return page, nil
 }
 
-func (s *Service) AdminProductReviews(ctx context.Context, actor identity.User, status, cursor string) (ProductReviewPage[AdminProductReview], error) {
-	if !validReviewCursor(cursor) || (status != reviewPending && status != reviewApproved && status != reviewRejected) {
+func (s *Service) AdminProductReviews(ctx context.Context, actor identity.User, status, cursor string, filter ProductModerationFilter) (ProductReviewPage[AdminProductReview], error) {
+	if !filter.Valid() || !validReviewCursor(cursor) || (status != reviewPending && status != reviewApproved && status != reviewRejected) {
 		return ProductReviewPage[AdminProductReview]{}, ErrInvalid
 	}
 	w, err := s.repository.Snapshot(ctx)
@@ -227,16 +227,16 @@ func (s *Service) AdminProductReviews(ctx context.Context, actor identity.User, 
 	if err := authorizeReviewAdmin(w, actor); err != nil {
 		return ProductReviewPage[AdminProductReview]{}, err
 	}
-	names := make(map[string]string, len(w.Products))
+	products := make(map[string]catalog.Product, len(w.Products))
 	for _, product := range w.Products {
-		names[product.ID] = product.Name
+		products[product.ID] = product
 	}
 	return projectReviewPage(w.ProductReviews, cursor, adminReviewPageSize, func(r ProductReview) bool {
-		return r.Status == status
+		return r.Status == status && filter.MatchesProduct(products[r.ProductID])
 	}, func(r ProductReview) AdminProductReview {
 		review := projectPublicReview(r)
 		review.Name = r.Name
-		return AdminProductReview{PublicProductReview: review, ProductID: r.ProductID, ProductName: names[r.ProductID],
+		return AdminProductReview{PublicProductReview: review, ProductID: r.ProductID, ProductName: products[r.ProductID].Name,
 			Status: r.Status, Anonymous: r.Anonymous, Version: r.Version, RejectionReason: r.RejectionReason}
 	}), nil
 }

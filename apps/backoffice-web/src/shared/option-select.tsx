@@ -57,6 +57,7 @@ export function MultiChoiceField({
   onChange,
   disabled,
   disableClearable = false,
+  compactSummary = false,
 }: {
   label: string;
   value: string[];
@@ -64,6 +65,7 @@ export function MultiChoiceField({
   onChange: (value: string[]) => void;
   disabled?: boolean;
   disableClearable?: boolean;
+  compactSummary?: boolean;
 }) {
   const choices = [
     ...options,
@@ -87,7 +89,7 @@ export function MultiChoiceField({
       onChange={(_, next) => onChange(next.map((o) => o.id))}
       renderTags={(selected) => (
         <span className="admin-select-summary">
-          {selected.map((o) => o.name).join("، ")}
+          {compactSummary && selected.length > 1 ? selected.length.toLocaleString("fa-IR") + " انتخاب" : selected.map((o) => o.name).join("، ")}
         </span>
       )}
       renderOption={(props, option, { selected }) => {

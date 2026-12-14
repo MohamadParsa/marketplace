@@ -1,10 +1,11 @@
+import { SectionHelp } from "../../shared/section-help";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Stack, TextField } from "@mui/material";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../../shared/api";
 import { useWorkspace } from "../../shared/workspace";
-import { DataTable, PageHeader } from "../../shared/components";
+import { DataTable, PageHeader, Status } from "../../shared/components";
 import { FilterPanel } from "../../shared/filter-panel";
 import { ChoiceField } from "../../shared/option-select";
 import { dateTime } from "../../shared/format";
@@ -23,7 +24,7 @@ export function ShipmentWorkspace(){
  const url=`/${surface}/shipments?${query}`;
  const data=useQuery({queryKey:["shipments",authToken,url],queryFn:()=>apiRequest<Page>(url,authToken)});
  const update=(changes:Record<string,string>)=>{const next=new URLSearchParams(params);Object.entries(changes).forEach(([key,value])=>value?next.set(key,value):next.delete(key));setParams(next)};
- return <><PageHeader title="مرسوله‌ها" description="مرسوله‌های پرداخت‌شده‌ای که پردازش آن‌ها آغاز شده است؛ تحویل‌شده و لغوشده در فیلتر تاریخچه قابل مشاهده‌اند."/>
+ return <><PageHeader title="مرسوله‌ها" description="مرسوله‌های پرداخت‌شده‌ای که پردازش آن‌ها آغاز شده است؛ تحویل‌شده و لغوشده در فیلتر تاریخچه قابل مشاهده‌اند." action={<SectionHelp section="shipments" label="راهنمای مرسوله‌ها" />}/>
  <Button variant="outlined" onClick={()=>void data.refetch()}>به‌روزرسانی فهرست</Button>
  <FilterPanel onSearch={()=>update({...draft,page:"0"})}><div className="admin-filter-grid">
   <TextField label="شماره مرسوله یا سفارش" value={draft.q} onChange={e=>setDraft({...draft,q:e.target.value})}/>
@@ -32,7 +33,20 @@ export function ShipmentWorkspace(){
  </div></FilterPanel>
  {data.error&&<Alert severity="error" action={<Button onClick={()=>void data.refetch()}>تلاش مجدد</Button>}>{data.error.message}</Alert>}
  {data.isFetching&&<p role="status">دریافت مرسوله‌ها…</p>}
- <DataTable searchable={false} rows={data.data?.items??[]} columns={[
+ <div className="quick-status-links" role="group" aria-label="مراحل مرسوله">
+  {["awaiting-supply","packing","shipped"].map(status=><Button key={status} aria-pressed={params.get("status")===status}
+    variant={params.get("status")===status?"contained":"outlined"} onClick={()=>{
+      const next=params.get("status")===status?"":status;
+      setDraft(current=>({...current,status:next}));
+      update({status:next,page:"0"});
+    }}>{label(status)}</Button>)}
+ </div>
+ <DataTable searchable={false} rows={data.data?.items??[]} mobileRow={row=><>
+  <h3>مرسوله {fa(row.number)} · سفارش {fa(row.purchase_number)}</h3>
+  <p>{row.store_name} · {row.shipping_name}</p>
+  <div className="mobile-row-statuses"><Status value={row.status}/><span>پرداخت <Status value={row.payment_status}/></span></div>
+  <Button component={Link} variant="outlined" to={`/shipments/${encodeURIComponent(row.id)}`}>جزئیات و عملیات مرسوله</Button>
+ </>} columns={[
   {title:"مرسوله",render:r=>fa(r.number)},{title:"سفارش",render:r=>fa(r.purchase_number)},{title:"فروشگاه",render:r=>r.store_name},{title:"روش ارسال",render:r=>r.shipping_name},
   {title:"تعداد اقلام",render:r=>r.quantity.toLocaleString("fa-IR")},{title:"وضعیت عملیات",render:r=>label(r.status)},{title:"شروع پردازش",render:r=>dateTime(r.started_at)},
   {title:"مشاهده و عملیات",render:r=><Button component={Link} variant="outlined" to={`/shipments/${encodeURIComponent(r.id)}`}>مشاهده</Button>}
@@ -43,7 +57,7 @@ export function ShipmentWorkspaceDetail(){
  const query=useQuery({queryKey:["shipment-detail",authToken,surface,id],queryFn:()=>apiRequest<{number:string;can_print?:boolean;operations:{purchase_id:string;purchase_number:string}}>(`/${surface}/shipments/${encodeURIComponent(id)}`,authToken)});
  if(query.isPending)return <p role="status">دریافت مرسوله…</p>;
  if(query.error)return <Alert severity="error" action={<Button onClick={()=>void query.refetch()}>تلاش مجدد</Button>}>{query.error.message}</Alert>;
- return <><PageHeader title={`مرسوله ${fa(query.data.number)}`} description={`مربوط به سفارش ${fa(query.data.operations.purchase_number)}`}/>
+ return <><PageHeader title={`مرسوله ${fa(query.data.number)}`} description={`مربوط به سفارش ${fa(query.data.operations.purchase_number)}`} action={<SectionHelp section="shipments" label="راهنمای مرسوله‌ها" />}/>
  <Stack direction="row" spacing={1}><Button component={Link} to="/shipments">بازگشت به مرسوله‌ها</Button><Button component={Link} to={`/orders/${encodeURIComponent(surface==="seller"?id:query.data.operations.purchase_id)}`}>مشاهده سفارش</Button>{surface==="seller"&&query.data.can_print&&<SellerOrderPrintButtons id={id}/>}</Stack>
  <OrderOperationsPanel id={id} onChanged={async()=>{await query.refetch()}}/></>;
 }

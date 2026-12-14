@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/bootstrap"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/content"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,6 +32,23 @@ import (
 
 func TestVitrinePurchaseAndManagement(t *testing.T) {
 	seed := commerceSeed()
+	var raster bytes.Buffer
+	if err := png.Encode(&raster, image.NewRGBA(image.Rect(0, 0, 6, 8))); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"main-desktop", "main-mobile"} {
+		seed.BannerAssets = append(seed.BannerAssets, content.BannerAsset{ID: id, Data: raster.Bytes(), Width: 6, Height: 8})
+	}
+	published := backoffice.HomeSectionConfig{Kind: backoffice.HomeBannerSingle, Title: "بنر منتشرشده", Description: "نسخهٔ عمومی", Banners: []backoffice.HomeBannerItem{{DesktopID: "main-desktop", MobileID: "main-mobile", Link: "/search"}}}
+	draft := published
+	draft.Title = "پیش‌نویس خصوصی"
+	seed.HomeSections = &backoffice.HomeSectionsState{
+		Items: []backoffice.HomeSectionRecord{
+			{ID: "main-banner", Version: 2, Draft: draft, Published: &published, AssetIDs: []string{"main-desktop", "main-mobile"}},
+			{ID: "private-banner", Version: 1, Draft: draft},
+		},
+		Order: []string{"main-banner"}, LayoutVersion: 1,
+	}
 	seed.Stores[0].Name = "فروشگاه آزمایشی"
 	seed.Access.Roles = append(seed.Access.Roles, identity.RoleDefinition{ID: "vitrine-editor", Name: "ویرایش محتوا", Scope: identity.ScopeStore, Permissions: []string{"products.content.write"}, Version: 1})
 	seed.Access.Grants = append(seed.Access.Grants,
@@ -190,6 +209,60 @@ func acceptVitrines(t *testing.T, repo backoffice.Repository) {
 	}
 
 	seller, _ = finder.Vitrine(ctx, seller.ID)
+	// A copy is a distinct draft with privately scoped media. Publishing the
+	// copy on one site does not change the main home or expose it on another.
+	copyPath := sellerStaff + "/sections/copy"
+	copyInput := map[string]string{"source_id": "main-banner"}
+	sectionDirectory := readJSON[backoffice.VitrineSectionDirectory](t, call(staff, editor, "GET", sellerStaff+"/sections", nil, "", 200))
+	if len(sectionDirectory.CopySources) != 1 || sectionDirectory.CopySources[0].Title != "بنر منتشرشده" {
+		t.Fatalf("private main draft leaked in the copy directory: %+v", sectionDirectory.CopySources)
+	}
+	call(staff, other, "POST", copyPath, copyInput, "", 404)
+	call(staff, editor, "POST", copyPath, map[string]string{"source_id": "private-banner"}, "", 404)
+	copied := readJSON[backoffice.HomeSectionRecord](t, call(staff, editor, "POST", copyPath, copyInput, "", 200))
+	asset := copied.Draft.Banners[0]
+	if copied.Published != nil || copied.ID == "main-banner" || copied.Draft.Title != "بنر منتشرشده" || asset.DesktopID == "main-desktop" || asset.MobileID == "main-mobile" || asset.DesktopID == asset.MobileID {
+		t.Fatal("copy did not create an independent published-source draft")
+	}
+	call(staff, editor, "GET", sellerStaff+"/assets/"+asset.DesktopID, nil, "", 200)
+	call(staff, other, "GET", sellerStaff+"/assets/"+asset.DesktopID, nil, "", 404)
+	publicAsset := "/content/banner-media/" + asset.DesktopID
+	call(sellerWeb, "", "GET", publicAsset, nil, "", 404)
+	call(staff, editor, "POST", sellerStaff+"/sections", backoffice.Command{Action: "home-section.publish", Target: copied.ID, Version: copied.Version, Value: "publish-and-place"}, "", 204)
+	layout := append(sellerOrder, copied.ID)
+	assertVitrineSectionOrder(t, readJSON[backoffice.HomePage](t, call(sellerWeb, "", "GET", "/storefront/home", nil, "", 200)), layout)
+	call(staff, editor, "POST", sellerStaff+"/sections", backoffice.Command{Action: "home-section.publish", Target: copied.ID, Version: copied.Version + 1, Value: "publish-and-place"}, "", 204)
+	assertVitrineSectionOrder(t, readJSON[backoffice.HomePage](t, call(sellerWeb, "", "GET", "/storefront/home", nil, "", 200)), layout)
+	call(sellerWeb, "", "GET", publicAsset, nil, "", 200)
+	call(goldWeb, "", "GET", publicAsset, nil, "", 404)
+	assertVitrineSectionOrder(t, readJSON[backoffice.HomePage](t, call(mainWeb, "", "GET", "/storefront/home", nil, "", 200)), []string{"main-banner"})
+	type presetSelection struct {
+		base  string
+		token string
+		theme string
+	}
+	call(staff, other, "POST", sellerStaff+"/sections/presets", map[string]string{"theme": "digital"}, "", 404)
+	call(staff, editor, "POST", sellerStaff+"/sections/presets", map[string]string{"theme": "unknown"}, "", 400)
+	for _, selection := range []presetSelection{{goldStaff, admin, "gold"}, {sellerStaff, editor, "digital"}, {goldStaff, admin, "pet"}} {
+		path := selection.base + "/sections/presets"
+		input := map[string]string{"theme": selection.theme}
+		presets := readJSON[[]backoffice.HomeSectionRecord](t, call(staff, selection.token, "POST", path, input, "", 200))
+		again := readJSON[[]backoffice.HomeSectionRecord](t, call(staff, selection.token, "POST", path, input, "", 200))
+		if len(presets) != 2 || len(again) != 2 || len(presets[0].Draft.Banners) != 1 || len(presets[1].Draft.Banners) != 2 {
+			t.Fatalf("incomplete %s preset: %+v", selection.theme, presets)
+		}
+		for i, record := range presets {
+			if record.Published != nil || record.ID != again[i].ID || !slices.Equal(record.AssetIDs, again[i].AssetIDs) {
+				t.Fatalf("preset retry changed draft or media: %+v / %+v", record, again[i])
+			}
+			for _, media := range record.AssetIDs {
+				call(staff, selection.token, "GET", selection.base+"/assets/"+media, nil, "", 200)
+			}
+		}
+	}
+	assertVitrineSectionOrder(t, readJSON[backoffice.HomePage](t, call(sellerWeb, "", "GET", "/storefront/home", nil, "", 200)), layout)
+	seller, _ = finder.Vitrine(ctx, seller.ID)
+
 	var raster, bodyBuffer bytes.Buffer
 	if err := png.Encode(&raster, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
 		t.Fatal(err)
@@ -340,5 +413,20 @@ func assertVitrineSectionOrder(t *testing.T, next backoffice.HomePage, ids []str
 		if section.ID != ids[i] {
 			t.Fatal("incorrect independent section order", section.ID, ids)
 		}
+	}
+}
+
+func TestVitrineDirectoryAdvertisesLocalPreviewPort(t *testing.T) {
+	cfg := gatewaySettingsConfig()
+	cfg.StorefrontVitrineBaseDomain = "localhost"
+	cfg.StorefrontPublicBaseURL = "http://localhost:5197"
+	h := bootstrap.NewHTTPHandlerWithRepository(cfg, backofficememory.New(commerceSeed()))
+	admin := login(t, h, "09000000001")
+	out := readJSON[struct {
+		LocalURL string `json:"local_storefront_url"`
+	}](t,
+		commerceHTTP(t, h, admin, "", "GET", "/backoffice/vitrines", nil, "", 200))
+	if out.LocalURL != "http://localhost:5197" {
+		t.Fatal("local storefront URL was not advertised", out.LocalURL)
 	}
 }

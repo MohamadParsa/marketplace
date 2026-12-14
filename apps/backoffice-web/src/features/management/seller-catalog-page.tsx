@@ -1,3 +1,4 @@
+import { SectionHelp } from "../../shared/section-help";
 import { useState } from "react";
 import {
   Alert,
@@ -11,7 +12,7 @@ import {
   Tabs,
   Tab,
 } from "@mui/material";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useWorkspace } from "../../shared/workspace";
 import { DataTable, PageHeader, Status } from "../../shared/components";
 import type { CatalogInput, Product } from "../../shared/types";
@@ -29,14 +30,17 @@ import {
 
 export function SellerCatalogPage() {
   const { state, execute, uploadIcon, busy } = useWorkspace();
-  const [tab, setTab] = useState(0),
-    [filters, setFilters] = useState(emptyProductFilters),
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "catalog" ? "catalog" : params.get("tab") === "requests" ? "requests" : "offers";
+  const emptyStock = params.get("stock")==="empty";
+  const [filters, setFilters] = useState(emptyProductFilters),
     [target, setTarget] = useState<{ id: string; tab: number }>(),
     [editor, setEditor] = useState<Product | "new">(),
     [error, setError] = useState("");
   const mine = new Set(state.offers?.map((o) => o.product_id));
   const rows = filterProductRows(state, filters).filter(
-    (p) => p.status === "published" && (tab === 1 || mine.has(p.id)),
+    (p) => p.status === "published" && (tab === "catalog" || mine.has(p.id)) &&
+      (!emptyStock || tab !== "offers" || state.offers?.some(o=>o.product_id===p.id && o.stock - o.reserved <= 0)),
   );
   const requests = state.products?.filter((p) => p.request_store_id) ?? [];
   const upload = async (
@@ -64,7 +68,7 @@ export function SellerCatalogPage() {
         title="محصولات و عرضه‌های فروشگاه"
         description="محتوای مشترک با بررسی ادمین؛ قیمت و موجودی مستقل برای فروشگاه شما"
         action={
-          <Button
+          <div className="vitrine-actions"><SectionHelp section={tab === "requests" ? "product-request" : tab === "catalog" ? "scope" : "offer"} label="راهنمای کاتالوگ و عرضه" /><Button
             variant="contained"
             disabled={
               busy ||
@@ -73,18 +77,23 @@ export function SellerCatalogPage() {
             onClick={() => setEditor("new")}
           >
             درخواست محصول جدید
-          </Button>
+          </Button></div>
         }
       />
       {error && <Alert severity="error">{error}</Alert>}
       <Tabs
         value={tab}
-        onChange={(_, v: number) => setTab(v)}
+        onChange={(_, value: string) => setParams(value==="offers" ? {} : {tab:value})}
         aria-label="کاتالوگ فروشنده"
+        variant="scrollable" scrollButtons="auto"
       >
-        <Tab label="عرضه‌های من" />
-        <Tab label="کاتالوگ مجاز" />
+        <Tab value="offers" label={`عرضه‌های من (${number(mine.size)})`} />
+        <Tab value="catalog" label="کاتالوگ مجاز" />
+        <Tab value="requests" label={`درخواست‌ها (${number(requests.length)})`} />
       </Tabs>
+      {tab !== "requests" && <>
+      <p>{tab==="offers" ? "عرضه یعنی قیمت و موجودی یک تنوع برای فروشگاه شما." : "کاتالوگ مجاز شامل محصولاتی است که می‌توانید برایشان قیمت و موجودی ثبت کنید."}</p>
+      {emptyStock&&tab==="offers"&&<Alert action={<Button onClick={()=>setParams({})}>حذف فیلتر</Button>}>عرضه‌های بدون موجودی آزاد</Alert>}
       <ProductCatalogFilters
         state={state}
         value={filters}
@@ -93,6 +102,8 @@ export function SellerCatalogPage() {
       <DataTable
         rows={rows}
         searchable={false}
+        empty={tab==="offers"?"عرضه‌ای برای این فیلترها پیدا نشد. برای افزودن عرضه، کاتالوگ مجاز را باز کنید.":"محصولی با این فیلترها در کاتالوگ مجاز پیدا نشد."}
+        mobileRow={p=><><h3>{p.name}</h3><small>{p.public_code}</small><Button variant="outlined" onClick={()=>setTarget({id:p.id,tab:1})}>{tab==="catalog"?"تعریف قیمت و موجودی":"ویرایش قیمت و موجودی"}</Button><Button component={Link} to={`/products/${p.id}`}>جزئیات محصول</Button></>}
         columns={[
           {
             title: "محصول",
@@ -123,21 +134,22 @@ export function SellerCatalogPage() {
             title: "عملیات",
             render: (p) => (
               <>
+                <Button variant="outlined" onClick={() => setTarget({ id: p.id, tab: 1 })}>
+                  {tab==="catalog"?"تعریف قیمت و موجودی":"ویرایش قیمت و موجودی"}
+                </Button>
                 <Button component={Link} to={`/products/${p.id}`}>
                   جزئیات محصول
                 </Button>
                 <Button onClick={() => setTarget({ id: p.id, tab: 0 })}>
                   تنوع‌ها
                 </Button>
-                <Button onClick={() => setTarget({ id: p.id, tab: 1 })}>
-                  قیمت و موجودی
-                </Button>
               </>
             ),
           },
         ]}
       />
-      <section className="panel">
+      </>}
+      {tab==="requests" && <section className="panel">
         <h2>درخواست‌های محصول من</h2>
         <p>
           پیش‌نویس را تکمیل کنید، تصویر اصلی را بارگذاری و سپس از ویرایش برای
@@ -145,6 +157,7 @@ export function SellerCatalogPage() {
         </p>
         <DataTable
           rows={requests}
+          empty="هنوز درخواستی ندارید. برای کالایی که در کاتالوگ مجاز نیست، درخواست محصول جدید ثبت کنید."
           columns={[
             {
               title: "محصول",
@@ -236,7 +249,7 @@ export function SellerCatalogPage() {
             },
           ]}
         />
-      </section>
+      </section>}
       {target && (
         <ProductQuickDialog
           id={target.id}

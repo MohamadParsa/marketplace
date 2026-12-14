@@ -2,17 +2,20 @@ package backoffice
 
 import (
 	"context"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
+	_ "time/tzdata"
+
+	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
 type OrderWorkspaceQuery struct {
-	Search, Store, Order, Payment, Fulfillment, Mobile string
-	Page, Size                                         int
+	Search, Store, Order, Payment, Fulfillment, Mobile, Number, Vitrine, From, To string
+	Page, Size                                                                    int
 }
 type OrderWorkspaceRow struct {
 	Vitrine           VitrineOrderOrigin `json:"vitrine,omitempty"`
@@ -25,6 +28,7 @@ type OrderWorkspaceRow struct {
 	OrderStatus       string             `json:"order_status"`
 	PaymentStatus     string             `json:"payment_status"`
 	FulfillmentStatus string             `json:"fulfillment_status"`
+	CreatedAt         time.Time          `json:"created_at,omitzero"`
 	Groups            int                `json:"groups"`
 	Legacy            bool               `json:"legacy"`
 }
@@ -33,16 +37,26 @@ type OrderStoreOption struct {
 	Name string `json:"name"`
 }
 type OrderWorkspacePage struct {
-	Items  []OrderWorkspaceRow `json:"items"`
-	Stores []OrderStoreOption  `json:"stores"`
-	Total  int                 `json:"total"`
-	Page   int                 `json:"page"`
-	Size   int                 `json:"size"`
+	Items    []OrderWorkspaceRow `json:"items"`
+	Stores   []OrderStoreOption  `json:"stores"`
+	Vitrines []OrderStoreOption  `json:"vitrines"`
+	Total    int                 `json:"total"`
+	Page     int                 `json:"page"`
+	Size     int                 `json:"size"`
 }
+type OrderWorkspaceItem struct {
+	Name      string `json:"name"`
+	Variant   string `json:"variant"`
+	Store     string `json:"store"`
+	Quantity  int    `json:"quantity"`
+	UnitToman string `json:"unit_toman"`
+}
+
 type OrderWorkspaceDetail struct {
-	Purchase    *AdminPurchaseView `json:"purchase,omitempty"`
-	Permissions map[string]bool    `json:"permissions"`
-	Legacy      bool               `json:"legacy"`
+	Items       []OrderWorkspaceItem `json:"items,omitempty"`
+	Purchase    *AdminPurchaseView   `json:"purchase,omitempty"`
+	Permissions map[string]bool      `json:"permissions"`
+	Legacy      bool                 `json:"legacy"`
 }
 
 func orderWorkspaceActor(w Workspace, a identity.User) (identity.User, error) {
@@ -60,6 +74,14 @@ func orderWorkspaceActor(w Workspace, a identity.User) (identity.User, error) {
 }
 func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q OrderWorkspaceQuery) (OrderWorkspacePage, error) {
 	result := OrderWorkspacePage{Items: []OrderWorkspaceRow{}, Stores: []OrderStoreOption{}, Page: q.Page, Size: q.Size}
+	from, to, err := orderWorkspaceDateRange(q.From, q.To)
+	if err != nil {
+		return result, err
+	}
+	q.Number = strings.TrimSpace(normalizeDigits(q.Number))
+	if !textBound(q.Number, 64) || !textBound(q.Vitrine, 128) {
+		return result, ErrInvalid
+	}
 	if q.Mobile != "" {
 		q.Mobile = identity.NormalizePhone(q.Mobile)
 		if len(q.Mobile) != 11 || !strings.HasPrefix(q.Mobile, "09") || strings.IndexFunc(q.Mobile, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
@@ -69,7 +91,7 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 	if q.Page < 0 || q.Page > 1000000 || q.Size < 1 || q.Size > 100 || !textBound(q.Search, 150) || !textBound(q.Store, 128) {
 		return result, ErrInvalid
 	}
-	if q.Order != "" && !slices.Contains([]string{"placed", "processing", "completed", "cancelled"}, q.Order) || q.Payment != "" && !slices.Contains([]string{"unpaid", "paid", "returned-to-wallet", "authorized", "failed"}, q.Payment) || q.Fulfillment != "" && !slices.Contains([]string{"awaiting-payment", "awaiting-supply", "supplied", "packing", "shipped", "delivered", "cancelled", "mixed", "on-hold", "ready-to-ship", "awaiting-dispatch"}, q.Fulfillment) {
+	if q.Order != "" && !slices.Contains([]string{"placed", "processing", "completed", "cancelled"}, q.Order) || q.Payment != "" && !slices.Contains([]string{"unpaid", "pending", "paid", "paid-credit", "returned-to-wallet", "authorized", "failed", "gateway-error", "not-required"}, q.Payment) || q.Fulfillment != "" && !slices.Contains([]string{"awaiting-payment", "awaiting-supply", "supplied", "packing", "shipped", "delivered", "cancelled", "mixed", "on-hold", "ready-to-ship", "awaiting-dispatch"}, q.Fulfillment) {
 		return result, ErrInvalid
 	}
 	if e := s.ReleaseExpiredCommerce(ctx); e != nil {
@@ -93,7 +115,20 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 		}
 		return "فروشگاه سابق"
 	}
+	originChoices := map[string]string{"main": "چریوا"}
 	matches := func(row OrderWorkspaceRow, storeIDs []string, mobile string) bool {
+		if row.Vitrine.ID != "" {
+			originChoices[row.Vitrine.ID] = row.Vitrine.Name
+		}
+		if q.Vitrine != "" && !(q.Vitrine == "main" && row.Vitrine.ID == "" || q.Vitrine == row.Vitrine.ID) {
+			return false
+		}
+		if q.Number != "" && !strings.Contains(row.Number, q.Number) {
+			return false
+		}
+		if (!from.IsZero() || !to.IsZero()) && (row.CreatedAt.IsZero() || !from.IsZero() && row.CreatedAt.Before(from) || !to.IsZero() && !row.CreatedAt.Before(to)) {
+			return false
+		}
 		if q.Mobile != "" && q.Mobile != identity.NormalizePhone(mobile) {
 			return false
 		}
@@ -111,7 +146,7 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 	for _, p := range c.Purchases {
 		mobile := ""
 		order, payment := purchaseStatuses(p)
-		row := OrderWorkspaceRow{Vitrine: purchaseOrigin(p), ID: p.ID, Number: strconv.FormatInt(p.Number, 10), OrderStatus: order, PaymentStatus: payment, FulfillmentStatus: p.FulfillmentState, Groups: len(p.OrderIDs), Stores: []string{}}
+		row := OrderWorkspaceRow{Vitrine: purchaseOrigin(p), ID: p.ID, CreatedAt: p.CreatedAt, Number: strconv.FormatInt(p.Number, 10), OrderStatus: order, PaymentStatus: payment, FulfillmentStatus: p.FulfillmentState, Groups: len(p.OrderIDs), Stores: []string{}}
 		row.CanPrintInvoice = purchaseCanPrint(&p)
 		for _, user := range w.Users {
 			if user.ID == p.UserID {
@@ -142,10 +177,18 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 			continue
 		}
 		row := OrderWorkspaceRow{Vitrine: purchaseOrigin(commerce.Purchase{}), ID: o.ID, Number: strconv.FormatInt(recordNumber(&w, "order", o.ID), 10), Customer: "سابقه قدیمی", Stores: []string{storeName(o.StoreID)}, TotalToman: commerce.Toman(commerce.Amount(o.Total() + o.ShippingFee)), OrderStatus: orderLifecycle(o), PaymentStatus: o.Payment, FulfillmentStatus: o.Status, Groups: 1, Legacy: true}
+		row.CreatedAt, _ = time.Parse(time.RFC3339, o.CreatedAt)
 		if matches(row, []string{o.StoreID}, "") {
 			rows = append(rows, row)
 		}
 	}
+	result.Vitrines = make([]OrderStoreOption, 0, len(originChoices))
+	for id, name := range originChoices {
+		result.Vitrines = append(result.Vitrines, OrderStoreOption{id, name})
+	}
+	sort.Slice(result.Vitrines, func(i, j int) bool {
+		return result.Vitrines[i].Name < result.Vitrines[j].Name || result.Vitrines[i].Name == result.Vitrines[j].Name && result.Vitrines[i].ID < result.Vitrines[j].ID
+	})
 	sort.SliceStable(rows, func(i, j int) bool {
 		if rows[i].Legacy != rows[j].Legacy {
 			return !rows[i].Legacy
@@ -159,6 +202,30 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 	end := min(start+q.Size, len(rows))
 	result.Items = rows[start:end]
 	return result, nil
+}
+
+func orderWorkspaceDateRange(first, last string) (from, to time.Time, err error) {
+	if first == "" && last == "" {
+		return
+	}
+	location, err := time.LoadLocation("Asia/Tehran")
+	if err != nil {
+		return from, to, err
+	}
+	if first != "" {
+		from, err = time.ParseInLocation(time.DateOnly, first, location)
+		if err != nil {
+			return from, to, ErrInvalid
+		}
+	}
+	if last != "" {
+		to, err = time.ParseInLocation(time.DateOnly, last, location)
+		if err != nil || !from.IsZero() && to.Before(from) {
+			return from, to, ErrInvalid
+		}
+		to = to.AddDate(0, 0, 1)
+	}
+	return
 }
 
 func workspacePurchase(w *Workspace, a identity.User, p commerce.Purchase) AdminPurchaseView {
@@ -203,9 +270,20 @@ func workspacePurchase(w *Workspace, a identity.User, p commerce.Purchase) Admin
 	return entry
 }
 func (s *Service) ReadOrderWorkspace(ctx context.Context, a identity.User, id string) (OrderWorkspaceDetail, error) {
-	result := OrderWorkspaceDetail{Permissions: map[string]bool{}}
-	if e := s.ReleaseExpiredCommerce(ctx); e != nil {
-		return result, e
+	return s.readOrderWorkspace(ctx, a, id, false)
+}
+
+func (s *Service) ReadOrderWorkspaceItems(ctx context.Context, a identity.User, id string) ([]OrderWorkspaceItem, error) {
+	result, err := s.readOrderWorkspace(ctx, a, id, true)
+	return result.Items, err
+}
+
+func (s *Service) readOrderWorkspace(ctx context.Context, a identity.User, id string, itemsOnly bool) (OrderWorkspaceDetail, error) {
+	result := OrderWorkspaceDetail{Permissions: map[string]bool{}, Items: []OrderWorkspaceItem{}}
+	if !itemsOnly {
+		if e := s.ReleaseExpiredCommerce(ctx); e != nil {
+			return result, e
+		}
 	}
 	w, e := s.repository.Snapshot(ctx)
 	if e != nil {
@@ -226,6 +304,26 @@ func (s *Service) ReadOrderWorkspace(ctx context.Context, a identity.User, id st
 			}
 			if o.CheckoutID == "" || findPurchase(w.Commerce, o.CheckoutID) == nil {
 				result.Legacy = true
+				if itemsOnly {
+					name := o.StoreDisplayName
+					if name == "" {
+						for _, store := range w.Stores {
+							if store.ID == o.StoreID {
+								name = store.Name
+								break
+							}
+						}
+					}
+					for _, item := range o.Items {
+						title := item.Name
+						if title == "" {
+							if product, e := findProduct(&w, item.ProductID); e == nil {
+								title = product.Name
+							}
+						}
+						result.Items = append(result.Items, OrderWorkspaceItem{title, item.VariantLabel, name, item.Quantity, commerce.Toman(commerce.Amount(item.UnitPrice))})
+					}
+				}
 				return result, nil
 			}
 			p, e = requestPurchase(&w, o.CheckoutID)
@@ -234,6 +332,18 @@ func (s *Service) ReadOrderWorkspace(ctx context.Context, a identity.User, id st
 	}
 	if e != nil {
 		return result, e
+	}
+	if itemsOnly {
+		if q := findQuote(w.Commerce, p.QuoteID); q != nil {
+			names := make(map[string]string)
+			for _, shipment := range q.Shipments {
+				names[shipment.StoreID] = shipment.StoreName
+			}
+			for _, item := range q.Lines {
+				result.Items = append(result.Items, OrderWorkspaceItem{item.Name, item.VariantLabel, names[item.StoreID], item.Quantity, commerce.Toman(item.UnitPrice)})
+			}
+		}
+		return result, nil
 	}
 	view := workspacePurchase(&w, a, *p)
 	view.Events = []OrderEventView{}

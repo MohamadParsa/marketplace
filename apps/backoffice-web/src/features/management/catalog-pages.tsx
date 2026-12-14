@@ -5,6 +5,7 @@ import { BrandCatalogGrid } from "./brand-catalog-grid";
 import { CategorySalesDialog } from "../commerce/sales-methods-page";
 import { CategoryCatalogGrid } from "./category-catalog-grid";
 import { ManagementPage } from "./management-page";
+import { EditorTabs } from "../../shared/editor-tabs";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Alert,
@@ -52,6 +53,7 @@ export function CatalogPage({
   const { state, execute, busy, can, surface } = useWorkspace();
   const [params, setParams] = useSearchParams();
   const opened = useRef("");
+  const [editorTab, setEditorTab] = useState("general");
   const [salesCategory, setSalesCategory] = useState<string>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -141,6 +143,7 @@ export function CatalogPage({
           },
     });
   }
+  useEffect(() => setEditorTab("general"), [editing?.kind, editing?.id]);
   const closeEditing = () => {
     setEditing(undefined);
     const next = new URLSearchParams(params);
@@ -251,92 +254,7 @@ export function CatalogPage({
       /* form stays open */
     }
   }
-  if(section==="products"&&surface==="seller") return <SellerCatalogPage/>;
-  return (
-    <>
-      {section !== "products" && (
-        <div className="page-header">
-          <div>
-            <h1>
-              {
-                {
-                  categories: "دسته‌بندی‌ها",
-                  brands: "برندها",
-                }[section]
-              }
-            </h1>
-            <p>
-              {section === "categories"
-                  ? "ساختار درختی، انتشار و خصوصیات مستقل هر دسته"
-                  : "ایجاد، ویرایش و آیکن برندهای کاتالوگ"}
-            </p>
-          </div>
-        </div>
-      )}
-      {error && (
-        <Alert severity="error" onClose={() => setError("")}>
-          {error}
-        </Alert>
-      )}
-      {notice && (
-        <Alert severity="success" onClose={() => setNotice("")}>
-          {notice}
-        </Alert>
-      )}
-      <section
-        className={
-          section === "categories" || section === "products"
-            ? "catalog-page-content"
-            : "panel home-admin-panel"
-        }
-      >
-        {section === "products" && (
-          <SellerOfferReviewPanel />
-        )}
-        {section === "products" && (
-          <ManagementPage
-            section="products"
-            onCatalogEdit={(row) => open("product", row)}
-          />
-        )}
-        {section === "categories" && (
-          <CategoryCatalogGrid onEdit={(row) => open("category", row)} />
-        )}
-        {section === "brands" && (
-          <BrandCatalogGrid onEdit={(row) => open("brand", row)} />
-        )}
-      </section>
-      <Dialog
-        open={!!editing}
-        onClose={() => !busy && closeEditing()}
-        fullWidth
-        maxWidth="xl"
-        dir="rtl"
-      >
-        <form onSubmit={save}>
-          <DialogTitle>
-            {editing?.id ? "ویرایش" : "ایجاد"}{" "}
-            {editing?.kind === "product"
-              ? "محصول"
-              : editing?.kind === "category"
-                ? "دسته"
-                : "برند"}
-          </DialogTitle>
-          <DialogContent>
-            {error && <Alert severity="error">{error}</Alert>}
-            <fieldset
-              className="home-admin-form"
-              disabled={
-                busy ||
-                !editing ||
-                !can(
-                  `catalog.${editing.kind}.${editing.id ? "update" : "create"}`,
-                  "management",
-                )
-              }
-            >
-              {editing && (
-                <>
+  const generalFields = editing && <>
                   <label>
                     نام فارسی *
                     <input
@@ -376,7 +294,7 @@ export function CatalogPage({
                         <textarea
                           aria-label="توضیحات"
                           maxLength={4000}
-                          rows={4}
+                          rows={editing.kind === "brand" ? 2 : 3}
                           value={editing.input.description}
                           onChange={(e) =>
                             setEditing({
@@ -505,8 +423,8 @@ export function CatalogPage({
                     </label>
                   )}
                   {editing.kind === "category" && (
-                    <fieldset className="home-admin-form">
-                      <legend>سئوی فهرست این دسته</legend>
+                    <details className="compact-editor-box catalog-editor-wide">
+                      <summary>سئوی فهرست این دسته</summary><div className="compact-editor-grid editor-section-body">
                       {(
                         [
                           ["meta_title", "عنوان متا", 160],
@@ -538,9 +456,9 @@ export function CatalogPage({
                         </label>
                       ))}
                       <small>
-                        این مقادیر فقط در PLP همین دسته استفاده می‌شوند.
+                        این مقادیر در فهرست همین دسته استفاده می‌شوند.
                       </small>
-                    </fieldset>
+                    </div></details>
                   )}
                   {editing.kind === "product" && (
                     <>
@@ -655,7 +573,146 @@ export function CatalogPage({
                       )}
                     </>
                   )}
+                  {editing.kind === "category" && (
+                    <div>
+                      <b>دسته والد و ساختار درختی</b>
+                      <CategoryTree
+                        categories={state.categories ?? []}
+                        value={editing.input.parent_id}
+                        currentId={editing.id}
+                        disabled={!!editing.id}
+                        onChange={(id) =>
+                          setEditing({
+                            ...editing,
+                            input: { ...editing.input, parent_id: id },
+                          })
+                        }
+                      />
+                    </div>
+                  )}
+                  {(editing.kind !== "product" || editing.id) && (
+                    <label className="home-admin-check">
+                      <input
+                        type="checkbox"
+                        disabled={
+                          (editing.kind === "product" &&
+                            !can("product.publish", "management")) ||
+                          (editing.kind === "category" &&
+                            !can("category.publish", "management"))
+                        }
+                        checked={editing.input.published}
+                        onChange={(e) =>
+                          setEditing({
+                            ...editing,
+                            input: {
+                              ...editing.input,
+                              published: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      {editing.kind === "brand"
+                        ? "برند فعال باشد"
+                        : "منتشر شود"}
+                    </label>
+                  )}
                   {editing.kind === "product" && (
+                    <small>
+                      انتشار به نام، دسته منتشرشده، تصویر معتبر و عرضه موجود
+                      نیاز دارد. تغییر دسته دارای تنوع در این مرحله فعال نیست.
+                    </small>
+                  )}
+
+  </>;
+  if(section==="products"&&surface==="seller") return <SellerCatalogPage/>;
+  return (
+    <>
+      {section !== "products" && (
+        <div className="page-header">
+          <div>
+            <h1>
+              {
+                {
+                  categories: "دسته‌بندی‌ها",
+                  brands: "برندها",
+                }[section]
+              }
+            </h1>
+            <p>
+              {section === "categories"
+                  ? "ساختار درختی، انتشار و خصوصیات مستقل هر دسته"
+                  : "ایجاد، ویرایش و آیکن برندهای کاتالوگ"}
+            </p>
+          </div>
+        </div>
+      )}
+      {error && (
+        <Alert severity="error" onClose={() => setError("")}>
+          {error}
+        </Alert>
+      )}
+      {notice && (
+        <Alert severity="success" onClose={() => setNotice("")}>
+          {notice}
+        </Alert>
+      )}
+      <section
+        className={
+          section === "categories" || section === "products"
+            ? "catalog-page-content"
+            : "panel home-admin-panel"
+        }
+      >
+        {section === "products" && <div className="quick-status-links" role="group" aria-label="حوزهٔ محصولات">
+          <Button variant={params.get("view")==="review"?"outlined":"contained"} onClick={()=>setParams({})}>کاتالوگ محصولات</Button>
+          <Button variant={params.get("view")==="review"?"contained":"outlined"} onClick={()=>setParams({view:"review"})}>صف بررسی عرضه‌ها</Button>
+          <Button component={Link} to="/product-reviews">نظرات</Button><Button component={Link} to="/product-questions">پرسش‌ها</Button>
+        </div>}
+        {section === "products" && params.get("view")==="review" && <SellerOfferReviewPanel />}
+        {section === "products" && params.get("view")!=="review" && (
+          <ManagementPage
+            section="products"
+            onCatalogEdit={(row) => open("product", row)}
+          />
+        )}
+        {section === "categories" && (
+          <CategoryCatalogGrid onEdit={(row) => open("category", row)} />
+        )}
+        {section === "brands" && (
+          <BrandCatalogGrid onEdit={(row) => open("brand", row)} />
+        )}
+      </section>
+      <Dialog
+        open={!!editing}
+        onClose={() => !busy && closeEditing()}
+        fullWidth
+        maxWidth={editing?.kind === "brand" ? "sm" : "md"}
+        dir="rtl"
+      >
+        <form onSubmit={save}>
+          <DialogTitle>
+            {editing?.id ? "ویرایش" : "ایجاد"}{" "}
+            {editing?.kind === "product"
+              ? "محصول"
+              : editing?.kind === "category"
+                ? "دسته"
+                : "برند"}
+          </DialogTitle>
+          <DialogContent className="catalog-edit-dialog">
+            {error && <Alert severity="error">{error}</Alert>}
+            <fieldset
+              className="catalog-edit-fields"
+              disabled={
+                busy ||
+                !editing ||
+                !can(
+                  `catalog.${editing.kind}.${editing.id ? "update" : "create"}`,
+                  "management",
+                )
+              }
+            >
+{editing && (editing.kind === "product" ? <EditorTabs label="ویرایش محصول" value={editorTab} onChange={setEditorTab} disabled={busy} panels={[{id:"general",label:"اطلاعات پایه",content:<div className="compact-editor-grid">{generalFields}</div>},
+{id:"content",label:"محتوا و سئو",content:<div className="compact-editor-grid">                  {editing.kind === "product" && (
                     <ProductContentFields
                       value={editing.input.content ?? emptyProductContent()}
                       onChange={(content) =>
@@ -666,7 +723,8 @@ export function CatalogPage({
                       }
                     />
                   )}
-                  {editing.kind === "product" && (
+</div>},
+{id:"attrs",label:"ویژگی‌ها",content:<div className="compact-editor-grid">                  {editing.kind === "product" && (
                     <fieldset className="home-admin-form">
                       <legend>مقادیر خصوصیات همین دسته</legend>
                       <p>
@@ -751,57 +809,7 @@ export function CatalogPage({
                       </small>
                     </fieldset>
                   )}
-                  {editing.kind === "category" && (
-                    <div>
-                      <b>دسته والد و ساختار درختی</b>
-                      <CategoryTree
-                        categories={state.categories ?? []}
-                        value={editing.input.parent_id}
-                        currentId={editing.id}
-                        disabled={!!editing.id}
-                        onChange={(id) =>
-                          setEditing({
-                            ...editing,
-                            input: { ...editing.input, parent_id: id },
-                          })
-                        }
-                      />
-                    </div>
-                  )}
-                  {(editing.kind !== "product" || editing.id) && (
-                    <label className="home-admin-check">
-                      <input
-                        type="checkbox"
-                        disabled={
-                          (editing.kind === "product" &&
-                            !can("product.publish", "management")) ||
-                          (editing.kind === "category" &&
-                            !can("category.publish", "management"))
-                        }
-                        checked={editing.input.published}
-                        onChange={(e) =>
-                          setEditing({
-                            ...editing,
-                            input: {
-                              ...editing.input,
-                              published: e.target.checked,
-                            },
-                          })
-                        }
-                      />
-                      {editing.kind === "brand"
-                        ? "برند فعال باشد"
-                        : "منتشر شود"}
-                    </label>
-                  )}
-                  {editing.kind === "product" && (
-                    <small>
-                      انتشار به نام، دسته منتشرشده، تصویر معتبر و عرضه موجود
-                      نیاز دارد. تغییر دسته دارای تنوع در این مرحله فعال نیست.
-                    </small>
-                  )}
-                </>
-              )}
+</div>}]} /> : <div className="compact-editor-grid">{generalFields}</div>) }
             </fieldset>
           </DialogContent>
           <DialogActions>

@@ -71,12 +71,19 @@ export function SharedAttributesPage() {
   );
   const editable = may("attribute.create", "management");
   const [searchDraft, setSearchDraft] = useState(search);
+  const displayTab = params.get("view") === "display" && !reference;
+  function showDisplay(display: boolean) {
+    const next = new URLSearchParams(params);
+    if (display) next.set("view", "display");
+    else next.delete("view");
+    setParams(next);
+  }
   return (
     <>
       <PageHeader
         title="کتابخانه خصوصیات"
         description="یک تعریف مشترک؛ کاربرد مستقل در هر دسته، بدون ارث از والد"
-        action={
+        action={!displayTab && (
           <CreateButton
             variant="contained"
             disabled={!editable}
@@ -93,14 +100,18 @@ export function SharedAttributesPage() {
           >
             خصوصیت جدید
           </CreateButton>
-        }
+        )}
       />
       {reference && !linkedAttribute && (
         <Alert severity="warning">
           خصوصیت این پیوند در دسترس نیست؛ از فهرست خصوصیات انتخاب کنید.
         </Alert>
       )}
-      <section className="panel">
+      <div className="workspace-quick-filters" aria-label="مدیریت خصوصیات و کارت کالا">
+        <Button variant={displayTab ? "outlined" : "contained"} aria-pressed={!displayTab} onClick={() => showDisplay(false)}>تعریف خصوصیات</Button>
+        <Button variant={displayTab ? "contained" : "outlined"} aria-pressed={displayTab} onClick={() => showDisplay(true)}>نمایش در کارت کالا</Button>
+      </div>
+      {!displayTab && <section className="panel">
         <FilterPanel onSearch={() => setSearch(searchDraft)}>
           <TextField
             label="جست‌وجوی خصوصیت"
@@ -137,12 +148,12 @@ export function SharedAttributesPage() {
             },
           ]}
         />
-      </section>
+      </section>}
+      {displayTab && <>
       <section className="panel attribute-settings">
         <h2>تنظیمات نمایش کالا</h2>
         <p className="muted">
-          این بخش فقط تنظیم سقف کارتِ مرتبط با این تسک است. مقدار ۳ داده آزمون
-          است و انتخاب نهایی تولید محسوب نمی‌شود.
+          تعداد ویژگی‌هایی را مشخص کنید که در کارت محصول جا می‌گیرند. نمونهٔ چند محصول را در همین صفحه می‌بینید.
         </p>
         <form
           onSubmit={async (e) => {
@@ -197,7 +208,6 @@ export function SharedAttributesPage() {
           · تغییر سقف فقط روی نمایش جاری اثر دارد.
         </p>
       </section>
-      <SalesWindowSettings />
       <section className="panel attribute-settings">
         <h2>پیش‌نمایش کارت با داده سرور</h2>
         <p className="muted">
@@ -231,6 +241,8 @@ export function SharedAttributesPage() {
             ))}
         </div>
       </section>
+      </>}
+      {!displayTab && <SalesWindowSettings />}
       {editor && (
         <AttributeEditor
           key={editor.id || "new"}

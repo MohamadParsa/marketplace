@@ -339,14 +339,15 @@ export function CategorySalesDialog({
           خالی یعنی ارث‌بری؛ صفر صریح نرخ والد را خنثی می‌کند. نرخ روی قیمت نقدی
           پس از تخفیف مستقیم و قبل از کوپن اعمال می‌شود.
         </p>
+        <div className="compact-editor-grid">
         {dir.data?.methods.map((m) => (
-          <div className="sales-rate-row" key={m.id}>
+          <div className="compact-editor-box compact-editor-stack" key={m.id}>
             <b>
               {m.name} · {m.active ? "فعال" : "غیرفعال"}
             </b>
             <small>نرخ ارث‌رسیده: {inherited(m)}</small>
             <TextField
-              label={`مارکاپ ${m.name} در این دسته (درصد)`}
+              size="small" label={`مارکاپ ${m.name} در این دسته (درصد)`}
               value={values[m.id] ?? ""}
               disabled={!dir.data?.can_write || dir.busy}
               onChange={(e) => setValues({ ...values, [m.id]: e.target.value })}
@@ -359,6 +360,7 @@ export function CategorySalesDialog({
             </Button>
           </div>
         ))}
+        </div>
         {(dir.error || localError) && (
           <Alert severity="error">{dir.error || localError}</Alert>
         )}

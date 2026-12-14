@@ -218,7 +218,7 @@ export function CouponsPage({ token }: { token: string }) {
               setError("");
             }}
           >
-            کوپن جدید
+            کد تخفیف جدید
           </CreateButton>
         }
       />
@@ -337,7 +337,7 @@ export function CouponsPage({ token }: { token: string }) {
             if (!busy) setDraft(undefined);
           }}
         >
-          <DialogTitle>{draft.id ? "ویرایش کوپن" : "کوپن جدید"}</DialogTitle>
+          <DialogTitle>{draft.id ? "ویرایش کد تخفیف" : "کد تخفیف جدید"}</DialogTitle>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -477,7 +477,7 @@ export function CouponsPage({ token }: { token: string }) {
                 />
                 <p>
                   در سبد مشترک فقط کالاها و/یا ارسال فروشگاه‌های مشمول مطابق هدف
-                  کوپن تخفیف می‌گیرند. درگاه‌های با اتصال آماده‌نشده صرفاً قابل
+                  کد تخفیف می‌گیرند. درگاه‌های با اتصال آماده‌نشده صرفاً قابل
                   پیکربندی‌اند و پرداخت واقعی با آن‌ها هنوز فعال نیست.
                 </p>
               </fieldset>
@@ -616,6 +616,11 @@ export function CouponsPage({ token }: { token: string }) {
                 />
                 کوپن فعال باشد
               </label>
+              <Alert severity="info">
+                <strong>خلاصهٔ کد {draft.code || "جدید"}</strong>
+                <div>{draft.kind === "percent" ? draft.value + "٪" : money(draft.value)} برای {targets[draft.target]}</div>
+                <div>{draft.all_categories ? "همهٔ دسته‌ها" : draft.categories.length.toLocaleString("fa-IR") + " دسته"} · {draft.store_ids?.length ? draft.store_ids.length.toLocaleString("fa-IR") + " فروشگاه" : "همهٔ فروشگاه‌ها"}</div>
+              </Alert>
               {draft.id && (
                 <fieldset disabled={busy}>
                   <legend>پیش‌نمایش قانون ذخیره‌شده</legend>
@@ -725,7 +730,7 @@ export function CouponsPage({ token }: { token: string }) {
                 type="submit"
                 variant="contained"
               >
-                ذخیره کوپن
+                ذخیرهٔ کد تخفیف
               </Button>
             </DialogActions>
           </form>

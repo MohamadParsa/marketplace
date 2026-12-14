@@ -4,9 +4,9 @@
   max-inline-size: 100%;
   margin-block-start: 22px;
   padding: clamp(12px, 2vw, 22px);
-  border: 1px solid #ead3df;
+  border: 1px solid var(--vitrine-edge, #ead3df);
   border-radius: 17px;
-  background: #fcf8fa;
+  background: var(--vitrine-surface, #fcf8fa);
 }
 .recommendation-heading,
 .recommendation-controls {
@@ -18,7 +18,7 @@
 .recommendation-heading h2 {
   margin: 0;
   font-size: clamp(16px, 1.6vw, 21px);
-  color: #752346;
+  color: var(--vitrine-text, #752346);
 }
 .recommendation-controls button {
   display: grid;
@@ -26,10 +26,10 @@
   padding: 0;
   inline-size: 38px;
   block-size: 38px;
-  border: 1px solid #e8cdda;
+  border: 1px solid var(--vitrine-edge, #e8cdda);
   border-radius: 50%;
   background: #fff;
-  color: #752346;
+  color: var(--vitrine-text, #752346);
   cursor: pointer;
 }
 .recommendation-controls button:disabled { opacity: .4; cursor: default; }
@@ -44,12 +44,12 @@
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-snap-type: inline proximity;
-  scrollbar-color: #dfb6c8 transparent;
+  scrollbar-color: var(--vitrine-edge, #dfb6c8) transparent;
 }
 .recommendation-track > a { min-inline-size: 0; scroll-snap-align: start; }
 .recommendation-track:focus-visible,
 .recommendation-compact-card:focus-visible {
-  outline: 2px solid #901f4a;
+  outline: 2px solid var(--vitrine-primary, #901f4a);
   outline-offset: -2px;
 }
 .recommendation-compact .recommendation-track {
@@ -62,18 +62,18 @@
   padding: 9px;
   color: #35212c;
   text-decoration: none;
-  border: 1px solid #ead3df;
+  border: 1px solid var(--vitrine-edge, #ead3df);
   border-radius: 12px;
   background: #fff;
 }
-.recommendation-compact-card:hover { border-color: #b94a72; }
+.recommendation-compact-card:hover { border-color: var(--vitrine-primary, #b94a72); }
 .recommendation-compact-card .recommendation-photo {
   inline-size: 100%;
   block-size: 100px;
   object-fit: contain;
 }
 .recommendation-category {
-  color: #863357;
+  color: var(--vitrine-muted, #863357);
   font-size: 10px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -92,7 +92,7 @@
 .recommendation-compact-card strong {
   align-self: end;
   font-size: 14px;
-  color: #782041;
+  color: var(--vitrine-text, #782041);
   overflow-wrap: anywhere;
 }
 .recommendation-compact-card strong small { font-size: 10px; white-space: nowrap; }

@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Alert, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
-import { PageHeader } from "../../shared/components";
+import { useRef, useState } from "react";
+import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
+import { DataTable, PageHeader } from "../../shared/components";
 import { MultiChoiceField } from "../../shared/option-select";
 import type { AttributeDefinition, AttributeGroup, ProductWorkspace, WarrantyRequest } from "../../shared/types";
 import { useWorkspace } from "../../shared/workspace";
@@ -23,24 +23,30 @@ export function WarrantySettingsPage() {
   const { state, can } = useWorkspace();
   const axes = (state.attributes ?? []).filter((axis) => axis.is_warranty && axis.kind === "enum");
   const [selected, setSelected] = useState("");
+  const [requests, setRequests] = useState(false);
+  const pendingRequests = (state.warranty_requests ?? []).filter(row => row.state === "pending").length;
   const axis = axes.find((item) => item.id === selected) ?? axes[0];
   return (
     <>
       <PageHeader title="گارانتی‌های نمایشی" description="نگاشت عنوان مشتری و بررسی درخواست گارانتی واقعی" />
       {!can("attribute.groups.set", "management") ? <Alert severity="warning">دسترسی مدیریت گارانتی ندارید.</Alert> : (
         <>
-          <section className="panel product-form">
+          <div className="workspace-quick-filters" aria-label="مدیریت گارانتی">
+            <Button aria-pressed={!requests} variant={requests ? "outlined" : "contained"} onClick={() => setRequests(false)}>نگاشت گارانتی‌ها</Button>
+            <Button aria-pressed={requests} variant={requests ? "contained" : "outlined"} onClick={() => setRequests(true)}>درخواست‌ها ({pendingRequests.toLocaleString("fa-IR")} باز)</Button>
+          </div>
+          {!requests && <section className="panel product-form">
             <Alert severity="info">هر گارانتی واقعی را به یک عنوان فعال برای مشتری وصل کنید. گارانتی‌های بدون گروه با عنوان «گارانتی کالا» دیده می‌شوند.</Alert>
             {axis ? <TextField select label="محور گارانتی" value={axis.id} onChange={(event) => setSelected(event.target.value)}>
               {axes.map((item) => <MenuItem key={item.id} value={item.id}>{item.name} · {item.options.length} گزینه</MenuItem>)}
             </TextField> : <p>محور انتخابی گارانتی در کاتالوگ پیدا نشد.</p>}
             {axis && <WarrantyGroups key={axis.id + ":" + axis.version} axis={axis} />}
-          </section>
-          <section className="panel product-form">
+          </section>}
+          {requests && <section className="panel product-form">
             <h2>درخواست‌های گارانتی واقعی</h2>
             {!state.warranty_requests?.length && <p>درخواستی ثبت نشده است.</p>}
             {state.warranty_requests?.map((row) => <WarrantyReview key={row.id} row={row} axis={axes.find((item) => item.id === row.attribute_id)} />)}
-          </section>
+          </section>}
         </>
       )}
     </>
@@ -49,41 +55,77 @@ export function WarrantySettingsPage() {
 
 function WarrantyGroups({ axis }: { axis: AttributeDefinition }) {
   const { execute, busy } = useWorkspace();
-  const [groups, setGroups] = useState<AttributeGroup[]>(axis.groups ?? []);
+  const groups = axis.groups ?? [];
+  const [draft, setDraft] = useState<AttributeGroup>();
   const [error, setError] = useState("");
-  const update = (id: string, change: Partial<AttributeGroup>) =>
-    setGroups(groups.map((group) => group.id === id ? { ...group, ...change } : group));
-  const unassigned = axis.options.filter((value) => !groups.some((group) => group.active && group.values.includes(value)));
-  return (
-    <form className="product-form" onSubmit={async (event) => {
-      event.preventDefault();
-      setError("");
-      try {
-        await execute({ action: "attribute.groups.set", target: axis.id, version: axis.version, idempotency_key: crypto.randomUUID(),
-          attribute: { ...axis, groups: groups.map((group) => ({ ...group, name: group.name.trim() })) } });
-      } catch (e) { setError((e as Error).message); }
-    }}>
-      {error && <Alert severity="error">{error}</Alert>}
-      <details>
-        <summary>{unassigned.length} گارانتی واقعی بدون عنوان نمایشی</summary>
-        <ul>{unassigned.map((value) => <li key={value}>{value}</li>)}</ul>
-      </details>
-      {groups.map((group) => (
-        <Stack key={group.id} gap={1} component="section" sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
-          <TextField label="عنوان نمایشی برای مشتری" value={group.name} required inputProps={{ maxLength: 80 }} onChange={(e) => update(group.id, { name: e.target.value })} />
-          <MultiChoiceField label="گارانتی‌های واقعی" value={group.values} onChange={(values) => update(group.id, { values })} options={axis.options.map((value) => ({
-            id: value, name: value, disabled: group.active && groups.some((other) => other.id !== group.id && other.active && other.values.includes(value)),
-          }))} />
-          <FormControlLabel label="فعال در سایت" control={<Checkbox checked={group.active} onChange={(e) => update(group.id, { active: e.target.checked })} />} />
-          <Button type="button" onClick={() => setGroups(groups.filter((item) => item.id !== group.id))}>برداشتن گروه</Button>
-        </Stack>
-      ))}
-      <Stack direction="row" gap={1}>
-        <Button type="button" onClick={() => setGroups([...groups, { id: "w-" + crypto.randomUUID(), name: "", values: [], active: true }])}>افزودن گارانتی نمایشی</Button>
-        <Button variant="contained" type="submit" disabled={busy || groups.some((group) => !group.name.trim() || !group.values.length)}>ذخیرهٔ نگاشت‌ها</Button>
-      </Stack>
-    </form>
-  );
+  const request = useRef<{ payload: string; key: string }>();
+  const unassigned = axis.options.filter(value => !groups.some(group => group.active && group.values.includes(value)));
+  const editGroup = (group: AttributeGroup) => {
+    setError("");
+    setDraft({ ...group, values: [...group.values] });
+  };
+
+  async function save(remove = false) {
+    if (!draft || busy) return;
+    setError("");
+    const next = groups.filter(group => group.id !== draft.id);
+    if (!remove) {
+      const row = { ...draft, name: draft.name.trim() };
+      const index = groups.findIndex(group => group.id === draft.id);
+      next.splice(index < 0 ? next.length : index, 0, row);
+    }
+    const attribute = { ...axis, groups: next };
+    const payload = JSON.stringify(attribute);
+    if (request.current?.payload !== payload) request.current = { payload, key: crypto.randomUUID() };
+    try {
+      await execute({ action: "attribute.groups.set", target: axis.id, version: axis.version, idempotency_key: request.current.key, attribute });
+      setDraft(undefined);
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+  }
+
+  return <>
+    <div className="quick-status-links">
+      <Button variant="contained" onClick={() => editGroup({ id: "w-" + crypto.randomUUID(), name: "", values: [], active: true })}>گارانتی نمایشی جدید</Button>
+      {!!unassigned.length && <details className="compact-editor-box">
+        <summary>{unassigned.length.toLocaleString("fa-IR")} گارانتی بدون نگاشت</summary>
+        <ul>{unassigned.map(value => <li key={value}>{value}</li>)}</ul>
+      </details>}
+    </div>
+    <DataTable rows={groups} showExport={false} columns={[
+      { title: "عنوان نمایشی", render: row => <b>{row.name}</b> },
+      { title: "گارانتی‌های نهان", render: row => <span className="grid-truncated" title={row.values.join("، ")}>{row.values.length.toLocaleString("fa-IR")} مورد · {row.values.join("، ")}</span> },
+      { title: "وضعیت", render: row => row.active ? "فعال" : "غیرفعال" },
+      { title: "عملیات", render: row => <Button size="small" onClick={() => editGroup(row)}>مشاهده و ویرایش</Button> },
+    ]} />
+    {draft && <Dialog open fullWidth maxWidth="sm" onClose={() => !busy && setDraft(undefined)}>
+      <form onSubmit={event => { event.preventDefault(); void save(); }}>
+        <DialogTitle>{groups.some(group => group.id === draft.id) ? "ویرایش گارانتی نمایشی" : "گارانتی نمایشی جدید"}</DialogTitle>
+        <DialogContent className="compact-editor-stack">
+          {error && <Alert severity="error">{error}</Alert>}
+          <TextField size="small" label="عنوان نمایشی برای مشتری" value={draft.name} required inputProps={{ maxLength: 80 }} onChange={event => setDraft({ ...draft, name: event.target.value })} />
+          <MultiChoiceField compactSummary label="گارانتی‌های نهان" value={draft.values} onChange={values => setDraft({ ...draft, values })}
+            options={axis.options.map(value => ({
+              id: value, name: value,
+              disabled: draft.active && groups.some(other => other.id !== draft.id && other.active && other.values.includes(value)),
+            }))} />
+          {draft.values.length > 0 && <div className="warranty-picked" aria-label="گارانتی‌های نهان انتخاب‌شده">
+            {draft.values.map(value => <Button size="small" variant="outlined" disabled={busy} key={value}
+              aria-label={"برداشتن " + value} onClick={() => setDraft({ ...draft, values: draft.values.filter(item => item !== value) })}>{value} ×</Button>)}
+          </div>}
+          <FormControlLabel label="فعال در سایت" control={<Checkbox checked={draft.active} onChange={event => setDraft({ ...draft, active: event.target.checked })} />} />
+        </DialogContent>
+        <DialogActions>
+          {groups.some(group => group.id === draft.id) && <Button color="error" disabled={busy} onClick={() => {
+            if (window.confirm("نگاشت این عنوان نمایشی حذف شود؟ گارانتی‌های واقعی باقی می‌مانند.")) void save(true);
+          }}>حذف نگاشت</Button>}
+          <Button disabled={busy} onClick={() => setDraft(undefined)}>انصراف</Button>
+          <Button type="submit" variant="contained" disabled={busy || !draft.name.trim() || !draft.values.length}>ذخیره</Button>
+        </DialogActions>
+      </form>
+    </Dialog>}
+  </>;
 }
 
 function WarrantyReview({ row, axis }: { row: WarrantyRequest; axis?: AttributeDefinition }) {

@@ -16,13 +16,13 @@
   position: absolute;
   inset: auto 0 0;
   height: 26px;
-  background: linear-gradient(transparent, #fff);
+  background: linear-gradient(transparent, var(--vitrine-background, #fff));
   pointer-events: none;
 }
 .pdp-expandable-toggle {
-  border: 1px solid #e9c5d0;
-  background: #fff5f8;
-  color: #9d193c;
+  border: 1px solid var(--vitrine-edge, #e9c5d0);
+  background: var(--vitrine-surface, #fff5f8);
+  color: var(--vitrine-text, #9d193c);
   border-radius: 10px;
   min-height: 44px;
   padding: 8px 18px;
@@ -32,10 +32,10 @@
   cursor: pointer;
 }
 .pdp-expandable-toggle:hover {
-  border-color: #b51f46;
+  border-color: var(--vitrine-primary, #b51f46);
 }
 .pdp-expandable-toggle:focus-visible {
-  outline: 2px solid #b51f46;
+  outline: 2px solid var(--vitrine-primary, #b51f46);
   outline-offset: 3px;
 }
 @media (max-width: 600px) {
