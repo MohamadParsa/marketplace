@@ -111,7 +111,11 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	router.CustomerAccount = httptransport.NewCustomerAccountHandler(customer.NewAccounts(repository), service)
 	router.ProductQA = httptransport.NewProductQAHandler(workspace, service)
 	router.Commerce = httptransport.NewCommerceHandler(workspace, service)
-	router.Vitrines = httptransport.NewVitrineHandler(workspace, service)
+	localVitrineBase := ""
+	if testData {
+		localVitrineBase = homeWarmOrigin
+	}
+	router.Vitrines = httptransport.NewVitrineHandler(workspace, service, localVitrineBase)
 	workspace.ConfigureAddressMap(cfg.NeshanWebKey, cfg.NeshanServiceKey, cfg.AddressMapDailyLimit)
 	router.AddressMap = httptransport.NewAddressMapHandler(workspace, service, func(key string) httptransport.ReverseGeocoder {
 		return neshan.New(key)

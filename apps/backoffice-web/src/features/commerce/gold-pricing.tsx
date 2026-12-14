@@ -142,6 +142,7 @@ export function GoldOfferFields({ directory, spec, onChange, product, store, off
       </Button>
       {preview.error && <Alert severity="error">{preview.error.message}</Alert>}
       {preview.data && <Paper variant="outlined" sx={{ p: 2 }}>
+        <Typography fontWeight={700}>پروفایل اعمال‌شده: {selected?.name} · نسخه {number(selected?.version ?? 0)}</Typography>
         <Typography>ارزش پایه: {money(preview.data.base_rial)}</Typography>
         {preview.data.parts.map((row, i) => <Typography key={i}>{row.label} · {basisLabels[row.basis as Basis]}: {money(row.amount_rial)}</Typography>)}
         <Typography fontWeight={700}>قیمت نقدی هر واحد: {money(preview.data.total_rial)}</Typography>
@@ -238,6 +239,7 @@ function RatesPanel({ data, save, busy }: PanelProps) {
     {latestRates(rates).map(rate => <Paper key={rate.key} variant="outlined" sx={{ p: 1.5 }}>
       {rateLabel(rate.key)} · {rate.revoked ? "لغوشده" : money(rate.amount_rial)} · نسخه {number(rate.version)}
       {!rate.revoked && " · تا " + dateTime(rate.expires_at)}
+      {!rate.revoked && Date.parse(rate.expires_at) <= Date.now() && <Alert severity="warning">نرخ منقضی شده است. نرخ معتبر تازه را در همین بخش ثبت کنید.</Alert>}
     </Paper>)}
     {data.can_rates && !!rates.length && <details>
       <summary>تاریخچهٔ نرخ‌ها</summary>

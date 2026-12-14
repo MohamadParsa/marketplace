@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
 import { apiRequest, ApiError } from "../../shared/api";
 import { MultiChoiceField } from "../../shared/option-select";
 import { baleEventOptions as options, baleEventName as eventName } from "./bale-events";
@@ -109,7 +109,7 @@ export function IntegrationSettingsPanel({ token }: { token: string }) {
     <h2>ارتباطات و سرویس‌ها</h2>
     <details className="gateway-provider-section">
       <summary><strong>اطلاع‌رسانی تیم در بله</strong><span>{groups.filter(g => g.enabled).length.toLocaleString("fa-IR")} گروه فعال</span></summary>
-      <Stack spacing={2} sx={{ py: 2 }}>
+      <Stack spacing={1} sx={{ py: 1 }}>
         {error && <Alert severity="error" action={<Button disabled={busy} onClick={() => setRefresh(n => n + 1)}>بارگذاری دوباره</Button>}>{error}</Alert>}
         {notice && <Alert severity="success">{notice}</Alert>}
         {!view ? (!error && <Typography role="status">دریافت تنظیمات…</Typography>) : <>
@@ -148,27 +148,32 @@ export function IntegrationSettingsPanel({ token }: { token: string }) {
                 : <Typography variant="body2">اعلانی انتخاب نشده است.</Typography>}
             </Box>
           </Stack>)}
-          {draft && <Stack component="form" aria-label="ویرایش گروه بله" onSubmit={saveGroup} spacing={1.5} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
-            <Typography variant="h6" component="h4">{draft.id ? "ویرایش گروه" : "افزودن گروه تازه"}</Typography>
+          {draft && <Dialog open fullWidth maxWidth="sm" onClose={() => !busy && setDraft(undefined)}>
+            <form aria-label="ویرایش گروه بله" onSubmit={saveGroup}>
+            <DialogTitle>{draft.id ? "ویرایش گروه بله" : "افزودن گروه بله"}</DialogTitle>
+            <DialogContent className="compact-editor-stack">
+            {error && <Alert severity="error">{error}</Alert>}
             <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "repeat(2,minmax(0,1fr))" } }}>
               <TextField required fullWidth size="small" label="نام گروه" value={draft.title}
                 onChange={e => setDraft({ ...draft, title: e.target.value })} inputProps={{ maxLength: 100 }} />
               <TextField required fullWidth size="small" label="شناسه عددی گروه بله" value={draft.chat_id}
                 onChange={e => setDraft({ ...draft, chat_id: e.target.value })} inputProps={{ dir: "ltr", maxLength: 21, pattern: "-?[1-9][0-9]{0,19}" }} />
             </Box>
-            <MultiChoiceField label="اعلان‌های آزاد و انتخاب‌شدهٔ همین گروه" value={draft.events} options={available}
+            <MultiChoiceField compactSummary label="اعلان‌های آزاد و انتخاب‌شدهٔ همین گروه" value={draft.events} options={available}
               onChange={events => setDraft({ ...draft, events })} />
             <Typography variant="body2" color="text.secondary">
               {available.length ? "برای انتقال یک اعلان، ابتدا آن را از گروه فعلی بردارید." : "همهٔ اعلان‌ها در گروه‌های دیگر انتخاب شده‌اند."}
             </Typography>
             <FormControlLabel label="ارسال اعلان به این گروه" control={<Switch checked={draft.enabled}
               disabled={!view.bale.token_configured || busy} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} />} />
-            <Stack direction="row" gap={1} flexWrap="wrap">
+            </DialogContent>
+            <DialogActions>
               <Button type="submit" variant="contained" disabled={busy || (draft.enabled && !draft.events.length)}>ذخیره گروه</Button>
               <Button type="button" disabled={busy} onClick={() => setDraft(undefined)}>انصراف</Button>
               {draft.id && <Button type="button" color="error" disabled={busy} onClick={e => void saveGroup(e, true)}>حذف گروه</Button>}
-            </Stack>
-          </Stack>}
+            </DialogActions>
+            </form>
+          </Dialog>}
         </>}
       </Stack>
     </details>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -97,6 +98,21 @@ func TestProductQAGlobalInbox(t *testing.T) {
 				if len(p.Questions) != 1 || string(p.Questions[0].Status) != status {
 					t.Fatal("status filter applied after limit", p)
 				}
+			}
+			category := ""
+			for _, product := range seed.Products {
+				if product.ID == "product" {
+					category = product.CategoryID
+					break
+				}
+			}
+			byCode := get(admin, route+"?status=pending&q="+url.QueryEscape("محصول آزمون")+"&category="+url.QueryEscape(category), 200)
+			if len(byCode.Questions) != 12 || byCode.NextCursor != 0 || byCode.Questions[0].ProductID != "product" {
+				t.Fatal("product search before pagination", byCode)
+			}
+			empty := get(admin, route+"?q=product&category=unknown", 200)
+			if len(empty.Questions) != 0 {
+				t.Fatal("category filter ignored", empty)
 			}
 			filtered := get(admin, route+"?status=pending&product=other", 200)
 			if len(filtered.Questions) != 12 {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -16,12 +17,18 @@ import (
 )
 
 type VitrineHandler struct {
-	service *backoffice.Service
-	auth    *auth.Service
+	service            *backoffice.Service
+	auth               *auth.Service
+	localStorefrontURL string
 }
 
-func NewVitrineHandler(service *backoffice.Service, auth *auth.Service) *VitrineHandler {
-	return &VitrineHandler{service: service, auth: auth}
+func NewVitrineHandler(service *backoffice.Service, auth *auth.Service, storefrontBase string) *VitrineHandler {
+	h := &VitrineHandler{service: service, auth: auth}
+	if u, err := url.Parse(storefrontBase); err == nil && (u.Scheme == "http" || u.Scheme == "https") &&
+		(u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1") {
+		h.localStorefrontURL = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+	}
+	return h
 }
 
 func (h *VitrineHandler) Register(mux *http.ServeMux, staff bool) {
@@ -38,6 +45,8 @@ func (h *VitrineHandler) Register(mux *http.ServeMux, staff bool) {
 		mux.HandleFunc("PATCH "+base+"/{id}/brand", h.staff(surface, h.brand))
 		mux.HandleFunc("GET "+base+"/{id}/sections", h.staff(surface, h.sections))
 		mux.HandleFunc("POST "+base+"/{id}/sections", h.staff(surface, h.sections))
+		mux.HandleFunc("POST "+base+"/{id}/sections/copy", h.staff(surface, h.copySection))
+		mux.HandleFunc("POST "+base+"/{id}/sections/presets", h.staff(surface, h.addPresets))
 		mux.HandleFunc("GET "+base+"/{id}/preview", h.staff(surface, h.preview))
 		mux.HandleFunc("POST "+base+"/{id}/logo", h.staff(surface, h.upload))
 		mux.HandleFunc("POST "+base+"/{id}/sections/{section}/media/{slot}", h.staff(surface, h.upload))
@@ -65,7 +74,10 @@ func (h *VitrineHandler) staff(surface identity.Surface, next vitrineStaffAction
 
 func (h *VitrineHandler) list(w http.ResponseWriter, r *http.Request, actor identity.User) {
 	out, err := h.service.VitrineDirectory(r.Context(), actor)
-	commerceResult(w, r, out, err)
+	commerceResult(w, r, struct {
+		backoffice.VitrineDirectory
+		LocalStorefrontURL string `json:"local_storefront_url,omitempty"`
+	}{out, h.localStorefrontURL}, err)
 }
 
 func (h *VitrineHandler) save(w http.ResponseWriter, r *http.Request, actor identity.User) {
@@ -122,6 +134,28 @@ func (h *VitrineHandler) sections(w http.ResponseWriter, r *http.Request, actor 
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *VitrineHandler) addPresets(w http.ResponseWriter, r *http.Request, actor identity.User) {
+	var in struct {
+		Theme string `json:"theme"`
+	}
+	if !commerceBody(w, r, &in) {
+		return
+	}
+	out, err := h.service.AddVitrineBannerPresets(r.Context(), actor, r.PathValue("id"), in.Theme)
+	commerceResult(w, r, out, err)
+}
+
+func (h *VitrineHandler) copySection(w http.ResponseWriter, r *http.Request, actor identity.User) {
+	var in struct {
+		Source string `json:"source_id"`
+	}
+	if !commerceBody(w, r, &in) {
+		return
+	}
+	out, err := h.service.CopyMainVitrineSection(r.Context(), actor, r.PathValue("id"), in.Source)
+	commerceResult(w, r, out, err)
 }
 
 func (h *VitrineHandler) preview(w http.ResponseWriter, r *http.Request, actor identity.User) {

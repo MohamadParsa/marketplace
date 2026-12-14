@@ -137,6 +137,7 @@ export function UsersPage() {
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
   const linkedUser = params.get("user");
+  const linkedStore = params.get("new-for-store") ?? "";
   const linkedOpened = useRef("");
   const [draft, setDraft] = useState<Filter>({
       ...defaults,
@@ -163,6 +164,13 @@ export function UsersPage() {
       ),
   });
   const data = query.data;
+  const handledStoreLink = useRef("");
+  useEffect(() => {
+    if (linkedStore && data?.can_write && handledStoreLink.current !== linkedStore) {
+      handledStoreLink.current = linkedStore;
+      setEditing("new");
+    } else if (!linkedStore) handledStoreLink.current = "";
+  }, [linkedStore, data?.can_write]);
   useEffect(() => {
     if (linkedUser) {
       setFilter((old) =>
@@ -185,9 +193,10 @@ export function UsersPage() {
   }, [linkedUser, data]);
   const closeEditing = () => {
     setEditing(undefined);
-    if (linkedUser) {
+    if (linkedUser || linkedStore) {
       const next = new URLSearchParams(params);
       next.delete("user");
+      next.delete("new-for-store");
       setParams(next, { replace: true });
     }
   };
@@ -427,6 +436,7 @@ export function UsersPage() {
           key={typeof editing === "string" ? "new" : editing.id}
           row={editing === "new" ? undefined : editing}
           directory={data}
+          initialStore={linkedStore}
           close={closeEditing}
           saved={(u) => {
             setEditing(u);
@@ -453,15 +463,19 @@ export function UsersPage() {
 function UserEditor({
   row,
   directory,
+  initialStore,
   close,
   saved,
 }: {
   row?: ManagedUser;
   directory: Directory;
+  initialStore: string;
   close: () => void;
   saved: (u: ManagedUser) => void;
 }) {
   const { authToken, state, execute, requestAdminCode } = useWorkspace();
+  const selectedStore = state.stores?.find(store => store.id === initialStore);
+  const assignableStore = directory.can_assign && selectedStore && !row?.store_ids.includes(initialStore) ? selectedStore : undefined;
   const [current, setCurrent] = useState(row),
     [form, setForm] = useState({
       first_name: row?.first_name ?? "",
@@ -475,9 +489,9 @@ function UserEditor({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [pending, setPending] = useState<Command>(),
-    [tab, setTab] = useState("account"),
-    [storeSearch, setStoreSearch] = useState(""),
-    [storeToAdd, setStoreToAdd] = useState("");
+    [tab, setTab] = useState(row && assignableStore ? "memberships" : "account"),
+    [storeSearch, setStoreSearch] = useState(assignableStore?.name ?? ""),
+    [storeToAdd, setStoreToAdd] = useState(assignableStore?.id ?? "");
   const keys = useRef(new Map<string, string>());
   const formField = (k: string, v: string | boolean) =>
     setForm((x) => ({ ...x, [k]: v }));
@@ -753,102 +767,32 @@ function UserEditor({
               onChange={(value) => void command("user.role", { value })}
             />
           </section>
-          <section className="user-access-box">
-            <h3>نقش‌های منتسب</h3>
-            {current.grants.map((g) => (
-              <div className="user-access-row" key={g.role_id + g.store_id}>
-                <span>{roleNames(g)}</span>
-                <Button
-                  onClick={() =>
-                    command("user.role-revoke", {
-                      value: g.role_id,
-                      store_id: g.store_id,
-                    })
-                  }
-                >
-                  سلب نقش
-                </Button>
-              </div>
-            ))}
-            <ChoiceField
-              label="افزودن نقش بک‌آفیس"
-              value=""
-              clearLabel="انتخاب نقش"
-              disabled={busy}
-              options={directory.roles
-                .filter(
-                  (r) =>
-                    r.scope === "global" &&
-                    !current.grants.some((g) => g.role_id === r.id),
-                )
-                .map((r) => ({ id: r.id, name: r.name }))}
-              onChange={(value) => {
-                if (value) command("user.role-grant", { value });
-              }}
-            />
-            {current.store_ids.map((id) => (
-              <div key={id}>
-                <h4>
-                  نقش در {state.stores?.find((s) => s.id === id)?.name ?? id}
-                </h4>
-                <ChoiceField
-                  label={
-                    "افزودن نقش در " +
-                    (state.stores?.find((s) => s.id === id)?.name ?? id)
-                  }
-                  value=""
-                  clearLabel="انتخاب نقش فروشگاه"
-                  disabled={busy}
-                  options={directory.roles
-                    .filter(
-                      (r) =>
-                        r.scope === "store" &&
-                        !current.grants.some(
-                          (g) => g.role_id === r.id && g.store_id === id,
-                        ),
-                    )
-                    .map((r) => ({ id: r.id, name: r.name }))}
-                  onChange={(value) => {
-                    if (value)
-                      command("user.role-grant", { value, store_id: id });
-                  }}
-                />
-              </div>
-            ))}
-            <h4>دسترسی مؤثر در هر محدوده</h4>
-            {["", ...current.store_ids].map((id) => {
-              const roles = (state.access?.roles ?? []).filter((r) =>
-                current.grants.some(
-                  (g) => g.role_id === r.id && (g.store_id ?? "") === id,
-                ),
-              );
-              const permissions = [
-                ...new Set(roles.flatMap((r) => r.permissions)),
-              ];
-              return (
-                <div className="user-permission-summary" key={id || "global"}>
-                  <b>
-                    {id
-                      ? (state.stores?.find((s) => s.id === id)?.name ?? id)
-                      : "بک‌آفیس"}
-                  </b>
-                  <p>
-                    منبع:{" "}
-                    {roles.map((r) => r.name).join("، ") || "بدون نقش سفارشی"}
-                    {!id && current.base_role
-                      ? " · نقش پایه " +
-                        (baseRoles.find((r) => r.id === current.base_role)
-                          ?.name ?? current.base_role)
-                      : ""}
-                  </p>
-                  <p>
-                    {permissions.map(permissionName).join(" · ") ||
-                      "مجوز سفارشی ندارد"}
-                  </p>
-                </div>
-              );
+          <div className="compact-editor-grid access-scope-grid">
+            {["", ...current.store_ids].map(storeID => {
+              const name = storeID ? state.stores?.find(store => store.id === storeID)?.name ?? storeID : "بک‌آفیس";
+              const grants = current.grants.filter(grant => (grant.store_id ?? "") === storeID);
+              const roles = (state.access?.roles ?? []).filter(role => grants.some(grant => grant.role_id === role.id));
+              const permissions = [...new Set(roles.flatMap(role => role.permissions))];
+              const choices = directory.roles.filter(role =>
+                role.scope === (storeID ? "store" : "global") && !grants.some(grant => grant.role_id === role.id),
+              ).map(role => ({ id: role.id, name: role.name }));
+              return <section className="compact-editor-box compact-editor-stack" key={storeID || "global"} aria-label={"نقش‌های " + name}>
+                <h3>{name}</h3>
+                {grants.length ? grants.map(grant => <div className="user-access-row" key={grant.role_id}>
+                  <span>{roleNames(grant)}</span>
+                  <Button size="small" disabled={busy} onClick={() => command("user.role-revoke", { value: grant.role_id, store_id: grant.store_id })}>سلب نقش</Button>
+                </div>) : <p className="muted">نقش سفارشی ندارد.</p>}
+                <ChoiceField label={"افزودن نقش · " + name} value="" clearLabel="انتخاب نقش" disabled={busy || !choices.length}
+                  options={choices} onChange={value => {
+                    if (value) command("user.role-grant", { value, ...(storeID ? { store_id: storeID } : {}) });
+                  }} />
+                {permissions.length > 0 && <details>
+                  <summary>{permissions.length.toLocaleString("fa-IR")} مجوز از نقش‌های منتسب</summary>
+                  <p>{permissions.map(permissionName).join("، ")}</p>
+                </details>}
+              </section>;
             })}
-          </section>
+          </div>
         </>
       )}
     </>
@@ -868,6 +812,8 @@ function UserEditor({
         </DialogTitle>
         <DialogContent className="user-editor">
           {error && <Alert severity="error">{error}</Alert>}
+          {!current && assignableStore && <Alert severity="info">نمایندهٔ {assignableStore.name} · ابتدا حساب را بسازید، سپس در تب عضویت، فروشگاه و نقش را ثبت کنید.</Alert>}
+          {current && directory.can_assign && <p className="muted">دسترسی فعلی: {current.base_role || "بدون نقش پایهٔ بک‌آفیس"} · {current.store_ids.length.toLocaleString("fa-IR")} فروشگاه · {current.grants.length.toLocaleString("fa-IR")} نقش منتسب</p>}
           {current ? (
             <EditorTabs
               label="بخش‌های کاربر"

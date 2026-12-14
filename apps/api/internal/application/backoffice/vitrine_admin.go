@@ -63,7 +63,7 @@ type VitrinePreview struct {
 
 type vitrineMediaRepository interface {
 	VitrineMedia(context.Context, string, string) (content.BannerAsset, error)
-	SaveVitrineWithMedia(context.Context, Vitrine, int, content.BannerAsset) (Vitrine, error)
+	SaveVitrineWithMedia(context.Context, Vitrine, int, ...content.BannerAsset) (Vitrine, error)
 }
 
 func (s *Service) ConfigureVitrines(base, main string) {
@@ -315,9 +315,33 @@ func (s *Service) SaveVitrineBrand(ctx context.Context, actor identity.User, id 
 	return repo.SaveVitrine(ctx, site, in.Version)
 }
 
-func (s *Service) VitrineSections(ctx context.Context, actor identity.User, id string) (HomeSectionList, error) {
-	_, _, site, err := s.managedVitrine(ctx, actor, id)
-	out := HomeSectionList{HomeSectionsState: site.Home, CanEdit: err == nil, CanPublish: err == nil, CanUpload: err == nil}
+type VitrineSectionDirectory struct {
+	HomeSectionList
+	CopySources []VitrineSectionSource `json:"copy_sources"`
+}
+
+type VitrineSectionSource struct {
+	ID    string          `json:"id"`
+	Title string          `json:"title"`
+	Kind  HomeSectionKind `json:"kind"`
+}
+
+func (s *Service) VitrineSections(ctx context.Context, actor identity.User, id string) (VitrineSectionDirectory, error) {
+	_, w, site, err := s.managedVitrine(ctx, actor, id)
+	if err != nil {
+		return VitrineSectionDirectory{}, err
+	}
+	out := VitrineSectionDirectory{
+		HomeSectionList: HomeSectionList{HomeSectionsState: site.Home, CanEdit: true, CanPublish: true, CanUpload: true},
+		CopySources:     []VitrineSectionSource{},
+	}
+	if w.HomeSections != nil {
+		for _, row := range w.HomeSections.Items {
+			if row.Published != nil {
+				out.CopySources = append(out.CopySources, VitrineSectionSource{row.ID, row.Published.Title, row.Published.Kind})
+			}
+		}
+	}
 	if out.Items == nil {
 		out.Items = []HomeSectionRecord{}
 	}
@@ -334,16 +358,20 @@ func (s *Service) ChangeVitrineSection(ctx context.Context, actor identity.User,
 	}
 	w = scopeVitrineCatalog(w, site)
 	w.HomeSections = &site.Home // Preserve the stored layout version (zero before the first composition).
+	publishAndPlace := cmd.Action == "home-section.publish" && cmd.Value == "publish-and-place"
+	if publishAndPlace {
+		cmd.Value = "publish"
+	}
 	switch cmd.Action {
 	case "home-section.layout":
 		if err := applyHomeLayout(&w, cmd); err != nil {
 			return err
 		}
 	case "home-section.publish", "home-section.save":
-		if cmd.HomeSection != nil && (cmd.HomeSection.LegacySource != "" || len(cmd.HomeSection.Banners) > 24 || len(cmd.HomeSection.Circles) > 60) {
+		if cmd.HomeSection != nil && (cmd.HomeSection.LegacySource != "" || exceedsVitrineSectionLimits(*cmd.HomeSection)) {
 			return ErrInvalid
 		}
-		if cmd.Target == "" && len(site.Home.Items) >= 70 {
+		if cmd.Target == "" && len(site.Home.Items) >= maxVitrineSections {
 			return ErrInvalid
 		}
 		sectionID, err := s.identifiers.Token()
@@ -377,6 +405,10 @@ func (s *Service) ChangeVitrineSection(ctx context.Context, actor identity.User,
 		return ErrInvalid
 	}
 	site.Home = *w.HomeSections
+	if publishAndPlace && !slices.Contains(site.Home.Order, cmd.Target) {
+		site.Home.Order = append(site.Home.Order, cmd.Target)
+		site.Home.LayoutVersion++
+	}
 	_, err = repo.SaveVitrine(ctx, site, site.Version)
 	return err
 }

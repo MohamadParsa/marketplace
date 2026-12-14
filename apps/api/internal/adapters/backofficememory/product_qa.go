@@ -10,7 +10,7 @@ import (
 
 type qaReceiptKey struct{ actor, key string }
 
-func (r *Repository) ListAdminProductQA(ctx context.Context, product string, status catalog.QAStatus, after int64, limit int) (backoffice.Workspace, []backoffice.AdminProductQuestion, error) {
+func (r *Repository) ListAdminProductQA(ctx context.Context, product string, filter backoffice.ProductModerationFilter, status catalog.QAStatus, after int64, limit int) (backoffice.Workspace, []backoffice.AdminProductQuestion, error) {
 	if err := ctx.Err(); err != nil {
 		return backoffice.Workspace{}, nil, err
 	}
@@ -20,9 +20,13 @@ func (r *Repository) ListAdminProductQA(ctx context.Context, product string, sta
 	if err != nil {
 		return w, nil, err
 	}
+	products := make(map[string]catalog.Product, len(w.Products))
+	for _, p := range w.Products {
+		products[p.ID] = p
+	}
 	rows := []backoffice.AdminProductQuestion{}
 	for id, questions := range r.qaQuestions {
-		if product != "" && product != id {
+		if product != "" && product != id || !filter.MatchesProduct(products[id]) {
 			continue
 		}
 		for _, q := range questions {

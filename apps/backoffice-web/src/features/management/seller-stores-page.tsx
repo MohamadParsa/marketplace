@@ -1,3 +1,4 @@
+import { SectionHelp } from "../../shared/section-help";
 import { useState } from "react";
 import { useSearchParams, Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -146,6 +147,7 @@ export function SellerStoresPage() {
     <>
       <PageHeader
         title="فروشگاه‌های من"
+        action={<SectionHelp section="shipping" label="راهنمای فروشگاه و ارسال" />}
         description="تنظیم روش‌های حمل، وقفه و تقویم فقط برای فروشگاه‌های مجاز شما"
       />
       {(shipping.isPending || preparation.isPending) && (

@@ -69,7 +69,7 @@ func (h *ProductReviewsHandler) Admin(w http.ResponseWriter, r *http.Request) {
 		if status == "" {
 			status = "pending"
 		}
-		page, err := h.service.AdminProductReviews(r.Context(), session.User, status, r.URL.Query().Get("cursor"))
+		page, err := h.service.AdminProductReviews(r.Context(), session.User, status, r.URL.Query().Get("cursor"), backoffice.ProductModerationFilter{Search: r.URL.Query().Get("q"), Category: r.URL.Query().Get("category")})
 		if err != nil {
 			reviewError(w, err)
 			return

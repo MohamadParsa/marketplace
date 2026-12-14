@@ -1,6 +1,6 @@
 import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ticketDate, ticketKinds, ticketStatuses, type TicketDetail, type TicketPage } from "../../../../../packages/commerce-client/support";
 import { apiRequest } from "../../shared/api";
 
@@ -12,10 +12,12 @@ export function SupportTicketsPage({ token }: { token: string }) {
 }
 
 function TicketQueue({ token }: { token: string }) {
+  const [params] = useSearchParams();
+  const initialSearch = params.get("q") ?? "";
   const [status, setStatus] = useState("");
   const [kind, setKind] = useState("");
-  const [draft, setDraft] = useState("");
-  const [filter, setFilter] = useState("");
+  const [draft, setDraft] = useState(initialSearch);
+  const [filter, setFilter] = useState(initialSearch);
   const [offset, setOffset] = useState(0);
   const [next, setNext] = useState(0);
   const [rows, setRows] = useState<TicketPage["tickets"]>([]);
@@ -43,6 +45,7 @@ function TicketQueue({ token }: { token: string }) {
 
   return <Stack spacing={2}>
     <Typography variant="h5" component="h1">تیکت‌های مشتریان</Typography>
+    <p className="muted">گفت‌وگو با مشتری دربارهٔ پرسش عمومی یا پیگیری سفارش</p>
     <Paper variant="outlined" sx={{ p: 2 }}>
       <Box
         component="form"
@@ -188,7 +191,7 @@ function TicketConversation({ token, id }: { token: string; id: string }) {
       </Paper>
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Stack spacing={1.25}>
-          <Typography variant="h6" component="h2">گفت‌وگو</Typography>
+          <Typography variant="h6" component="h2">گفت‌وگو با مشتری</Typography>
           {ticket.next_before ? <Button onClick={older} disabled={busy || loading} sx={{ alignSelf: "start" }}>پیام‌های قبلی</Button> : null}
           {ticket.messages?.map(m => <Box key={m.id} sx={{ bgcolor: m.author === "support" ? "action.hover" : "background.default", border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
             <Typography variant="subtitle2">{m.author === "customer" ? "مشتری" : "پشتیبانی"} · {ticketDate(m.created_at)}</Typography>

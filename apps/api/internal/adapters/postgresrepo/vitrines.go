@@ -34,8 +34,8 @@ func (r *Repository) SaveVitrine(ctx context.Context, site backoffice.Vitrine, p
 	return r.saveVitrine(ctx, site, previous, nil)
 }
 
-func (r *Repository) SaveVitrineWithMedia(ctx context.Context, site backoffice.Vitrine, previous int, asset content.BannerAsset) (backoffice.Vitrine, error) {
-	return r.saveVitrine(ctx, site, previous, &asset)
+func (r *Repository) SaveVitrineWithMedia(ctx context.Context, site backoffice.Vitrine, previous int, assets ...content.BannerAsset) (backoffice.Vitrine, error) {
+	return r.saveVitrine(ctx, site, previous, assets)
 }
 
 func (r *Repository) VitrineMedia(ctx context.Context, site, id string) (content.BannerAsset, error) {
@@ -44,7 +44,7 @@ func (r *Repository) VitrineMedia(ctx context.Context, site, id string) (content
 	return asset, vitrineError(err)
 }
 
-func (r *Repository) saveVitrine(ctx context.Context, site backoffice.Vitrine, previous int, asset *content.BannerAsset) (backoffice.Vitrine, error) {
+func (r *Repository) saveVitrine(ctx context.Context, site backoffice.Vitrine, previous int, assets []content.BannerAsset) (backoffice.Vitrine, error) {
 	site.Version = previous + 1
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		if previous == 0 {
@@ -68,7 +68,7 @@ func (r *Repository) saveVitrine(ctx context.Context, site backoffice.Vitrine, p
 				return err
 			}
 		}
-		if asset != nil {
+		for _, asset := range assets {
 			if _, err := tx.Exec(ctx, "INSERT INTO storefront_vitrine_media(vitrine_id,id,width,height,media) VALUES($1,$2,$3,$4,$5)", site.ID, asset.ID, asset.Width, asset.Height, asset.Data); err != nil {
 				return err
 			}

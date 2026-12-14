@@ -216,10 +216,10 @@
   color: #49313f;
 }
 .plp-price-filter button {
-  background: #fff1f5;
+  background: var(--vitrine-selected, #fff1f5);
   border: 0;
   border-radius: 8px;
-  color: #b51f46;
+  color: var(--vitrine-text, #b51f46);
   padding: 10px;
   width: 100%;
   margin-top: 12px;
@@ -352,7 +352,7 @@
   background: #fff;
   border-radius: 9px;
   padding: 10px 15px;
-  color: #b51f46;
+  color: var(--vitrine-text, #b51f46);
   font-size: 11px;
 }
 .plp-pagination {
@@ -367,12 +367,12 @@
   border: 1px solid #e6d9e1;
   border-radius: 9px;
   padding: 9px 20px;
-  color: #b51f46;
+  color: var(--vitrine-text, #b51f46);
   background: #fff;
 }
 .plp-progress {
   font-size: 11px;
-  color: #b51f46;
+  color: var(--vitrine-text, #b51f46);
   margin: 0 0 12px;
 }
 .plp-description {

@@ -28,7 +28,7 @@ export function DashboardPage() {
         .length,
       icon: <Inventory2 />,
       note: "آماده بررسی محتوا",
-      link: "/products",
+      link: "/products?view=review",
     },
     {
       label: "سفارش‌های در جریان",
@@ -52,6 +52,12 @@ export function DashboardPage() {
         description="وضعیت امروز، کارهای در انتظار و آخرین فعالیت‌های مجموعه"
         action={<span className="today">{date(new Date().toISOString())}</span>}
       />
+      <section className="panel attention" aria-label="نیاز به اقدام">
+        <h2>نیاز به اقدام</h2>
+        <Link to="/orders?fulfillment=awaiting-supply"><div>سفارش‌های نیازمند تأمین<small>بررسی وضعیت آماده‌سازی</small></div><ArrowBack fontSize="small" /></Link>
+        <Link to="/products?view=review"><div>صف بررسی محصولات<small>قیمت، محتوا و تنوع</small></div><ArrowBack fontSize="small" /></Link>
+        <Link to="/support-tickets"><div>تیکت‌های مشتریان<small>پرسش و پیگیری سفارش</small></div><ArrowBack fontSize="small" /></Link>
+      </section>
       <div className="metric-grid">
         {cards.map((card) => (
           <Link className="metric" key={card.label} to={card.link}>
@@ -111,7 +117,7 @@ export function DashboardPage() {
             </div>
             <ArrowBack fontSize="small" />
           </Link>
-          <Link to="/products">
+          <Link to="/products?view=review">
             <span className="queue-number">
               {number(
                 (state.products ?? []).filter((p) => p.status === "pending")
@@ -136,13 +142,6 @@ export function DashboardPage() {
             </div>
             <ArrowBack fontSize="small" />
           </Link>
-          <div className="test-note">
-            <b>محیط بررسی با داده آزمون</b>
-            <p>
-              فرایندها را با داده آزمون بررسی کنید. وضعیت این محیط به معنی ثبت
-              سفارش یا پرداخت واقعی نیست.
-            </p>
-          </div>
         </section>
       </div>
       <section className="panel">
@@ -166,4 +165,44 @@ export function DashboardPage() {
       </section>
     </>
   );
+}
+
+
+export function SellerDashboardPage({canManageVitrine}: {canManageVitrine: boolean}) {
+  const {state} = useWorkspace();
+  const openOrders = (state.orders ?? []).filter(order=>!["completed","cancelled","delivered"].includes(order.status));
+  const offers = state.offers ?? [];
+  const lowStock = offers.filter(offer=>offer.stock - offer.reserved <= 0);
+  const pendingRequests = (state.products ?? []).filter(product=>product.request_store_id && product.status==="pending");
+  const latest = [...(state.orders ?? [])].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,5);
+  return <>
+    <PageHeader title="خانهٔ فروشنده" description="سفارش‌های باز، موجودی و درخواست‌های فروشگاه در یک نگاه" />
+    <div className="metric-grid">
+      <Link className="metric" to="/orders?status=work"><span>سفارش‌های باز</span><strong>{number(openOrders.length)}</strong><small>مشاهدهٔ سفارش‌ها</small></Link>
+      <Link className="metric" to="/products?tab=offers&stock=empty"><span>عرضه‌های بدون موجودی آزاد</span><strong>{number(lowStock.length)}</strong><small>بررسی قیمت و موجودی</small></Link>
+      <Link className="metric" to="/products?tab=requests"><span>درخواست‌های در انتظار بررسی</span><strong>{number(pendingRequests.length)}</strong><small>پیگیری درخواست محصول</small></Link>
+    </div>
+    <section className="panel">
+      <div className="section-heading"><h2>شروع کار و اقدام‌های روزانه</h2></div>
+      <div className="workspace-task-links">
+        <Link to="/products?tab=catalog">پیداکردن محصول در کاتالوگ مجاز</Link>
+        <Link to="/products?tab=requests">درخواست محصول جدید</Link>
+        <Link to="/shipments">آماده‌سازی و پیگیری مرسوله</Link>
+        <Link to="/my-stores">تنظیم ارسال و تقویم فروشگاه</Link>
+        {canManageVitrine && <Link to="/vitrines">مدیریت ویترین فروشگاه</Link>}
+        <a href="/guides/seller-guide.html">راهنمای قدم‌به‌قدم فروشنده</a>
+      </div>
+    </section>
+    <section className="panel">
+      <div className="section-heading"><h2>آخرین سفارش‌ها</h2><Link to="/orders">همهٔ سفارش‌ها</Link></div>
+      <DataTable rows={latest} searchable={false} showExport={false} empty="هنوز سفارشی برای فروشگاه شما ثبت نشده است."
+        mobileRow={row=><><h3>سفارش {row.purchase_number ?? recordNumber(state,"order",row.id)}</h3><Status value={row.status}/>
+          <Link to={"/orders/"+encodeURIComponent(row.id)}>مشاهده و عملیات سفارش</Link></>}
+        columns={[
+          {title:"شماره سفارش",render:row=><Link to={"/orders/"+encodeURIComponent(row.id)}>{row.purchase_number ?? recordNumber(state,"order",row.id)}</Link>},
+          {title:"وضعیت",render:row=><Status value={row.status}/>},
+          {title:"مبلغ",render:row=>money(row.items.reduce((sum,item)=>sum+item.unit_price*item.quantity,0))},
+        ]}/>
+    </section>
+  </>;
 }

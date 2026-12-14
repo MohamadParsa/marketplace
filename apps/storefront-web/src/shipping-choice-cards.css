@@ -6,8 +6,8 @@
   background: #fff;
 }
 .buy-method-card.selected {
-  border-color: #9c3d66;
-  background: #fff7fb;
+  border-color: var(--vitrine-primary, #9c3d66);
+  background: var(--vitrine-surface, #fff7fb);
 }
 .buy-method-choice {
   display: block;
@@ -23,8 +23,8 @@
 .buy-method-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 14px; }
 .buy-method-content > small { padding: 5px 14px 0; }
 .buy-method-content > small:last-child { padding-bottom: 12px; }
-.buy-method-card.selected .buy-method-title { color: #fff6fa; background: linear-gradient(110deg, #952f59, #701737); }
-.buy-method-selected-label { border-radius: 999px; padding: 3px 8px; background: #fff4f8; color: #762046; font-size: 11px; }
+.buy-method-card.selected .buy-method-title { color: var(--vitrine-on-secondary, #fff6fa); background: var(--vitrine-secondary, linear-gradient(110deg, #952f59, #701737)); }
+.buy-method-selected-label { border-radius: 999px; padding: 3px 8px; background: var(--vitrine-selected, #fff4f8); color: var(--vitrine-text, #762046); font-size: 11px; }
 .buy-method-choice input {
   position: absolute;
   opacity: 0;
@@ -32,7 +32,7 @@
   height: 1px;
 }
 .buy-method-choice:has(input:focus-visible) {
-  outline: 2px solid var(--primary, #be185d);
+  outline: 2px solid var(--vitrine-primary, var(--primary, #be185d));
   outline-offset: -4px;
 }
 .buy-delivery-selection {
@@ -64,7 +64,7 @@
 .buy-delivery-days button,
 .buy-delivery-hours button {
   font: inherit;
-  border: 1px solid #e4dbe0;
+  border: 1px solid var(--vitrine-edge, #e4dbe0);
   border-radius: 10px;
   background: #fff;
   padding: 10px;
@@ -73,9 +73,9 @@
 }
 .buy-delivery-days button[aria-pressed="true"],
 .buy-delivery-hours button[aria-pressed="true"] {
-  background: var(--primary, #be185d);
-  border-color: var(--primary, #be185d);
-  color: white;
+  background: var(--vitrine-primary, var(--primary, #be185d));
+  border-color: var(--vitrine-primary, var(--primary, #be185d));
+  color: var(--vitrine-on-primary, white);
 }
 .buy-delivery-days button:disabled {
   background: #f4f3f4;
@@ -84,7 +84,7 @@
 }
 .buy-delivery-days button:focus-visible,
 .buy-delivery-hours button:focus-visible {
-  outline: 3px solid #7b1741;
+  outline: 3px solid var(--vitrine-primary, #7b1741);
   outline-offset: 2px;
 }
 .buy-selected-delivery {
@@ -104,9 +104,9 @@
   max-width: min(230px, 100%);
   flex: 0 0 auto;
   padding: 5px 7px;
-  border: 1px solid #ead3df;
+  border: 1px solid var(--vitrine-edge, #ead3df);
   border-radius: 11px;
-  background: #fff8fb;
+  background: var(--vitrine-surface, #fff8fb);
 }
 .buy-shipment-thumbnail {
   --shipment-thumbnail-size: 56px;

@@ -1,6 +1,7 @@
+import { SectionHelp } from "../../shared/section-help";
 import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
 import { OptionSelect } from "../../shared/option-select";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Alert,
@@ -15,7 +16,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../../shared/workspace";
 import { ApiError } from "../../shared/api";
-import { PageHeader } from "../../shared/components";
+import { DataTable, PageHeader } from "../../shared/components";
 
 type Calendar = {
   version: number;
@@ -85,6 +86,13 @@ export function StorePreparationPage({
   const [params, setParams] = useSearchParams();
   const selected = storeID ?? params.get("store") ?? "";
   const [editing, setEditing] = useState(false);
+  const editorTarget = useRef<HTMLDivElement>(null);
+  const scrollToEditor = useRef(false);
+  useEffect(() => {
+    if (!selected || !scrollToEditor.current) return;
+    scrollToEditor.current = false;
+    editorTarget.current?.focus();
+  }, [selected]);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
   const root = (import.meta.env.VITE_API_BASE_URL ?? "") + `/${surface}/stores`;
@@ -118,20 +126,17 @@ export function StorePreparationPage({
     refetchOnWindowFocus: false,
   });
   const rows = query.data ?? [];
-  const store = rows.find((row) => row.id === selected);
+  const store = rows.find((row) => row.id === selected) ?? (!selected && surface==="seller" && rows.length===1 ? rows[0] : undefined);
   return (
     <div className="store-preparation-page">
       {!embedded && (
         <PageHeader
           title="وقفه تأمین و تقویم فروشگاه"
           description="روزهای کاری، واحد وقفه و زمان محاسبهٔ آماده‌سازی هر فروشگاه"
-          action={
-            surface === "backoffice" ? (
-              <Button component={Link} to="/stores">
-                بازگشت به فروشگاه‌ها
-              </Button>
-            ) : undefined
-          }
+          action={<div className="vitrine-actions">
+            <SectionHelp section={surface === "seller" ? "calendar" : "shipping"} label="راهنمای تقویم فروشگاه" />
+            {surface === "backoffice" && <Button component={Link} to="/stores">بازگشت به فروشگاه‌ها</Button>}
+          </div>}
         />
       )}
       {query.isPending && enabled && (
@@ -151,23 +156,20 @@ export function StorePreparationPage({
         </Alert>
       )}
       {!embedded && !!rows.length && (
-        <section className="store-detail-box">
-          <ChoiceField
-            label="فروشگاه موردنظر برای وقفه و تقویم"
-            value={store?.id ?? ""}
-            clearLabel="انتخاب فروشگاه"
-            disabled={editing || query.isFetching}
-            options={rows.map((row) => ({ id: row.id, name: row.name }))}
-            onChange={(id) => {
+        <DataTable rows={rows} showExport={false} searchPlacement="inline" columns={[
+          { title: "فروشگاه", render: row => <b>{row.name}</b> },
+          { title: "وقفه تأمین", render: row => row.lead_days.toLocaleString("fa-IR") + (row.policy.day_basis === "working" ? " روز کاری" : " روز تقویمی") },
+          { title: "تقویم", render: row => row.policy.calendar_mode === "override" ? "اختصاصی" : "تقویم چریوا" },
+          { title: "عملیات", render: row => <Button size="small" variant={store?.id === row.id ? "contained" : "outlined"}
+            disabled={editing || query.isFetching} onClick={() => {
               const next = new URLSearchParams(params);
-              if (id) next.set("store", id);
-              else next.delete("store");
+              next.set("store", row.id);
+              if (store?.id === row.id) editorTarget.current?.focus();
+              else scrollToEditor.current = true;
               setParams(next, { replace: true });
               setNotice("");
-            }}
-            helperText="نام فروشگاه را در همین فهرست جست‌وجو کنید؛ فقط تنظیمات فروشگاه انتخاب‌شده باز می‌شود."
-          />
-        </section>
+            }}>{store?.id === row.id ? "در حال مشاهده" : "مشاهدهٔ تقویم"}</Button> },
+        ]} />
       )}
       {query.isSuccess && rows.length > 0 && !store && (
         <Alert severity={selected ? "warning" : "info"}>
@@ -177,7 +179,7 @@ export function StorePreparationPage({
         </Alert>
       )}
       {store && (
-        <PreparationEditor
+        <div ref={editorTarget} tabIndex={-1} aria-label={"تقویم " + store.name}><PreparationEditor
           key={`${store.id}:${store.version}:${store.site_calendar.version}:${revision}`}
           store={store}
           busyChanged={(value) => {
@@ -242,7 +244,7 @@ export function StorePreparationPage({
               }
             })
           }
-        />
+        /></div>
       )}
     </div>
   );
@@ -344,7 +346,7 @@ function PreparationEditor({
   }
   return (
     <section
-      className="store-detail-box"
+      className="store-detail-box preparation-editor compact-editor-stack"
       aria-label={`تنظیم وقفه ${store.name}`}
     >
       <h2>{store.name}</h2>
@@ -387,7 +389,7 @@ function PreparationEditor({
         </Alert>
       )}
       {busy && <LinearProgress aria-label="محاسبه یا ذخیرهٔ وقفه" />}
-      <fieldset disabled={busy || !store.can_write} className="axis-inputs">
+      <fieldset disabled={busy || !store.can_write} className="compact-editor-grid preparation-fields">
         <legend>وقفهٔ تأمین فروشگاه</legend>
         <TextField
           label="تعداد روز وقفه"
@@ -478,7 +480,7 @@ function PreparationEditor({
           تعداد روز باید بین صفر و ۳۶۵ باشد و حداقل یک روز کاری انتخاب شود.
         </Alert>
       )}
-      <h3>تقویم مؤثر</h3>
+      <div className="compact-editor-box"><h3>تقویم مؤثر</h3>
       <p>
         {weekdays
           .filter(([day]) => effective.includes(day))
@@ -507,11 +509,11 @@ function PreparationEditor({
         {store.timing.cutoff_time}. پایان وقفه در تعطیلی به اولین روز کاری منتقل
         می‌شود.
       </p>
-      <p>
+      <details><summary>جزئیات محاسبهٔ وقفه</summary><p>
         پرداخت از ساعت مهلت به بعد، از اولین روز کاری بعد محاسبه می‌شود. روز
         شروع در وقفهٔ مثبت شمرده نمی‌شود؛ وقفهٔ صفر زودتر از زمان پرداخت آماده
         نمی‌شود.
-      </p>
+      </p></details></div>
       <div className="toolbar" style={{ flexWrap: "wrap" }}>
         <Button disabled={busy || !valid} onClick={() => void run(false)}>
           پیش‌نمایش با فرض پرداخت الان

@@ -10,7 +10,7 @@
   top: 20px;
   height: 4px;
   border-radius: 8px;
-  background: #eadde3;
+  background: var(--vitrine-edge, #eadde3);
   pointer-events: none;
 }
 .price-slider-track > span {
@@ -50,8 +50,8 @@
   border-radius: 50%;
   background: var(--cherry, #b51f46);
   box-shadow:
-    0 0 0 1px #d291a7,
-    0 2px 6px #45203222;
+    0 0 0 1px var(--vitrine-edge, #d291a7),
+    0 2px 6px var(--vitrine-shadow, #45203222);
   cursor: grab;
 }
 .price-slider input::-moz-range-thumb {
@@ -61,7 +61,7 @@
   border: 3px solid #fff;
   border-radius: 50%;
   background: var(--cherry, #b51f46);
-  box-shadow: 0 0 0 1px #d291a7;
+  box-shadow: 0 0 0 1px var(--vitrine-edge, #d291a7);
   cursor: grab;
 }
 .price-slider input:focus-visible::-webkit-slider-thumb {
@@ -91,7 +91,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  border: 1px solid #e7d4de;
+  border: 1px solid var(--vitrine-edge, #e7d4de);
   border-radius: 10px;
   padding: 4px 10px;
   background: #fff;
@@ -105,10 +105,10 @@
   padding: 8px 0;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
-  color: #382433;
+  color: var(--vitrine-text, #382433);
 }
 .price-slider-inputs label:focus-within {
-  outline: 2px solid #b51f46;
+  outline: 2px solid var(--vitrine-primary, #b51f46);
   outline-offset: 2px;
 }
 .launch-home .plp-price-filter .price-slider-inputs input:focus {
@@ -117,13 +117,13 @@
 }
 .price-slider-inputs small {
   font-size: 10px;
-  color: #8a7a84;
+  color: var(--vitrine-muted, #8a7a84);
 }
 .price-slider-values {
   display: grid;
   gap: 6px;
   font-size: 11px;
-  color: #8a7a84;
+  color: var(--vitrine-muted, #8a7a84);
 }
 .price-slider-values span {
   display: flex;
@@ -131,13 +131,13 @@
   gap: 8px;
 }
 .price-slider-values bdi {
-  color: #382433;
+  color: var(--vitrine-text, #382433);
   font-weight: 700;
   font-size: 13px;
   white-space: nowrap;
 }
 .price-slider-inputs input::placeholder {
-  color: #8a7a84;
+  color: var(--vitrine-muted, #8a7a84);
   opacity: 1;
 }
 .plp-price-filter [role="alert"] {
@@ -149,7 +149,7 @@
 }
 .price-slider-note {
   font-size: 11px;
-  color: #8a7a84;
+  color: var(--vitrine-muted, #8a7a84);
 }
 .plp-filter-selected {
   display: flex;
@@ -158,9 +158,9 @@
   padding: 4px 0 9px;
 }
 .plp-filter-selected button {
-  border: 1px solid #ead0da;
+  border: 1px solid var(--vitrine-edge, #ead0da);
   border-radius: 9px;
-  background: #fff8fa;
+  background: var(--vitrine-surface, #fff8fa);
   color: var(--cherry, #b51f46);
   padding: 4px 8px;
   font: inherit;

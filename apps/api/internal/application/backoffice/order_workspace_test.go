@@ -7,6 +7,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/orders"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOrderWorkspaceServerFiltersBoundedRowsAliasesAndPrivacy(t *testing.T) {
@@ -16,6 +17,29 @@ func TestOrderWorkspaceServerFiltersBoundedRowsAliasesAndPrivacy(t *testing.T) {
 	page, e := h.s.QueryOrderWorkspace(ctx, h.ops, q)
 	if e != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].Groups != 2 {
 		t.Fatal(page, e)
+	}
+	date := page.Items[0].CreatedAt.In(time.FixedZone("Tehran", 3*3600+1800)).Format(time.DateOnly)
+	exact := backoffice.OrderWorkspaceQuery{Size: 20, Number: "۱۰۰۰", Vitrine: "main", From: date, To: date}
+	filtered, err := h.s.QueryOrderWorkspace(ctx, h.ops, exact)
+	if err != nil || filtered.Total != 1 || filtered.Items[0].ID != p.ID || len(filtered.Vitrines) == 0 {
+		t.Fatal(filtered, err)
+	}
+	exact.From = "2099-12-01"
+	exact.To = ""
+	filtered, err = h.s.QueryOrderWorkspace(ctx, h.ops, exact)
+	if err != nil || filtered.Total != 0 {
+		t.Fatal(filtered, err)
+	}
+	exact.To = date
+	if _, err := h.s.QueryOrderWorkspace(ctx, h.ops, exact); err != backoffice.ErrInvalid {
+		t.Fatal(err)
+	}
+	items, err := h.s.ReadOrderWorkspaceItems(ctx, h.ops, p.Number)
+	if err != nil || len(items) != 2 || items[0].Quantity < 1 {
+		t.Fatal(items, err)
+	}
+	if _, err := h.s.ReadOrderWorkspaceItems(ctx, h.buyer, p.ID); err != backoffice.ErrForbidden {
+		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(page)
 	for _, secret := range []string{"credit_sources", "address", "receipt", "4242424242424242"} {
@@ -49,6 +73,10 @@ func TestOrderWorkspaceServerFiltersBoundedRowsAliasesAndPrivacy(t *testing.T) {
 	detail, e := h.s.ReadOrderWorkspace(ctx, h.admin, "legacy-preserved")
 	if e != nil || !detail.Legacy || detail.Purchase != nil {
 		t.Fatal("legacy fabricated", detail, e)
+	}
+	oldItems, err := h.s.ReadOrderWorkspaceItems(ctx, h.admin, "legacy-preserved")
+	if err != nil || len(oldItems) != 1 || oldItems[0].UnitToman != "100" {
+		t.Fatal(oldItems, err)
 	}
 	page, e = h.s.QueryOrderWorkspace(ctx, h.admin, backoffice.OrderWorkspaceQuery{Size: 1, Page: 1})
 	if e != nil || page.Total != 2 || len(page.Items) != 1 || !page.Items[0].Legacy {

@@ -3,6 +3,7 @@ import { useWorkspace } from "./workspace";
 import { FilterPanel } from "./filter-panel";
 import { xlsxBlob } from "./xlsx";
 import {
+  Fragment,
   useRef,
   useEffect,
   useDeferredValue,
@@ -73,14 +74,22 @@ export function DataTable<T extends { id: string }>({
   columns,
   empty = "موردی برای نمایش وجود ندارد.",
   searchable = true,
+  searchPlacement = "collapsible",
   remote,
   selectionActions,
+  mobileRow,
+  rowDetails,
+  showExport = true,
 }: {
   rows: T[];
   columns: Column<T>[];
   empty?: string;
   searchable?: boolean;
+  searchPlacement?: "collapsible" | "inline";
   selectionActions?: (ids: readonly string[]) => ReactNode;
+  mobileRow?: (row: T) => ReactNode;
+  rowDetails?: (row: T) => ReactNode;
+  showExport?: boolean;
   remote?: {
     controls: Parameters<typeof PaginationControls>[0];
     filterKey: string;
@@ -88,6 +97,8 @@ export function DataTable<T extends { id: string }>({
   };
 }) {
   const { authToken, surface } = useWorkspace();
+  const [expanded, setExpanded] = useState<string>();
+  const selectable = showExport || !!selectionActions;
   const exportAbort = useRef<AbortController>();
   useEffect(() => () => exportAbort.current?.abort(), []);
   const [search, setSearch] = useState(""),
@@ -98,6 +109,7 @@ export function DataTable<T extends { id: string }>({
     [error, setError] = useState("");
   useEffect(() => {
     if (remote) setSelected([]);
+    setExpanded(undefined);
   }, [remote?.filterKey]);
   const deferred = useDeferredValue(searchable ? search : "");
   const cells = useMemo(
@@ -125,6 +137,10 @@ export function DataTable<T extends { id: string }>({
   }, [cells, deferred, sort]);
   const paged = usePagedRows(filtered.map((x) => x.row));
   const selectedVisible = filtered.filter((x) => selected.includes(x.row.id));
+  const shown = remote ? rows : paged.rows;
+  const selection = remote ? selected : selectedVisible.map(item => item.row.id);
+  const total = remote?.controls.total ?? filtered.length;
+  const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   const exportRows = async (onlySelected: boolean) => {
     if (exporting) return;
     const controller = new AbortController();
@@ -195,19 +211,15 @@ export function DataTable<T extends { id: string }>({
       setExporting(false);
     }
   };
-  return (
-    <section className="data-grid" aria-label="نتایج جدول">
-      {!remote && searchable && (
-        <FilterPanel>
-          <form
-            className="admin-search-form"
+  const gridSearch = <form
+            className="admin-search-form grid-search-form"
             onSubmit={(e) => {
               e.preventDefault();
               setSearch(searchDraft);
             }}
           >
             <TextField
-              label="جست‌وجو در نتایج"
+              size="small" label="جست‌وجو در نتایج"
               value={searchDraft}
               onChange={(e) => setSearchDraft(e.target.value)}
             />
@@ -224,37 +236,23 @@ export function DataTable<T extends { id: string }>({
             >
               پاک‌کردن
             </Button>
-          </form>
-        </FilterPanel>
-      )}
+          </form>;
+  return (
+    <section className="data-grid" aria-label="نتایج جدول">
+      {!remote && searchable && (searchPlacement === "inline" ? gridSearch : <FilterPanel>{gridSearch}</FilterPanel>)}
       <div className="grid-tools">
         <span aria-live="polite">
           {(remote?.controls.total ?? filtered.length).toLocaleString("fa-IR")}{" "}
-          نتیجه ·{" "}
-          {(remote ? selected.length : selectedVisible.length).toLocaleString(
-            "fa-IR",
-          )}{" "}
-          انتخاب
+          نتیجه{selection.length > 0 && " · " + selection.length.toLocaleString("fa-IR") + " انتخاب"}
         </span>
-        <Button
-          variant="outlined"
-          size="small"
-          disabled={exporting || !(remote?.controls.total ?? filtered.length)}
-          onClick={() => void exportRows(false)}
-        >
-          خروجی Excel نتایج
-        </Button>
-        <Button
-          variant="outlined"
-          size="small"
-          disabled={
-            exporting || !(remote ? selected.length : selectedVisible.length)
-          }
-          onClick={() => void exportRows(true)}
-        >
-          خروجی Excel انتخاب‌ها
-        </Button>
-        {selectionActions?.(remote ? selected : selectedVisible.map(item => item.row.id))}
+        {showExport && (total > 0 || selection.length > 0) && <details className="grid-export-menu">
+          <summary aria-label="خروجی Excel">Excel</summary>
+          <div className="grid-export-options">
+            <Button size="small" disabled={exporting || !total} onClick={() => void exportRows(false)}>همهٔ نتایج فیلترشده</Button>
+            {selection.length > 0 && <Button size="small" disabled={exporting} onClick={() => void exportRows(true)}>ردیف‌های انتخاب‌شده</Button>}
+          </div>
+        </details>}
+        {selection.length > 0 && selectionActions?.(selection)}
         {exporting && (
           <Button onClick={() => exportAbort.current?.abort()}>
             لغو خروجی
@@ -266,11 +264,22 @@ export function DataTable<T extends { id: string }>({
           {error}
         </Alert>
       )}
-      <div className="table-scroll" tabIndex={0} aria-label="جدول اطلاعات">
+      {mobileRow && <div className="mobile-grid-rows">
+        {shown.map(row => <article className="mobile-grid-row" key={row.id}>
+          {(showExport || selectionActions) && <label className="mobile-grid-select">
+            <input type="checkbox" checked={selected.includes(row.id)} onChange={() => toggle(row.id)} /> انتخاب
+          </label>}
+          {mobileRow(row)}
+          {rowDetails && <><Button size="small" aria-expanded={expanded === row.id} onClick={() => setExpanded(current => current === row.id ? undefined : row.id)}>{expanded === row.id ? "بستن اقلام" : "نمایش اقلام"}</Button>{expanded === row.id && rowDetails(row)}</>}
+        </article>)}
+        {!shown.length && <p className="mobile-grid-empty">{empty}</p>}
+      </div>}
+      <div className={"table-scroll" + (mobileRow ? " has-mobile-rows" : "")} tabIndex={0} aria-label="جدول اطلاعات">
         <table className="data-table">
           <thead>
             <tr>
-              <th className="grid-selection">
+              {rowDetails && <th className="grid-expand-header" scope="col">اقلام</th>}
+              {selectable && <th className="grid-selection">
                 <input
                   type="checkbox"
                   aria-label="انتخاب ردیف‌های این صفحه"
@@ -298,7 +307,7 @@ export function DataTable<T extends { id: string }>({
                     )
                   }
                 />
-              </th>
+              </th>}
               {columns.map((c, i) => (
                 <th
                   key={c.title}
@@ -335,8 +344,12 @@ export function DataTable<T extends { id: string }>({
           </thead>
           <tbody>
             {(remote ? rows : paged.rows).map((row, rowIndex) => (
-              <tr key={row.id}>
-                <td>
+              <Fragment key={row.id}><tr>
+                {rowDetails && <td className="grid-expand"><Button size="small" variant="text"
+                  aria-expanded={expanded === row.id} onClick={() => setExpanded(current => current === row.id ? undefined : row.id)}>
+                  {expanded === row.id ? "بستن" : "اقلام"}
+                </Button></td>}
+                {selectable && <td>
                   <input
                     type="checkbox"
                     aria-label={`انتخاب ردیف ${(rowIndex + 1).toLocaleString("fa-IR")}`}
@@ -349,7 +362,7 @@ export function DataTable<T extends { id: string }>({
                       )
                     }
                   />
-                </td>
+                </td>}
                 {columns.map((c) => (
                   <td
                     key={c.title}
@@ -365,6 +378,8 @@ export function DataTable<T extends { id: string }>({
                   </td>
                 ))}
               </tr>
+              {rowDetails && expanded === row.id && <tr className="grid-details-row"><td colSpan={columns.length + Number(selectable) + 1}>{rowDetails(row)}</td></tr>}
+              </Fragment>
             ))}
           </tbody>
         </table>

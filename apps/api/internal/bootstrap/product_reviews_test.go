@@ -126,6 +126,14 @@ func testProductReviewsHTTP(t *testing.T, repo backoffice.Repository) {
 	if len(pending.Reviews) != 7 {
 		t.Fatalf("expected 7 unique reviews, got %d", len(pending.Reviews))
 	}
+	matched := ensureReviewStatus(t, reviewRequest(h, admin, "GET", backofficeReviews+"?q=PRODUCT&category=regular", nil), 200)
+	if len(readJSON[backoffice.ProductReviewPage[backoffice.AdminProductReview]](t, matched).Reviews) != 7 {
+		t.Fatal("product search excluded matching reviews")
+	}
+	mismatched := ensureReviewStatus(t, reviewRequest(h, admin, "GET", backofficeReviews+"?q=PRODUCT&category=unknown", nil), 200)
+	if len(readJSON[backoffice.ProductReviewPage[backoffice.AdminProductReview]](t, mismatched).Reviews) != 0 {
+		t.Fatal("review category filter ignored")
+	}
 	if private := pending.Reviews[6]; !private.Anonymous || private.Name != guestReview.Name {
 		t.Fatal("administrator must see the submitted name alongside the anonymous flag")
 	}

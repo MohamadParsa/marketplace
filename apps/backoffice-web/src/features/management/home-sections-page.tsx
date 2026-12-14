@@ -1,5 +1,6 @@
-import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
+import { Alert, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, apiRequest, loadVitrineAsset, uploadVitrineAsset } from "../../shared/api";
 import { DataTable, PageHeader } from "../../shared/components";
@@ -9,7 +10,8 @@ import { useWorkspace } from "../../shared/workspace";
 const MediaEndpoint = createContext<string | undefined>(undefined);
 
 type Section = { id: string; version: number; draft: HomeSectionConfig; published?: HomeSectionConfig };
-type SectionList = { items: Section[]; can_edit: boolean; can_publish: boolean; can_upload: boolean; order: string[]; layout_version: number };
+type CopySource = { id: string; title: string; kind: HomeSectionKind };
+type SectionList = { copy_sources?: CopySource[]; items: Section[]; can_edit: boolean; can_publish: boolean; can_upload: boolean; order: string[]; layout_version: number };
 type Edit = { id?: string; version: number; draft: HomeSectionConfig; readOnly?: boolean };
 type MediaSlot = `desktop-${number}` | `mobile-${number}` | `circle-${number}`;
 type UploadMedia = (slot: MediaSlot, file: File) => void;
@@ -44,13 +46,57 @@ export function useHomeSections(vitrineEndpoint?: string) {
   return useQuery({ queryKey: ["home-sections", authToken, path], queryFn: () => apiRequest<SectionList>(path, authToken) });
 }
 
-export function HomeSectionsPage({ vitrineEndpoint }: { vitrineEndpoint?: string } = {}) {
+export function HomeSectionsPage({vitrineEndpoint, vitrineTheme}: {
+  vitrineEndpoint?: string;
+  vitrineTheme?: string;
+} = {}) {
   const { authToken, execute } = useWorkspace();
   const query = useHomeSections(vitrineEndpoint);
   const saveCommand: typeof execute = action => vitrineEndpoint ? apiRequest<void>(vitrineEndpoint+"/sections", authToken, action) : execute(action);
   const [edit, setEdit] = useState<Edit>();
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [copySource, setCopySource] = useState("");
+  const [preset, setPreset] = useState("");
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  async function addPresets(e: FormEvent) {
+    e.preventDefault();
+    if (!vitrineEndpoint || !preset || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest(vitrineEndpoint+"/sections/presets", authToken, {theme:preset});
+      await query.refetch();
+      setPreset("");
+      setNotice("بنر اصلی و بنر دوتایی در فهرست سکشن‌ها آماده‌اند. برای دیدن در سایت، «انتشار و نمایش» را بزنید.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "آماده‌سازی بنرهای نمونه انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copySection(e: FormEvent) {
+    e.preventDefault();
+    if (!vitrineEndpoint || !copySource || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const row = await apiRequest<Section>(vitrineEndpoint+"/sections/copy", authToken, {source_id: copySource});
+      await query.refetch();
+      setCopyOpen(false);
+      setNotice("کپی ذخیره شد. پس از بررسی سکشن، «انتشار و نمایش» را بزنید.");
+      setEdit({id: row.id, version: row.version, draft: row.draft});
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "کپی سکشن انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -68,14 +114,33 @@ export function HomeSectionsPage({ vitrineEndpoint }: { vitrineEndpoint?: string
     }
   }
 
-  async function changePublication(row: Section, value: "publish" | "unpublish") {
+  async function changePublication(row: Section, value: "publish" | "unpublish" | "publish-and-place") {
     setBusy(true);
     setError("");
     try {
+      setNotice("");
       await saveCommand({ action: "home-section.publish", target: row.id, version: row.version, value });
       await query.refetch();
+      if (value === "publish-and-place") setNotice("سکشن منتشر شد و به صفحهٔ اصلی ویترین اضافه شد.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "تغییر وضعیت انتشار انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addPublishedToLayout(row: Section) {
+    const list = query.data;
+    if (!vitrineEndpoint || !list || list.order.includes(row.id) || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await saveCommand({action: "home-section.layout", version: list.layout_version, home_order: [...list.order, row.id]});
+      await query.refetch();
+      setNotice("سکشن در چینش صفحهٔ اصلی ویترین قرار گرفت.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "افزودن به صفحهٔ اصلی انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -113,26 +178,44 @@ export function HomeSectionsPage({ vitrineEndpoint }: { vitrineEndpoint?: string
   }
   return <MediaEndpoint.Provider value={vitrineEndpoint}>
     <PageHeader title="سکشن‌ها" description="ایجاد و انتشار بخش‌های صفحهٔ اصلی" action={
+      <Stack direction="row" flexWrap="wrap" gap={1}>
+      {!vitrineEndpoint&&<Button component={Link} to="/home-section-layout">چینش صفحهٔ اصلی چریوا</Button>}
+      {vitrineEndpoint && <Button variant="outlined" disabled={!query.data?.can_edit || busy} onClick={() => {
+        setError("");
+        setCopySource("");
+        setCopyOpen(true);
+      }}>کپی از سایت اصلی</Button>}
+      {vitrineEndpoint && <Button variant="outlined" disabled={!query.data?.can_edit || busy}
+        onClick={()=>{setError("");setPreset(vitrineTheme && vitrineTheme!=="cherriva"?vitrineTheme:"gold");}}>بنرهای نمونه</Button>}
       <Button variant="contained" disabled={!query.data?.can_edit} onClick={() => {
         setError("");
         setEdit({ version: 0, draft: sectionDraft("banner-single") });
       }}>سکشن جدید</Button>
+      </Stack>
     } />
-    {!edit && error && <Alert severity="error">{error}</Alert>}
+    {!edit && notice && <Alert severity="success">{notice}</Alert>}
+    {!edit && !copyOpen && !preset && error && <Alert severity="error">{error}</Alert>}
     {query.isPending && <p role="status">در حال دریافت سکشن‌ها…</p>}
     {query.isError && <Alert severity="error" action={<Button onClick={() => void query.refetch()}>تلاش مجدد</Button>}>دریافت سکشن‌ها انجام نشد.</Alert>}
+    {vitrineEndpoint && list?.items.some(row => row.published && !list.order.includes(row.id)) &&
+      <Alert severity="info" sx={{mb:2}}>سکشن منتشرشده‌ای که در چینش نیست، در سایت نمایش داده نمی‌شود. از دکمهٔ «افزودن به صفحهٔ اصلی» استفاده کنید.</Alert>}
     {list && <section className="panel"><DataTable rows={list.items} empty="هنوز سکشنی تعریف نشده است." columns={[
       { title: "عنوان", render: row => <b>{row.draft.title}</b> },
       { title: "نوع", render: row => sectionKinds[row.draft.kind] },
-      { title: "انتشار", render: row => row.published ? "منتشرشده" : "پیش‌نویس" },
+      { title: "انتشار", render: row => <Chip size="small" color={row.published ? "success" : "default"} label={row.published ? "منتشرشده" : "پیش‌نویس"} /> },
+      ...(vitrineEndpoint ? [{ title: "چینش", render: (row:Section) => <Chip size="small" variant="outlined" label={list.order.includes(row.id) ? "در صفحهٔ اصلی" : "خارج از چینش"} /> }] : []),
       { title: "عملیات", render: row => <>
         <Button disabled={busy || !list.can_edit} onClick={() => {
           setError("");
           setEdit({ id: row.id, version: row.version, draft: row.draft });
         }}>ویرایش</Button>
-        <Button disabled={busy || !list.can_publish} onClick={() => void changePublication(row, row.published ? "unpublish" : "publish")}>
-          {row.published ? "لغو انتشار" : "انتشار"}
-        </Button>
+        {!row.published && vitrineEndpoint && !list.order.includes(row.id)
+          ? <Button variant="contained" disabled={busy || !list.can_publish} onClick={() => void changePublication(row, "publish-and-place")}>انتشار و نمایش</Button>
+          : <Button disabled={busy || !list.can_publish} onClick={() => void changePublication(row, row.published ? "unpublish" : "publish")}>
+              {row.published ? "لغو انتشار" : "انتشار"}
+            </Button>}
+        {vitrineEndpoint && row.published && !list.order.includes(row.id) &&
+          <Button variant="outlined" disabled={busy || !list.can_publish} onClick={() => void addPublishedToLayout(row)}>افزودن به صفحهٔ اصلی</Button>}
         {row.published && <>
           <Button disabled={busy} onClick={() => {
             if (!row.published) return;
@@ -143,18 +226,59 @@ export function HomeSectionsPage({ vitrineEndpoint }: { vitrineEndpoint?: string
         </>}
       </> },
     ]} /></section>}
+    {preset && <Dialog open fullWidth maxWidth="sm" onClose={()=>!busy&&setPreset("")}>
+      <form onSubmit={addPresets}>
+        <DialogTitle>افزودن بنرهای نمونه</DialogTitle>
+        <DialogContent>
+          <Stack gap={2}>
+            {error&&<Alert severity="error">{error}</Alert>}
+            <TextField select label="تم بنرها" value={preset} disabled={busy} onChange={event=>setPreset(event.target.value)}>
+              <MenuItem value="gold">طلا</MenuItem><MenuItem value="digital">دیجیتال</MenuItem><MenuItem value="pet">پت‌شاپ</MenuItem>
+            </TextField>
+            <p>بنر اصلی و بنر دوتایی، با تصویر دسکتاپ و موبایل، به پیش‌نویس‌های ویترین اضافه می‌شوند.</p>
+          </Stack>
+        </DialogContent>
+        <DialogActions><Button disabled={busy} onClick={()=>setPreset("")}>انصراف</Button>
+          <Button type="submit" variant="contained" disabled={busy}>افزودن پیش‌نویس‌ها</Button></DialogActions>
+      </form>
+    </Dialog>}
+    {copyOpen && <Dialog open fullWidth maxWidth="sm" onClose={() => !busy && setCopyOpen(false)}>
+      <form onSubmit={copySection}>
+        <DialogTitle>کپی سکشن سایت اصلی</DialogTitle>
+        <DialogContent>
+          <Stack gap={2} sx={{pt:1}}>
+            {error && <Alert severity="error">{error}</Alert>}
+            {list?.copy_sources?.length ? <TextField select label="سکشن منتشرشده" value={copySource}
+              disabled={busy} onChange={event => setCopySource(event.target.value)}>
+              {list.copy_sources.map(row => <MenuItem key={row.id} value={row.id}>{row.title} · {sectionKinds[row.kind]}</MenuItem>)}
+            </TextField> : <p>سکشن منتشرشده‌ای در سایت اصلی وجود ندارد.</p>}
+            <p>تنظیمات و تصاویر به پیش‌نویس مستقل ویترین منتقل می‌شوند. دسته‌ها و محصولات کروسل باید در محدودهٔ ویترین باشند.</p>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setCopyOpen(false)}>انصراف</Button>
+          <Button type="submit" variant="contained" disabled={busy || !copySource}>ساخت کپی</Button>
+        </DialogActions>
+      </form>
+    </Dialog>}
     {edit && <Dialog open fullWidth maxWidth="md" onClose={() => !busy && setEdit(undefined)}>
       <form onSubmit={save}>
         <DialogTitle>{edit.readOnly ? "نسخهٔ منتشرشده" : edit.id ? "ویرایش سکشن" : "سکشن جدید"}</DialogTitle>
         <DialogContent>
           <Stack component="fieldset" disabled={busy || edit.readOnly} spacing={2} sx={{ pt: 1, border: 0, m: 0, p: 0, minWidth: 0 }}>
             {error && <Alert severity="error">{error}</Alert>}
+            <section className="settings-form-group">
+            <h3>مشخصات سکشن</h3>
+            <div className="settings-field-grid">
             <TextField select label="نوع سکشن" disabled={Boolean(edit.id)} value={edit.draft.kind} onChange={e => change(sectionDraft(e.target.value as HomeSectionKind, edit.draft.title, edit.draft.description))}>
               {Object.entries(sectionKinds).map(([id, title]) => <MenuItem key={id} value={id}>{title}</MenuItem>)}
             </TextField>
             <TextField required label="عنوان" value={edit.draft.title} onChange={e => change({ ...edit.draft, title: e.target.value })} />
-            <TextField required multiline minRows={2} label="شرح" value={edit.draft.description} onChange={e => change({ ...edit.draft, description: e.target.value })} />
-            {!edit.draft.legacy_source && <>
+            <TextField className="settings-full-width" required multiline minRows={2} label="شرح" value={edit.draft.description} onChange={e => change({ ...edit.draft, description: e.target.value })} />
+            </div>
+            </section>
+            {!edit.draft.legacy_source && <section className="settings-form-group">
+              <h3>ظاهر و نحوهٔ نمایش</h3>
               <PaletteFields title="ظاهر و رنگ سکشن" value={edit.draft.appearance} tone
                 onChange={appearance => change({ ...edit.draft, appearance })} />
               <PaletteFields title="ظاهر پیش‌فرض آیتم‌های سکشن" value={edit.draft.item_appearance}
@@ -162,10 +286,13 @@ export function HomeSectionsPage({ vitrineEndpoint }: { vitrineEndpoint?: string
               <FormControlLabel label="عنوان و شرح در سایت پنهان باشد"
                 control={<Checkbox checked={Boolean(edit.draft.hide_heading)}
                   onChange={e => change({ ...edit.draft, hide_heading: e.target.checked })} />} />
-            </>}
+            </section>}
+            <section className="settings-form-group">
+              <h3>محتوای سکشن</h3>
             <HomeSectionFields draft={edit.draft} change={change} upload={!edit.readOnly && edit.id && list?.can_upload ? upload : undefined}
               saved={list?.items.find(row => row.id === edit.id)?.draft} />
             {!edit.id && !edit.draft.products && <p>برای بارگذاری تصویر، پیش‌نویس را ذخیره و دوباره ویرایش کنید.</p>}
+            </section>
           </Stack>
         </DialogContent>
         <DialogActions>

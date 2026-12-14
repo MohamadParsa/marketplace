@@ -59,8 +59,8 @@ func (r *Repository) SaveVitrine(ctx context.Context, site backoffice.Vitrine, p
 	return r.saveVitrine(ctx, site, previous, nil)
 }
 
-func (r *Repository) SaveVitrineWithMedia(ctx context.Context, site backoffice.Vitrine, previous int, asset content.BannerAsset) (backoffice.Vitrine, error) {
-	return r.saveVitrine(ctx, site, previous, &asset)
+func (r *Repository) SaveVitrineWithMedia(ctx context.Context, site backoffice.Vitrine, previous int, assets ...content.BannerAsset) (backoffice.Vitrine, error) {
+	return r.saveVitrine(ctx, site, previous, assets)
 }
 
 func (r *Repository) VitrineMedia(ctx context.Context, site, id string) (content.BannerAsset, error) {
@@ -77,7 +77,7 @@ func (r *Repository) VitrineMedia(ctx context.Context, site, id string) (content
 	return asset, nil
 }
 
-func (r *Repository) saveVitrine(ctx context.Context, site backoffice.Vitrine, previous int, asset *content.BannerAsset) (backoffice.Vitrine, error) {
+func (r *Repository) saveVitrine(ctx context.Context, site backoffice.Vitrine, previous int, assets []content.BannerAsset) (backoffice.Vitrine, error) {
 	if err := ctx.Err(); err != nil {
 		return backoffice.Vitrine{}, err
 	}
@@ -102,11 +102,11 @@ func (r *Repository) saveVitrine(ctx context.Context, site backoffice.Vitrine, p
 		return site, err
 	}
 	r.vitrines[site.ID] = copy
-	if asset != nil {
+	for _, asset := range assets {
 		if r.vitrineMedia[site.ID] == nil {
 			r.vitrineMedia[site.ID] = make(map[string]content.BannerAsset)
 		}
-		a := *asset
+		a := asset
 		a.Data = slices.Clone(a.Data)
 		r.vitrineMedia[site.ID][a.ID] = a
 	}

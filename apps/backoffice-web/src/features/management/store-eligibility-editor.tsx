@@ -6,7 +6,7 @@ import {
   Alert,
   Button,
   Checkbox,
-  Chip,
+  FormControlLabel,
   LinearProgress,
   TextField,
 } from "@mui/material";
@@ -148,8 +148,9 @@ export function StoreEligibilityEditor({
       {error && <Alert severity="error">{error}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
       {busy && <LinearProgress aria-label="ذخیره مجوز فروشگاه" />}
-      <fieldset disabled={busy || locked || !allowed} className="axis-inputs">
-        <legend>محدوده دسته‌ها</legend>
+      <fieldset disabled={busy || locked || !allowed} className="eligibility-editor-fields compact-editor-stack">
+        <details open className="compact-editor-box"><summary>محدوده دسته‌ها</summary>
+        <div className="compact-editor-stack editor-section-body">
         <div className="toolbar" role="group" aria-label="حالت دسته‌های مجاز">
           <OptionSelect
             label={"حالت دسته‌های مجاز"}
@@ -208,7 +209,7 @@ export function StoreEligibilityEditor({
           <p>همه دسته‌ها، به‌جز شاخه‌های ممنوع پایین.</p>
         ) : (
           <MultiChoiceField
-            label="دسته‌های مجاز"
+            compactSummary label="دسته‌های مجاز"
             value={allow}
             disabled={busy || locked || !allowed}
             options={categories.map((c) => ({
@@ -230,7 +231,7 @@ export function StoreEligibilityEditor({
         <h4>دسته‌های ممنوع</h4>
         {
           <MultiChoiceField
-            label="دسته‌های ممنوع"
+            compactSummary label="دسته‌های ممنوع"
             value={deny}
             disabled={busy || locked || !allowed}
             options={categories.map((c) => ({
@@ -250,38 +251,25 @@ export function StoreEligibilityEditor({
             نیز جدا بررسی می‌شود.
           </Alert>
         )}
-        <h4>روش‌های فروش</h4>
+        </div></details>
+        <details open className="compact-editor-box"><summary>روش‌های فروش</summary><div className="compact-editor-stack editor-section-body">
         <p>
           در PDP فعلی فقط قیمت نقدی و نام اصلی نمایش داده می‌شود. نام اختصاصی پس
           از انتخاب روش در مسیر خرید اعمال می‌شود؛ هویت فروشگاه تغییر نمی‌کند.
         </p>
-        <MultiChoiceField
-          label="روش‌های فروش مجاز"
-          value={enabled}
-          options={methods.map((m) => ({ id: m.id, name: m.name }))}
-          disabled={busy || locked || !allowed}
-          onChange={(ids) => {
-            setEnabled(ids);
-            changed();
-          }}
-        />
-        {methods.map((m) => (
-          <div className="store-policy-method" key={m.id}>
-            <></>
-            <TextField
-              size="small"
-              label={`نام نمایشی فروشگاه برای ${m.name}`}
-              value={aliases[m.id] ?? ""}
-              disabled={!enabled.includes(m.id)}
-              helperText="اختیاری؛ نام خالی از نام اصلی استفاده می‌کند."
-              inputProps={{ maxLength: 160 }}
-              onChange={(e) => {
-                setAliases((old) => ({ ...old, [m.id]: e.target.value }));
-                changed();
-              }}
-            />
-          </div>
-        ))}
+        <div className="compact-editor-grid">
+        {methods.map(method => <section className="compact-editor-box compact-editor-stack" key={method.id}>
+          <FormControlLabel label={method.name} control={<Checkbox size="small"
+            checked={enabled.includes(method.id)} disabled={busy || locked || !allowed}
+            onChange={event => {
+              setEnabled(current => event.target.checked ? [...current, method.id] : current.filter(id => id !== method.id));
+              changed();
+            }} />} />
+          {enabled.includes(method.id) && <TextField size="small" label={"نام نمایشی · " + method.name}
+            value={aliases[method.id] ?? ""} placeholder={store.name} inputProps={{ maxLength: 160 }}
+            onChange={event => { setAliases(old => ({ ...old, [method.id]: event.target.value })); changed(); }} />}
+        </section>)}
+        </div>
         {enabled
           .filter((id) => !methods.some((m) => m.id === id))
           .map((id) => (
@@ -314,7 +302,8 @@ export function StoreEligibilityEditor({
             عرضه تازه مجاز نخواهد بود.
           </Alert>
         )}
-        <h4>پیش‌نمایش نام</h4>
+        </div></details>
+        <details className="compact-editor-box"><summary>پیش‌نمایش نام فروشگاه</summary><div className="compact-editor-stack editor-section-body">
         <ChoiceField
           label="پیش‌نمایش نام فروشگاه"
           value={preview}
@@ -329,6 +318,7 @@ export function StoreEligibilityEditor({
             ? aliases[preview]?.trim() || store.name
             : store.name}
         </p>
+        </div></details>
         <p className="muted">
           تغییر سیاست، پیش‌فاکتور قبلی را نیازمند بررسی دوباره می‌کند؛ سفارش‌های
           قطعی و دفتر مالی بازنویسی نمی‌شوند.
