@@ -1,0 +1,47 @@
+package postgresrepo
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/jackc/pgx/v5"
+)
+
+func (r *Repository) StaffWorkspace(ctx context.Context, view backoffice.StaffWorkspaceView) (backoffice.Workspace, error) {
+	var keys []string
+	switch view {
+	case backoffice.StaffCatalogDirectory:
+		keys = []string{"stores", "categories", "attributes", "brands", "products", "warranty_requests", "record_numbers", "display_settings"}
+	case backoffice.StaffStoreSettings:
+		keys = []string{"stores", "categories", "sales", "commerce"}
+	default:
+		return backoffice.Workspace{}, fmt.Errorf("unknown staff workspace view")
+	}
+	var state backoffice.Workspace
+	err := pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		// Traverse the workspace once and return only the selected sections.
+		// Never move product descriptions, gallery data or commerce history
+		// over the connection for either directory.
+		err := tx.QueryRow(ctx, `
+			SELECT coalesce(jsonb_object_agg(f.key, CASE f.key
+				WHEN 'products' THEN (SELECT coalesce(jsonb_agg(jsonb_build_object(
+					'id', p->'id', 'name', p->'name', 'brand_id', p->'brand_id',
+					'category_id', p->'category_id', 'attributes', p->'attributes',
+					'status', p->'status', 'request_store_id', p->'request_store_id'
+				) ORDER BY n), '[]'::jsonb)
+				FROM jsonb_array_elements(CASE WHEN jsonb_typeof(f.value)='array' THEN f.value ELSE '[]'::jsonb END) WITH ORDINALITY AS a(p,n))
+				WHEN 'commerce' THEN jsonb_build_object(
+					'settings', f.value->'settings', 'sales', f.value->'sales',
+					'gateway_settings', f.value->'gateway_settings', 'store_shipping', f.value->'store_shipping')
+				ELSE f.value END), '{}'::jsonb)
+			FROM review_workspace AS w CROSS JOIN LATERAL jsonb_each(w.payload) AS f
+			WHERE w.singleton AND f.key=ANY($1::text[])
+		`, keys).Scan(&state)
+		if err != nil {
+			return err
+		}
+		return loadIdentity(ctx, tx, &state)
+	})
+	return state, err
+}

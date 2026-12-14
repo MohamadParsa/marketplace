@@ -122,7 +122,7 @@ func validTicketStatus(status string) bool {
 
 func (s *Service) ListTickets(ctx context.Context, a identity.User, status, kind, query string, offset int) (TicketPage, error) {
 	out := TicketPage{Tickets: []support.TicketSummary{}}
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -176,7 +176,7 @@ func ticketAssignees(w Workspace) []TicketOption {
 }
 
 func (s *Service) ReadTicket(ctx context.Context, a identity.User, id string, before int) (TicketDetail, error) {
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return TicketDetail{}, err
 	}
@@ -259,7 +259,7 @@ func ticketShipments(w Workspace, purchase string, customer bool) []TicketShipme
 }
 
 func (s *Service) ReadTicketOrder(ctx context.Context, a identity.User, identifier string) (TicketOrderContext, error) {
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return TicketOrderContext{}, err
 	}

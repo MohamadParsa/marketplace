@@ -91,7 +91,11 @@ func allowsAction(actor identity.User, action string) bool {
 }
 
 func (s *Service) Read(ctx context.Context, actor identity.User) (Workspace, error) {
-	state, err := s.repository.Snapshot(ctx)
+	read := s.repository.Snapshot
+	if actor.Surface == identity.SurfaceBackoffice {
+		read = s.snapshotWithoutBannerMedia
+	}
+	state, err := read(ctx)
 	if err != nil {
 		return Workspace{}, err
 	}
@@ -266,8 +270,19 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 	if err != nil {
 		return err
 	}
+	update := s.repository.Update
+	switch command.Action {
+	case "catalog.category.create", "catalog.category.update", "catalog.brand.create", "catalog.brand.update",
+		"catalog.product.create", "catalog.product.update", "product.media.update",
+		"category.publish", "category.archive", "category.bindings.set", "category.icon.remove", "brand.icon.remove",
+		"attribute.create", "attribute.update", "attribute.delete", "attribute.groups.set",
+		"variant.create", "offer.create", "offer.update", "offer.price.update", "offer.stock.update",
+		"user.create", "user.toggle", "user.role", "role.create", "role.update", "role.delete",
+		"user.role-grant", "user.role-revoke", "membership.add", "membership.remove":
+		update = s.updateWithoutBannerMedia
+	}
 	execute := func(confirmed bool) error {
-		return s.repository.Update(ctx, func(state *Workspace) error {
+		return update(ctx, func(state *Workspace) error {
 			current, err := catalogActor(*state, actor)
 			if err != nil {
 				return err

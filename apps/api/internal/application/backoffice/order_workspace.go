@@ -97,7 +97,7 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 	if e := s.ReleaseExpiredCommerce(ctx); e != nil {
 		return result, e
 	}
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return result, e
 	}
@@ -285,7 +285,7 @@ func (s *Service) readOrderWorkspace(ctx context.Context, a identity.User, id st
 			return result, e
 		}
 	}
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return result, e
 	}

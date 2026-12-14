@@ -297,3 +297,31 @@
 .preparation-editor fieldset { border:0; padding:0; margin:0; }
 .preparation-fields .toolbar { padding:0; margin:0; min-height:0; }
 .preparation-fields > .toolbar:last-child { align-self:start; }
+
+.category-edit-modal .MuiDialog-paper { max-inline-size: min(760px, calc(100vw - 24px)); }
+.category-edit-modal .MuiDialogContent-root { padding: 16px 24px !important; }
+.category-editor { display: grid; gap: 10px; }
+.category-editor-section { min-inline-size: 0; padding: 12px 14px; border: 1px solid #e8dce2; border-radius: 12px; }
+.category-editor-section > h3, .category-editor-section > summary {
+  margin: 0; color: #61263d; font-size: .9rem; font-weight: 700;
+}
+.category-editor-section > h3 + .category-editor-grid { margin-block-start: 9px; }
+.category-editor-section > summary { cursor: pointer; }
+.category-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: start; }
+.category-editor-full { grid-column: 1 / -1; }
+.category-editor-grid > label:not(.MuiFormControlLabel-root) { display: grid; min-inline-size: 0; gap: 4px; }
+.category-editor-grid > label > :is(input, textarea) {
+  box-sizing: border-box; inline-size: 100%; min-inline-size: 0; min-block-size: 36px; padding: 6px 9px;
+}
+.category-editor-grid textarea { resize: vertical; }
+.category-editor small { overflow-wrap: anywhere; }
+.category-editor small[dir="ltr"] { text-align: left; }
+.category-editor-structure { align-items: center; }
+.category-editor-parent { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.category-editor-publication.MuiFormControlLabel-root { margin: 0; justify-self: start; }
+.category-editor-sales { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+@media (max-width: 600px) {
+  .category-edit-modal .MuiDialogContent-root { padding: 12px !important; }
+  .category-editor-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .category-editor-section { padding: 10px 12px; }
+}

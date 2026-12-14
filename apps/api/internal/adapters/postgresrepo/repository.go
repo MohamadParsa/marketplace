@@ -69,20 +69,40 @@ func initialize(ctx context.Context, db *pgxpool.Pool, seed backoffice.Workspace
 
 func (r *Repository) Snapshot(ctx context.Context) (backoffice.Workspace, error) {
 	r.fullSnapshots.Add(1)
+	return r.snapshot(ctx, true)
+}
+
+// PanelWorkspace omits homepage image bodies that the panel never returns.
+func (r *Repository) PanelWorkspace(ctx context.Context) (backoffice.Workspace, error) {
+	return r.snapshot(ctx, false)
+}
+
+func (r *Repository) snapshot(ctx context.Context, withBannerMedia bool) (backoffice.Workspace, error) {
 	var state backoffice.Workspace
 	err := pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var err error
-		state, err = load(ctx, tx, false)
+		state, err = loadWorkspace(ctx, tx, false, withBannerMedia)
 		return err
 	})
 	return state, err
 }
 
 func (r *Repository) Update(ctx context.Context, apply func(*backoffice.Workspace) error) error {
-	return backoffice.ObserveWorkspaceUpdate(ctx, func(fn func(*backoffice.Workspace) error) error { return r.update(ctx, fn) }, apply)
+	return r.update(ctx, true, apply)
 }
 
-func (r *Repository) update(ctx context.Context, apply func(*backoffice.Workspace) error) error {
+// Commands that cannot change homepage media leave its image bytes in PostgreSQL.
+func (r *Repository) UpdateWithoutBannerMedia(ctx context.Context, apply func(*backoffice.Workspace) error) error {
+	return r.update(ctx, false, apply)
+}
+
+func (r *Repository) update(ctx context.Context, withBannerMedia bool, apply func(*backoffice.Workspace) error) error {
+	return backoffice.ObserveWorkspaceUpdate(ctx, func(fn func(*backoffice.Workspace) error) error {
+		return r.updateWorkspace(ctx, withBannerMedia, fn)
+	}, apply)
+}
+
+func (r *Repository) updateWorkspace(ctx context.Context, withBannerMedia bool, apply func(*backoffice.Workspace) error) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		if err := lockPublishedVitrine(ctx, tx); err != nil {
 			return err
@@ -92,20 +112,28 @@ func (r *Repository) update(ctx context.Context, apply func(*backoffice.Workspac
 				return err
 			}
 		}
-		state, err := load(ctx, tx, true)
+		state, err := loadWorkspace(ctx, tx, true, withBannerMedia)
 		if err != nil {
 			return err
 		}
 		previousMediaIDs := workspaceMediaIDs(state)
 		carts := copyCartRecords(state.Commerce)
+		before, err := captureWorkspaceProjections(state)
+		if err != nil {
+			return err
+		}
 		if err := apply(&state); err != nil {
 			return err
 		}
-		return save(ctx, tx, state, previousMediaIDs, carts)
+		return saveWorkspace(ctx, tx, state, previousMediaIDs, carts, &before, withBannerMedia)
 	})
 }
 
 func load(ctx context.Context, tx pgx.Tx, write bool) (backoffice.Workspace, error) {
+	return loadWorkspace(ctx, tx, write, true)
+}
+
+func loadWorkspace(ctx context.Context, tx pgx.Tx, write, withBannerMedia bool) (backoffice.Workspace, error) {
 	var state backoffice.Workspace
 	// Acquire the shared migration lock before a possible workspace row lock.
 	cartsActive, err := cartStorageActive(ctx, tx)
@@ -117,6 +145,9 @@ func load(ctx context.Context, tx pgx.Tx, write bool) (backoffice.Workspace, err
 		return state, err
 	}
 	query := "SELECT payload FROM review_workspace WHERE singleton"
+	if !withBannerMedia {
+		query = "SELECT payload - 'banner_assets' FROM review_workspace WHERE singleton"
+	}
 	if write {
 		query += " FOR UPDATE"
 	}
@@ -215,6 +246,10 @@ func workspaceMediaIDs(state backoffice.Workspace) map[string]struct{} {
 }
 
 func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMediaIDs map[string]struct{}, previousCarts cartRecords) error {
+	return saveWorkspace(ctx, tx, state, previousMediaIDs, previousCarts, nil, true)
+}
+
+func saveWorkspace(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMediaIDs map[string]struct{}, previousCarts cartRecords, before *workspaceProjections, withBannerMedia bool) error {
 	cartsActive, err := cartStorageActive(ctx, tx)
 	if err != nil {
 		return err
@@ -228,36 +263,13 @@ func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMe
 	if _, err := syncCatalogURLs(ctx, tx, &state); err != nil {
 		return err
 	}
-	// The review fixture is small and owned by the workspace transaction.
-	// Replacing its access relations also makes revocations and membership removal atomic.
+	changes, err := changedWorkspaceProjections(before, state)
+	if err != nil {
+		return err
+	}
 	batch := &pgx.Batch{}
-	for _, user := range state.Users {
-		batch.Queue(`INSERT INTO review_users (id,phone,name,base_role,active,access_version,email,password_hash,national_id,first_name,last_name,gender,version,password_change_required) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-			ON CONFLICT(id) DO UPDATE SET phone=excluded.phone, name=excluded.name, base_role=excluded.base_role,
-			active=excluded.active, access_version=excluded.access_version,email=excluded.email,password_hash=excluded.password_hash,national_id=excluded.national_id,first_name=excluded.first_name,last_name=excluded.last_name,gender=excluded.gender,version=excluded.version,password_change_required=excluded.password_change_required`,
-			user.ID, user.Phone, user.Name, user.Role, user.Active, user.AccessVersion, user.Email, user.PasswordHash, user.NationalID, user.FirstName, user.LastName, user.Gender, user.Version, user.PasswordChangeRequired)
-	}
-	for _, store := range state.Stores {
-		batch.Queue("INSERT INTO review_stores VALUES ($1) ON CONFLICT DO NOTHING", store.ID)
-	}
-	batch.Queue("DELETE FROM review_role_grants")
-	batch.Queue("DELETE FROM review_memberships")
-	batch.Queue("DELETE FROM review_roles")
-	if state.Access != nil {
-		for _, role := range state.Access.Roles {
-			batch.Queue("INSERT INTO review_roles VALUES ($1,$2,$3,$4,$5)", role.ID, role.Name, role.Scope, role.Permissions, role.Version)
-		}
-	}
-	for _, membership := range state.StoreMemberships {
-		batch.Queue("INSERT INTO review_memberships VALUES ($1,$2)", membership.UserID, membership.StoreID)
-	}
-	if state.Access != nil {
-		for _, grant := range state.Access.Grants {
-			batch.Queue("INSERT INTO review_role_grants(user_id,role_id,store_id) VALUES ($1,$2,NULLIF($3,''))", grant.UserID, grant.RoleID, grant.StoreID)
-		}
-	}
-	for _, owner := range state.Purchases {
-		batch.Queue("INSERT INTO review_purchase_owners VALUES ($1,$2) ON CONFLICT (purchase_id) DO NOTHING", owner.PurchaseID, owner.UserID)
+	if changes.identity {
+		queueAccessProjection(batch, state)
 	}
 	state.Users, state.Access = nil, nil
 	// Keep catalog images out of the JSON workspace. Other reads load references only.
@@ -272,7 +284,6 @@ func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMe
 		delete(previousMediaIDs, m.ID)
 	}
 	// Legacy imports can store media outside the workspace's managed media list.
-	// Only remove media that this update removed from that list.
 	if len(previousMediaIDs) != 0 {
 		removed := make([]string, 0, len(previousMediaIDs))
 		for id := range previousMediaIDs {
@@ -285,7 +296,7 @@ func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMe
 	if err != nil {
 		return err
 	}
-	if gatewayActive {
+	if gatewayActive && changes.gateways {
 		if err := saveGatewayRows(ctx, tx, financialState); err != nil {
 			return err
 		}
@@ -314,17 +325,61 @@ func save(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, previousMe
 	if err != nil {
 		return err
 	}
-	batch.Queue("UPDATE review_workspace SET payload=$1::jsonb WHERE singleton", payload)
+	if withBannerMedia {
+		batch.Queue("UPDATE review_workspace SET payload=$1::jsonb WHERE singleton AND payload IS DISTINCT FROM $1::jsonb", payload)
+	} else {
+		if len(state.BannerAssets) > 0 {
+			return fmt.Errorf("a workspace mutation requires banner media")
+		}
+		batch.Queue(`UPDATE review_workspace SET payload=
+			CASE WHEN payload ? 'banner_assets' THEN jsonb_set($1::jsonb,'{banner_assets}',payload->'banner_assets')
+			ELSE $1::jsonb END
+			WHERE singleton AND (payload - 'banner_assets') IS DISTINCT FROM $1::jsonb`, payload)
+	}
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 		return err
 	}
-	if err := saveCommerce(ctx, tx, financialState); err != nil {
-		return err
+	if changes.finance {
+		if err := saveCommerce(ctx, tx, financialState); err != nil {
+			return err
+		}
 	}
 	if err := savePanelOverview(ctx, tx, state); err != nil {
 		return err
 	}
-	return savePublicCatalog(ctx, tx, state)
+	return savePublicCatalog(ctx, tx, state, changes.products, withBannerMedia)
+}
+
+func queueAccessProjection(batch *pgx.Batch, state backoffice.Workspace) {
+	// Replacing changed access relations keeps revocations and removals atomic.
+	for _, user := range state.Users {
+		batch.Queue(`INSERT INTO review_users (id,phone,name,base_role,active,access_version,email,password_hash,national_id,first_name,last_name,gender,version,password_change_required) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+			ON CONFLICT(id) DO UPDATE SET phone=excluded.phone, name=excluded.name, base_role=excluded.base_role,
+			active=excluded.active, access_version=excluded.access_version,email=excluded.email,password_hash=excluded.password_hash,national_id=excluded.national_id,first_name=excluded.first_name,last_name=excluded.last_name,gender=excluded.gender,version=excluded.version,password_change_required=excluded.password_change_required`,
+			user.ID, user.Phone, user.Name, user.Role, user.Active, user.AccessVersion, user.Email, user.PasswordHash, user.NationalID, user.FirstName, user.LastName, user.Gender, user.Version, user.PasswordChangeRequired)
+	}
+	for _, store := range state.Stores {
+		batch.Queue("INSERT INTO review_stores VALUES ($1) ON CONFLICT DO NOTHING", store.ID)
+	}
+	batch.Queue("DELETE FROM review_role_grants")
+	batch.Queue("DELETE FROM review_memberships")
+	batch.Queue("DELETE FROM review_roles")
+	if state.Access != nil {
+		for _, role := range state.Access.Roles {
+			batch.Queue("INSERT INTO review_roles VALUES ($1,$2,$3,$4,$5)", role.ID, role.Name, role.Scope, role.Permissions, role.Version)
+		}
+	}
+	for _, membership := range state.StoreMemberships {
+		batch.Queue("INSERT INTO review_memberships VALUES ($1,$2)", membership.UserID, membership.StoreID)
+	}
+	if state.Access != nil {
+		for _, grant := range state.Access.Grants {
+			batch.Queue("INSERT INTO review_role_grants(user_id,role_id,store_id) VALUES ($1,$2,NULLIF($3,''))", grant.UserID, grant.RoleID, grant.StoreID)
+		}
+	}
+	for _, owner := range state.Purchases {
+		batch.Queue("INSERT INTO review_purchase_owners VALUES ($1,$2) ON CONFLICT (purchase_id) DO NOTHING", owner.PurchaseID, owner.UserID)
+	}
 }
 
 // Only application services decide whether this ID is public or visible to the actor.

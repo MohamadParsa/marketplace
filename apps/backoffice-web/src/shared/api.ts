@@ -314,11 +314,12 @@ export const api = {
       "/backoffice/auth/request-admin-otp",
       { method: "POST", headers: { Authorization: `Bearer ${token}` } },
     ),
-  workspace: (token: string, surface = "backoffice", overview = false) =>
+  workspace: (token: string, surface = "backoffice", view = "full", signal?: AbortSignal) =>
     request<Workspace>(
-      `/${surface}/workspace${surface === "backoffice" ? "?user_directory=separate" + (overview ? "&view=overview" : "") : ""}`,
+      `/${surface}/workspace${surface === "backoffice" ? "?user_directory=separate&view=" + view : ""}`,
       {
         headers: { Authorization: `Bearer ${token}` },
+        signal,
       },
     ),
   execute: (token: string, command: Command, surface = "backoffice") =>

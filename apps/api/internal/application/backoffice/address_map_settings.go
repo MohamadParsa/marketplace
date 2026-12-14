@@ -93,7 +93,7 @@ func (s *Service) resolveMapKeys(v commerce.AddressMapSettings) (AddressMapRunti
 }
 
 func (s *Service) ReadAddressMapRuntime(ctx context.Context) (AddressMapRuntime, error) {
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return AddressMapRuntime{}, err
 	}
@@ -126,7 +126,7 @@ func (s *Service) addressMapView(v commerce.AddressMapSettings) AddressMapSettin
 }
 
 func (s *Service) ReadAddressMapSettings(ctx context.Context, a identity.User) (AddressMapSettingsEditorView, error) {
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return AddressMapSettingsEditorView{}, err
 	}

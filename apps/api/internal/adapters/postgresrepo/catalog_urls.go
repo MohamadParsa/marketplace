@@ -136,7 +136,7 @@ func (r *Repository) ensureCatalogURLs(ctx context.Context) error {
 		if _, e = tx.Exec(ctx, "UPDATE review_workspace SET payload=$1::jsonb WHERE singleton", payload); e != nil {
 			return e
 		}
-		return savePublicCatalog(ctx, tx, w)
+		return savePublicCatalog(ctx, tx, w, true, true)
 	})
 }
 func (r *Repository) ResolveCatalogToken(ctx context.Context, kind, token string) (string, error) {

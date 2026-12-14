@@ -72,7 +72,8 @@ import { HomeSectionsPage } from "../features/management/home-sections-page";
 import { HomeLayoutPage } from "../features/management/home-layout-page";
 import { HomeCachePage } from "../features/management/home-cache-page";
 import { api, ApiError } from "../shared/api";
-import type { Command, Role, Session } from "../shared/types";
+import { workspaceView } from "./workspace-view";
+import type { Command, Role, Session, Workspace as WorkspaceData } from "../shared/types";
 import { can, WorkspaceContext } from "../shared/workspace";
 import { DashboardPage, SellerDashboardPage } from "../features/dashboard/dashboard-page";
 import { ManagementPage } from "../features/management/management-page";
@@ -88,6 +89,10 @@ import { initialStaffLoginSurface, saveStaffLoginSurface, type StaffLoginSurface
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
+const emptyWorkspace: WorkspaceData = {
+  home_settings: { version: 0, rails: [] },
+  display_settings: { version: 0, card_attribute_limit: 0 },
+};
 const showReviewLabels = import.meta.env.DEV || import.meta.env.VITE_BACKOFFICE_REVIEW_LABELS === "true";
 const theme = createTheme({
   direction: "rtl",
@@ -259,30 +264,36 @@ function Workspace({
     (id: string) => api.catalogMedia(session.token, id, session.user.Surface),
     [session.token],
   );
-  const loadProfile = useCallback(
+  const fetchProfile = useCallback(
     () => api.profile(session.token, session.user.Surface),
-    [session.token],
+    [session.token, session.user.Surface],
   );
-  const account = useQuery({queryKey:["account-profile",session.token],queryFn:loadProfile});
+  const profileKey = ["account-profile", session.token];
+  const account = useQuery({ queryKey: profileKey, queryFn: fetchProfile, staleTime: 30_000 });
+  const loadProfile = useCallback(
+    () => cache.fetchQuery({ queryKey: ["account-profile", session.token], queryFn: fetchProfile, staleTime: 30_000 }),
+    [cache, fetchProfile, session.token],
+  );
   const sellerSites = useVitrines(session.token, session.user.Surface, session.user.Surface === "seller");
   const sellerVitrineVisible = session.user.Surface === "seller" && Boolean(sellerSites.data?.items.length);
   const accountName=accountDisplayName(account.data?.name,session.user.Name);
-  const section = location.pathname.split("/")[1];
-  const overview = session.user.Surface === "backoffice" &&
-    ["", "commerce-settings", "sales-methods", "shipping", "store-preparation", "stores", "orders", "shipments", "profile"].includes(section);
+  const view = workspaceView(location.pathname, session.user.Surface);
   const query = useQuery({
-    queryKey: ["workspace", session.token, overview],
-    queryFn: () => api.workspace(session.token, session.user.Surface, overview),
+    queryKey: ["workspace", session.token, view],
+    queryFn: ({ signal }) => api.workspace(session.token, session.user.Surface, view, signal),
+    enabled: view !== "none",
     staleTime: 15_000,
   });
+  const workspace = view === "none" ? emptyWorkspace : query.data;
+  const supportSummary = workspace?.cases ?? cache
+    .getQueryData<WorkspaceData>(["workspace", session.token, "overview"])?.cases;
   const mutation = useMutation({
     mutationFn: (command: Command) =>
       api.execute(session.token, command, session.user.Surface),
     onSuccess: async (_result, command) => {
-      await cache.invalidateQueries({ queryKey: ["workspace"] });
-      await cache.invalidateQueries({ queryKey: ["product"] });
-      await cache.invalidateQueries({ queryKey: ["banners"] });
-      await cache.invalidateQueries({ queryKey: ["variant-resolution"] });
+      await Promise.all(["workspace", "product", "banners", "variant-resolution"].map(
+        (key) => cache.invalidateQueries({ queryKey: [key] }),
+      ));
       setNotice(
         command.action.startsWith("banner.") ? "" : "تغییر با موفقیت ثبت شد.",
       );
@@ -400,11 +411,8 @@ function Workspace({
                   >
                     {item.icon}
                     <span>{item.label}</span>
-                    {item.path === "/support" && (
-                      <b>
-                        {query.data?.cases?.filter((c) => c.status !== "closed")
-                          .length ?? 0}
-                      </b>
+                    {item.path === "/support" && supportSummary && (
+                      <b>{supportSummary.filter((c) => c.status !== "closed").length}</b>
                     )}
                   </NavLink>
                 ))}
@@ -477,12 +485,12 @@ function Workspace({
           </div>
         </header>
         <main className="content">
-          {query.isPending ? (
+          {!workspace && query.isPending ? (
             <div className="loading">
               <CircularProgress />
               <p>در حال دریافت اطلاعات…</p>
             </div>
-          ) : query.isError ? (
+          ) : !workspace && query.isError ? (
             <Alert
               severity="error"
               action={
@@ -511,7 +519,7 @@ function Workspace({
                     throw error;
                   }
                 },
-                state: query.data,
+                state: workspace ?? emptyWorkspace,
                 role,
                 surface: session.user.Surface,
                 loadProfile,
@@ -542,8 +550,10 @@ function Workspace({
                 uploadIcon: async (input) => {
                   try {
                     await api.uploadIcon(session.token, {...input, surface:session.user.Surface});
-                    await cache.invalidateQueries({ queryKey: ["workspace"] });
-                    await cache.invalidateQueries({ queryKey: ["product"] });
+                    await Promise.all([
+                      cache.invalidateQueries({ queryKey: ["workspace"] }),
+                      cache.invalidateQueries({ queryKey: ["product"] }),
+                    ]);
                     setNotice("آیکن با موفقیت ثبت شد.");
                   } catch (error) {
                     if (error instanceof ApiError && error.sessionExpired)

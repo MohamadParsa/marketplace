@@ -131,7 +131,7 @@ func (s *Service) ListStores(ctx context.Context, a identity.User, f StoreFilter
 			return out, ErrInvalid
 		}
 	}
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.staffWorkspace(ctx, StaffStoreSettings)
 	if e != nil {
 		return out, e
 	}
@@ -305,7 +305,7 @@ func (s *Service) SaveStore(ctx context.Context, a identity.User, in StoreInput,
 	if e != nil {
 		return out, e
 	}
-	e = s.repository.Update(ctx, func(w *Workspace) error {
+	e = s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		actor, e := storeAdmin(*w, a, StoresWrite)
 		if e != nil {
 			return e
@@ -407,7 +407,7 @@ func (s *Service) ChangeStoreImage(ctx context.Context, a identity.User, id stri
 	b, _ := json.Marshal([]any{id, version, remove, hex.EncodeToString(digest[:])})
 	sum := sha256.Sum256(b)
 	fingerprint := hex.EncodeToString(sum[:])
-	e = s.repository.Update(ctx, func(w *Workspace) error {
+	e = s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		actor, e := storeAdmin(*w, a, StoresMediaWrite)
 		if e != nil {
 			return e
