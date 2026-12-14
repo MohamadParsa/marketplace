@@ -286,7 +286,7 @@ func (s *Service) SaveUser(ctx context.Context, a identity.User, in UserInput, k
 	if e != nil {
 		return result, e
 	}
-	e = s.repository.Update(ctx, func(w *Workspace) error {
+	e = s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		actor, e := requireUserAdmin(*w, a, UsersWrite)
 		if e != nil {
 			return e

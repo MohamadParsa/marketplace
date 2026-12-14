@@ -155,7 +155,7 @@ func gatewaySettingsView(g commerce.GatewaySettings) GatewaySettingsView {
 		ShippingMethodIDs: append([]string{}, g.ShippingMethodIDs...)}, ConfiguredCredentials: append([]string{}, g.CredentialNames...), ExecutionReady: false}
 }
 func (s *Service) ReadGatewaySettings(ctx context.Context, a identity.User) (GatewaySettingsDirectory, error) {
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return GatewaySettingsDirectory{}, err
 	}
@@ -192,7 +192,7 @@ type GatewayCredentialsView struct {
 // ReadGatewayCredentialsForAdmin is only for the single-provider editor.
 // The directory, checkout, and persisted mutation responses remain redacted.
 func (s *Service) ReadGatewayCredentialsForAdmin(ctx context.Context, a identity.User, provider string) (GatewayCredentialsView, error) {
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return GatewayCredentialsView{}, err
 	}

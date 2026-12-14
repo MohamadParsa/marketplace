@@ -164,7 +164,7 @@ func (s *Service) ReadStorePreparations(ctx context.Context, a identity.User) ([
 	if a.Surface != identity.SurfaceBackoffice && a.Surface != identity.SurfaceSeller {
 		return out, ErrForbidden
 	}
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.staffWorkspace(ctx, StaffStoreSettings)
 	if err != nil {
 		return out, err
 	}
@@ -193,7 +193,7 @@ func (s *Service) PreviewStorePreparation(ctx context.Context, a identity.User, 
 	if a.Surface != identity.SurfaceBackoffice && a.Surface != identity.SurfaceSeller {
 		return out, ErrForbidden
 	}
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.staffWorkspace(ctx, StaffStoreSettings)
 	if err != nil {
 		return out, err
 	}
@@ -243,7 +243,7 @@ func (s *Service) SaveStorePreparation(ctx context.Context, a identity.User, id 
 	if err != nil {
 		return out, ErrInvalid
 	}
-	err = s.repository.Update(ctx, func(w *Workspace) error {
+	err = s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		actor, err := catalogActor(*w, a)
 		if err != nil {
 			return err

@@ -74,7 +74,7 @@ func (s *Service) integrationView(v commerce.Integrations) IntegrationSettingsVi
 	return IntegrationSettingsView{Version: v.Version, CredentialsWritable: s.gatewayCipher != nil, Bale: BaleSettingsView{Groups: effectiveBaleGroups(&v), Enabled: b.Enabled, ChatID: b.ChatID, BackofficeURL: b.BackofficeURL, Events: append([]string{}, b.Events...), TokenConfigured: b.EncryptedToken != ""}}
 }
 func (s *Service) ReadIntegrationSettings(ctx context.Context, a identity.User) (IntegrationSettingsEditorView, error) {
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return IntegrationSettingsEditorView{}, e
 	}
@@ -192,7 +192,7 @@ func (s *Service) SaveIntegrationSettings(ctx context.Context, a identity.User, 
 
 // Delivery always resolves credentials from storage, never from a browser payload.
 func (s *Service) BaleMessageCredentials(ctx context.Context, m commerce.Message) (string, bool, error) {
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return "", false, e
 	}

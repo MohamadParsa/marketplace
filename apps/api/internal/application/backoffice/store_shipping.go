@@ -126,7 +126,7 @@ func (s *Service) ReadStoreShipping(ctx context.Context, a identity.User) (Store
 	if a.Surface != identity.SurfaceBackoffice && a.Surface != identity.SurfaceSeller {
 		return out, ErrForbidden
 	}
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.staffWorkspace(ctx, StaffStoreSettings)
 	if err != nil {
 		return out, err
 	}
@@ -243,7 +243,7 @@ func (s *Service) SaveStoreShipping(ctx context.Context, a identity.User, in Sto
 	if in.All && (a.Surface != identity.SurfaceBackoffice || in.Action == "approve" || in.Action == "reject") {
 		return StoreShippingDirectory{}, ErrForbidden
 	}
-	err := s.repository.Update(ctx, func(w *Workspace) error {
+	err := s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		actor, err := catalogActor(*w, a)
 		if err != nil {
 			return err

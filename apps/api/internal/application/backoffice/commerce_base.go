@@ -166,7 +166,7 @@ func (s *Service) updateCommerceWorkspace(ctx context.Context, selection *CartSe
 		}
 		ctx = withCartStateLock(ctx)
 	}
-	return s.repository.Update(ctx, apply)
+	return s.updateWithoutBannerMedia(ctx, apply)
 }
 func findQuote(c *commerce.State, id string) *commerce.Quote {
 	for i := range c.Quotes {
@@ -239,14 +239,14 @@ func (s *Service) ReleaseExpiredCommerce(ctx context.Context) error {
 		}
 	}
 
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return e
 	}
 	if !expireCommerce(&w, s.clock.Now()) {
 		return nil
 	}
-	return s.repository.Update(ctx, func(w *Workspace) error { expireCommerce(w, s.clock.Now()); return nil })
+	return s.updateWithoutBannerMedia(ctx, func(w *Workspace) error { expireCommerce(w, s.clock.Now()); return nil })
 }
 func walletAmounts(c *commerce.State, user string) (balance, held commerce.Amount) {
 	for _, e := range c.Entries {

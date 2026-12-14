@@ -17,11 +17,90 @@ import (
 func catalogHash(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
 
 // Runs inside the same workspace transaction for every writer, including the importer.
-func savePublicCatalog(ctx context.Context, tx pgx.Tx, state backoffice.Workspace) error {
+func savePublicCatalog(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, recheckProducts, withBannerMedia bool) error {
 	if e := saveCatalogSales(ctx, tx, state); e != nil {
 		return e
 	}
-	w := backoffice.CatalogReadWorkspace(state)
+	shared := state
+	shared.Products, shared.Variants, shared.Offers = nil, nil, nil
+	payload, e := json.Marshal(backoffice.CatalogReadWorkspace(shared))
+	if e != nil {
+		return e
+	}
+	var expiry *time.Time
+	if state.Commerce != nil {
+		for _, q := range state.Commerce.Quotes {
+			if q.Status == "reserved" && (expiry == nil || q.ReservedUntil.Before(*expiry)) {
+				t := q.ReservedUntil
+				expiry = &t
+			}
+		}
+	}
+	var oldHash string
+	e = tx.QueryRow(ctx, "SELECT dependency_hash FROM catalog_public_state WHERE singleton").Scan(&oldHash)
+	if e != nil && e != pgx.ErrNoRows {
+		return e
+	}
+	var w backoffice.Workspace
+	var changed bool
+	productsLoaded := recheckProducts || e == pgx.ErrNoRows
+	if productsLoaded {
+		w = backoffice.CatalogReadWorkspace(state)
+		changed, e = savePublicProductProjections(ctx, tx, w)
+		if e != nil {
+			return e
+		}
+	}
+	hash := catalogHash(payload)
+	sharedChanged := oldHash != hash
+	if !changed && !sharedChanged {
+		_, e = tx.Exec(ctx, "UPDATE catalog_public_state SET next_expiry=$1 WHERE singleton AND next_expiry IS DISTINCT FROM $1", expiry)
+		return e
+	}
+	if !productsLoaded {
+		w = backoffice.CatalogReadWorkspace(state)
+	}
+	fullPayload, e := json.Marshal(w)
+	if e != nil {
+		return e
+	}
+	_, e = tx.Exec(ctx, `INSERT INTO catalog_public_state(singleton,dependency_hash,payload,next_expiry,full_payload) VALUES(true,$1,$2::jsonb,$3,$5::jsonb)
+ ON CONFLICT(singleton) DO UPDATE SET
+ generation=catalog_public_state.generation+CASE WHEN $4 OR catalog_public_state.dependency_hash<>excluded.dependency_hash THEN 1 ELSE 0 END,
+ dependency_revision=catalog_public_state.dependency_revision+CASE WHEN catalog_public_state.dependency_hash<>excluded.dependency_hash THEN 1 ELSE 0 END,
+ dependency_hash=excluded.dependency_hash,payload=excluded.payload,next_expiry=excluded.next_expiry,full_payload=excluded.full_payload`, hash, payload, expiry, changed, fullPayload)
+	if e != nil {
+		return e
+	}
+	publicIDs := backoffice.PublicCatalogMediaIDs(w)
+	_, e = tx.Exec(ctx, "DELETE FROM catalog_public_media WHERE NOT(id=ANY($1::text[]))", publicIDs)
+	if e != nil {
+		return e
+	}
+	_, e = tx.Exec(ctx, "INSERT INTO catalog_public_media SELECT unnest($1::text[]) ON CONFLICT DO NOTHING", publicIDs)
+	if e != nil {
+		return e
+	}
+	if !withBannerMedia {
+		return nil
+	}
+	publicBannerIDs := []string{}
+	bannerBatch := &pgx.Batch{}
+	allowedBanners := map[string]bool{}
+	for _, id := range backoffice.PublicBannerAssetIDs(w) {
+		allowedBanners[id] = true
+	}
+	for _, a := range state.BannerAssets {
+		if allowedBanners[a.ID] {
+			publicBannerIDs = append(publicBannerIDs, a.ID)
+			bannerBatch.Queue("INSERT INTO catalog_public_banner_media VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING", a.ID, a.Data, a.Width, a.Height)
+		}
+	}
+	bannerBatch.Queue("DELETE FROM catalog_public_banner_media WHERE NOT(id=ANY($1::text[]))", publicBannerIDs)
+	return tx.SendBatch(ctx, bannerBatch).Close()
+}
+
+func savePublicProductProjections(ctx context.Context, tx pgx.Tx, w backoffice.Workspace) (bool, error) {
 	parts := map[string]*backoffice.Workspace{}
 	for _, p := range w.Products {
 		parts[p.ID] = &backoffice.Workspace{Products: []catalog.Product{p}}
@@ -36,40 +115,23 @@ func savePublicCatalog(ctx context.Context, tx pgx.Tx, state backoffice.Workspac
 			part.Offers = append(part.Offers, o)
 		}
 	}
-	shared := w
-	shared.Products = nil
-	shared.Variants = nil
-	shared.Offers = nil
-	payload, e := json.Marshal(shared)
-	if e != nil {
-		return e
-	}
-	var expiry *time.Time
-	if state.Commerce != nil {
-		for _, q := range state.Commerce.Quotes {
-			if q.Status == "reserved" && (expiry == nil || q.ReservedUntil.Before(*expiry)) {
-				t := q.ReservedUntil
-				expiry = &t
-			}
-		}
-	}
 	existing := map[string]string{}
 	rows, e := tx.Query(ctx, "SELECT id,fingerprint FROM catalog_public_products")
 	if e != nil {
-		return e
+		return false, e
 	}
 	for rows.Next() {
 		var id, hash string
 		if e = rows.Scan(&id, &hash); e != nil {
 			rows.Close()
-			return e
+			return false, e
 		}
 		existing[id] = hash
 	}
 	e = rows.Err()
 	rows.Close()
 	if e != nil {
-		return e
+		return false, e
 	}
 	changed := false
 	ids := make([]string, 0, len(parts))
@@ -88,7 +150,7 @@ func savePublicCatalog(ctx context.Context, tx pgx.Tx, state backoffice.Workspac
 			Offers   []catalog.Offer   `json:"offers"`
 		}{part.Products, append([]catalog.Variant{}, part.Variants...), append([]catalog.Offer{}, part.Offers...)})
 		if e != nil {
-			return e
+			return false, e
 		}
 		hash := catalogHash(b)
 		if existing[id] != hash {
@@ -102,57 +164,9 @@ func savePublicCatalog(ctx context.Context, tx pgx.Tx, state backoffice.Workspac
 		batch.Queue("DELETE FROM catalog_public_products WHERE id=$1", id)
 	}
 	if e = tx.SendBatch(ctx, batch).Close(); e != nil {
-		return e
+		return false, e
 	}
-	var oldHash string
-	e = tx.QueryRow(ctx, "SELECT dependency_hash FROM catalog_public_state WHERE singleton").Scan(&oldHash)
-	if e != nil && e != pgx.ErrNoRows {
-		return e
-	}
-	hash := catalogHash(payload)
-	sharedChanged := oldHash != hash
-	if !changed && !sharedChanged {
-		_, e = tx.Exec(ctx, "UPDATE catalog_public_state SET next_expiry=$1 WHERE singleton AND next_expiry IS DISTINCT FROM $1", expiry)
-		return e
-	}
-	fullPayload, e := json.Marshal(w)
-	if e != nil {
-		return e
-	}
-	_, e = tx.Exec(ctx, `INSERT INTO catalog_public_state(singleton,dependency_hash,payload,next_expiry,full_payload) VALUES(true,$1,$2::jsonb,$3,$5::jsonb)
- ON CONFLICT(singleton) DO UPDATE SET
- generation=catalog_public_state.generation+CASE WHEN $4 OR catalog_public_state.dependency_hash<>excluded.dependency_hash THEN 1 ELSE 0 END,
- dependency_revision=catalog_public_state.dependency_revision+CASE WHEN catalog_public_state.dependency_hash<>excluded.dependency_hash THEN 1 ELSE 0 END,
- dependency_hash=excluded.dependency_hash,payload=excluded.payload,next_expiry=excluded.next_expiry,full_payload=excluded.full_payload`, hash, payload, expiry, changed, fullPayload)
-	if e != nil {
-		return e
-	}
-	if !changed && !sharedChanged {
-		return nil
-	}
-	publicIDs := backoffice.PublicCatalogMediaIDs(w)
-	_, e = tx.Exec(ctx, "DELETE FROM catalog_public_media WHERE NOT(id=ANY($1::text[]))", publicIDs)
-	if e != nil {
-		return e
-	}
-	_, e = tx.Exec(ctx, "INSERT INTO catalog_public_media SELECT unnest($1::text[]) ON CONFLICT DO NOTHING", publicIDs)
-	if e != nil {
-		return e
-	}
-	publicBannerIDs := []string{}
-	bannerBatch := &pgx.Batch{}
-	allowedBanners := map[string]bool{}
-	for _, id := range backoffice.PublicBannerAssetIDs(w) {
-		allowedBanners[id] = true
-	}
-	for _, a := range state.BannerAssets {
-		if allowedBanners[a.ID] {
-			publicBannerIDs = append(publicBannerIDs, a.ID)
-			bannerBatch.Queue("INSERT INTO catalog_public_banner_media VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING", a.ID, a.Data, a.Width, a.Height)
-		}
-	}
-	bannerBatch.Queue("DELETE FROM catalog_public_banner_media WHERE NOT(id=ANY($1::text[]))", publicBannerIDs)
-	return tx.SendBatch(ctx, bannerBatch).Close()
+	return changed, nil
 }
 
 // Initial backfill only writes rebuildable read models and copies legacy inline media.
@@ -177,7 +191,7 @@ func (r *Repository) ensurePublicCatalog(ctx context.Context) error {
 				}
 			}
 		}
-		return savePublicCatalog(ctx, tx, w)
+		return savePublicCatalog(ctx, tx, w, true, true)
 	})
 }
 func (r *Repository) CatalogStamp(ctx context.Context, id string) (backoffice.CatalogStamp, error) {

@@ -144,7 +144,13 @@ export function OrderWorkspaceDetail(){
  const [busy,setBusy]=useState(false),[error,setError]=useState("");const running=useRef(false),pending=useRef<{signature:string;key:string}>();
  const query=useQuery({queryKey:["order-workspace-detail",authToken,id],queryFn:()=>apiRequest<Detail>(`/backoffice/order-workspace/${encodeURIComponent(id)}`,authToken)});
  const p=query.data?.purchase;
- async function refresh(){await query.refetch();await cache.invalidateQueries({queryKey:["order-workspace-list"]});await cache.invalidateQueries({queryKey:["workspace"]});}
+ async function refresh() {
+   await Promise.all([
+     query.refetch(),
+     cache.invalidateQueries({queryKey:["order-workspace-list"]}),
+     cache.invalidateQueries({queryKey:["workspace"]}),
+   ]);
+ }
  async function submit(cancel:boolean,reason:string){if(!p||running.current)return;const input={id:p.id,version:p.version,reason};const signature=JSON.stringify({cancel,...input});if(pending.current?.signature!==signature)pending.current={signature,key:crypto.randomUUID()};running.current=true;setBusy(true);setError("");try{await apiRequest(`/backoffice/commerce/orders/${cancel?"cancel":"confirm"}`,authToken,input,pending.current.key);pending.current=undefined;await refresh();}catch(e){setError(e instanceof Error?e.message:"عملیات انجام نشد.");}finally{running.current=false;setBusy(false);}}
  if(query.isPending)return <p role="status">دریافت جزئیات سفارش…</p>;
  if(query.error)return <Alert severity="error" action={<Button onClick={()=>void query.refetch()}>تلاش مجدد</Button>}>{query.error.message}</Alert>;

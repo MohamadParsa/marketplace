@@ -36,8 +36,16 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodGet {
 		read := h.service.Read
-		if r.URL.Query().Get("view") == "overview" {
-			read = h.service.ReadPanelOverview
+		if surface == identity.SurfaceBackoffice {
+			switch r.URL.Query().Get("view") {
+			case "overview":
+				read = h.service.ReadPanelOverview
+			case "catalog-directory":
+				read = h.service.ReadCatalogDirectory
+			}
+		} else if r.URL.Query().Get("view") == "overview" || r.URL.Query().Get("view") == "catalog-directory" {
+			writeError(w, 403, "forbidden")
+			return
 		}
 		state, err := read(r.Context(), session.User)
 		if err != nil {

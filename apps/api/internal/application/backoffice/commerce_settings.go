@@ -134,7 +134,7 @@ func requireCommerceAdmin(w Workspace, a identity.User, permission string) error
 	return nil
 }
 func (s *Service) ReadCommerceSettings(ctx context.Context, a identity.User) (CommerceSettingsView, error) {
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return CommerceSettingsView{}, e
 	}

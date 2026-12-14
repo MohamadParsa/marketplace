@@ -42,7 +42,7 @@ func (s *Service) SaveStorePreparationBatch(ctx context.Context, a identity.User
 		}
 	}
 	fingerprint := axisHash([]any{in.All, versions, in.LeadDays, policy})
-	err = s.repository.Update(ctx, func(w *Workspace) error {
+	err = s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		actor, err := storeAdmin(*w, a, StoresPreparationWrite)
 		if err != nil || !allowsAction(actor, StoresRead) {
 			return ErrForbidden

@@ -142,7 +142,7 @@ func (s *Service) SaveStoreEligibility(ctx context.Context, a identity.User, id 
 	if strings.TrimSpace(key) == "" || len(key) > 128 {
 		return out, ErrInvalid
 	}
-	e := s.repository.Update(ctx, func(w *Workspace) error {
+	e := s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		actor, e := storeAdmin(*w, a, StoresEligibilityWrite)
 		if e != nil {
 			return e

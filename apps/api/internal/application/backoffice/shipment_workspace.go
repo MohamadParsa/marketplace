@@ -68,7 +68,7 @@ func (s *Service) QueryShipments(ctx context.Context, a identity.User, q Shipmen
 	if q.Page < 0 || q.Page > 1000000 || q.Size < 1 || q.Size > 100 || !textBound(q.Search, 150) || !textBound(q.Store, 128) || !slices.Contains([]string{"", "all", "awaiting-supply", "supplied", "packing", "shipped", "delivered", "cancelled", "on-hold", "supply-exception", "refund-pending"}, q.Status) {
 		return result, ErrInvalid
 	}
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return result, e
 	}
@@ -126,7 +126,7 @@ func (s *Service) QueryShipments(ctx context.Context, a identity.User, q Shipmen
 	return result, nil
 }
 func (s *Service) ReadShipment(ctx context.Context, a identity.User, id string) (ShipmentDetail, error) {
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return ShipmentDetail{}, e
 	}

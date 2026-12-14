@@ -153,7 +153,7 @@ func productAxes(state Workspace, p catalog.Product) []catalog.AttributeDefiniti
 }
 
 func (s *Service) ReadProductWorkspace(ctx context.Context, actor identity.User, id string) (ProductWorkspace, error) {
-	state, err := s.repository.Snapshot(ctx)
+	state, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return ProductWorkspace{}, err
 	}

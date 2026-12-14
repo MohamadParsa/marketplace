@@ -97,7 +97,11 @@ func (s *Service) vitrineAdminData(ctx context.Context) (VitrineRepository, Work
 
 func (s *Service) VitrineDirectory(ctx context.Context, actor identity.User) (VitrineDirectory, error) {
 	out := VitrineDirectory{Items: []Vitrine{}}
-	repo, w, err := s.vitrineAdminData(ctx)
+	repo, ok := s.repository.(VitrineRepository)
+	if !ok {
+		return out, ErrNotFound
+	}
+	w, err := s.staffWorkspace(ctx, StaffStoreSettings)
 	if err != nil {
 		return out, err
 	}

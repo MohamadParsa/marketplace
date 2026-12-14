@@ -23,6 +23,7 @@ import type {
   CategorySEO,
 } from "../../shared/types";
 import { CategoryTree } from "./category-tree";
+import { CategoryEditFields } from "./category-edit-fields";
 import {
   ProductContentFields,
   emptyProductContent,
@@ -273,7 +274,6 @@ export function CatalogPage({
                     <label>
                       نام انگلیسی
                       <input
-                        required={editing.kind === "category"}
                         dir="ltr"
                         maxLength={160}
                         value={editing.input.english_name}
@@ -333,44 +333,6 @@ export function CatalogPage({
                       </small>
                     </>
                   )}
-                  {editing.kind === "category" && editing.id && (
-                    <Button
-                      type="button"
-                      onClick={() => setSalesCategory(editing.id)}
-                    >
-                      روش‌های فروش و مارکاپ دسته
-                    </Button>
-                  )}
-                  {editing.kind === "category" && (
-                    <label>
-                      آدرس انگلیسی دسته (slug)
-                      <input
-                        required
-                        dir="ltr"
-                        maxLength={100}
-                        pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                        value={
-                          editing.input.slug ??
-                          slugify(editing.input.english_name)
-                        }
-                        onChange={(e) =>
-                          setEditing({
-                            ...editing,
-                            input: { ...editing.input, slug: e.target.value },
-                          })
-                        }
-                      />
-                      <small dir="ltr">
-                        /category/
-                        {editing.input.slug ??
-                          slugify(editing.input.english_name)}
-                      </small>
-                      <small>
-                        تغییر نام انگلیسی، آدرس ذخیره‌شده را عوض نمی‌کند.
-                        آدرس‌های قبلی محفوظ می‌مانند.
-                      </small>
-                    </label>
-                  )}
                   {editing.kind === "product" && editing.id && (
                     <label>
                       کد عمومی محصول (فقط‌خواندنی)
@@ -391,74 +353,6 @@ export function CatalogPage({
                         }
                       </small>
                     </label>
-                  )}
-                  {editing.kind === "category" && (
-                    <label>
-                      اولویت نمایش دسته
-                      <input
-                        type="number"
-                        min={0}
-                        max={1000000}
-                        step={1}
-                        placeholder="بدون اولویت"
-                        value={editing.input.display_priority ?? ""}
-                        onChange={(event) =>
-                          setEditing({
-                            ...editing,
-                            input: {
-                              ...editing.input,
-                              display_priority:
-                                event.target.value === ""
-                                  ? undefined
-                                  : Number(event.target.value),
-                              clear_display_priority: event.target.value === "",
-                            },
-                          })
-                        }
-                      />
-                      <small>
-                        عدد کوچک‌تر مقدم است؛ خالی یعنی پس از دسته‌های
-                        اولویت‌دار در همین سطح.
-                      </small>
-                    </label>
-                  )}
-                  {editing.kind === "category" && (
-                    <details className="compact-editor-box catalog-editor-wide">
-                      <summary>سئوی فهرست این دسته</summary><div className="compact-editor-grid editor-section-body">
-                      {(
-                        [
-                          ["meta_title", "عنوان متا", 160],
-                          ["meta_keywords", "کلمات کلیدی متا", 500],
-                          ["meta_description", "توضیحات متا", 400],
-                        ] as const
-                      ).map(([key, label, max]) => (
-                        <label key={key}>
-                          {label}
-                          <input
-                            maxLength={max}
-                            value={editing.input.seo?.[key] ?? ""}
-                            onChange={(e) =>
-                              setEditing({
-                                ...editing,
-                                input: {
-                                  ...editing.input,
-                                  seo: {
-                                    meta_title: "",
-                                    meta_keywords: "",
-                                    meta_description: "",
-                                    ...editing.input.seo,
-                                    [key]: e.target.value,
-                                  },
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                      ))}
-                      <small>
-                        این مقادیر در فهرست همین دسته استفاده می‌شوند.
-                      </small>
-                    </div></details>
                   )}
                   {editing.kind === "product" && (
                     <>
@@ -573,33 +467,11 @@ export function CatalogPage({
                       )}
                     </>
                   )}
-                  {editing.kind === "category" && (
-                    <div>
-                      <b>دسته والد و ساختار درختی</b>
-                      <CategoryTree
-                        categories={state.categories ?? []}
-                        value={editing.input.parent_id}
-                        currentId={editing.id}
-                        disabled={!!editing.id}
-                        onChange={(id) =>
-                          setEditing({
-                            ...editing,
-                            input: { ...editing.input, parent_id: id },
-                          })
-                        }
-                      />
-                    </div>
-                  )}
                   {(editing.kind !== "product" || editing.id) && (
                     <label className="home-admin-check">
                       <input
                         type="checkbox"
-                        disabled={
-                          (editing.kind === "product" &&
-                            !can("product.publish", "management")) ||
-                          (editing.kind === "category" &&
-                            !can("category.publish", "management"))
-                        }
+                        disabled={editing.kind === "product" && !can("product.publish", "management")}
                         checked={editing.input.published}
                         onChange={(e) =>
                           setEditing({
@@ -686,6 +558,7 @@ export function CatalogPage({
         open={!!editing}
         onClose={() => !busy && closeEditing()}
         fullWidth
+        className={editing?.kind === "category" ? "category-edit-modal" : undefined}
         maxWidth={editing?.kind === "brand" ? "sm" : "md"}
         dir="rtl"
       >
@@ -809,7 +682,17 @@ export function CatalogPage({
                       </small>
                     </fieldset>
                   )}
-</div>}]} /> : <div className="compact-editor-grid">{generalFields}</div>) }
+</div>}]} /> : editing.kind === "category" ? (
+                <CategoryEditFields
+                  input={editing.input}
+                  categories={state.categories ?? []}
+                  isEditing={!!editing.id}
+                  canPublish={can("category.publish", "management")}
+                  suggestedSlug={slugify(editing.input.english_name)}
+                  onChange={(patch) => setEditing({ ...editing, input: { ...editing.input, ...patch } })}
+                  onOpenSales={editing.id ? () => setSalesCategory(editing.id) : undefined}
+                />
+              ) : <div className="compact-editor-grid">{generalFields}</div>)}
             </fieldset>
           </DialogContent>
           <DialogActions>
