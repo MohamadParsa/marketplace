@@ -132,6 +132,14 @@ func TestPostgresReviewIdentitySurvivesRestart(t *testing.T) {
 	if len(purchases) != 1 || purchases[0].ID != "BUY-501" || len(purchases[0].Orders) != 2 {
 		t.Fatalf("purchase ownership reset: %+v", purchases)
 	}
+	sectionsDown, err := os.ReadFile(filepath.Join(migrations, "000025-workspace-sections.down.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheduleDown, err := os.ReadFile(filepath.Join(migrations, "000019-message-delivery-schedule.down.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	alertsDown, err := os.ReadFile(filepath.Join(migrations, "000020-product-alerts.down.sql"))
 	if err != nil {
 		t.Fatal(err)
@@ -165,6 +173,12 @@ func TestPostgresReviewIdentitySurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, string(sectionsDown)); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, string(scheduleDown)); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, string(alertsDown)); err != nil {
 			return err
 		}
@@ -189,7 +203,7 @@ func TestPostgresReviewIdentitySurvivesRestart(t *testing.T) {
 		if _, err := tx.Exec(ctx, string(down)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "DELETE FROM review_schema_migrations WHERE name IN ('000001-review-identity.up.sql','000002-review-credentials.up.sql','000003-commerce-ledger.up.sql','000010-wallet-credit-policy.up.sql','000011-address-recipient-profile.up.sql','000012-user-management.up.sql','000013-auth-sessions.up.sql','000020-product-alerts.up.sql')")
+		_, err := tx.Exec(ctx, "DELETE FROM review_schema_migrations WHERE name IN ('000001-review-identity.up.sql','000002-review-credentials.up.sql','000003-commerce-ledger.up.sql','000010-wallet-credit-policy.up.sql','000011-address-recipient-profile.up.sql','000012-user-management.up.sql','000013-auth-sessions.up.sql','000019-message-delivery-schedule.up.sql','000020-product-alerts.up.sql','000025-workspace-sections.up.sql')")
 		return err
 	}); err != nil {
 		t.Fatal(err)

@@ -84,7 +84,7 @@ func gatewayPendingQuote(c *commerce.State, p *commerce.Purchase, now time.Time)
 }
 
 func (s *Service) PendingGatewayPayments(ctx context.Context, actor identity.User) ([]PendingGatewayPayment, error) {
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,7 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 	defer func() { startErr = s.observeGatewayStartFailure(ctx, actor, purchaseID, stage, startErr) }()
 	// Recover a verified provider payment before replacing the current attempt.
 	if in.AttemptID != "" {
-		w, err := s.repository.Snapshot(ctx)
+		w, err := s.snapshotWithoutBannerMedia(ctx)
 		if err != nil {
 			return GatewayStartResult{}, err
 		}
@@ -303,7 +303,7 @@ func (s *Service) updateOrderGateway(ctx context.Context, actor identity.User, p
 			}
 		}
 	}
-	return s.repository.Update(ctx, apply)
+	return s.updateWithoutBannerMedia(ctx, apply)
 }
 
 func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User, out GatewayStartResult, purchaseID string) (GatewayStartResult, error) {
@@ -469,7 +469,7 @@ func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, toke
 func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, token string, dg *DigipayLiveCallback, host string) (GatewayReturn, error) {
 	var claim *commerce.GatewayAttempt
 	var result GatewayReturn
-	err := s.repository.Update(ctx, func(w *Workspace) error {
+	err := s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		c := commerceState(w)
 		a := gatewayAttempt(c, id)
 		if a == nil || a.Gateway.Provider != provider || a.Gateway.ResponseToken == "" ||
@@ -547,7 +547,7 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 	verifyErr := err
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	err = s.repository.Update(writeCtx, func(w *Workspace) error {
+	err = s.updateWithoutBannerMedia(writeCtx, func(w *Workspace) error {
 		c := commerceState(w)
 		a := gatewayAttempt(c, id)
 		if a == nil {
@@ -593,7 +593,7 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 		// A later callback or retry will recheck the same provider session.
 		recoveryCtx, stopRecovery := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer stopRecovery()
-		_ = s.repository.Update(recoveryCtx, func(w *Workspace) error {
+		_ = s.updateWithoutBannerMedia(recoveryCtx, func(w *Workspace) error {
 			a := gatewayAttempt(commerceState(w), id)
 			if a == nil || a.Gateway.VerifiedAt != nil {
 				return nil

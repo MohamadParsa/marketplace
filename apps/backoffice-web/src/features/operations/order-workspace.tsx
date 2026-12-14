@@ -90,40 +90,43 @@ export function OrderWorkspaceList(){
     update({...draft,page:"0"});
  };
  return <><PageHeader title="سفارش‌ها" description="خریدها، پرداخت‌ها و وضعیت عملیات مرسوله‌ها"
-   action={<Button variant="outlined" size="small" onClick={()=>void data.refetch()} disabled={tab!=="orders"}>به‌روزرسانی</Button>} />
+    />
  <EditorTabs label="مدیریت سفارش‌ها" value={tab} onChange={value=>update({tab:value==="orders"?"":value})} panels={[
  {id:"orders",label:"فهرست سفارش‌ها",content:<>
-  <section className="panel order-filter-shell">
-    <form className="compact-editor-grid order-primary-filters" onSubmit={event => {event.preventDefault(); applyFilters();}}>
-      <TextField size="small" label="شماره سفارش" value={draft.number} onChange={event=>setDraft({...draft,number:event.target.value})} />
-      <TextField size="small" label="نام مشتری یا عبارت جست‌وجو" value={draft.q} onChange={event=>setDraft({...draft,q:event.target.value})} />
-      <TextField size="small" label="موبایل مشتری" value={draft.mobile} inputProps={{dir:"ltr",inputMode:"tel",maxLength:30}} onChange={event=>setDraft({...draft,mobile:event.target.value})} />
-      <div className="quick-status-links">
-        <Button type="submit" variant="contained">اعمال فیلتر</Button>
-        <Button onClick={()=>{setDateError("");setDraft(blankOrderFilters);setParams({});}}>پاک‌کردن</Button>
-      </div>
-    </form>
-    <div className="quick-status-links" role="group" aria-label="فیلتر سریع عملیات">
-    {choices(["awaiting-supply","packing","shipped"]).map(option=><Button key={option.id} size="small" variant={params.get("fulfillment")===option.id?"contained":"outlined"}
-      aria-pressed={params.get("fulfillment")===option.id} onClick={()=>{
-        const fulfillment=params.get("fulfillment")===option.id?"":option.id;
-        update({fulfillment,page:"0"});
-      }}>{option.name}</Button>)}
-    {can("commerce.deposits.read")&&<Button size="small" component={Link} to="/wallet-operations">عملیات کیف پول</Button>}
-    </div>
-    {dateError && <Alert severity="error">{dateError}</Alert>}
-    <FilterPanel title="فیلترهای پیشرفته" onSearch={applyFilters}><div className="compact-editor-grid order-advanced-filters">
-   <PersianDateField label="از تاریخ" value={draft.from} onChange={from=>setDraft({...draft,from})}/>
-   <PersianDateField label="تا تاریخ" value={draft.to} onChange={to=>setDraft({...draft,to})}/>
-   <ChoiceField label="ویترین مبدأ" value={draft.vitrine} clearLabel="همه ویترین‌ها" options={data.data?.vitrines??[]} onChange={vitrine=>setDraft({...draft,vitrine})}/>
-   <ChoiceField label="فروشگاه" value={draft.store} clearLabel="همه فروشگاه‌ها" options={data.data?.stores??[]} onChange={store=>setDraft({...draft,store})}/>
-   <ChoiceField label="وضعیت سفارش" value={draft.order} clearLabel="همه وضعیت‌ها" options={choices(["placed","processing","completed","cancelled"])} onChange={order=>setDraft({...draft,order})}/>
-   <ChoiceField label="وضعیت پرداخت" value={draft.payment} clearLabel="همه وضعیت‌ها" options={choices(["unpaid","pending","paid","paid-credit","returned-to-wallet","authorized","failed","gateway-error","not-required"])} onChange={payment=>setDraft({...draft,payment})}/>
-   <ChoiceField label="وضعیت عملیات" value={draft.fulfillment} clearLabel="همه مراحل" options={choices(["awaiting-payment","awaiting-supply","supplied","packing","shipped","delivered","cancelled","mixed","on-hold"])} onChange={fulfillment=>setDraft({...draft,fulfillment})}/>
-  </div></FilterPanel></section>
   {data.error&&<Alert severity="error" action={<Button onClick={()=>void data.refetch()}>تلاش مجدد</Button>}>{data.error.message}</Alert>}
   {data.isFetching&&<p role="status">دریافت فهرست سفارش‌ها…</p>}
-  <DataTable rows={data.data?.items??[]} searchable={false} mobileRow={row=><OrderMobileRow row={row}/>} rowDetails={row=><OrderGridItems row={row}/>} selectionActions={ids=>{
+  <DataTable
+          refresh={() => data.refetch({ throwOnError: true })}
+          filters={
+            <section className="order-filter-shell">
+              <form className="compact-editor-grid order-primary-filters" onSubmit={event => {event.preventDefault(); applyFilters();}}>
+                <TextField size="small" label="شماره سفارش" value={draft.number} onChange={event=>setDraft({...draft,number:event.target.value})} />
+                <TextField size="small" label="نام مشتری یا عبارت جست‌وجو" value={draft.q} onChange={event=>setDraft({...draft,q:event.target.value})} />
+                <TextField size="small" label="موبایل مشتری" value={draft.mobile} inputProps={{dir:"ltr",inputMode:"tel",maxLength:30}} onChange={event=>setDraft({...draft,mobile:event.target.value})} />
+                <div className="quick-status-links">
+                  <Button type="submit" variant="contained">اعمال فیلتر</Button>
+                  <Button onClick={()=>{setDateError("");setDraft(blankOrderFilters);setParams({});}}>پاک‌کردن</Button>
+                </div>
+              </form>
+              <div className="quick-status-links" role="group" aria-label="فیلتر سریع عملیات">
+              {choices(["awaiting-supply","packing","shipped"]).map(option=><Button key={option.id} size="small" variant={params.get("fulfillment")===option.id?"contained":"outlined"}
+                aria-pressed={params.get("fulfillment")===option.id} onClick={()=>{
+                  const fulfillment=params.get("fulfillment")===option.id?"":option.id;
+                  update({fulfillment,page:"0"});
+                }}>{option.name}</Button>)}
+              {can("commerce.deposits.read")&&<Button size="small" component={Link} to="/wallet-operations">عملیات کیف پول</Button>}
+              </div>
+              {dateError && <Alert severity="error">{dateError}</Alert>}
+              <FilterPanel title="فیلترهای پیشرفته" onSearch={applyFilters}><div className="compact-editor-grid order-advanced-filters">
+             <PersianDateField label="از تاریخ" value={draft.from} onChange={from=>setDraft({...draft,from})}/>
+             <PersianDateField label="تا تاریخ" value={draft.to} onChange={to=>setDraft({...draft,to})}/>
+             <ChoiceField label="ویترین مبدأ" value={draft.vitrine} clearLabel="همه ویترین‌ها" options={data.data?.vitrines??[]} onChange={vitrine=>setDraft({...draft,vitrine})}/>
+             <ChoiceField label="فروشگاه" value={draft.store} clearLabel="همه فروشگاه‌ها" options={data.data?.stores??[]} onChange={store=>setDraft({...draft,store})}/>
+             <ChoiceField label="وضعیت سفارش" value={draft.order} clearLabel="همه وضعیت‌ها" options={choices(["placed","processing","completed","cancelled"])} onChange={order=>setDraft({...draft,order})}/>
+             <ChoiceField label="وضعیت پرداخت" value={draft.payment} clearLabel="همه وضعیت‌ها" options={choices(["unpaid","pending","paid","paid-credit","returned-to-wallet","authorized","failed","gateway-error","not-required"])} onChange={payment=>setDraft({...draft,payment})}/>
+             <ChoiceField label="وضعیت عملیات" value={draft.fulfillment} clearLabel="همه مراحل" options={choices(["awaiting-payment","awaiting-supply","supplied","packing","shipped","delivered","cancelled","mixed","on-hold"])} onChange={fulfillment=>setDraft({...draft,fulfillment})}/>
+            </div></FilterPanel></section>
+          } rows={data.data?.items??[]} searchable={false} mobileRow={row=><OrderMobileRow row={row}/>} rowDetails={row=><OrderGridItems row={row}/>} selectionActions={ids=>{
     const printable=ids.filter(id=>data.data?.items.some(row=>row.id===id&&row.can_print_invoice));
     return <OrderPrintButton path="/backoffice/order-workspace/invoices" ids={printable}
       disabled={!ids.length||printable.length!==ids.length||ids.length>50} label="چاپ فاکتور انتخاب‌ها"/>;

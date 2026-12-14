@@ -120,10 +120,10 @@ func TestPostgresStaffDirectoryAndCatalogSavePreserveProjections(t *testing.T) {
 	readVersions := func() (workspace, banner, deposit, offer string) {
 		t.Helper()
 		err := pool.QueryRow(ctx, `
-			SELECT xmin::text, md5((payload->'banner_assets')::text),
+			SELECT s.xmin::text, md5(v.payload->>'banner_assets'),
 				(SELECT xmin::text FROM commerce_deposits ORDER BY id LIMIT 1),
 				(SELECT revision::text FROM catalog_public_products WHERE id='product')
-			FROM review_workspace WHERE singleton`).Scan(&workspace, &banner, &deposit, &offer)
+			FROM review_workspace_storage s JOIN review_workspace v USING(singleton) WHERE s.singleton`).Scan(&workspace, &banner, &deposit, &offer)
 		if err != nil {
 			t.Fatal(err)
 		}

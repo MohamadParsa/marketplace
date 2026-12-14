@@ -53,7 +53,7 @@ func (s *Service) ReadRecentlyViewed(ctx context.Context, a identity.User, page,
 	if page < 1 || page > 1000000 || size < 1 || size > 48 {
 		return result, ErrInvalid
 	}
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return result, e
 	}
@@ -89,7 +89,7 @@ func (s *Service) RecordRecentlyViewed(ctx context.Context, a identity.User, pro
 	if !validWishlistID(product) {
 		return ErrInvalid
 	}
-	return s.repository.Update(ctx, func(w *Workspace) error {
+	return s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		if e := customerActor(*w, a); e != nil {
 			return e
 		}
@@ -116,7 +116,7 @@ func (s *Service) RemoveRecentlyViewed(ctx context.Context, a identity.User, pro
 		return 0, ErrInvalid
 	}
 	removed := 0
-	e := s.repository.Update(ctx, func(w *Workspace) error {
+	e := s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		if e := customerActor(*w, a); e != nil {
 			return e
 		}
@@ -136,7 +136,7 @@ func (s *Service) RemoveRecentlyViewed(ctx context.Context, a identity.User, pro
 
 // Purge removes expired metadata physically, including accounts that never return.
 func (s *Service) PurgeRecentlyViewed(ctx context.Context) (int, error) {
-	w, e := s.repository.Snapshot(ctx)
+	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
 		return 0, e
 	}
@@ -144,7 +144,7 @@ func (s *Service) PurgeRecentlyViewed(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 	removed := 0
-	e = s.repository.Update(ctx, func(w *Workspace) error {
+	e = s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		entries := compactRecentHistory(w.RecentlyViewed, s.clock.Now(), "")
 		removed = len(w.RecentlyViewed) - len(entries)
 		w.RecentlyViewed = entries

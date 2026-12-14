@@ -1,3 +1,4 @@
+import ExpandMore from "@mui/icons-material/ExpandMore";
 import { useId, useState, useEffect, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { Button } from "@mui/material";
@@ -26,7 +27,7 @@ export function FilterPanel({
         onClick={() => setOpen(!open)}
       >
         <span>{title}</span>
-        <span aria-hidden="true">{open ? "−" : "+"}</span>
+        <ExpandMore className="admin-filter-chevron" fontSize="small" />
       </Button>
       <div id={id} hidden={!open} className="admin-filter-body">
         {onSearch ? (

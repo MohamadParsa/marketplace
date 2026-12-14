@@ -23,6 +23,16 @@ func (r *Repository) StaffWorkspace(ctx context.Context, view backoffice.StaffWo
 		// Traverse the workspace once and return only the selected sections.
 		// Never move product descriptions, gallery data or commerce history
 		// over the connection for either directory.
+		source := "review_workspace AS w CROSS JOIN LATERAL jsonb_each(w.payload) AS f"
+		if r.splitWorkspace {
+			source = `review_workspace_storage AS w CROSS JOIN LATERAL (VALUES
+				('stores', w.payload->'stores'), ('sales', w.payload->'sales'),
+				('warranty_requests', w.payload->'warranty_requests'), ('display_settings', w.payload->'display_settings'),
+				('categories', w.section_categories), ('attributes', w.section_attributes),
+				('brands', w.section_brands), ('products', w.section_products),
+				('record_numbers', w.section_record_numbers), ('commerce', w.section_commerce)
+			) AS f(key,value)`
+		}
 		err := tx.QueryRow(ctx, `
 			SELECT coalesce(jsonb_object_agg(f.key, CASE f.key
 				WHEN 'products' THEN (SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -35,8 +45,8 @@ func (r *Repository) StaffWorkspace(ctx context.Context, view backoffice.StaffWo
 					'settings', f.value->'settings', 'sales', f.value->'sales',
 					'gateway_settings', f.value->'gateway_settings', 'store_shipping', f.value->'store_shipping')
 				ELSE f.value END), '{}'::jsonb)
-			FROM review_workspace AS w CROSS JOIN LATERAL jsonb_each(w.payload) AS f
-			WHERE w.singleton AND f.key=ANY($1::text[])
+			FROM `+source+`
+			WHERE w.singleton AND f.key=ANY($1::text[]) AND f.value IS NOT NULL
 		`, keys).Scan(&state)
 		if err != nil {
 			return err

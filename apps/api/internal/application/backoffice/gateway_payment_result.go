@@ -18,7 +18,7 @@ type OrderPaymentResult struct {
 // ReadOrderPaymentResult reports the selected attempt, even if the order was later paid in a different attempt.
 func (s *Service) ReadOrderPaymentResult(ctx context.Context, actor identity.User, number, attemptID string) (OrderPaymentResult, error) {
 	var result OrderPaymentResult
-	w, err := s.repository.Snapshot(ctx)
+	w, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return result, err
 	}

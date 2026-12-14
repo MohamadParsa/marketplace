@@ -1,3 +1,4 @@
+import { CreateButton } from "../../shared/create-button";
 import { SectionHelp } from "../../shared/section-help";
 import { useState } from "react";
 import {
@@ -68,16 +69,7 @@ export function SellerCatalogPage() {
         title="محصولات و عرضه‌های فروشگاه"
         description="محتوای مشترک با بررسی ادمین؛ قیمت و موجودی مستقل برای فروشگاه شما"
         action={
-          <div className="vitrine-actions"><SectionHelp section={tab === "requests" ? "product-request" : tab === "catalog" ? "scope" : "offer"} label="راهنمای کاتالوگ و عرضه" /><Button
-            variant="contained"
-            disabled={
-              busy ||
-              !Object.keys(state.catalog_request_categories ?? {}).length
-            }
-            onClick={() => setEditor("new")}
-          >
-            درخواست محصول جدید
-          </Button></div>
+          <div className="vitrine-actions"><SectionHelp section={tab === "requests" ? "product-request" : tab === "catalog" ? "scope" : "offer"} label="راهنمای کاتالوگ و عرضه" /></div>
         }
       />
       {error && <Alert severity="error">{error}</Alert>}
@@ -94,12 +86,27 @@ export function SellerCatalogPage() {
       {tab !== "requests" && <>
       <p>{tab==="offers" ? "عرضه یعنی قیمت و موجودی یک تنوع برای فروشگاه شما." : "کاتالوگ مجاز شامل محصولاتی است که می‌توانید برایشان قیمت و موجودی ثبت کنید."}</p>
       {emptyStock&&tab==="offers"&&<Alert action={<Button onClick={()=>setParams({})}>حذف فیلتر</Button>}>عرضه‌های بدون موجودی آزاد</Alert>}
-      <ProductCatalogFilters
-        state={state}
-        value={filters}
-        onChange={setFilters}
-      />
       <DataTable
+        actions={
+          <CreateButton
+            variant="contained"
+            disabled={
+              busy ||
+              !Object.keys(state.catalog_request_categories ?? {}).length
+            }
+            onClick={() => setEditor("new")}
+          >
+            درخواست محصول جدید
+          </CreateButton>
+        }
+        refresh={true}
+        filters={
+          <ProductCatalogFilters
+            state={state}
+            value={filters}
+            onChange={setFilters}
+          />
+        }
         rows={rows}
         searchable={false}
         empty={tab==="offers"?"عرضه‌ای برای این فیلترها پیدا نشد. برای افزودن عرضه، کاتالوگ مجاز را باز کنید.":"محصولی با این فیلترها در کاتالوگ مجاز پیدا نشد."}
@@ -156,6 +163,19 @@ export function SellerCatalogPage() {
           بررسی ارسال کنید. قبل از تأیید، محصول قابل خرید نیست.
         </p>
         <DataTable
+          actions={
+            <CreateButton
+              variant="contained"
+              disabled={
+                busy ||
+                !Object.keys(state.catalog_request_categories ?? {}).length
+              }
+              onClick={() => setEditor("new")}
+            >
+              درخواست محصول جدید
+            </CreateButton>
+          }
+          refresh={true}
           rows={requests}
           empty="هنوز درخواستی ندارید. برای کالایی که در کاتالوگ مجاز نیست، درخواست محصول جدید ثبت کنید."
           columns={[

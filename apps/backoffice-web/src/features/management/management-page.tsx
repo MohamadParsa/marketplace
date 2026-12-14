@@ -125,13 +125,7 @@ export function ManagementPage({
         .includes(search.toLocaleLowerCase()),
     );
   const [searchDraft, setSearchDraft] = useState(search);
-  return (
-    <>
-      <PageHeader
-        title={titles[section]}
-        description={section === "pricing" ? "مسیر تنظیم قیمت فروش، مارکاپ و وضعیت تعریف قواعد کمیسیون" : "مشاهده، بررسی و مدیریت اطلاعات با ثبت تاریخچه تغییرات"}
-        action={
-          ["users", "stores", "categories", "products"].includes(section) &&
+  const creationAction = ["users", "stores", "categories", "products"].includes(section) &&
           (section === "products"
             ? surface === "backoffice" &&
               allowed("catalog.product.create", "management")
@@ -152,8 +146,13 @@ export function ManagementPage({
                     ? "محصول"
                     : "دسته"}
             </CreateButton>
-          ) : undefined
-        }
+          ) : undefined;
+  return (
+    <>
+      <PageHeader
+        title={titles[section]}
+        action={section !== "products" ? creationAction : undefined}
+        description={section === "pricing" ? "مسیر تنظیم قیمت فروش، مارکاپ و وضعیت تعریف قواعد کمیسیون" : "مشاهده، بررسی و مدیریت اطلاعات با ثبت تاریخچه تغییرات"}
       />
       {policyError && <Alert severity="error">{policyError}</Alert>}
       <section className="panel">
@@ -444,14 +443,18 @@ export function ManagementPage({
         )}
         {section === "products" && (
           <>
-            <ProductCatalogFilters
-              state={state}
-              value={productFilters}
-              onChange={setProductFilters}
-            />
             <DataTable
+              actions={creationAction}
+              refresh={true}
+              filters={
+                <ProductCatalogFilters
+                  state={state}
+                  value={productFilters}
+                  onChange={setProductFilters}
+                />
+              }
               searchable={false}
-              key={JSON.stringify(productFilters)}
+              filterKey={JSON.stringify(productFilters)}
               rows={filtered(filterProductRows(state, productFilters))}
               columns={[
                 {

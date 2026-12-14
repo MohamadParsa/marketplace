@@ -83,24 +83,6 @@ export function SharedAttributesPage() {
       <PageHeader
         title="کتابخانه خصوصیات"
         description="یک تعریف مشترک؛ کاربرد مستقل در هر دسته، بدون ارث از والد"
-        action={!displayTab && (
-          <CreateButton
-            variant="contained"
-            disabled={!editable}
-            onClick={() =>
-              setEditor({
-                id: "",
-                code: "chr-",
-                name: "",
-                kind: "enum",
-                options: [],
-                version: 0,
-              })
-            }
-          >
-            خصوصیت جدید
-          </CreateButton>
-        )}
       />
       {reference && !linkedAttribute && (
         <Alert severity="warning">
@@ -112,15 +94,38 @@ export function SharedAttributesPage() {
         <Button variant={displayTab ? "contained" : "outlined"} aria-pressed={displayTab} onClick={() => showDisplay(true)}>نمایش در کارت کالا</Button>
       </div>
       {!displayTab && <section className="panel">
-        <FilterPanel onSearch={() => setSearch(searchDraft)}>
-          <TextField
-            label="جست‌وجوی خصوصیت"
-            placeholder="نام یا کد خصوصیت…"
-            value={searchDraft}
-            onChange={(e) => setSearchDraft(e.target.value)}
-          />
-        </FilterPanel>
         <DataTable
+          actions={
+            !displayTab && (
+              <CreateButton
+                variant="contained"
+                disabled={!editable}
+                onClick={() =>
+                  setEditor({
+                    id: "",
+                    code: "chr-",
+                    name: "",
+                    kind: "enum",
+                    options: [],
+                    version: 0,
+                  })
+                }
+              >
+                خصوصیت جدید
+              </CreateButton>
+            )
+          }
+          refresh={true}
+          filters={
+            <FilterPanel onSearch={() => setSearch(searchDraft)}>
+              <TextField
+                label="جست‌وجوی خصوصیت"
+                placeholder="نام یا کد خصوصیت…"
+                value={searchDraft}
+                onChange={(e) => setSearchDraft(e.target.value)}
+              />
+            </FilterPanel>
+          }
           searchable={false}
           rows={(state.attributes ?? []).filter((a) =>
             (a.name + " " + a.code)

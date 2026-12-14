@@ -91,7 +91,7 @@ func productProjection(w backoffice.Workspace) ([]byte, error) {
 	}{w.Products, w.Variants, w.Offers})
 }
 
-func captureWorkspaceProjections(w backoffice.Workspace) (workspaceProjections, error) {
+func captureWorkspaceProjections(w backoffice.Workspace, compareProducts bool) (workspaceProjections, error) {
 	p := workspaceProjections{identity: captureAccess(w)}
 	var err error
 	if p.finance, err = financeProjection(w.Commerce); err != nil {
@@ -100,7 +100,9 @@ func captureWorkspaceProjections(w backoffice.Workspace) (workspaceProjections, 
 	if p.gateways, err = gatewayProjection(w.Commerce); err != nil {
 		return p, err
 	}
-	p.products, err = productProjection(w)
+	if compareProducts {
+		p.products, err = productProjection(w)
+	}
 	return p, err
 }
 
@@ -108,11 +110,11 @@ type workspaceProjectionChanges struct {
 	identity, finance, gateways, products bool
 }
 
-func changedWorkspaceProjections(before *workspaceProjections, w backoffice.Workspace) (workspaceProjectionChanges, error) {
+func changedWorkspaceProjections(before *workspaceProjections, w backoffice.Workspace, compareProducts bool) (workspaceProjectionChanges, error) {
 	if before == nil {
 		return workspaceProjectionChanges{identity: true, finance: true, gateways: true, products: true}, nil
 	}
-	after, err := captureWorkspaceProjections(w)
+	after, err := captureWorkspaceProjections(w, compareProducts)
 	if err != nil {
 		return workspaceProjectionChanges{}, err
 	}

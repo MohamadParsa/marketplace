@@ -25,23 +25,25 @@ export function ShipmentWorkspace(){
  const data=useQuery({queryKey:["shipments",authToken,url],queryFn:()=>apiRequest<Page>(url,authToken)});
  const update=(changes:Record<string,string>)=>{const next=new URLSearchParams(params);Object.entries(changes).forEach(([key,value])=>value?next.set(key,value):next.delete(key));setParams(next)};
  return <><PageHeader title="مرسوله‌ها" description="مرسوله‌های پرداخت‌شده‌ای که پردازش آن‌ها آغاز شده است؛ تحویل‌شده و لغوشده در فیلتر تاریخچه قابل مشاهده‌اند." action={<SectionHelp section="shipments" label="راهنمای مرسوله‌ها" />}/>
- <Button variant="outlined" onClick={()=>void data.refetch()}>به‌روزرسانی فهرست</Button>
- <FilterPanel onSearch={()=>update({...draft,page:"0"})}><div className="admin-filter-grid">
-  <TextField label="شماره مرسوله یا سفارش" value={draft.q} onChange={e=>setDraft({...draft,q:e.target.value})}/>
-  <ChoiceField label="فروشگاه" value={draft.store} clearLabel="همه فروشگاه‌های مجاز" options={data.data?.stores??[]} onChange={store=>setDraft({...draft,store})}/>
-  <ChoiceField label="وضعیت مرسوله" value={draft.status} clearLabel="مرسوله‌های فعال" options={[{id:"all",name:"همه؛ همراه تاریخچه"},...["awaiting-supply","supplied","packing","shipped","delivered","cancelled","on-hold"].map(id=>({id,name:label(id)}))]} onChange={status=>setDraft({...draft,status})}/>
- </div></FilterPanel>
  {data.error&&<Alert severity="error" action={<Button onClick={()=>void data.refetch()}>تلاش مجدد</Button>}>{data.error.message}</Alert>}
  {data.isFetching&&<p role="status">دریافت مرسوله‌ها…</p>}
- <div className="quick-status-links" role="group" aria-label="مراحل مرسوله">
-  {["awaiting-supply","packing","shipped"].map(status=><Button key={status} aria-pressed={params.get("status")===status}
-    variant={params.get("status")===status?"contained":"outlined"} onClick={()=>{
-      const next=params.get("status")===status?"":status;
-      setDraft(current=>({...current,status:next}));
-      update({status:next,page:"0"});
-    }}>{label(status)}</Button>)}
- </div>
- <DataTable searchable={false} rows={data.data?.items??[]} mobileRow={row=><>
+ <DataTable
+          refresh={() => data.refetch({ throwOnError: true })}
+          filters={
+            <><FilterPanel onSearch={()=>update({...draft,page:"0"})}><div className="admin-filter-grid">
+              <TextField label="شماره مرسوله یا سفارش" value={draft.q} onChange={e=>setDraft({...draft,q:e.target.value})}/>
+              <ChoiceField label="فروشگاه" value={draft.store} clearLabel="همه فروشگاه‌های مجاز" options={data.data?.stores??[]} onChange={store=>setDraft({...draft,store})}/>
+              <ChoiceField label="وضعیت مرسوله" value={draft.status} clearLabel="مرسوله‌های فعال" options={[{id:"all",name:"همه؛ همراه تاریخچه"},...["awaiting-supply","supplied","packing","shipped","delivered","cancelled","on-hold"].map(id=>({id,name:label(id)}))]} onChange={status=>setDraft({...draft,status})}/>
+             </div></FilterPanel>
+            <div className="grid-quick-filters" role="group" aria-label="مراحل مرسوله">
+              {["awaiting-supply","packing","shipped"].map(status=><Button key={status} aria-pressed={params.get("status")===status}
+                variant={params.get("status")===status?"contained":"outlined"} onClick={()=>{
+                  const next=params.get("status")===status?"":status;
+                  setDraft(current=>({...current,status:next}));
+                  update({status:next,page:"0"});
+                }}>{label(status)}</Button>)}
+             </div></>
+          } searchable={false} rows={data.data?.items??[]} mobileRow={row=><>
   <h3>مرسوله {fa(row.number)} · سفارش {fa(row.purchase_number)}</h3>
   <p>{row.store_name} · {row.shipping_name}</p>
   <div className="mobile-row-statuses"><Status value={row.status}/><span>پرداخت <Status value={row.payment_status}/></span></div>

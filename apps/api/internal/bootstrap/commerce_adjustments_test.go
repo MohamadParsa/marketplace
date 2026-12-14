@@ -140,13 +140,13 @@ func TestGroupMappingInvalidatesPublicCacheAndPersists(t *testing.T) {
 	command := backoffice.Command{Action: "attribute.groups.set", Target: a.ID, Version: a.Version, Attribute: &a, IdempotencyKey: "group-map"}
 	productCall(t, h, "POST", "/backoffice/commands", admin, command, 204)
 	var changedVersion, repeatVersion string
-	if e = db.QueryRow(ctx, "SELECT xmin::text, pg_column_size(payload)::bigint FROM review_workspace WHERE singleton").Scan(&changedVersion, &after); e != nil {
+	if e = db.QueryRow(ctx, "SELECT s.xmin::text, pg_column_size(v.payload)::bigint FROM review_workspace_storage s JOIN review_workspace v USING(singleton) WHERE s.singleton").Scan(&changedVersion, &after); e != nil {
 		t.Fatal(e)
 	}
 	command.Version++
 	command.IdempotencyKey = "same-group-new-command"
 	productCall(t, h, "POST", "/backoffice/commands", admin, command, 204)
-	if e = db.QueryRow(ctx, "SELECT xmin::text FROM review_workspace WHERE singleton").Scan(&repeatVersion); e != nil {
+	if e = db.QueryRow(ctx, "SELECT xmin::text FROM review_workspace_storage WHERE singleton").Scan(&repeatVersion); e != nil {
 		t.Fatal(e)
 	}
 	if changedVersion != repeatVersion {

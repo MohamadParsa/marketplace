@@ -115,26 +115,29 @@ func (r *Repository) UpdateOrderGateway(ctx context.Context, purchaseID, userID 
 		if err != nil || !active {
 			return err
 		}
+		relation, column := r.workspaceCommerceRelation()
 		var locked bool
-		if err = tx.QueryRow(ctx, "SELECT singleton FROM review_workspace WHERE singleton FOR UPDATE").Scan(&locked); err != nil {
+		if err = tx.QueryRow(ctx, "SELECT singleton FROM "+relation+" WHERE singleton FOR UPDATE").Scan(&locked); err != nil {
 			return err
 		}
 		var raw []byte
-		err = tx.QueryRow(ctx, `SELECT jsonb_build_object('commerce', jsonb_strip_nulls(jsonb_build_object(
-			'purchase_policy', payload#>'{commerce,purchase_policy}',
-			'gateway_settings', payload#>'{commerce,gateway_settings}',
+		err = tx.QueryRow(ctx, `WITH settings AS (
+			SELECT `+column+` AS commerce FROM `+relation+` WHERE singleton
+		)
+		SELECT jsonb_build_object('commerce', jsonb_strip_nulls(jsonb_build_object(
+			'purchase_policy', commerce->'purchase_policy',
+			'gateway_settings', commerce->'gateway_settings',
 			'purchases', CASE WHEN p IS NOT NULL THEN jsonb_build_array(p) END,
 			'quotes', CASE WHEN q IS NOT NULL THEN jsonb_build_array(q) END
-		))) FROM review_workspace
+		))) FROM settings
 		LEFT JOIN LATERAL (
-			SELECT v AS p FROM jsonb_array_elements(coalesce(nullif(payload#>'{commerce,purchases}', 'null'::jsonb), '[]'::jsonb)) v
+			SELECT v AS p FROM jsonb_array_elements(coalesce(nullif(commerce->'purchases', 'null'::jsonb), '[]'::jsonb)) v
 			WHERE v->>'id'=$1
 		) po ON true
 		LEFT JOIN LATERAL (
-			SELECT v AS q FROM jsonb_array_elements(coalesce(nullif(payload#>'{commerce,quotes}', 'null'::jsonb), '[]'::jsonb)) v
+			SELECT v AS q FROM jsonb_array_elements(coalesce(nullif(commerce->'quotes', 'null'::jsonb), '[]'::jsonb)) v
 			WHERE v->>'id'=p->>'quote_id'
-		) qu ON true
-		WHERE singleton`, purchaseID).Scan(&raw)
+		) qu ON true`, purchaseID).Scan(&raw)
 		if err != nil {
 			return err
 		}
@@ -151,7 +154,7 @@ func (r *Repository) UpdateOrderGateway(ctx context.Context, purchaseID, userID 
 		}
 		handled = true
 		if p := w.Commerce.PurchasePolicy; p != nil && p.Mode == "roles" {
-			if err = tx.QueryRow(ctx, "SELECT coalesce(payload->'stores','[]'::jsonb) FROM review_workspace WHERE singleton").Scan(&w.Stores); err != nil {
+			if err = tx.QueryRow(ctx, "SELECT coalesce(payload->'stores','[]'::jsonb) FROM "+relation+" WHERE singleton").Scan(&w.Stores); err != nil {
 				return err
 			}
 			if err = loadIdentity(ctx, tx, &w); err != nil {

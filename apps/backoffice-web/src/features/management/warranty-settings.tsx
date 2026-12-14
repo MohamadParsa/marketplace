@@ -1,3 +1,4 @@
+import { CreateButton } from "../../shared/create-button";
 import { useRef, useState } from "react";
 import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
 import { DataTable, PageHeader } from "../../shared/components";
@@ -87,13 +88,14 @@ function WarrantyGroups({ axis }: { axis: AttributeDefinition }) {
 
   return <>
     <div className="quick-status-links">
-      <Button variant="contained" onClick={() => editGroup({ id: "w-" + crypto.randomUUID(), name: "", values: [], active: true })}>گارانتی نمایشی جدید</Button>
       {!!unassigned.length && <details className="compact-editor-box">
         <summary>{unassigned.length.toLocaleString("fa-IR")} گارانتی بدون نگاشت</summary>
         <ul>{unassigned.map(value => <li key={value}>{value}</li>)}</ul>
       </details>}
     </div>
-    <DataTable rows={groups} showExport={false} columns={[
+    <DataTable
+          actions={<CreateButton variant="contained" onClick={() => editGroup({ id: "w-" + crypto.randomUUID(), name: "", values: [], active: true })}>گارانتی نمایشی جدید</CreateButton>}
+          refresh={true} rows={groups} showExport={false} columns={[
       { title: "عنوان نمایشی", render: row => <b>{row.name}</b> },
       { title: "گارانتی‌های نهان", render: row => <span className="grid-truncated" title={row.values.join("، ")}>{row.values.length.toLocaleString("fa-IR")} مورد · {row.values.join("، ")}</span> },
       { title: "وضعیت", render: row => row.active ? "فعال" : "غیرفعال" },

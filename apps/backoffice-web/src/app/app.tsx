@@ -520,6 +520,7 @@ function Workspace({
                   }
                 },
                 state: workspace ?? emptyWorkspace,
+                refreshWorkspace: view === "none" ? undefined : () => query.refetch({ throwOnError: true }),
                 role,
                 surface: session.user.Surface,
                 loadProfile,

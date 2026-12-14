@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router-dom";
 import { useWorkspace } from "../../shared/workspace";
+import { PageHeader } from "../../shared/components";
 import type {
   CatalogInput,
   Product,
@@ -500,23 +501,12 @@ export function CatalogPage({
   return (
     <>
       {section !== "products" && (
-        <div className="page-header">
-          <div>
-            <h1>
-              {
-                {
-                  categories: "دسته‌بندی‌ها",
-                  brands: "برندها",
-                }[section]
-              }
-            </h1>
-            <p>
-              {section === "categories"
-                  ? "ساختار درختی، انتشار و خصوصیات مستقل هر دسته"
-                  : "ایجاد، ویرایش و آیکن برندهای کاتالوگ"}
-            </p>
-          </div>
-        </div>
+        <PageHeader
+          title={section === "categories" ? "دسته‌بندی‌ها" : "برندها"}
+          description={section === "categories"
+            ? "ساختار درختی، انتشار و خصوصیات مستقل هر دسته"
+            : "ایجاد، ویرایش و آیکن برندهای کاتالوگ"}
+        />
       )}
       {error && (
         <Alert severity="error" onClose={() => setError("")}>
@@ -529,11 +519,7 @@ export function CatalogPage({
         </Alert>
       )}
       <section
-        className={
-          section === "categories" || section === "products"
-            ? "catalog-page-content"
-            : "panel home-admin-panel"
-        }
+        className="catalog-page-content"
       >
         {section === "products" && <div className="quick-status-links" role="group" aria-label="حوزهٔ محصولات">
           <Button variant={params.get("view")==="review"?"outlined":"contained"} onClick={()=>setParams({})}>کاتالوگ محصولات</Button>

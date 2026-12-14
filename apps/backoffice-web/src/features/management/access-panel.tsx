@@ -177,24 +177,6 @@ export function RolesPage() {
       <PageHeader
         title="نقش‌ها و مجوزها"
         description="تعریف نقش مستقل از انتساب است؛ برای اختصاص نقش به یک حساب، فرم کاربران را باز کنید."
-        action={
-          <CreateButton
-            variant="contained"
-            onClick={() => {
-              setDraft({
-                id: "",
-                name: "",
-                scope: "global",
-                permissions: [],
-                version: 0,
-              });
-              setError("");
-              setSearch("");
-            }}
-          >
-            نقش جدید
-          </CreateButton>
-        }
       />
       <Alert severity="info">
         ادمین و نقش‌های پایه سیستم از فرم کاربر انتخاب می‌شوند. نقش‌های این
@@ -202,6 +184,25 @@ export function RolesPage() {
       </Alert>
       <section className="panel">
         <DataTable
+          actions={
+            <CreateButton
+              variant="contained"
+              onClick={() => {
+                setDraft({
+                  id: "",
+                  name: "",
+                  scope: "global",
+                  permissions: [],
+                  version: 0,
+                });
+                setError("");
+                setSearch("");
+              }}
+            >
+              نقش جدید
+            </CreateButton>
+          }
+          refresh={true}
           rows={roles}
           columns={[
             { title: "نام نقش", render: (r) => <b>{r.name}</b> },

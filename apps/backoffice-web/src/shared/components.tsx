@@ -1,3 +1,6 @@
+import DownloadOutlined from "@mui/icons-material/DownloadOutlined";
+import ExpandMore from "@mui/icons-material/ExpandMore";
+import Refresh from "@mui/icons-material/Refresh";
 import { PersianDateInput } from "../../../../packages/date-controls/persian-date-field";
 import { useWorkspace } from "./workspace";
 import { FilterPanel } from "./filter-panel";
@@ -5,6 +8,7 @@ import { xlsxBlob } from "./xlsx";
 import {
   Fragment,
   useRef,
+  useId,
   useEffect,
   useDeferredValue,
   useMemo,
@@ -21,8 +25,11 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
+  Menu,
   MenuItem,
   TextField,
+  Tooltip,
 } from "@mui/material";
 import { PaginationControls, usePagedRows } from "./pagination";
 import { labels } from "./format";
@@ -80,6 +87,10 @@ export function DataTable<T extends { id: string }>({
   mobileRow,
   rowDetails,
   showExport = true,
+  filters,
+  actions,
+  refresh,
+  filterKey,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -90,13 +101,21 @@ export function DataTable<T extends { id: string }>({
   mobileRow?: (row: T) => ReactNode;
   rowDetails?: (row: T) => ReactNode;
   showExport?: boolean;
+  filters?: ReactNode;
+  actions?: ReactNode;
+  refresh?: true | (() => Promise<unknown>);
+  filterKey?: string;
   remote?: {
     controls: Parameters<typeof PaginationControls>[0];
     filterKey: string;
     exportRows: (ids?: string[], signal?: AbortSignal) => Promise<T[]>;
   };
 }) {
-  const { authToken, surface } = useWorkspace();
+  const { authToken, surface, refreshWorkspace } = useWorkspace();
+  const refreshList = refresh === true ? refreshWorkspace : refresh;
+  const [refreshing, setRefreshing] = useState(false);
+  const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
+  const exportMenuID = useId();
   const [expanded, setExpanded] = useState<string>();
   const selectable = showExport || !!selectionActions;
   const exportAbort = useRef<AbortController>();
@@ -107,10 +126,11 @@ export function DataTable<T extends { id: string }>({
     [selected, setSelected] = useState<string[]>([]),
     [exporting, setExporting] = useState(false),
     [error, setError] = useState("");
+  const appliedFilter = remote?.filterKey ?? filterKey;
   useEffect(() => {
-    if (remote) setSelected([]);
+    setSelected([]);
     setExpanded(undefined);
-  }, [remote?.filterKey]);
+  }, [appliedFilter]);
   const deferred = useDeferredValue(searchable ? search : "");
   const cells = useMemo(
     () =>
@@ -211,6 +231,18 @@ export function DataTable<T extends { id: string }>({
       setExporting(false);
     }
   };
+  async function reload() {
+    if (!refreshList || refreshing) return;
+    setError("");
+    setRefreshing(true);
+    try {
+      await refreshList();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "به‌روزرسانی فهرست انجام نشد.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
   const gridSearch = <form
             className="admin-search-form grid-search-form"
             onSubmit={(e) => {
@@ -239,25 +271,56 @@ export function DataTable<T extends { id: string }>({
           </form>;
   return (
     <section className="data-grid" aria-label="نتایج جدول">
-      {!remote && searchable && (searchPlacement === "inline" ? gridSearch : <FilterPanel>{gridSearch}</FilterPanel>)}
+      {filters && <div className="grid-filters">{filters}</div>}
+      {!filters && !remote && searchable && (
+        <div className="grid-filters">
+          {searchPlacement === "inline" ? gridSearch : <FilterPanel>{gridSearch}</FilterPanel>}
+        </div>
+      )}
       <div className="grid-tools">
-        <span aria-live="polite">
-          {(remote?.controls.total ?? filtered.length).toLocaleString("fa-IR")}{" "}
-          نتیجه{selection.length > 0 && " · " + selection.length.toLocaleString("fa-IR") + " انتخاب"}
+        <span className="grid-count" aria-live="polite">
+          {total.toLocaleString("fa-IR")} نتیجه
+          {selection.length > 0 && " · " + selection.length.toLocaleString("fa-IR") + " انتخاب"}
         </span>
-        {showExport && (total > 0 || selection.length > 0) && <details className="grid-export-menu">
-          <summary aria-label="خروجی Excel">Excel</summary>
-          <div className="grid-export-options">
-            <Button size="small" disabled={exporting || !total} onClick={() => void exportRows(false)}>همهٔ نتایج فیلترشده</Button>
-            {selection.length > 0 && <Button size="small" disabled={exporting} onClick={() => void exportRows(true)}>ردیف‌های انتخاب‌شده</Button>}
-          </div>
-        </details>}
-        {selection.length > 0 && selectionActions?.(selection)}
-        {exporting && (
-          <Button onClick={() => exportAbort.current?.abort()}>
-            لغو خروجی
-          </Button>
-        )}
+        <div className="grid-tool-actions">
+          {selection.length > 0 && selectionActions?.(selection)}
+          {refreshList && (
+            <Tooltip title="به‌روزرسانی فهرست">
+              <span>
+                <IconButton className="grid-reload" aria-label="به‌روزرسانی فهرست"
+                  size="small" disabled={refreshing} onClick={() => void reload()}>
+                  <Refresh fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+          )}
+          {showExport && (
+            <>
+              <Button className="grid-export" size="small" variant="outlined"
+                startIcon={<DownloadOutlined />} endIcon={<ExpandMore />}
+                disabled={exporting || !total} aria-haspopup="menu"
+                aria-expanded={Boolean(exportAnchor)} aria-controls={exportAnchor ? exportMenuID : undefined}
+                onClick={(event) => setExportAnchor(event.currentTarget)}>
+                خروجی اکسل
+              </Button>
+              <Menu id={exportMenuID} anchorEl={exportAnchor} open={Boolean(exportAnchor)}
+                onClose={() => setExportAnchor(null)}
+                anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+                transformOrigin={{ vertical: "top", horizontal: "left" }}>
+                <MenuItem onClick={() => { setExportAnchor(null); void exportRows(false); }}>
+                  همهٔ نتایج فیلترشده
+                </MenuItem>
+                {selection.length > 0 && (
+                  <MenuItem onClick={() => { setExportAnchor(null); void exportRows(true); }}>
+                    ردیف‌های انتخاب‌شده
+                  </MenuItem>
+                )}
+              </Menu>
+            </>
+          )}
+          {exporting && <Button onClick={() => exportAbort.current?.abort()}>لغو خروجی</Button>}
+          {actions}
+        </div>
       </div>
       {error && (
         <Alert severity="error" role="alert">
@@ -401,7 +464,6 @@ export function PageHeader({
   return (
     <div className="page-heading">
       <div>
-        <span className="overline">مدیریت بازارگاه</span>
         <h1>{title}</h1>
         <p>{description}</p>
       </div>

@@ -98,7 +98,7 @@ func recordDigipayLiveCallback(g *commerce.GatewayAttempt, a *commerce.PaymentAt
 }
 
 func (s *Service) RecordZibalBrowserReturn(ctx context.Context, id, track, status, success string) {
-	_ = s.repository.Update(ctx, func(w *Workspace) error {
+	_ = s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		a := gatewayAttempt(commerceState(w), id)
 		if a == nil || a.Gateway.Provider != "zibal" || track != a.Gateway.ResponseToken || track == "" || a.Gateway.VerifiedAt != nil {
 			return nil
