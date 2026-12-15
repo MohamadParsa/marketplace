@@ -594,6 +594,16 @@ body {
   min-width: 125px;
   min-height: 136px;
 }
+.lh-footer-main > .lh-footer-trust > .lh-footer-support-phone {
+  margin: 8px 0 0;
+  color: var(--cherry);
+  font-size: 13px;
+  font-weight: 700;
+}
+.lh-footer-support-phone bdi {
+  margin-inline-start: 4px;
+  white-space: nowrap;
+}
 .lh-copyright {
   border-top: 1px solid #eee2e8;
   display: flex;
