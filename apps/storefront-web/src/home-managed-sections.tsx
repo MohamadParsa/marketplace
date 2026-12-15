@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { itemPalette, paletteStyle, type HomePalette, type HomePresentation } from "./home-appearance";
+import { HomeCategoryTiles } from "./home-category-tiles";
 import "./home-managed-sections.css";
 
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -121,7 +122,8 @@ export function ManagedCircles({ id, title, description, circles, appearance, it
     style={paletteStyle(appearance)} aria-labelledby={`section-${id}`}>
     <h2 id={`section-${id}`}>{title}</h2>
     <p className="lh-section-description">{description}</p>
-    <ul className={rectangular ? "lh-category-tiles-list" : "lh-managed-circles"} tabIndex={rectangular ? undefined : 0} aria-label={title}>
+    {rectangular ? <HomeCategoryTiles title={title} items={circles} itemAppearance={item_appearance} renderIcon={renderIcon} />
+    : <ul className="lh-managed-circles" tabIndex={0} aria-label={title}>
       {circles.map((item, index) => <li key={index}>
         <a href={item.link} style={paletteStyle(itemPalette(item_appearance, item.appearance), "item")}>
           <span className="lh-managed-item-icon">{item.image_url
@@ -130,6 +132,6 @@ export function ManagedCircles({ id, title, description, circles, appearance, it
           <span>{item.title}</span>
         </a>
       </li>)}
-    </ul>
+    </ul>}
   </section>;
 }
