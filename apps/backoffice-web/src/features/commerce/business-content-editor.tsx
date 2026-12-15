@@ -71,7 +71,11 @@ export function BusinessContentEditor({
             fullWidth
             size="small"
             label={label}
-            value={b[key]}
+            value={b[key] ?? ""}
+            type={key === "support_phone" ? "tel" : undefined}
+            autoComplete={key === "support_phone" ? "tel" : undefined}
+            inputProps={key === "support_phone" ? { dir: "ltr" } : undefined}
+            helperText={key === "support_phone" ? "در فوتر سایت زیر نماد اعتماد نمایش داده می‌شود." : undefined}
             onChange={(e) => onChange({ ...b, [key]: e.target.value })}
           />
         ))}

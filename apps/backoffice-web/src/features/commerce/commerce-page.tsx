@@ -1532,11 +1532,11 @@ function SettingsForm({
           },
           {
             id: "business",
-            label: "کسب‌وکار و قوانین",
+            label: "اطلاعات چریوا",
             content: (
               <>
                 {section(
-                  "اطلاعات عمومی و قوانین کسب‌وکار",
+                  "اطلاعات عمومی و قوانین چریوا",
                   <fieldset disabled={busy || !can("business.write")}>
                     <BusinessContentEditor
                       value={business}
@@ -1562,7 +1562,7 @@ function SettingsForm({
   );
 }
 
-const settingsGroups = [["sales-control","فروش و پرداخت",["sales-control","payment"]],["geography","ارسال و مقصد",["geography","shipping"]],["integrations","سرویس‌ها",["integrations","address-map"]],["business","هویت و قوانین",["business"]]] as const;
+const settingsGroups = [["sales-control","فروش و پرداخت",["sales-control","payment"]],["geography","ارسال و مقصد",["geography","shipping"]],["integrations","سرویس‌ها",["integrations","address-map"]],["business","اطلاعات چریوا",["business"]]] as const;
 
 export function SellerCheckoutPage({ token }: { token: string }) {
   const { state } = useWorkspace();

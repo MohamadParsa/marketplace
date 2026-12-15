@@ -1,7 +1,7 @@
 import { useVitrine, VitrineLogo, vitrineBrand } from "./storefront-vitrine";
 import { setPageCanonical } from "./page-canonical";
 import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
-import { usePublicBusiness, businessPages, SocialIcon } from "./business-content";
+import { usePublicBusiness, businessPages, SocialIcon, SupportPhoneLink } from "./business-content";
 import { EnamadSeal } from "./enamad-seal";
 import { HeartIcon, useWishlist } from "./wishlist";
 import { CatalogImage } from "./catalog-image";
@@ -805,11 +805,16 @@ export function SiteFooter({ categories }: { categories: HeaderCategory[] }) {
           {error&&<div role="status"><p>{error}</p><button onClick={refresh}>تلاش مجدد اطلاعات عمومی</button></div>}
           {pages.length>0&&<h2>درباره {site.name}</h2>}
           {pages.map(([slug,,label])=><a href={'/info/'+slug} key={slug}>{vitrineBrand(label, site)}</a>)}
-          {business?.support_phone&&<a href={'tel:'+business.support_phone.replace(/[^0-9+۰-۹]/g,'')}>پشتیبانی: <span dir="ltr">{business.support_phone}</span></a>}
+          {site.kind !== "main" && <SupportPhoneLink phone={business?.support_phone} />}
           {business?.support_email&&<a href={'mailto:'+encodeURIComponent(business.support_email)}>{business.support_email}</a>}
           {!!footerLinks.length&&<nav className="footer-social-links" aria-label={"شبکه‌های اجتماعی " + site.name}>{footerLinks.map(link=><a href={link.url} key={link.id} target="_blank" rel="noopener noreferrer" aria-label={link.title+'؛ باز شدن در پنجره جدید'} title={link.title}><SocialIcon kind={link.kind}/></a>)}</nav>}
         </div>
-        {site.kind === "main" && <EnamadSeal />}
+        {site.kind === "main" && (
+          <div className="lh-footer-trust">
+            <EnamadSeal />
+            <SupportPhoneLink phone={business?.support_phone} />
+          </div>
+        )}
       </div>
       <div className="lh-wrap lh-copyright">
         <span>تمام حقوق این وب‌سایت برای {site.name} محفوظ است.</span>

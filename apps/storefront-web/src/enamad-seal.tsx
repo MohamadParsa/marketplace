@@ -3,11 +3,11 @@ const officialSealHTML = "<a referrerpolicy='origin' target='_blank' href='https
 
 export function EnamadSeal() {
   return (
-    <div className="lh-footer-trust" role="group" aria-label="نماد اعتماد الکترونیکی چریوا">
-      <div
-        className="lh-footer-trust-seal"
-        dangerouslySetInnerHTML={{ __html: officialSealHTML }}
-      />
-    </div>
+    <div
+      className="lh-footer-trust-seal"
+      role="group"
+      aria-label="نماد اعتماد الکترونیکی چریوا"
+      dangerouslySetInnerHTML={{ __html: officialSealHTML }}
+    />
   );
 }

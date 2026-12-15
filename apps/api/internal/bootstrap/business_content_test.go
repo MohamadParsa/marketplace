@@ -9,6 +9,8 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/bootstrap"
 	"github.com/cherriva/marketplace/apps/api/internal/config"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -24,6 +26,7 @@ func TestBusinessContentPermissionsValidationAndPublicDraftRedaction(t *testing.
 	viewer := login(t, h, "09000000005")
 	seller := sellerLogin(t, h, "09120000002")
 	b := businessInput()
+	b.SupportPhone = "09000000111"
 	in := backoffice.CommerceSettingsInput{Business: &b}
 	for _, token := range []string{"", viewer, seller} {
 		code := 403
@@ -39,7 +42,7 @@ func TestBusinessContentPermissionsValidationAndPublicDraftRedaction(t *testing.
 	body := commerceHTTP(t, h, "", "", "GET", "/storefront/business", nil, "", 200)
 	var public commerce.Business
 	json.Unmarshal(body, &public)
-	if public.About != b.About || public.Contact != "" || public.PublishedPages != nil || len(public.SocialLinks) != 2 || public.SocialLinks[0].ID != "first" || public.SocialLinks[0].Kind != "bale" || strings.Contains(string(body), "پیش‌نویس") {
+	if public.SupportPhone != b.SupportPhone || public.About != b.About || public.Contact != "" || public.PublishedPages != nil || len(public.SocialLinks) != 2 || public.SocialLinks[0].ID != "first" || public.SocialLinks[0].Kind != "bale" || strings.Contains(string(body), "پیش‌نویس") {
 		t.Fatal("draft or order", string(body))
 	}
 	cfg := commerceHTTP(t, h, "", "", "GET", "/storefront/commerce/config", nil, "", 200)
@@ -62,6 +65,52 @@ func TestBusinessContentPermissionsValidationAndPublicDraftRedaction(t *testing.
 	commerceHTTP(t, h, admin, "", "PATCH", "/backoffice/commerce/settings", backoffice.CommerceSettingsInput{Version: in.Version, Business: &invalid}, "duplicate-social", 400)
 	in.Version--
 	commerceHTTP(t, h, admin, "", "PATCH", "/backoffice/commerce/settings", in, "stale-business", 409)
+}
+func TestCherrivaSupportPhoneMigrationKeepsEditedContact(t *testing.T) {
+	ctx := context.Background()
+	repo, db := cachePostgres(t)
+	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "db", "migrations", "000026-cherriva-support-phone.up.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	setContact := func(phone string) {
+		t.Helper()
+		if err := repo.Update(ctx, func(w *backoffice.Workspace) error {
+			if w.Commerce == nil {
+				w.Commerce = &commerce.State{Settings: commerce.DefaultSettings()}
+			}
+			w.Commerce.Settings.Business = commerce.Business{SupportPhone: phone, SupportEmail: "support@example.test"}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply := func() {
+		t.Helper()
+		if _, err := db.Exec(ctx, string(migration)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertContact := func(want string) {
+		t.Helper()
+		state, err := repo.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := state.Commerce.Settings.Business; got.SupportPhone != want || got.SupportEmail != "support@example.test" {
+			t.Fatal("business contact in settings did not match the migration")
+		}
+		got, err := repo.ReadPublicBusiness(ctx)
+		if err != nil || got.SupportPhone != want || got.SupportEmail != "support@example.test" {
+			t.Fatalf("public contact did not match settings: %v", err)
+		}
+	}
+	setContact("")
+	apply()
+	assertContact("09040946182")
+	setContact("09000000111")
+	apply()
+	assertContact("09000000111")
 }
 func TestBusinessContentPostgresCacheRestartAndProtectedState(t *testing.T) {
 	ctx := context.Background()

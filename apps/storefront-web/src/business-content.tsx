@@ -10,6 +10,19 @@ export const businessPages = [
   ["terms", "terms", "قوانین خرید"],
   ["privacy", "privacy", "حریم خصوصی"],
 ] as const;
+
+export function SupportPhoneLink({ phone }: { phone?: string }) {
+  const dial = phone
+    ?.replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 0x6f0))
+    .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x660))
+    .replace(/[^0-9+]/g, "");
+  if (!/^\+?[0-9]+$/.test(dial ?? "")) return null;
+
+  return <a className="lh-footer-support-phone" href={`tel:${dial}`}>
+    پشتیبانی <bdi dir="ltr">{phone}</bdi>
+  </a>;
+}
+
 let pending: Promise<Business> | undefined;
 function read() {
   if (!pending) {
