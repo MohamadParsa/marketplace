@@ -93,8 +93,12 @@
 }
 :root[data-vitrine-theme] .launch-home .lh-category-tiles-list > li > a {
   --tile-icon: var(--home-item-accent, var(--vitrine-primary));
-  background: var(--cv-rose);
+  background: var(--vitrine-surface, white);
   border-color: var(--cv-edge);
+}
+:root[data-vitrine-theme] .launch-home .lh-category-tiles-list > li > a:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--tile-icon), var(--vitrine-surface, white) 91%);
+  border-color: color-mix(in srgb, var(--tile-icon), var(--vitrine-surface, white) 58%);
 }
 
 /* Site-wide interaction roles, shared by every non-default palette. */

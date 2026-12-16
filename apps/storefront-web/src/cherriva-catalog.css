@@ -35,6 +35,7 @@
 .lh-slideshow-hero .lh-slideshow-link:focus-visible { outline: 3px solid var(--cv-wine); outline-offset: -3px; }
 
 .lh-category-tiles h2 { color: var(--home-section-text, var(--cv-berry)); font-size: clamp(17px, 2vw, 23px); }
+.lh-category-tile-stage { position: relative; }
 .lh-category-tiles-list {
   --tile-gap: clamp(6px, 1vw, 13px);
   --tile-columns: 6;
@@ -52,41 +53,63 @@
   display: flex;
 }
 .lh-category-tiles-list > li > a {
-  --tile-icon: var(--home-item-accent, #822950);
+  --tile-icon: var(--home-item-accent, var(--tile-default-accent, var(--home-section-accent, var(--cv-berry))));
   position: relative;
-  display: flex;
+  display: grid;
   flex: 1;
-  align-items: center;
-  min-height: 55px;
-  gap: clamp(4px, .7vw, 9px);
-  padding: 6px 8px;
-  border: 1px solid #e8cfdb;
-  border-radius: 13px;
-  background: linear-gradient(145deg, #fffafa, #f5e1eb);
-  font-size: 11px;
+  align-content: center;
+  justify-items: center;
+  min-width: 0;
+  min-height: 94px;
+  gap: 5px;
+  padding: 8px 8px 17px;
+  border: 1px solid color-mix(in srgb, var(--tile-icon), white 85%);
+  border-radius: 15px;
+  background: #fff;
+  font-size: clamp(11px, 1vw, 13px);
   font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
 }
-.lh-category-tiles-list > li > a::after {
-  content: "";
-  position: absolute;
-  inset: auto 10% 3px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--tile-icon);
-  opacity: .25;
+.lh-category-tiles-list a[data-category-icon="earbuds"] { --tile-default-accent: #7649a2; }
+.lh-category-tiles-list a[data-category-icon="power-bank"] { --tile-default-accent: #995e3b; }
+.lh-category-tiles-list a[data-category-icon="smartwatch"] { --tile-default-accent: #317262; }
+.lh-category-tiles-list a[data-category-icon="storage"] { --tile-default-accent: #42609a; }
+.lh-category-tiles-list a[data-category-icon="jewelry"] { --tile-default-accent: #876321; }
+.lh-category-tiles-list > li > a:is(:hover, :focus-visible) {
+  border-color: color-mix(in srgb, var(--tile-icon), white 58%);
+  background: color-mix(in srgb, var(--tile-icon), white 91%);
+}
+.lh-category-tiles-list > li > a:focus-visible {
+  outline: 2px solid var(--tile-icon);
+  outline-offset: 2px;
 }
 .lh-category-tiles .lh-managed-item-icon {
   display: grid;
   place-items: center;
-  flex: 0 0 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--tile-icon), transparent 91%);
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--tile-icon), white 87%);
   color: var(--tile-icon);
 }
-.lh-category-tiles .lh-managed-item-icon :is(svg,img) { width: 23px; height: 23px; object-fit: contain; }
-.lh-category-tiles-list > li > a:hover { border-color: var(--tile-icon); }
-.lh-category-tiles-list > li > a > span:last-child { overflow-wrap: anywhere; min-width: 0; }
+.lh-category-tiles .lh-managed-item-icon :is(svg, img) { width: 24px; height: 24px; object-fit: contain; }
+.lh-category-tile-title { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.lh-category-tile-dock { position: absolute; bottom: 8px; left: 50%; pointer-events: none; }
+.lh-category-tile-orb {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 30% 25%, #fff 0%, color-mix(in srgb, var(--category-orb-accent), white 50%) 25%,
+    var(--category-orb-accent) 57%, color-mix(in srgb, var(--category-orb-accent), #240818 55%) 100%);
+  box-shadow: 0 2px 6px #42102755;
+}
+@media (prefers-reduced-motion: reduce) { .lh-category-tile-orb { display: none; } }
 .lh-managed-circles a { border-radius: 12px; }
 .lh-managed-circles .lh-managed-item-icon { display: grid; place-items: center; width: 90px; height: 90px; color: var(--home-item-accent, var(--cv-berry)); }
 .lh-managed-circles .lh-managed-item-icon svg { width: 48px; }
@@ -698,12 +721,13 @@
 }
 @media (max-width: 899px) {
   .cherriva-home .lh-products > .lh-product { flex-basis: calc((100cqw - 18px) / 3); }
+  .lh-category-tiles-list { --tile-columns: 4; }
 }
 @media (max-width: 760px) {
   .lh-category-tiles-list { --tile-columns: 3; }
-  .lh-category-tiles-list > li > a { min-height: 46px; gap: 5px; padding-inline: 5px; font-size: 10px; }
-  .lh-category-tiles .lh-managed-item-icon { flex-basis: 23px; height: 23px; }
-  .lh-category-tiles .lh-managed-item-icon :is(svg,img) { width: 18px; height: 18px; }
+  .lh-category-tiles-list > li > a { min-height: 81px; padding-inline: 5px; }
+  .lh-category-tiles .lh-managed-item-icon { width: 32px; height: 32px; }
+  .lh-category-tiles .lh-managed-item-icon :is(svg, img) { width: 21px; height: 21px; }
 }
 @media (max-width: 600px) {
   .cherriva-home .lh-products > .lh-product { flex-basis: calc((100% - var(--cv-rail-gap)) / 2); }
