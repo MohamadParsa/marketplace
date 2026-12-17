@@ -51,7 +51,7 @@ go vet ./...
 
 Each web application has its own `npm ci`, lint, test, and build commands. The complete CI workflow in `.github/workflows/ci.yml` is the authoritative reference for the supported checks.
 
-The repository also contains a Windows-oriented local launcher and a longer local-development guide for contributors who need the full multi-service setup.
+The repository also contains a Windows-oriented local launcher and a longer [local-development guide](docs/local-development.md) for contributors who need the full multi-service setup. The broader [documentation map](docs/README.md) links to architecture, product, delivery, and deployment references.
 
 ## Project status
 
