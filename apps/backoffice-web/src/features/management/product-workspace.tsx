@@ -1,3 +1,9 @@
+import { GuidedFormTitle } from "../../shared/section-help";
+import { SectionHelp } from "../../shared/section-help";
+import { Inventory2Outlined, PriceChangeOutlined } from "@mui/icons-material";
+import { ProductIdentityEditor, productIdentityForm } from "./product-identity-editor";
+import { WorkQueue, WorkQueueRow } from "../../shared/workspace-layout";
+import { TaskSteps } from "../../shared/task-steps";
 import { VariantRequestPanel } from "./variant-request-panel";
 import { MissingWarrantyRequest, ProductWarrantyRequests, WarrantyCaption, warrantyTitle } from "./warranty-settings";
 import { persianText } from "../../../../../packages/commerce-client/presentation";
@@ -28,7 +34,7 @@ import {
   TextField,
 } from "@mui/material";
 import { DataTable, PageHeader } from "../../shared/components";
-import { money, recordNumber, variantCode } from "../../shared/format";
+import { dateTime, money, recordNumber, variantCode } from "../../shared/format";
 import { ApiError } from "../../shared/api";
 import { useWorkspace } from "../../shared/workspace";
 import type {
@@ -64,7 +70,7 @@ export function ProductQuickDialog({
 }) {
   return (
     <Dialog open fullWidth maxWidth="xl" onClose={close}>
-      <DialogTitle>مدیریت تنوع و عرضه</DialogTitle>
+      <GuidedFormTitle>مدیریت تنوع و عرضه</GuidedFormTitle>
       <DialogContent>
         <ProductPanel id={id} initialTab={initialTab} />
       </DialogContent>
@@ -75,33 +81,43 @@ export function ProductQuickDialog({
   );
 }
 
+const productTabs = [
+  { value: 5, slug: "base", label: "اطلاعات پایه", admin: true },
+  { value: 4, slug: "media", label: "تصاویر و محتوا", admin: true },
+  { value: 0, slug: "variants", label: "تنوع‌ها" },
+  { value: 1, slug: "offers", label: "عرضهٔ فروشگاه‌ها" },
+  { value: 6, slug: "seo", label: "سئو و انتشار", admin: true },
+  { value: 7, slug: "history", label: "تاریخچه", admin: true },
+  { value: 3, slug: "requests", label: "درخواست‌ها و بررسی‌ها" },
+  { value: 2, slug: "preview", label: "پیش‌نمایش انتخاب" },
+];
+
 export function ProductDetailsPage() {
   const { id } = useParams();
-  const [params] = useSearchParams();
-  const offer=params.get("offer") ?? undefined;
-  return (
-    <>
-      <PageHeader
-        title="جزئیات محصول"
-        description="محتوای مرجع محصول از تنوع‌ها و عرضه فروشندگان مستقل است."
-        action={
-          <Button component={Link} to="/products">
-            بازگشت به محصولات
-          </Button>
-        }
-      />
-      <section className="panel product-detail">
-        <ProductPanel key={id} id={id ?? ""} initialTab={offer||params.get("tab")==="offers"?1:0} initialOffer={offer} />
-      </section>
-    </>
-  );
+  return <ProductPanel key={id} id={id ?? ""} standalone initialTab={0}/>;
 }
 
-function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab: number; initialOffer?: string }) {
-  const { loadProduct, surface, can, role } = useWorkspace();
+function ProductPanel({ id, initialTab, standalone = false }: { id: string; initialTab: number; standalone?: boolean }) {
+  const { loadProduct, surface, can, role, state } = useWorkspace();
+  const [params, setParams] = useSearchParams();
   const [mediaOpen, setMediaOpen] = useState(false);
   const [policy,setPolicy]=useState<PolicyTarget>();
-  const [tab, setTab] = useState(initialTab);
+  const [localTab, setLocalTab] = useState(initialTab);
+  const [savingIdentity, setSavingIdentity] = useState(false);
+  const [identitySaved, setIdentitySaved] = useState(false);
+  const admin = surface === "backoffice";
+  const tabs = productTabs.filter(tab => admin || !tab.admin);
+  const initialOffer = standalone ? params.get("offer") : null;
+  const tab = standalone ? initialOffer ? 1 : (tabs.find(item => item.slug === params.get("tab"))?.value ?? (admin ? 5 : 0)) : localTab;
+  function setTab(value: number) {
+    if (!standalone) { setLocalTab(value); return; }
+    const next = new URLSearchParams(params);
+    const target = tabs.find(item => item.value === value);
+    if (!target) return;
+    next.set("tab", target.slug);
+    next.delete("offer");
+    setParams(next);
+  }
   const [editor, setEditor] = useState<
     "variant" | "offer" | { offer: OfferView }
   >();
@@ -113,7 +129,6 @@ function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab
     const w=query.data;
     const offer=w?.offers.find(row=>row.id===initialOffer);
     if(offer?.store_active && (w?.permissions.price_stores.includes(offer.store_id)||w?.permissions.stock_stores.includes(offer.store_id))){
-      setTab(1);
       setEditor({offer});
     }
   },[query.isSuccess,initialOffer,id]);
@@ -134,30 +149,26 @@ function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab
       </Alert>
     );
   const w = query.data;
+  const classification = w.product.model === "shared" ? "کالای مشترک" : "کالای مستقل";
+  const publication = w.product.status === "published" ? "منتشرشده" : w.product.status === "pending" ? "در انتظار بررسی" : w.product.status === "rejected" ? "ردشده" : "پیش‌نویس";
+  const openTab = (name: string) => "?tab=" + name;
+  const editorLink = "/products?product=" + encodeURIComponent(id);
   return (
-    <div className="product-workspace" data-testid={`product-workspace-${id}`}>
+    <>
+    {standalone && <PageHeader title={w.product.name} areaNavigation={false}
+      description={[classification, w.product.public_code].filter(Boolean).join(" · ")}
+      action={<div className="work-row-actions">
+        <Button component={Link} to={admin ? "/products" : "/products?tab=catalog"} variant="outlined">بازگشت به کالاها</Button>
+        {admin && tab === 5 && can("catalog.product.update", "management") && <Button variant="contained"
+          type="submit" form={productIdentityForm} disabled={savingIdentity}>ذخیرهٔ این بخش</Button>}
+      </div>}/>
+    }
+    <div className={"product-workspace" + (standalone ? " work-queue product-record" : "")} data-testid={`product-workspace-${id}`}>
       {policy&&<CancellationPolicyDialog target={policy} close={()=>setPolicy(undefined)} onSaved={()=>query.refetch()}/>}
       {mediaOpen && (
         <ProductMediaDialog id={id} close={() => setMediaOpen(false)} />
       )}
-      {surface === "backoffice" && (
-        <div className="product-workspace-toolbar">
-          <Button
-            disabled={!can("catalog.product.update", "management")}
-            component={Link}
-            to={"/products?product=" + encodeURIComponent(id)}
-          >
-            ویرایش محتوای محصول
-          </Button>
-          <Button
-            disabled={!can("product.media.update", "management")}
-            onClick={() => setMediaOpen(true)}
-          >
-            گالری و تصویر تنوع
-          </Button>
-        </div>
-      )}
-      <div className="product-workspace-heading">
+      {!standalone && <div className="product-workspace-heading">
         <div>
           <h2>{w.product.name}</h2>
           <small dir="ltr">{w.product.public_code || "کد در حال تخصیص"}</small>
@@ -170,12 +181,7 @@ function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab
         <Chip
           label={w.product.model === "shared" ? "محصول مشترک" : "محصول مستقل"}
         />
-      </div>
-      <ProductContentReview workspace={w} />
-      {surface==="backoffice"&&can("catalog.cancellation.set","management")&&<Button onClick={()=>setPolicy({...w.product,level:"product",effective:w.cancellation[w.product.id]})}>سیاست انصراف محصول</Button>}
-      <ProductWarrantyRequests rows={w.warranty_requests} />
-      <VariantRequestPanel workspace={w} />
-      <SellerOfferReviewPanel workspace={w} />
+      </div>}
       <Tabs
         value={tab}
         onChange={(_, value: number) => setTab(value)}
@@ -183,17 +189,48 @@ function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab
         scrollButtons="auto"
         aria-label="بخش‌های محصول"
       >
-        <Tab label="تنوع‌ها" />
-        <Tab label="قیمت و موجودی" />
-        <Tab label="پیش‌نمایش انتخاب" />
+        {tabs.map(item => <Tab key={item.slug} value={item.value} label={item.label}
+          id={standalone ? "product-tab-" + item.value : undefined}
+          aria-controls={standalone ? "product-view-" + item.value : undefined}/>) }
       </Tabs>
+      <div id={standalone ? "product-view-" + tab : undefined} role={standalone ? "tabpanel" : undefined}
+        aria-labelledby={standalone ? "product-tab-" + tab : undefined}>
+      {tab === 5 && admin && <section className="product-workspace-section">
+        {identitySaved && <Alert severity="success">اطلاعات پایهٔ کالا ذخیره شد.</Alert>}
+        {standalone
+          ? <ProductIdentityEditor key={w.product.version} product={w.product} saving={savingIdentity} setSaving={setSavingIdentity}
+              onEdit={() => setIdentitySaved(false)} onSaved={async () => { await query.refetch(); setIdentitySaved(true); }}/>
+          : <Button component={Link} variant="outlined" to={"/products/" + encodeURIComponent(id)}>باز کردن اطلاعات پایه</Button>}
+      </section>}
+      {tab === 7 && admin && <section className="product-workspace-section">
+        <div className="product-workspace-toolbar"><h2>تاریخچهٔ همین کالا</h2></div>
+        <DataTable searchable={false} showExport={false}
+          rows={(state.audit ?? []).filter(entry => entry.target === w.product.id).slice().reverse()}
+          empty="در گزارش فعالیت‌های در دسترس، تغییری برای این کالا ثبت نشده است."
+          columns={[
+            { title: "زمان", render: row => dateTime(row.at) },
+            { title: "عملیات", render: row => <bdi>{row.action}</bdi> },
+            { title: "ثبت‌کننده", render: row => state.users?.find(user => user.id === row.actor)?.name || "—" },
+            { title: "توضیح", render: row => row.reason || "—" },
+          ]}/>
+      </section>}
+      {tab === 6 && surface === "backoffice" && <section className="product-workspace-section">
+        <div className="product-workspace-toolbar">
+          <h2>نمایش کالا در سایت</h2>
+          <Button variant="outlined" disabled={!can("catalog.product.update", "management")} component={Link}
+            to={"/products?product="+encodeURIComponent(id)+"&edit=content"}>ویرایش محتوا و سئو</Button>
+        </div>
+        <dl className="work-record-facts">
+          <div><dt>وضعیت انتشار</dt><dd>{w.product.status === "published" ? "منتشرشده" : w.product.status === "pending" ? "در انتظار بررسی" : w.product.status === "rejected" ? "ردشده" : "پیش‌نویس"}</dd></div>
+          <div><dt>وضعیت عرضه به مشتری</dt><dd>{w.product.active === false ? "غیرفعال" : "فعال"}</dd></div>
+          <div><dt>کد عمومی</dt><dd dir="ltr">{w.product.public_code || "—"}</dd></div>
+        </dl>
+      </section>}
       {tab === 0 && (
         <section className="product-workspace-section">
-          <div className="product-workspace-toolbar">
-            <p className="muted">
-              محورها: {w.axes.map((a) => a.name).join("، ") || "بدون محور تنوع"}
-            </p>
-            <CreateButton
+          <DataTable
+            intro={<div className="dashboard-queue-heading"><div><h2>تنوع‌های کالا</h2><p>{w.axes.map(a => a.name).join("، ") || "بدون محور تنوع"}</p></div></div>}
+            actions={<CreateButton
               variant="contained"
               disabled={
                 !w.permissions.create_variant &&
@@ -202,10 +239,9 @@ function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab
               onClick={() => setEditor("variant")}
             >
               افزودن تنوع
-            </CreateButton>
-          </div>
-          <DataTable
+            </CreateButton>}
             rows={w.variants}
+            empty="هنوز تنوعی برای این کالا ثبت نشده است."
             columns={[
               {
                 title: "ترکیب ویژگی‌ها",
@@ -230,11 +266,9 @@ function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab
       )}
       {tab === 1 && (
         <section className="product-workspace-section">
-          <div className="product-workspace-toolbar">
-            <p className="muted">
-              قیمت پایه نقدی و موجودی برای هر فروشنده و تنوع مستقل است.
-            </p>
-            <CreateButton
+          <DataTable
+            intro={<div className="dashboard-queue-heading"><div><h2>عرضهٔ فروشگاه‌ها</h2><p>قیمت و موجودی هر فروشگاه را برای همان تنوع مدیریت کنید.</p></div></div>}
+            actions={<CreateButton
               variant="contained"
               disabled={
                 !w.permissions.create_offer_stores.length || !w.variants.length
@@ -242,10 +276,9 @@ function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab
               onClick={() => setEditor("offer")}
             >
               افزودن عرضه
-            </CreateButton>
-          </div>
-          <DataTable
+            </CreateButton>}
             rows={w.offers}
+            empty="عرضه‌ای برای این کالا در محدودهٔ دسترسی شما ثبت نشده است."
             columns={[
               {
                 title: "فروشنده / تنوع",
@@ -303,6 +336,42 @@ function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab
         </section>
       )}
       {tab === 2 && <VariantSelection key={id} workspace={w} />}
+      {tab === 3 && (
+        <section className="product-workspace-section">
+          <div className="product-workspace-toolbar">
+            <h2>درخواست‌ها و بررسی‌های کالا</h2>
+            <SectionHelp section={surface === "seller" ? "product-request" : "products"} label="راهنمای بررسی درخواست کالا" />
+          </div>
+          {surface === "seller" && <ProductContentReview workspace={w} />}
+          {surface === "backoffice" && can("catalog.cancellation.set", "management") && (
+            <Button onClick={() => setPolicy({ ...w.product, level: "product", effective: w.cancellation[w.product.id] })}>
+              سیاست انصراف محصول
+            </Button>
+          )}
+          <ProductWarrantyRequests rows={w.warranty_requests} />
+          <VariantRequestPanel workspace={w} />
+          <SellerOfferReviewPanel workspace={w} />
+        </section>
+      )}
+      {tab === 4 && surface === "backoffice" && (
+        <section className="product-workspace-section">
+          <div className="product-workspace-toolbar">
+            <h2>محتوا و تصاویر کالا</h2>
+            <SectionHelp section="products" label="راهنمای محتوای کالا" />
+          </div>
+          <div className="product-workspace-toolbar">
+            <Button disabled={!can("catalog.product.update", "management")}
+              component={Link} to={editorLink + "&edit=content"}>
+              ویرایش محتوای محصول
+            </Button>
+            <Button disabled={!can("product.media.update", "management")} onClick={() => setMediaOpen(true)}>
+              گالری و تصویر تنوع
+            </Button>
+          </div>
+          <ProductContentReview workspace={w} />
+        </section>
+      )}
+      </div>
       {editor === "variant" && (
         <VariantEditor workspace={w} close={() => setEditor(undefined)} />
       )}
@@ -317,6 +386,22 @@ function ProductPanel({ id, initialTab, initialOffer }: { id: string; initialTab
         />
       )}
     </div>
+    {standalone && admin && tab === 5 && <div className="dashboard-work-queues product-record-overview">
+      <WorkQueue title="دسترسی در پروندهٔ کالا" navigation={<div className="dashboard-queue-heading"><h2>دسترسی در پروندهٔ کالا</h2></div>}>
+        <WorkQueueRow icon={<Inventory2Outlined/>} title="تنوع و گارانتی" description="رنگ، گارانتی واقعی و عنوان نمایشی"
+          action={<Button component={Link} to={openTab("variants")} variant="outlined">مشاهدهٔ تنوع‌ها</Button>}/>
+        <WorkQueueRow icon={<PriceChangeOutlined/>} title="عرضهٔ فروشگاه‌ها" description="قیمت، موجودی و سابقهٔ تغییر پیشنهادهای فروشنده"
+          action={<Button component={Link} to={openTab("offers")} variant="outlined">مشاهدهٔ عرضه‌ها</Button>}/>
+      </WorkQueue>
+      <WorkQueue title="وضعیت پرونده" navigation={<div className="dashboard-queue-heading"><h2>وضعیت پرونده</h2></div>}>
+        <div className="product-publication-summary">
+          <Chip label={publication} size="small"/>
+          <span>{w.product.active === false ? "خرید تازه غیرفعال است" : "خرید تازه فعال است"}</span>
+          <Button component={Link} to={editorLink} variant="outlined">ویرایش ویژگی‌ها و تنظیمات</Button>
+        </div>
+      </WorkQueue>
+    </div>}
+    </>
   );
 }
 
@@ -341,12 +426,12 @@ function VariantEditor({
     <Dialog
       open
       fullWidth
-      maxWidth="xl"
+      maxWidth="md"
       onClose={() => {
         if (!pending) close();
       }}
     >
-      <DialogTitle>افزودن تنوع محصول</DialogTitle>
+      <GuidedFormTitle section="product-variant">افزودن تنوع محصول</GuidedFormTitle>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -387,12 +472,11 @@ function VariantEditor({
           }
         }}
       >
-        <DialogContent className="product-form">
-          <Alert severity="info">
-            هر ترکیب برای محصول فقط یک بار ساخته می‌شود؛ قیمت در فرم عرضه
-            فروشنده ثبت می‌شود. کد SKU به‌صورت خودکار با قالب chr و عدد ساخته
-            می‌شود.
-          </Alert>
+        <DialogContent>
+          <div className="work-editor-layout">
+          <section className="work-editor-main product-form">
+          <h3>ویژگی‌های تنوع</h3>
+          <p>برای هر محور یک مقدار انتخاب کنید. ترکیب کامل فقط یک بار برای این کالا ثبت می‌شود.</p>
           {error && (
             <Alert severity="error">
               {error}
@@ -465,6 +549,16 @@ function VariantEditor({
             {a.is_warranty && <MissingWarrantyRequest axis={a} workspace={w} store={surface === "seller" ? requestStore : undefined} disabled={pending || (surface === "seller" && !requestStore)} />}
             </div>
           ))}
+          </section>
+          <aside className="work-editor-preview" aria-label="خلاصهٔ تنوع">
+            <h3>خلاصهٔ تنوع</h3>
+            <b>{w.product.name}</b>
+            <dl>{w.axes.map(axis => <div key={axis.id}><dt>{axis.name}</dt>
+              <dd>{selected[axis.id] ? axis.is_warranty ? warrantyTitle(axis, selected[axis.id]) : selected[axis.id] : "انتخاب نشده"}</dd>
+            </div>)}</dl>
+            <p>کد تنوع بعد از ثبت تعیین می‌شود. قیمت و موجودی در بخش عرضه ثبت می‌شوند.</p>
+          </aside>
+          </div>
         </DialogContent>
         <DialogActions>
           <Button disabled={pending} onClick={close}>
@@ -505,6 +599,7 @@ function OfferCreator({
     [pending, setPending] = useState(false),
     [error, setError] = useState("");
   const [key, setKey] = useState(crypto.randomUUID());
+  const [step, setStep] = useState(0);
   const [gold, setGold] = useState<GoldOfferSpec>();
   const goldProduct = isGoldProduct(state.categories ?? [], w.product.category_id);
   const directory = useGoldOffer(w.product.id, store, goldProduct);
@@ -518,20 +613,31 @@ function OfferCreator({
     <Dialog
       open
       fullWidth
-      maxWidth="xl"
+      maxWidth="lg"
       onClose={() => {
         if (!pending) close();
       }}
     >
-      <DialogTitle>افزودن عرضه فروشنده</DialogTitle>
-      <form
+      <DialogTitle className="form-guide-title">ثبت قیمت و موجودی <SectionHelp section="first-offer" label="راهنمای ثبت قیمت و موجودی" /></DialogTitle>
+      <form noValidate
         onSubmit={async (e) => {
           e.preventDefault();
-          if (pending) return;
+          if (pending || step !== 2) return;
+          if (!variant || !w.permissions.create_offer_stores.includes(store)) {
+            setStep(0);
+            setError("تنوع کالا و فروشگاه را انتخاب کنید.");
+            return;
+          }
+          if (!stock.trim() || !Number.isInteger(Number(stock)) || Number(stock) < 0 || Number(stock) > 1000000000) {
+            setStep(1);
+            setError("موجودی کل باید عدد صحیح از صفر تا یک میلیارد باشد.");
+            return;
+          }
           const rial = tomanToRial(price), purchaseCost = tomanToRial(cost);
-          if (cost.trim() && purchaseCost === undefined) { setError("قیمت خرید باید مبلغ مثبت و معتبر به تومان باشد."); return; }
-          if (formula && !gold?.profile_id) { setError("پروفایل نرخ روز را انتخاب کنید."); return; }
+          if (cost.trim() && purchaseCost === undefined) { setStep(1); setError("قیمت خرید باید مبلغ مثبت و معتبر به تومان باشد."); return; }
+          if (formula && !gold?.profile_id) { setStep(1); setError("پروفایل نرخ روز را انتخاب کنید."); return; }
           if (!formula && rial === undefined) {
+            setStep(1);
             setError("قیمت مثبت با حداکثر یک رقم اعشار تومان وارد کنید.");
             return;
           }
@@ -561,11 +667,16 @@ function OfferCreator({
           }
         }}
       >
-        <DialogContent className="product-form">
+        <DialogContent>
+          <div className="work-editor-layout"><section className="work-editor-main">
+          <TaskSteps labels={["کالا و تنوع", "قیمت و تعداد", "بازبینی و ثبت"]} current={step} onStep={setStep} busy={pending} />
           {error && <Alert severity="error">{error}</Alert>}
+          <h2 className="work-step-heading">{["کالا و تنوع را انتخاب کنید","قیمت فروش و تعداد","پیش از ثبت مرور کنید"][step]}</h2>
+          <div className="wizard-fields" hidden={step !== 0}>
+            <p>{w.product.name}</p>
           <TextField
             select
-            label="تنوع عرضه"
+            label="رنگ، گارانتی یا تنوع کالا"
             value={variant}
             required
             disabled={pending}
@@ -579,7 +690,7 @@ function OfferCreator({
           </TextField>
           <TextField
             select
-            label="فروشنده عرضه"
+            label="فروشگاه"
             value={store}
             required
             disabled={pending}
@@ -593,6 +704,8 @@ function OfferCreator({
                 </MenuItem>
               ))}
           </TextField>
+          </div>
+          <div className="wizard-fields" hidden={step !== 1}>
           {directory.error && <Alert severity="error">{directory.error.message}</Alert>}
           {directory.data && <GoldOfferFields key={store} directory={directory.data} spec={gold} product={w.product.id}
             store={store} disabled={pending} onChange={(value) => { setGold(value); setKey(crypto.randomUUID()); }} />}
@@ -621,14 +734,41 @@ function OfferCreator({
             وقفه تأمین: {w.stores.find((s) => s.id === store)?.lead_days} روز
             کاری؛ از تنظیم فروشنده، فقط خواندنی.
           </p>
+          </div>
+          {step === 2 && <section className="panel wizard-review" aria-label="بازبینی قیمت و موجودی">
+            <h2>{w.product.name}</h2>
+            <dl>
+              <div><dt>تنوع کالا</dt><dd>{w.variants.find(item => item.id === variant)?.values.map(value => value.value).join("، ") || "بدون تنوع نمایشی"}</dd></div>
+              <div><dt>فروشگاه</dt><dd>{w.stores.find(item => item.id === store)?.name}</dd></div>
+              <div><dt>قیمت هر واحد</dt><dd>{formula ? "بر اساس پروفایل نرخ روز" : price + " تومان"}</dd></div>
+              <div><dt>موجودی کل</dt><dd>{stock} عدد</dd></div>
+            </dl>
+            <p>اگر پیشنهاد قیمت نیاز به بررسی داشته باشد، نتیجه در درخواست‌های فروشگاه نمایش داده می‌شود.</p>
+          </section>}
+
+          </section>
+          <aside className="work-editor-preview" aria-label="راهنمای همین مرحله">
+            <h2>راهنمای همین مرحله</h2>
+            <p>{[
+              "تنوع یعنی ترکیب مشخص رنگ، گارانتی یا ویژگی‌های دیگر کالا.",
+              "موجودی آزاد بعد از کسر رزرو از موجودی کل به دست می‌آید.",
+              "تنوع، فروشگاه و مبلغ را دوباره بررسی کنید. نتیجهٔ تغییر قیمت از «درخواست‌های من» قابل پیگیری است.",
+            ][step]}</p>
+            <dl>
+              <div><dt>کالا</dt><dd>{w.product.name}</dd></div>
+              <div><dt>تنوع</dt><dd>{w.variants.find(item => item.id === variant)?.values.map(value => value.value).join("، ") || "—"}</dd></div>
+            </dl>
+            <SectionHelp section="first-offer" label="راهنمای تصویری قیمت و موجودی"/>
+          </aside></div>
         </DialogContent>
         <DialogActions>
           <Button disabled={pending} onClick={close}>
             انصراف
           </Button>
-          <Button type="submit" variant="contained" disabled={pending}>
-            ثبت عرضه
-          </Button>
+          {step > 0 && <Button type="button" disabled={pending} onClick={() => setStep(step - 1)}>مرحلهٔ قبل</Button>}
+          {step < 2 ? <Button type="button" variant="contained" disabled={pending || !variant || !store}
+            onClick={() => { setError(""); setStep(step + 1); }}>مرحلهٔ بعد</Button>
+            : <Button type="submit" variant="contained" disabled={pending}>ثبت قیمت و موجودی</Button>}
         </DialogActions>
       </form>
     </Dialog>

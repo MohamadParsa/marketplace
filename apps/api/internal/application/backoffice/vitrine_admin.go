@@ -257,6 +257,10 @@ func (s *Service) SaveVitrineSettings(ctx context.Context, actor identity.User, 
 }
 
 func (s *Service) VerifyVitrineDomain(ctx context.Context, actor identity.User, id string, version int) (Vitrine, error) {
+	return s.verifyVitrineDomain(ctx, actor, id, version, net.DefaultResolver.LookupTXT)
+}
+
+func (s *Service) verifyVitrineDomain(ctx context.Context, actor identity.User, id string, version int, lookupTXT func(context.Context, string) ([]string, error)) (Vitrine, error) {
 	repo, w, err := s.vitrineAdminData(ctx)
 	if err != nil {
 		return Vitrine{}, err
@@ -278,7 +282,7 @@ func (s *Service) VerifyVitrineDomain(ctx context.Context, actor identity.User, 
 		if domain.Verified {
 			return site, nil
 		}
-		values, lookupErr := net.DefaultResolver.LookupTXT(ctx, "_cherriva-vitrine."+domain.Host+".")
+		values, lookupErr := lookupTXT(ctx, "_cherriva-vitrine."+domain.Host+".")
 		if lookupErr != nil || !slices.Contains(values, domain.Challenge) {
 			return site, ErrVitrineDNS
 		}

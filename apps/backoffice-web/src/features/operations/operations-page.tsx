@@ -1,3 +1,5 @@
+import { AssignmentOutlined, MoveToInboxOutlined } from "@mui/icons-material";
+import { WorkMenu, WorkNavigation, WorkQueue, WorkQueueRow } from "../../shared/workspace-layout";
 import {MessageDeliveryPanel} from "./message-delivery-panel";
 import { TextField } from "@mui/material";
 import { FilterPanel } from "../../shared/filter-panel";
@@ -59,6 +61,28 @@ export function OperationsPage({
     state.products?.find((p) => p.id === productId)?.name ?? productId;
   const selected = state.orders?.find((o) => o.id === id);
   const [searchDraft, setSearchDraft] = useState(search);
+  const params = new URLSearchParams(location.search);
+  const targetCase = params.get("case");
+  const caseRows = filter((state.cases ?? []).filter(c => !targetCase || c.id === targetCase));
+  const assignments = filter(state.assignments ?? []);
+  const supportNav = <WorkNavigation label="پشتیبانی و مرجوعی" items={[
+    { to: "/support-tickets", label: "تیکت‌های مشتری" },
+    { to: "/support", label: "پرونده‌های مرجوعی", current: section === "support" },
+    ...(can("assignments.read", "support") ? [{ to: "/assignments", label: "تأمین جایگزین", current: section === "assignments" }] : []),
+  ]}/>;
+  const queueFilter = <form className="work-filter-bar" onSubmit={event => {
+    event.preventDefault();
+    setSearch(searchDraft.trim());
+  }}>
+    <TextField size="small" placeholder={section === "support" ? "دلیل یا شناسهٔ پرونده" : "شناسهٔ واگذاری یا فروشگاه"}
+      inputProps={{"aria-label": "جست‌وجو در صف"}} value={searchDraft} onChange={event => {
+        setSearchDraft(event.target.value);
+        if (!event.target.value) setSearch("");
+      }}/>
+    <Button size="small" type="submit" variant="outlined">جست‌وجو</Button>
+    {targetCase && <Button component={Link} to="/support" size="small" onClick={() => {setSearch("");setSearchDraft("");}}>نمایش همهٔ پرونده‌ها</Button>}
+  </form>;
+
   return (
     <>
       <PageHeader
@@ -67,7 +91,8 @@ export function OperationsPage({
             ? `جزئیات سفارش ${selected.purchase_number ?? recordNumber(state, "order", selected.id)}`
             : titles[section]
         }
-        description="پیگیری مرحله‌های عملیات و بررسی تاریخچه؛ هر تصمیم با عامل و دلیل ثبت می‌شود."
+        description={section === "support" ? "پروندهٔ مشتری را از دریافت درخواست تا نتیجهٔ بررسی پیگیری کنید." : section === "assignments" ? "فروشگاه تأمین‌کننده و وضعیت واگذاری هر قلم را ببینید." : "پیگیری مرحله‌های عملیات و بررسی تاریخچه؛ هر تصمیم با عامل و دلیل ثبت می‌شود."}
+        areaNavigation={section !== "assignments" && section !== "support"}
       />
       {section === "orders" && !selected && <SupplyOverduePanel />}
       {selected ? (
@@ -137,7 +162,7 @@ export function OperationsPage({
               )}
             </section>
             <section className="panel detail">
-              <h2>اقلام و snapshot خرید</h2>
+              <h2>اقلام ثبت‌شدهٔ خرید</h2>
               <DataTable
                 searchable={false}
                 rows={selected.items}
@@ -160,8 +185,8 @@ export function OperationsPage({
           {selected.checkout_id && <OrderOperationsPanel id={selected.id} />}
         </>
       ) : (
-        <section className="panel">
-          <FilterPanel onSearch={() => setSearch(searchDraft)}>
+        <section className={section === "support" || section === "assignments" || section === "notifications" ? "work-stack" : "panel"}>
+          {section !== "support" && section !== "assignments" && section !== "notifications" && <FilterPanel onSearch={() => setSearch(searchDraft)}>
             <TextField
               label="جست‌وجو"
 
@@ -169,7 +194,7 @@ export function OperationsPage({
               value={searchDraft}
               onChange={(e) => setSearchDraft(e.target.value)}
             />
-          </FilterPanel>
+          </FilterPanel>}
           {section === "orders" && (
             <DataTable
               searchable={false}
@@ -221,159 +246,43 @@ export function OperationsPage({
               ]}
             />
           )}
-          {section === "support" && (
-            <DataTable
-              searchable={false}
-              rows={filter((state.cases ?? []).filter(c => {
-                const target = new URLSearchParams(location.search).get("case");
-                return !target || c.id === target;
-              }))}
-              columns={[
-                {
-                  title: "پرونده",
-                  render: (c) => (
-                    <>
-                      <b>{recordNumber(state, "case", c.id)}</b>
-                      <small>{c.kind}</small>
-                    </>
-                  ),
-                },
-                {
-                  title: "سفارش",
-                  render: (c) => (
-                    <Link to={"/orders/" + c.order_id}>{state.orders?.find(o => o.id === c.order_id)?.purchase_number ?? recordNumber(state, "order", c.order_id)}</Link>
-                  ),
-                },
-                {
-                  title: "دلیل / مهلت",
-                  render: (c) => (
-                    <>
-                      {c.reason}
-                      <small>{date(c.deadline)}</small>
-                    </>
-                  ),
-                },
-                { title: "وضعیت", render: (c) => <Status value={c.status} /> },
-                {
-                  title: "رسیدگی",
-                  render: (c) => (
-                    <div className="action-group">
-                      <Button
-                        disabled={
-                          !can("case.start", "support") || c.status !== "open"
-                        }
-                        onClick={() =>
-                          open("شروع رسیدگی", {
-                            action: "case.start",
-                            target: c.id,
-                            version: c.version,
-                          })
-                        }
-                      >
-                        شروع
-                      </Button>
-                      <Button
-                        disabled={
-                          !can("case.refund", "support") ||
-                          c.status === "closed" ||
-                          c.status === "refund-pending"
-                        }
-                        onClick={() =>
-                          open("درخواست بازپرداخت قلم", {
-                            action: "case.refund",
-                            target: c.id,
-                            version: c.version,
-                          })
-                        }
-                      >
-                        بازپرداخت
-                      </Button>
-                      <Button
-                        disabled={
-                          !can("case.assign", "support") ||
-                          c.status === "closed" ||
-                          c.status === "assigned"
-                        }
-                        onClick={() =>
-                          open(
-                            "واگذاری تأمین جایگزین",
-                            {
-                              action: "case.assign",
-                              target: c.id,
-                              version: c.version,
-                            },
-                            [
-                              {
-                                name: "value",
-                                label: "فروشگاه جایگزین",
-                                options: (state.stores ?? [])
-                                  .filter(
-                                    (s) =>
-                                      s.active &&
-                                      s.id !==
-                                        state.orders?.find(
-                                          (o) => o.id === c.order_id,
-                                        )?.store_id,
-                                  )
-                                  .map((s) => ({ value: s.id, label: s.name })),
-                              },
-                              { name: "reason", label: "دلیل واگذاری" },
-                            ],
-                          )
-                        }
-                      >
-                        جایگزین
-                      </Button>
-                      <Button
-                        disabled={
-                          !can("case.close", "support") || c.status === "closed"
-                        }
-                        onClick={() =>
-                          open("بستن پرونده", {
-                            action: "case.close",
-                            target: c.id,
-                            version: c.version,
-                          })
-                        }
-                      >
-                        بستن
-                      </Button>
-                    </div>
-                  ),
-                },
-              ]}
-            />
-          )}
-          {section === "assignments" && (
-            <>
-              <div className="calendar-note">
-                <b>تأمین مستقل، پرداخت مشتری ثابت</b>
-                <span>
-                  نسخه قرارداد هنگام تأیید واگذاری ثبت می‌شود. ایجاد واگذاری از
-                  صفحه پشتیبانی انجام می‌شود.
-                </span>
-              </div>
-              <DataTable
-                searchable={false}
-                rows={filter(state.assignments ?? [])}
-                empty="هنوز واگذاری ثبت نشده. از صفحه پشتیبانی، یک قلم را به فروشگاه جایگزین واگذار کنید."
-                columns={[
-                  { title: "واگذاری", render: (a) => recordNumber(state, "assignment", a.id) },
-                  { title: "پرونده", render: (a) => a.case_id },
-                  { title: "تأمین‌کننده", render: (a) => seller(a.store_id) },
-                  { title: "قلم", render: (a) => a.item_id },
-                  {
-                    title: "نسخه قرارداد",
-                    render: (a) => a.contract_version || "پس از تأیید فروشنده",
-                  },
-                  {
-                    title: "وضعیت",
-                    render: (a) => <Status value={a.status} />,
-                  },
-                ]}
-              />
-            </>
-          )}
+
+          {section === "support" && <WorkQueue title="صف رسیدگی" navigation={supportNav} filters={queueFilter}
+            empty={!caseRows.length ? "پرونده‌ای در صف رسیدگی پیدا نشد." : undefined}>
+            {caseRows.map(c => {
+              const order = state.orders?.find(o => o.id === c.order_id);
+              const orderLabel = order?.purchase_number ?? recordNumber(state, "order", c.order_id);
+              return <WorkQueueRow key={c.id} icon={<AssignmentOutlined/>}
+                title={<>پروندهٔ {recordNumber(state, "case", c.id)} · سفارش {orderLabel}</>}
+                description={<>{labels[c.kind] ?? c.kind}{c.reason && " · " + c.reason}{c.deadline && <small>مهلت رسیدگی {date(c.deadline)}</small>}</>}
+                status={<Status value={c.status}/>}
+                action={<div className="work-row-actions">
+                  <Button component={Link} size="small" variant="outlined" to={"/orders/" + encodeURIComponent(order?.purchase_id || c.order_id)}>پروندهٔ سفارش</Button>
+                  <WorkMenu label="اقدام برای پرونده" items={[
+                    {label:"شروع رسیدگی",disabled:!can("case.start","support")||c.status!=="open",run:()=>open("شروع رسیدگی",{action:"case.start",target:c.id,version:c.version})},
+                    {label:"درخواست بازپرداخت قلم",disabled:!can("case.refund","support")||c.status==="closed"||c.status==="refund-pending",run:()=>open("درخواست بازپرداخت قلم",{action:"case.refund",target:c.id,version:c.version})},
+                    {label:"تأمین جایگزین",disabled:!can("case.assign","support")||c.status==="closed"||c.status==="assigned",run:()=>open(
+                      "واگذاری تأمین جایگزین",{action:"case.assign",target:c.id,version:c.version},
+                      [{name:"value",label:"فروشگاه جایگزین",options:(state.stores??[]).filter(store=>store.active&&store.id!==order?.store_id).map(store=>({value:store.id,label:store.name}))},
+                      {name:"reason",label:"دلیل واگذاری"}],
+                    )},
+                    {label:"بستن پرونده",disabled:!can("case.close","support")||c.status==="closed",run:()=>open("بستن پرونده",{action:"case.close",target:c.id,version:c.version})},
+                  ]}/>
+                </div>}/>;
+            })}
+          </WorkQueue>}
+          {section === "assignments" && <WorkQueue title="تأمین جایگزین اقلام" navigation={supportNav} filters={queueFilter}
+            empty={!assignments.length ? <>واگذاری‌ای پیدا نشد. برای ثبت واگذاری، <Link to="/support">پروندهٔ مربوط به سفارش</Link> را باز کنید.</> : undefined}>
+            {assignments.map(a => {
+              const source = state.cases?.find(c => c.id === a.case_id);
+              const item = state.orders?.find(order => order.id === source?.order_id)?.items.find(item => item.id === a.item_id);
+              return <WorkQueueRow key={a.id} icon={<MoveToInboxOutlined/>}
+                title={<>واگذاری {recordNumber(state, "assignment", a.id)} · {seller(a.store_id)}</>}
+                description={<>{item ? product(item.product_id) : a.item_id}<small>{a.contract_version || "نسخهٔ قرارداد پس از تأیید فروشنده ثبت می‌شود"}</small></>}
+                status={<Status value={a.status}/>}
+                action={<Button component={Link} size="small" variant="outlined" to={"/support?case=" + encodeURIComponent(a.case_id)}>مشاهدهٔ پرونده</Button>}/>;
+            })}
+          </WorkQueue>}
           {section === "notifications" && <MessageDeliveryPanel search={search} />}
           {section === "reports" && (
             <DataTable
@@ -398,6 +307,7 @@ export function OperationsPage({
         <ActionDialog
           open
           title={dialog.title}
+          guideSection={section === "support" ? "case-operation" : undefined}
           fields={dialog.fields}
           onClose={() => setDialog(null)}
           onSubmit={(values) => execute({ ...dialog.command, ...values })}

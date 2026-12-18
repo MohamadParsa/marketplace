@@ -1,3 +1,6 @@
+import { ScheduleOutlined } from "@mui/icons-material";
+import { WorkQueueRow } from "../../shared/workspace-layout";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { SectionHelp } from "../../shared/section-help";
 import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
 import { OptionSelect } from "../../shared/option-select";
@@ -7,7 +10,6 @@ import {
   Alert,
   Button,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   LinearProgress,
@@ -126,16 +128,26 @@ export function StorePreparationPage({
     refetchOnWindowFocus: false,
   });
   const rows = query.data ?? [];
+  function selectCalendar(id: string) {
+    if (id === selected) { editorTarget.current?.focus(); return; }
+    const next = new URLSearchParams(params);
+    next.set("store", id);
+    scrollToEditor.current = true;
+    setParams(next, { replace: true });
+    setNotice("");
+  }
+  const leadTime = (row: StorePreparation) => row.lead_days.toLocaleString("fa-IR") + (row.policy.day_basis === "working" ? " روز کاری" : " روز تقویمی");
+  const calendarType = (row: StorePreparation) => row.policy.calendar_mode === "override" ? "تقویم اختصاصی" : "تقویم چریوا";
   const store = rows.find((row) => row.id === selected) ?? (!selected && surface==="seller" && rows.length===1 ? rows[0] : undefined);
   return (
     <div className="store-preparation-page">
       {!embedded && (
         <PageHeader
-          title="وقفه تأمین و تقویم فروشگاه"
-          description="روزهای کاری، واحد وقفه و زمان محاسبهٔ آماده‌سازی هر فروشگاه"
+          title={surface === "seller" ? "روزهای کاری فروشگاه" : "وقفه تأمین و تقویم فروشگاه"}
+          description={surface === "seller" && store ? store.name + " · برنامهٔ کار، تعطیلی و آماده‌سازی" : "روزهای کاری، واحد وقفه و زمان محاسبهٔ آماده‌سازی هر فروشگاه"}
           action={<div className="vitrine-actions">
             <SectionHelp section={surface === "seller" ? "calendar" : "shipping"} label="راهنمای تقویم فروشگاه" />
-            {surface === "backoffice" && <Button component={Link} to="/stores">بازگشت به فروشگاه‌ها</Button>}
+            <Button component={Link} size="small" variant="outlined" to={surface === "seller" ? "/my-stores" : "/stores"}>بازگشت به تنظیم فروشگاه</Button>
           </div>}
         />
       )}
@@ -155,21 +167,20 @@ export function StorePreparationPage({
           مشاهده و ویرایش را در نقش فروشگاه تعیین کند.
         </Alert>
       )}
-      {!embedded && !!rows.length && (
+      {!embedded && !!rows.length && (surface === "backoffice" || rows.length > 1 || !store) && (
         <DataTable
-          refresh={() => query.refetch({ throwOnError: true })} rows={rows} showExport={false} searchPlacement="inline" columns={[
-          { title: "فروشگاه", render: row => <b>{row.name}</b> },
-          { title: "وقفه تأمین", render: row => row.lead_days.toLocaleString("fa-IR") + (row.policy.day_basis === "working" ? " روز کاری" : " روز تقویمی") },
-          { title: "تقویم", render: row => row.policy.calendar_mode === "override" ? "اختصاصی" : "تقویم چریوا" },
-          { title: "عملیات", render: row => <Button size="small" variant={store?.id === row.id ? "contained" : "outlined"}
-            disabled={editing || query.isFetching} onClick={() => {
-              const next = new URLSearchParams(params);
-              next.set("store", row.id);
-              if (store?.id === row.id) editorTarget.current?.focus();
-              else scrollToEditor.current = true;
-              setParams(next, { replace: true });
-              setNotice("");
-            }}>{store?.id === row.id ? "در حال مشاهده" : "مشاهدهٔ تقویم"}</Button> },
+          refresh={() => query.refetch({ throwOnError: true })} rows={rows} showExport={false} searchPlacement="inline"
+          intro={<div className="dashboard-queue-heading"><h2>فروشگاه‌ها</h2></div>}
+          recordRow={row => <WorkQueueRow icon={<ScheduleOutlined/>} title={row.name}
+            description={leadTime(row) + " · " + calendarType(row)}
+            action={<Button size="small" variant={store?.id === row.id ? "contained" : "outlined"}
+              disabled={editing || query.isFetching} onClick={() => selectCalendar(row.id)}>
+              {store?.id === row.id ? "در حال مشاهده" : "مدیریت تقویم"}
+            </Button>}/>}
+          columns={[
+            { title: "فروشگاه", render: row => row.name },
+            { title: "وقفه تأمین", render: leadTime },
+            { title: "تقویم", render: calendarType },
         ]} />
       )}
       {query.isSuccess && rows.length > 0 && !store && (
@@ -180,7 +191,7 @@ export function StorePreparationPage({
         </Alert>
       )}
       {store && (
-        <div ref={editorTarget} tabIndex={-1} aria-label={"تقویم " + store.name}><PreparationEditor
+        <div className={embedded ? "work-stack" : "work-split"}><div ref={editorTarget} tabIndex={-1} aria-label={"تقویم " + store.name}><PreparationEditor
           key={`${store.id}:${store.version}:${store.site_calendar.version}:${revision}`}
           store={store}
           busyChanged={(value) => {
@@ -246,6 +257,15 @@ export function StorePreparationPage({
             })
           }
         /></div>
+          {!embedded && <aside className="panel work-record-side">
+            <h2>اثر در زمان ارسال</h2>
+            <dl className="work-record-facts">
+              <div><dt>فروشگاه</dt><dd>{store.name}</dd></div>
+              <div><dt>وقفهٔ جاری</dt><dd>{store.lead_days.toLocaleString("fa-IR")} {store.policy.day_basis === "working" ? "روز کاری" : "روز تقویمی"}</dd></div>
+              <div><dt>تقویم</dt><dd>{store.policy.calendar_mode === "override" ? "اختصاصی فروشگاه" : "تقویم چریوا"}</dd></div>
+            </dl>
+          </aside>}
+        </div>
       )}
     </div>
   );
@@ -543,7 +563,7 @@ function PreparationEditor({
         fullWidth
         maxWidth="sm"
       >
-        <DialogTitle>اعمال تنظیم مشترک روی همهٔ فروشگاه‌ها</DialogTitle>
+        <GuidedFormTitle section="calendar">اعمال تنظیم مشترک روی همهٔ فروشگاه‌ها</GuidedFormTitle>
         <DialogContent>
           <p>
             {batch?.names.length.toLocaleString("fa-IR")} فروشگاه · وقفه {lead}{" "}

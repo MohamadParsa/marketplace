@@ -7,18 +7,22 @@ export function EditorTabs({
   onChange,
   disabled,
   panels,
+  hideNavigation = false,
+  contained = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  hideNavigation?: boolean;
+  contained?: boolean;
   panels: { id: string; label: string; content: ReactNode }[];
 }) {
   const prefix = useId();
   const invalidTarget = useRef<HTMLElement | null>(null);
   return (
-    <div className="admin-editor-tabs">
-      <Tabs
+    <div className={"admin-editor-tabs" + (contained ? " work-tab-surface" : "")}>
+      {!hideNavigation && panels.length > 1 && <Tabs
         aria-label={label}
         value={value}
         onChange={(_, next: string) => onChange(next)}
@@ -36,13 +40,13 @@ export function EditorTabs({
             aria-controls={`${prefix}-panel-${panel.id}`}
           />
         ))}
-      </Tabs>
+      </Tabs>}
       {panels.map((panel) => (
         <div
           key={panel.id}
-          role="tabpanel"
+          role={!hideNavigation && panels.length > 1 ? "tabpanel" : undefined}
           id={`${prefix}-panel-${panel.id}`}
-          aria-labelledby={`${prefix}-tab-${panel.id}`}
+          aria-labelledby={!hideNavigation && panels.length > 1 ? `${prefix}-tab-${panel.id}` : undefined}
           hidden={value !== panel.id}
           className="admin-editor-tab-panel"
           onInvalidCapture={(event) => {

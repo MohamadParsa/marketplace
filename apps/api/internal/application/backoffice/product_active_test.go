@@ -15,6 +15,43 @@ func setProductActive(t *testing.T, h *commerceHarness, active bool) {
 		t.Fatal(e)
 	}
 }
+func TestProductIdentityUpdatePreservesPublication(t *testing.T) {
+	h := newCommerceHarness(t)
+	ctx := context.Background()
+	for _, status := range []string{"published", "draft", "pending", "rejected"} {
+		t.Run(status, func(t *testing.T) {
+			if err := h.repo.Update(ctx, func(w *backoffice.Workspace) error {
+				w.Products[0].Status = status
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			before, err := h.repo.Snapshot(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			product := before.Products[0]
+			input := &backoffice.CatalogInput{
+				Name: product.Name + " نمونه", CategoryID: product.CategoryID,
+				PreservePublication: true, Published: status != "published",
+			}
+			if err := h.s.Execute(ctx, h.admin, backoffice.Command{
+				Action: "catalog.product.update", Target: product.ID, Version: product.Version,
+				Catalog: input, IdempotencyKey: h.key(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			after, err := h.repo.Snapshot(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := after.Products[0]; got.Status != status || got.Name != input.Name {
+				t.Fatalf("unexpected product update: status=%q name=%q", got.Status, got.Name)
+			}
+		})
+	}
+}
+
 func TestProductDeactivationAfterFundingReleasesHoldWithoutSpending(t *testing.T) {
 	h := newCommerceHarness(t)
 	ctx := context.Background()

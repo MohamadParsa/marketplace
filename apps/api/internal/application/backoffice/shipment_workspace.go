@@ -29,7 +29,13 @@ type ShipmentRow struct {
 	Quantity       int        `json:"quantity"`
 	StartedAt      *time.Time `json:"started_at"`
 }
+type ShipmentQueues struct {
+	Preparation int `json:"preparation"`
+	Dispatch    int `json:"dispatch"`
+	Dispatched  int `json:"dispatched"`
+}
 type ShipmentPage struct {
+	Queues ShipmentQueues     `json:"queues"`
 	Items  []ShipmentRow      `json:"items"`
 	Stores []OrderStoreOption `json:"stores"`
 	Total  int                `json:"total"`
@@ -65,7 +71,7 @@ func shipmentEligible(o orders.Order, confirmed bool) bool {
 
 func (s *Service) QueryShipments(ctx context.Context, a identity.User, q ShipmentQuery) (ShipmentPage, error) {
 	result := ShipmentPage{Items: []ShipmentRow{}, Stores: []OrderStoreOption{}, Page: q.Page, Size: q.Size}
-	if q.Page < 0 || q.Page > 1000000 || q.Size < 1 || q.Size > 100 || !textBound(q.Search, 150) || !textBound(q.Store, 128) || !slices.Contains([]string{"", "all", "awaiting-supply", "supplied", "packing", "shipped", "delivered", "cancelled", "on-hold", "supply-exception", "refund-pending"}, q.Status) {
+	if q.Page < 0 || q.Page > 1000000 || q.Size < 1 || q.Size > 100 || !textBound(q.Search, 150) || !textBound(q.Store, 128) || !slices.Contains([]string{"", "all", "awaiting-supply", "supplied", "packing", "shipped", "delivered", "cancelled", "on-hold", "supply-exception", "refund-pending", "preparation", "dispatch"}, q.Status) {
 		return result, ErrInvalid
 	}
 	w, e := s.snapshotWithoutBannerMedia(ctx)
@@ -95,8 +101,35 @@ func (s *Service) QueryShipments(ctx context.Context, a identity.User, q Shipmen
 			continue
 		}
 		terminal := o.Status == "delivered" || o.Status == "cancelled" || o.OrderStatus == "cancelled"
-		if q.Status == "" && terminal || q.Status != "" && q.Status != "all" && q.Status != o.Status {
-			continue
+		preparing := !terminal && slices.Contains([]string{"awaiting-supply", "supplied", "supply-exception", "on-hold"}, o.Status)
+		dispatch := !terminal && o.Status == "packing"
+		switch {
+		case preparing:
+			result.Queues.Preparation++
+		case dispatch:
+			result.Queues.Dispatch++
+		case o.Status == "shipped":
+			result.Queues.Dispatched++
+		}
+		switch q.Status {
+		case "preparation":
+			if !preparing {
+				continue
+			}
+		case "dispatch":
+			if !dispatch {
+				continue
+			}
+		case "":
+			if terminal {
+				continue
+			}
+		case "all":
+		default:
+			if q.Status != o.Status {
+				continue
+			}
+
 		}
 		row := ShipmentRow{ID: o.ID, Number: strconv.FormatInt(recordNumber(&w, "order", o.ID), 10), PurchaseID: p.ID, PurchaseNumber: strconv.FormatInt(p.Number, 10), StoreID: o.StoreID, StoreName: o.StoreDisplayName, Status: o.Status, OrderStatus: o.OrderStatus, PaymentStatus: o.Payment, ShippingName: o.ShippingMethod, StartedAt: o.ProcessingStartedAt}
 		for _, store := range result.Stores {

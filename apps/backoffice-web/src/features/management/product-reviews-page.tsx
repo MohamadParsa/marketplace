@@ -1,3 +1,4 @@
+import { PageHeader } from "../../shared/components";
 import { ModerationFilters, emptyModerationFilters } from "./moderation-filters";
 import { Link } from "react-router-dom";
 import { useState, type FormEvent } from "react";
@@ -48,15 +49,14 @@ export function ProductReviewsPage({ token }: { token: string }) {
   }
 
   return (
-    <section className="panel detail">
-      <Typography component="h1" variant="h5">
-        نظرات محصولات
-      </Typography>
+    <>
+    <PageHeader title="نظرات محصولات" description="بررسی دیدگاه‌های خریداران بر اساس محصول، دسته و وضعیت انتشار."/>
+    <section className="work-queue review-queue" aria-label="صف بررسی نظرات">
       <Tabs value={status} aria-label="وضعیت نظرات" variant="scrollable" onChange={(_, value: ProductReviewStatus) => { setStatus(value); setCursors([""]); }}>
         {statusTabs.map(tab => <Tab key={tab.value} value={tab.value} label={tab.label} />)}
       </Tabs>
       <ModerationFilters value={filters} onApply={value => { setFilters(value); setCursors([""]); }} />
-      {page && <p className="muted">{number.format(page.reviews.length)} نظر در این صفحه</p>}
+      {page && <p className="moderation-count">{number.format(page.reviews.length)} نظر در این صفحه</p>}
       {query.isPending && (
         <CircularProgress size={24} aria-label="در حال دریافت نظرات" />
       )}
@@ -71,7 +71,7 @@ export function ProductReviewsPage({ token }: { token: string }) {
         </Alert>
       )}
       {page && (
-        <Stack spacing={2} sx={{ marginBlockStart: 2 }}>
+        <Stack className="moderation-results" spacing={2}>
           {!page.reviews.length && (
             <Typography>نظری در این بخش وجود ندارد.</Typography>
           )}
@@ -109,6 +109,7 @@ export function ProductReviewsPage({ token }: { token: string }) {
         </Stack>
       )}
     </section>
+    </>
   );
 }
 
@@ -203,14 +204,12 @@ function ReviewDecisionCard({
           </Button>
         </Stack>
       )}
-      {review.status === "approved" && !review.reply && !formAction && (
-        <Button
-          disabled={mutation.isPending}
-          onClick={() => setFormAction("publish_reply")}
-        >
-          نوشتن پاسخ
-        </Button>
-      )}
+      {review.status === "approved" && !formAction && <div className="work-row-actions">
+        {!review.reply && review.can_reply !== false && (
+          <Button disabled={mutation.isPending} onClick={() => setFormAction("publish_reply")}>نوشتن پاسخ</Button>
+        )}
+        <Button color="error" disabled={mutation.isPending} onClick={() => setFormAction("reject")}>برداشتن از سایت</Button>
+      </div>}
       {formAction && (
         <Box component="form" onSubmit={submit} sx={{ mt: 2 }}>
           <TextField
@@ -218,7 +217,7 @@ function ReviewDecisionCard({
             required
             multiline
             rows={3}
-            label={formAction === "reject" ? "دلیل رد" : "متن پاسخ تیم"}
+            label={formAction === "reject" ? (review.status === "approved" ? "دلیل برداشتن از سایت" : "دلیل رد") : "متن پاسخ تیم"}
             value={text}
             disabled={mutation.isPending}
             inputProps={{ maxLength: 2000 }}
@@ -230,7 +229,7 @@ function ReviewDecisionCard({
               variant="contained"
               disabled={mutation.isPending || !text.trim()}
             >
-              {formAction === "reject" ? "ثبت رد نظر" : "انتشار پاسخ"}
+              {formAction === "reject" ? (review.status === "approved" ? "تأیید برداشتن نظر" : "ثبت رد نظر") : "انتشار پاسخ"}
             </Button>
             <Button
               disabled={mutation.isPending}

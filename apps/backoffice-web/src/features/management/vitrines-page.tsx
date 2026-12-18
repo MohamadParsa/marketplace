@@ -1,8 +1,11 @@
-import Add from "@mui/icons-material/Add";
-import { Alert, Autocomplete, Box, Button, Checkbox, Chip, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Stack, Step, StepLabel, Stepper, Tab, Tabs, TextField, Tooltip } from "@mui/material";
-import { HelpOutline } from "@mui/icons-material";
+import { GuidedFormTitle } from "../../shared/section-help";
+import { TaskSteps } from "../../shared/task-steps";
+import { Add, DashboardOutlined, OpenInNewOutlined, PaletteOutlined, WebAssetOutlined } from "@mui/icons-material";
+import { WorkNavigation, WorkQueue, WorkQueueRow, WorkTopics } from "../../shared/workspace-layout";
+import { Alert, Autocomplete, Box, Button, Checkbox, Chip, Dialog, DialogContent, FormControlLabel, MenuItem, Stack, Tab, Tabs, TextField } from "@mui/material";
+import { SectionHelp } from "../../shared/section-help";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiRequest, loadVitrineAsset, uploadVitrineAsset } from "../../shared/api";
 import { DataTable, PageHeader } from "../../shared/components";
@@ -106,7 +109,7 @@ function VitrinePreviewDialog({ site, endpoint, token, onClose }: { site: Site; 
   const mediaID=(url?:string)=>url?.split("/").pop();
   const money=(price:number)=>Intl.NumberFormat("fa-IR").format(Math.round(price/10))+" تومان";
   return <Dialog open fullWidth maxWidth="lg" onClose={onClose}>
-    <DialogTitle>پیش‌نمایش {site.name}</DialogTitle>
+    <GuidedFormTitle section="vitrines">پیش‌نمایش {site.name}</GuidedFormTitle>
     <DialogContent>
       <Stack direction="row" gap={1} mb={2}>
         <Button variant={mobile?"text":"contained"} onClick={()=>setMobile(false)}>دسکتاپ</Button>
@@ -152,16 +155,22 @@ function VitrineDirectoryPage() {
   const { authToken, surface } = useWorkspace();
   const seller = surface === "seller";
   const query = useVitrines(authToken, surface, true);
+  const onlySite = seller && query.data?.items.length === 1 ? query.data.items[0] : undefined;
+  if (onlySite) return <VitrineEditor key={onlySite.id} vitrineID={onlySite.id}/>;
   return <>
-    <PageHeader title={seller ? "ویترین‌های فروشگاه" : "ویترین‌ها"} description="جست‌وجو و مدیریت دامنه، ظاهر و سکشن‌های هر ویترین"
+    <PageHeader title={seller ? "ویترین‌های فروشگاه" : "سایت و ویترین‌ها"} description="دامنه، ظاهر و وضعیت هر ویترین را بررسی کنید." areaNavigation={false}
       action={<div className="vitrine-actions">
-        <Tooltip title="راهنمای ویترین"><IconButton component="a" href={"/guides/" + (seller ? "seller-guide" : "backoffice-guide") + ".html#vitrines"}
-          target="_blank" rel="noopener" aria-label="راهنمای ویترین"><HelpOutline /></IconButton></Tooltip>
+        <SectionHelp section="vitrines" label="راهنمای ویترین" />
       </div>} />
+
+    {!seller && <WorkTopics label="مدیریت سایت‌ها" items={[
+      { to: "/vitrines/new", label: "ویترین جدید", description: "محدودهٔ کالاها، دامنه و تم", icon: <Add/> },
+      { to: "/home-sections", label: "صفحهٔ اصلی چریوا", description: "سکشن‌ها، چینش و پیش‌نمایش", icon: <DashboardOutlined/> },
+    ]}/>}
     {query.isPending && <p role="status">در حال دریافت ویترین‌ها…</p>}
+
     {query.error && <Alert severity="error" action={<Button onClick={() => void query.refetch()}>تلاش مجدد</Button>}>{query.error.message}</Alert>}
     {query.isSuccess && <DataTable
-          actions={!seller && <Button component={Link} to="/vitrines/new" className="admin-create-button" variant="contained" startIcon={<Add />}>ویترین جدید</Button>}
           refresh={() => query.refetch({ throwOnError: true })} rows={query.data.items} showExport={false} searchPlacement="inline"
       empty={seller ? "ادمین هنوز ویترینی برای این حساب فعال نکرده است." : "هنوز ویترینی تعریف نشده است."}
       columns={[
@@ -182,7 +191,31 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
   const query=useVitrines(token,surface,true);
   const navigate = useNavigate();
   const [step,setStep]=useState(0);
-  const [tab,setTab]=useState("settings");
+  const [sectionStart,setSectionStart]=useState<"presets" | "copy">();
+  const location = useLocation();
+  const start = location.state?.sectionStart;
+  const initialSectionAction = start === "presets" || start === "copy" ? start : undefined;
+  useEffect(() => {
+    if (initialSectionAction && !query.isPending) {
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [initialSectionAction, location.pathname, location.search, navigate, query.isPending]);
+  const [params, setParams] = useSearchParams();
+  const tabs = seller
+    ? [["identity", "هویت و ظاهر"], ["sections", "سکشن‌ها و چینش"]]
+    : [["identity", "هویت و دامنه"], ["sections", "سکشن‌ها و چینش"], ["purchase", "ارسال و پرداخت"], ["publish", "انتشار و اتصال دامنه"]];
+  const requestedTab = params.get("tab");
+  const tab = vitrineID !== "new" && requestedTab && tabs.some(([id]) => id === requestedTab) ? requestedTab : seller ? "overview" : "identity";
+  const layoutView = params.get("sectionView") === "layout";
+  function changeTab(value: string) {
+    setError("");
+    setMessage("");
+    const next = new URLSearchParams(params);
+    if (value !== "sections") next.delete("sectionView");
+    if (value === (seller ? "overview" : "identity")) next.delete("tab");
+    else next.set("tab", value);
+    setParams(next);
+  }
   const [draft,setDraft]=useState<Form>(empty);
   const [pending,setPending]=useState(false);
   const [message,setMessage]=useState("");
@@ -209,7 +242,6 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
   function select(next?: Site){
     setStep(0);
     setDraft(formFor(next));
-    setTab("settings");
     setError("");
     setMessage("");
   }
@@ -227,8 +259,9 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
   }
   async function save(event:FormEvent){
     event.preventDefault();
-    if(creating&&step<2){
+    if(creating&&step<3){
       if(step===0&&draft.kind==="category"&&!draft.category_ids.length){setError("حداقل یک دسته را انتخاب کنید.");return;}
+      if(step===0&&draft.kind==="seller"&&!draft.store_id){setError("فروشگاه ویترین را انتخاب کنید.");return;}
       setError("");
       setStep(step+1);
       return;
@@ -239,64 +272,90 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
         ? await apiRequest<Site>(endpoint+"/brand",token,{version:currentVersion,name:draft.name,theme:draft.theme,palette:draft.palette},undefined,"PATCH")
         : await apiRequest<Site>(endpoint||base,token,inputFor({...draft,version:currentVersion}),undefined,endpoint?"PUT":"POST");
       await query.refetch();
-      if (creating) navigate("/vitrines/" + encodeURIComponent(out.id), { replace: true });
-      else select(out);
+      if (creating) navigate("/vitrines/" + encodeURIComponent(out.id) + "?tab=sections", {
+        replace: true, state: { sectionStart },
+      });
+      else setDraft(formFor(out));
       setMessage("تنظیمات ویترین ذخیره شد.");
     });
   }
   const custom=site?.domains.find(domain=>domain.custom);
-  const guide= seller ? "seller-guide" : "backoffice-guide";
+  const palette={...palettes[draft.theme],...draft.palette};
+  const scope=draft.kind==="seller" ? query.data?.stores?.find(store=>store.id===draft.store_id)?.name : (query.data?.categories ?? []).filter(category=>draft.category_ids.includes(category.id)).map(category=>category.name).join("، ");
 
   return <>
-    <PageHeader title={creating ? "ویترین جدید" : site?.name || "مدیریت ویترین"} description="هویت، دامنه و سکشن‌های مستقل هر ویترین"
-      action={<Tooltip title="راهنمای ویترین"><IconButton component="a" href={"/guides/"+guide+".html#vitrines"} target="_blank" rel="noopener" aria-label="راهنمای ویترین"><HelpOutline /></IconButton></Tooltip>} />
+    <PageHeader title={creating ? "ویترین جدید" : seller && tab === "overview" ? "ویترین فروشگاه" : site?.name || "مدیریت ویترین"}
+      description={seller ? (site?.name ? site.name + " · " : "") + "ظاهر، سکشن‌های صفحهٔ اصلی و پیش‌نمایش ویترین" : "محدودهٔ کالاها، نشانی و ظاهر ویترین را مشخص کنید."}
+      areaNavigation={false} action={<>
+        <SectionHelp section="vitrines" label="راهنمای ویترین" />
+        {seller && tab !== "overview" ? <Button variant="outlined" onClick={()=>changeTab("overview")}>بازگشت به کارهای ویترین</Button> :
+          <Button component={Link} to={seller && query.data?.items.length === 1 ? "/my-stores" : "/vitrines"} variant="outlined">
+            {seller && query.data?.items.length === 1 ? "تنظیم فروشگاه" : "فهرست ویترین‌ها"}
+          </Button>}
+      </>}/>
     {query.isPending&&<p role="status">در حال دریافت ویترین‌ها…</p>}
     {query.isError&&<Alert severity="error" action={<Button onClick={()=>void query.refetch()}>تلاش مجدد</Button>}>دریافت ویترین‌ها انجام نشد.</Alert>}
     {seller&&query.data?.items.length===0&&<Alert severity="info">ادمین هنوز ویترینی برای این حساب فعال نکرده است.</Alert>}
     {!seller&&query.data&&!query.data.base_domain&&<Alert severity="warning">دامنهٔ پایهٔ ویترین‌ها هنوز در تنظیمات محیط وارد نشده است.</Alert>}
     {query.isSuccess && !site && !creating && <Alert severity="warning">این ویترین در فهرست مجاز شما نیست.</Alert>}
-    {query.data&&(creating||site)&&<Stack gap={2}>
-      <div className="vitrine-picker vitrine-actions">
-      <Button component={Link} to="/vitrines" variant="text">بازگشت به فهرست ویترین‌ها</Button>
-      {site && <div className="vitrine-actions">
+    {seller && site && tab === "overview" && <WorkQueue title="کارهای ویترین"
+      navigation={<div className="dashboard-queue-heading"><h2>کارهای ویترین</h2></div>}>
+      <WorkQueueRow icon={<PaletteOutlined/>} title="ظاهر و هویت" description="نام نمایشی، لوگو، تم و رنگ‌ها"
+        action={<Button variant="outlined" size="small" onClick={()=>changeTab("identity")}>تنظیم ظاهر</Button>}/>
+      <WorkQueueRow icon={<DashboardOutlined/>} title="صفحهٔ اصلی" description="چینش و سکشن‌های مختص ویترین"
+        action={<Button variant="outlined" size="small" onClick={()=>changeTab("sections")}>چینش صفحه</Button>}/>
+      <WorkQueueRow icon={<OpenInNewOutlined/>} title="مشاهدهٔ ویترین" description={site.published ? site.canonical_host : "پیش‌نویس آمادهٔ بازبینی"}
+        action={<div className="work-row-actions">
+          <Button variant="outlined" size="small" onClick={()=>setPreview(true)}>باز کردن پیش‌نمایش</Button>
+          {site.published && <Button variant="outlined" size="small" component="a"
+            href={storefrontVitrineURL(site.canonical_host,query.data?.local_storefront_url)}
+            target="_blank" rel="noopener noreferrer">مشاهدهٔ ویترین</Button>}
+        </div>}/>
+    </WorkQueue>}
+    {query.data && (creating || site) && tab !== "overview" && <Stack gap={2}>
+      {site && <div className="vitrine-actions work-record-tools">
         <Chip size="small" color={site.published ? "success" : "default"} label={site.published ? "ویترین منتشرشده" : "ویترین پیش‌نویس"} />
         <Button variant="outlined" onClick={()=>setPreview(true)}>پیش‌نمایش</Button>
         {site.published&&<Button variant="outlined" component="a" href={storefrontVitrineURL(site.canonical_host,query.data.local_storefront_url)}
           target="_blank" rel="noopener noreferrer">مشاهدهٔ ویترین</Button>}
       </div>}
-      </div>
-      {site && <Tabs aria-label="مدیریت ویترین" value={tab} onChange={(_,value:string)=>{
-        setTab(value);
-        if(value==="settings"&&site)void query.refetch().then(fresh=>{const row=fresh.data?.items.find(row=>row.id===site.id);if(row)setDraft(formFor(row));});
-      }} variant="scrollable" scrollButtons="auto">
-        {[["settings","تنظیمات"],["sections","سکشن‌ها و چینش"]].map(([value,label]) =>
+      {site && <Tabs aria-label="مدیریت ویترین" value={tab} onChange={(_, value: string) => changeTab(value)}
+        variant="scrollable" scrollButtons="auto">
+        {tabs.map(([value,label]) =>
           <Tab key={value} id={"vitrine-tab-"+value} aria-controls={"vitrine-panel-"+value} value={value} label={label} />)}
       </Tabs>}
       <div id={site ? "vitrine-panel-"+tab : undefined} role={site ? "tabpanel" : undefined} aria-labelledby={site ? "vitrine-tab-"+tab : undefined}>
       {tab==="sections"&&site&&<>
-        <HomeSectionsPage key={endpoint} vitrineEndpoint={endpoint} vitrineTheme={site.theme}/>
-        <details className="panel vitrine-layout-editor" open>
-          <summary>چینش صفحهٔ اصلی و جابه‌جایی سکشن‌ها</summary>
-          <HomeLayoutPage key={endpoint} vitrineEndpoint={endpoint} embedded/>
-        </details>
+        <section className="work-queue vitrine-layout-editor" aria-label="مدیریت محتوای ویترین">
+          <WorkNavigation label="محتوای ویترین" items={[
+            { to: "?tab=sections", label: "کتابخانهٔ سکشن‌ها", current: !layoutView },
+            { to: "?tab=sections&sectionView=layout", label: "چینش صفحهٔ اصلی", current: layoutView },
+          ]}/>
+          <div hidden={layoutView}><HomeSectionsPage key={endpoint} vitrineEndpoint={endpoint} vitrineTheme={site.theme} initialAction={initialSectionAction}/></div>
+          <div hidden={!layoutView} className="vitrine-layout-content"><HomeLayoutPage key={endpoint} vitrineEndpoint={endpoint} embedded/></div>
+        </section>
       </>}
-      {tab==="settings"&&(!seller||site)&&<section className="panel">
+      {tab!=="sections"&&(!seller||site)&&<div className="work-editor-layout"><section className="work-editor-main">
         <Stack component="form" gap={2} onSubmit={save}>
           {error&&<Alert severity="error" action={<Button onClick={()=>void query.refetch()}>بازخوانی ویترین</Button>}>{error}</Alert>}
           {message&&<Alert severity="success">{message}</Alert>}
-          {creating&&<Stepper className="vitrine-stepper" activeStep={step} alternativeLabel>
-            {["نوع و محدوده","هویت و دامنه","ارسال، پرداخت و انتشار"].map(label=><Step key={label}><StepLabel>{label}</StepLabel></Step>)}
-          </Stepper>}
+          {creating && <TaskSteps labels={["نوع و محدوده", "هویت و دامنه", "چینش و ظاهر", "بازبینی و انتشار"]} current={step}
+            onStep={next => { if(next <= step){setError("");setStep(next);} }} busy={pending} />}
           <Stack component="fieldset" disabled={pending} gap={2} sx={{border:0,p:0,m:0,minWidth:0}}>
-            {!seller&&(!creating||step===0)&&<section className="settings-form-group">
-              <h3>محدودهٔ ویترین</h3>
+            {!seller&&(creating ? step===0 : tab==="identity")&&<section className="settings-form-group">
+
+              <h3>مخاطب این ویترین چه کالاهایی می‌بیند؟</h3>
               <div className="settings-field-grid">
-              <TextField select label="نوع ویترین" disabled={!!site} value={draft.kind} onChange={event=>{
-                const kind=event.target.value as Site["kind"];
-                setDraft({...draft,kind,name:kind==="category"?"چریوا":"",store_id:"",category_ids:[],seller_ready:false});
-              }}>
-                <MenuItem value="category">تخصصی دسته</MenuItem><MenuItem value="seller">اختصاصی فروشنده</MenuItem>
-              </TextField>
+              {site ? <p>{draft.kind === "category" ? "ویترین دسته‌بندی" : "ویترین فروشگاه"}</p> :
+              <div className="work-choice-options settings-full-width" role="group" aria-label="نوع ویترین">
+                <button type="button" aria-pressed={draft.kind === "category"} onClick={() => setDraft(previous=>({...previous,kind:"category",name:"چریوا",store_id:"",category_ids:[],seller_ready:false}))}>
+                  <strong>ویترین یک دسته</strong><small>کالاهای دسته‌ها و زیرمجموعه‌های انتخاب‌شده</small>
+                </button>
+                <button type="button" aria-pressed={draft.kind === "seller"} onClick={() => setDraft(previous=>({...previous,kind:"seller",name:"",store_id:"",category_ids:[],seller_ready:false}))}>
+                  <strong>ویترین یک فروشگاه</strong><small>عرضه‌های فروشندهٔ انتخاب‌شده</small>
+                </button>
+              </div>}
+
               {draft.kind==="category"
                 ? <ChoiceList label="دسته‌ها و زیرمجموعه‌هایشان" all={query.data.categories} selected={draft.category_ids} change={value=>change("category_ids",value)} />
                 : <TextField select required label="فروشگاه" disabled={!!site} value={draft.store_id} onChange={e=>change("store_id",e.target.value)}>
@@ -304,13 +363,13 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
                   </TextField>}
               </div>
             </section>}
-            {(!creating||step===1)&&<>
+            {(creating ? step===1 : tab==="identity")&&<>
             <section className="settings-form-group">
             <h3>نام و ظاهر</h3>
             <div className="settings-field-grid">
             <TextField required label="نام نمایشی سایت" value={draft.name} disabled={draft.kind==="category"}
               onChange={event=>change("name",event.target.value)} slotProps={{htmlInput:{maxLength:100}}} />
-            <TextField select label="تم" value={draft.theme} onChange={event=>change("theme",event.target.value as Theme)}>
+            <TextField select label="تم" value={draft.theme} onChange={event=>{change("theme",event.target.value as Theme);setSectionStart(undefined);}}>
               {Object.entries(labels).map(([id,label])=><MenuItem key={id} value={id}>{label}</MenuItem>)}
             </TextField>
             </div>
@@ -334,14 +393,44 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
               </div>
             </details>}
             </>}
-            {!seller&&(!creating||step===2)&&<>
-              <details className="settings-form-group" open={creating || undefined}>
+
+            {creating && step === 2 && <section className="settings-form-group">
+              <h3>چینش و ظاهر صفحهٔ اصلی</h3>
+              <p>نقطهٔ شروع را انتخاب کنید. پس از ذخیره، همان فرم در «سکشن‌ها و چینش» باز می‌شود.</p>
+              <div className="work-choice-options" role="group" aria-label="چینش اولیه">
+                {draft.theme !== "cherriva" && <button type="button" aria-pressed={sectionStart === "presets"}
+                  onClick={() => setSectionStart(sectionStart === "presets" ? undefined : "presets")}>
+                  <strong>بنرهای نمونهٔ تم {labels[draft.theme]}</strong><small>بنر اصلی و بنر دوتایی برای بازبینی</small>
+                </button>}
+                <button type="button" aria-pressed={sectionStart === "copy"}
+                  onClick={() => setSectionStart(sectionStart === "copy" ? undefined : "copy")}>
+                  <strong>کپی یک سکشن از چریوا</strong><small>نسخهٔ مستقل برای این ویترین</small>
+                </button>
+              </div>
+            </section>}
+            {!seller&&(creating ? step===3 : tab==="purchase")&&<>
+              <details className="settings-form-group" open>
               <summary>تنظیمات پیشرفتهٔ ارسال و پرداخت</summary>
+              <p>روش‌های مجاز را کنار هم انتخاب کنید. اگر فهرستی خالی باشد، تنظیم عمومی چریوا برای همان بخش اعمال می‌شود.</p>
               <div className="settings-field-grid">
               <ChoiceList label="روش‌های ارسال قابل استفاده" all={query.data.shipping} selected={draft.shipping_method_ids} change={value=>change("shipping_method_ids",value)} help="خالی بگذارید تا روش‌های مجاز فعلی اعمال شوند." />
               <ChoiceList label="روش‌های پرداخت چریوا" all={query.data.payments} selected={draft.payment_method_ids} change={value=>change("payment_method_ids",value)} help="خالی بگذارید تا روش‌های مجاز فعلی اعمال شوند." />
               </div>
               </details>
+            </>}
+            {creating && step === 3 && <section className="settings-form-group work-vitrine-review">
+              <h3>پیش از ذخیره مرور کنید</h3>
+              <dl className="work-record-facts">
+                <div><dt>نام ویترین</dt><dd>{draft.name || "—"}</dd></div>
+                <div><dt>نشانی</dt><dd dir="ltr">{draft.custom_host || draft.subdomain+"."+query.data.base_domain}</dd></div>
+                <div><dt>تم</dt><dd>{labels[draft.theme]}</dd></div>
+                <div><dt>محدوده</dt><dd>{scope || "—"}</dd></div>
+                <div><dt>شروع چینش</dt><dd>{sectionStart === "presets" ? "بنرهای نمونهٔ تم" : sectionStart === "copy" ? "کپی از سایت اصلی" : "کتابخانهٔ سکشن‌ها"}</dd></div>
+                <div><dt>روش‌های ارسال</dt><dd>{draft.shipping_method_ids.length ? (query.data.shipping ?? []).filter(method=>draft.shipping_method_ids.includes(method.id)).map(method=>method.name).join("، ") : "روش‌های مجاز چریوا"}</dd></div>
+                <div><dt>روش‌های پرداخت</dt><dd>{draft.payment_method_ids.length ? (query.data.payments ?? []).filter(method=>draft.payment_method_ids.includes(method.id)).map(method=>method.name).join("، ") : "روش‌های مجاز چریوا"}</dd></div>
+              </dl>
+            </section>}
+            {!seller&&(creating ? step===3 : tab==="publish")&&<>
               <section className="settings-form-group">
               <h3>انتشار و دسترسی</h3>
               <div className="settings-field-grid">
@@ -354,12 +443,12 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
             </>}
           </Stack>
           <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
-            <Button type="submit" variant="contained" disabled={pending||(!seller&&!query.data.base_domain)}>{creating&&step<2?"ادامه":"ذخیرهٔ ویترین"}</Button>
+            <Button type="submit" variant="contained" disabled={pending||(!seller&&!query.data.base_domain)}>{creating&&step<3?"مرحلهٔ بعد":"ذخیرهٔ ویترین"}</Button>
             {creating&&step>0&&<Button onClick={()=>{setError("");setStep(step-1);}}>بازگشت</Button>}
           </Stack>
         </Stack>
-        {site&&<Stack mt={2} gap={2}>
-          <section className="settings-form-group">
+        {site&&(tab==="identity"||tab==="publish")&&<Stack mt={2} gap={2}>
+          {tab==="identity"&&<section className="settings-form-group">
           <h3>لوگوی ویترین</h3>
           <Stack direction="row" alignItems="center" gap={1}>
             <Media endpoint={endpoint} token={token} id={site.logo_url?.split("/").pop()} alt="لوگوی ویترین" compact />
@@ -370,14 +459,14 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
                 void perform(async()=>{
                   await uploadVitrineAsset(endpoint+"/logo",token,file,site.version);
                   const fresh=await query.refetch();
-                  select(fresh.data?.items.find(row=>row.id===site.id));
+                  setDraft(formFor(fresh.data?.items.find(row=>row.id===site.id)));
                   setMessage("لوگوی ویترین ذخیره شد.");
                 });
               }} />
             </Button>
           </Stack>
-          </section>
-          {!seller&&<section className="settings-form-group">
+          </section>}
+          {!seller&&tab==="publish"&&<section className="settings-form-group">
           <h3>وضعیت اتصال دامنه</h3>
           <Stack gap={1}>
           {site.domains.map(row=><Stack key={row.host} direction="row" alignItems="center" gap={1} flexWrap="wrap">
@@ -391,7 +480,7 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
           {custom&&!custom.verified&&<Alert severity="info" action={<Button disabled={pending} onClick={()=>void perform(async()=>{
             await apiRequest(endpoint+"/verify-domain",token,{version:site.version});
             const fresh=await query.refetch();
-            select(fresh.data?.items.find(row=>row.id===site.id));
+            setDraft(formFor(fresh.data?.items.find(row=>row.id===site.id)));
             setMessage("مالکیت دامنه تأیید شد.");
           })}>بررسی DNS</Button>}>
             رکورد TXT با نام <bdi>{"_cherriva-vitrine."+custom.host}</bdi> و مقدار <bdi>{custom.challenge}</bdi> بسازید.
@@ -400,7 +489,27 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
           </Stack>
           </section>}
         </Stack>}
-      </section>}
+
+      </section>
+      <aside className="work-editor-preview" aria-label="پیش‌نمایش ویترین">
+        <h2>پیش‌نمایش ویترین</h2>
+        <div className="work-vitrine-sample" style={{ backgroundColor: palette.background, color: palette.secondary }}>
+          <WebAssetOutlined/>
+          <strong>{draft.name || "نام ویترین"}</strong>
+          <small>تم {labels[draft.theme]}</small>
+          <span aria-label="رنگ اصلی تم" style={{ backgroundColor: palette.primary }}/>
+        </div>
+        <dl>
+          <div><dt>محدوده</dt><dd>{scope || "انتخاب نشده"}</dd></div>
+          <div><dt>نشانی</dt><dd><bdi>{site?.canonical_host || (draft.subdomain && query.data.base_domain ? draft.subdomain + "." + query.data.base_domain : "تعیین نشده")}</bdi></dd></div>
+          <div><dt>وضعیت</dt><dd>{site?.published ? "منتشرشده" : draft.published ? "آمادهٔ انتشار پس از ذخیره" : "پیش‌نویس"}</dd></div>
+          {tab === "purchase" && <>
+            <div><dt>ارسال</dt><dd>{draft.shipping_method_ids.length ? draft.shipping_method_ids.length.toLocaleString("fa-IR") + " روش انتخاب‌شده" : "تنظیم عمومی چریوا"}</dd></div>
+            <div><dt>پرداخت</dt><dd>{draft.payment_method_ids.length ? draft.payment_method_ids.length.toLocaleString("fa-IR") + " روش انتخاب‌شده" : "تنظیم عمومی چریوا"}</dd></div>
+          </>}
+        </dl>
+      </aside>
+      </div>}
       </div>
     </Stack>}
     {preview&&site&&<VitrinePreviewDialog site={site} endpoint={endpoint} token={token} onClose={()=>setPreview(false)} />}

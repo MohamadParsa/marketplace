@@ -80,6 +80,7 @@ type AdminProductReview struct {
 	Anonymous       bool   `json:"anonymous"`
 	Version         int    `json:"version"`
 	RejectionReason string `json:"rejection_reason,omitempty"`
+	CanReply        bool   `json:"can_reply"`
 }
 
 type ReviewRatingTotals struct {
@@ -231,13 +232,16 @@ func (s *Service) AdminProductReviews(ctx context.Context, actor identity.User, 
 	for _, product := range w.Products {
 		products[product.ID] = product
 	}
+	catalogState := indexedCatalog(w)
 	return projectReviewPage(w.ProductReviews, cursor, adminReviewPageSize, func(r ProductReview) bool {
 		return r.Status == status && filter.MatchesProduct(products[r.ProductID])
 	}, func(r ProductReview) AdminProductReview {
 		review := projectPublicReview(r)
 		review.Name = r.Name
+		_, visible := publicProduct(catalogState, r.ProductID)
 		return AdminProductReview{PublicProductReview: review, ProductID: r.ProductID, ProductName: products[r.ProductID].Name,
-			Status: r.Status, Anonymous: r.Anonymous, Version: r.Version, RejectionReason: r.RejectionReason}
+			Status: r.Status, Anonymous: r.Anonymous, Version: r.Version, RejectionReason: r.RejectionReason,
+			CanReply: visible == nil && r.Status == reviewApproved && r.Reply == ""}
 	}), nil
 }
 
@@ -303,7 +307,7 @@ func (s *Service) applyReviewDecision(w Workspace, r *ProductReview, actorID str
 		r.Reply, r.RepliedBy, r.RepliedAt = d.Text, actorID, s.clock.Now()
 		return nil
 	}
-	if r.Status != reviewPending {
+	if r.Status != reviewPending && !(r.Status == reviewApproved && d.Action == "reject") {
 		return ErrConflict
 	}
 	if d.Action == "approve" {

@@ -1,3 +1,5 @@
+import { WorkAreaNavigation } from "./workspace-layout";
+import { GuidedFormTitle } from "./section-help";
 import DownloadOutlined from "@mui/icons-material/DownloadOutlined";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 import Refresh from "@mui/icons-material/Refresh";
@@ -20,40 +22,50 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   IconButton,
+  LinearProgress,
   Menu,
   MenuItem,
   TextField,
   Tooltip,
+  useMediaQuery,
 } from "@mui/material";
 import { PaginationControls, usePagedRows } from "./pagination";
 import { labels } from "./format";
 import { ApiError, showTestOTP } from "./api";
-export function Status({ value }: { value: string }) {
-  const color = ["success", "published", "delivered", "confirmed"].includes(
-    value,
-  )
-    ? "success"
-    : ["failure", "rejected", "on-hold"].includes(value)
-      ? "error"
-      : "default";
-  return (
-    <Chip
-      size="small"
-      color={color}
-      variant="outlined"
-      label={labels[value] ?? value}
-    />
-  );
+export function Status({ value, text }: { value: string; text?: string }) {
+  const tone = ["success", "published", "delivered", "confirmed", "paid", "paid-credit", "supplied", "completed"].includes(value)
+    ? "positive"
+    : ["failure", "failed", "gateway-error", "rejected", "cancelled", "supply-exception"].includes(value)
+      ? "negative"
+      : ["unknown", "pending", "awaiting-supply", "refund-pending", "authorized", "on-hold"].includes(value)
+        ? "attention"
+        : ["packing", "preparing", "shipped", "ready-to-ship", "awaiting-dispatch"].includes(value)
+          ? "active"
+          : "neutral";
+  return <span className="work-status" data-tone={tone}>{text && text !== value ? text : labels[value] ?? value}</span>;
+}
+
+export function WorkMetrics({ items, label }: {
+  label: string;
+  items: { title: string; value: ReactNode; note?: string; icon: ReactNode; onClick?: () => void; active?: boolean }[];
+}) {
+  return <section className="work-metrics" aria-label={label}>
+    {items.map(item => {
+      const content = <><span><strong>{item.value}</strong><span className="work-metric-caption">{item.title}{item.note && <small>{item.note}</small>}</span></span><i aria-hidden>{item.icon}</i></>;
+      return item.onClick
+        ? <button type="button" className="work-metric" aria-pressed={item.active} key={item.title} onClick={item.onClick}>{content}</button>
+        : <div className="work-metric" key={item.title}>{content}</div>;
+    })}
+  </section>;
 }
 export interface Column<T> {
   exportValue?: (row: T) => string | number;
   exportable?: boolean;
+  exportOnly?: boolean;
   title: string;
   render: (row: T) => ReactNode;
 }
@@ -62,12 +74,12 @@ function cellText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(cellText).join(" ");
   if (
-    isValidElement<{ children?: ReactNode; value?: string; label?: ReactNode }>(
+    isValidElement<{ children?: ReactNode; value?: string; text?: string; label?: ReactNode }>(
       node,
     )
   ) {
     if (node.type === Status && node.props.value)
-      return labels[node.props.value] ?? node.props.value;
+      return node.props.text && node.props.text !== node.props.value ? node.props.text : labels[node.props.value] ?? node.props.value;
     return cellText(node.props.children ?? node.props.label);
   }
   return "";
@@ -81,16 +93,23 @@ export function DataTable<T extends { id: string }>({
   columns,
   empty = "موردی برای نمایش وجود ندارد.",
   searchable = true,
-  searchPlacement = "collapsible",
+  searchPlacement = "inline",
   remote,
   selectionActions,
   mobileRow,
+  recordRow,
   rowDetails,
+  detailsInActions = false,
+  detailsLabel = "اقلام",
+  intro,
+  loading = false,
   showExport = true,
   filters,
   actions,
   refresh,
   filterKey,
+  compactToolbar = false,
+  countLabel = "نتیجه",
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -99,12 +118,19 @@ export function DataTable<T extends { id: string }>({
   searchPlacement?: "collapsible" | "inline";
   selectionActions?: (ids: readonly string[]) => ReactNode;
   mobileRow?: (row: T) => ReactNode;
+  recordRow?: (row: T) => ReactNode;
   rowDetails?: (row: T) => ReactNode;
+  detailsInActions?: boolean;
+  detailsLabel?: string;
+  intro?: ReactNode;
+  loading?: boolean;
   showExport?: boolean;
   filters?: ReactNode;
   actions?: ReactNode;
   refresh?: true | (() => Promise<unknown>);
   filterKey?: string;
+  compactToolbar?: boolean;
+  countLabel?: string;
   remote?: {
     controls: Parameters<typeof PaginationControls>[0];
     filterKey: string;
@@ -112,12 +138,15 @@ export function DataTable<T extends { id: string }>({
   };
 }) {
   const { authToken, surface, refreshWorkspace } = useWorkspace();
+  const compactRows = useMediaQuery("(max-width: 720px)");
   const refreshList = refresh === true ? refreshWorkspace : refresh;
   const [refreshing, setRefreshing] = useState(false);
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
   const exportMenuID = useId();
   const [expanded, setExpanded] = useState<string>();
   const selectable = showExport || !!selectionActions;
+  const visibleColumns = columns.map((column,index) => ({column,index})).filter(({column}) => !column.exportOnly);
+  const separateDetails = !!rowDetails && !detailsInActions;
   const exportAbort = useRef<AbortController>();
   useEffect(() => () => exportAbort.current?.abort(), []);
   const [search, setSearch] = useState(""),
@@ -269,17 +298,23 @@ export function DataTable<T extends { id: string }>({
               پاک‌کردن
             </Button>
           </form>;
-  return (
-    <section className="data-grid" aria-label="نتایج جدول">
-      {filters && <div className="grid-filters">{filters}</div>}
-      {!filters && !remote && searchable && (
-        <div className="grid-filters">
-          {searchPlacement === "inline" ? gridSearch : <FilterPanel>{gridSearch}</FilterPanel>}
-        </div>
-      )}
-      <div className="grid-tools">
+  const renderMobile = mobileRow ?? ((row: T) => <dl className="work-mobile-cells">
+    {visibleColumns.map(({column},index) => <div key={column.title} className={index === 0 || actionColumn(column.title) ? "work-mobile-wide" : undefined}>
+      {index !== 0 && !actionColumn(column.title) && <dt>{column.title}</dt>}
+      <dd>{column.render(row)}</dd>
+    </div>)}
+  </dl>);
+  const detailsButton = (row: T) => (
+    <Button size="small" variant="text" className="grid-details-toggle"
+      aria-expanded={expanded === row.id}
+      onClick={() => setExpanded(current => current === row.id ? undefined : row.id)}>
+      {expanded === row.id ? "بستن " + detailsLabel : "مشاهدهٔ " + detailsLabel}
+    </Button>
+  );
+  const toolbar = (
+    <div className="grid-tools">
         <span className="grid-count" aria-live="polite">
-          {total.toLocaleString("fa-IR")} نتیجه
+          {total.toLocaleString("fa-IR")} {countLabel}
           {selection.length > 0 && " · " + selection.length.toLocaleString("fa-IR") + " انتخاب"}
         </span>
         <div className="grid-tool-actions">
@@ -322,26 +357,46 @@ export function DataTable<T extends { id: string }>({
           {actions}
         </div>
       </div>
+  );
+  return (
+    <section className="data-grid" aria-label="نتایج جدول" aria-busy={loading}>
+      {intro && <div className="grid-intro">{intro}</div>}
+      {filters && <div className={"grid-filters" + (compactToolbar ? " grid-filters-compact" : "")}>{filters}{compactToolbar && toolbar}</div>}
+      {!filters && !remote && searchable && (
+        <div className="grid-filters">
+          {searchPlacement === "inline" ? gridSearch : <FilterPanel>{gridSearch}</FilterPanel>}
+        </div>
+      )}
+      {(!compactToolbar || !filters) && toolbar}
+      {loading && <LinearProgress aria-label="دریافت نتایج جدول" />}
       {error && (
         <Alert severity="error" role="alert">
           {error}
         </Alert>
       )}
-      {mobileRow && <div className="mobile-grid-rows">
+      {recordRow && <div className="work-record-rows" aria-label="فهرست نتایج">
+        {shown.map(row => <div className="work-record-list-entry" key={row.id}>
+          {selectable && <input type="checkbox" aria-label="انتخاب ردیف" checked={selected.includes(row.id)}
+            onChange={() => toggle(row.id)}/>}
+          {recordRow(row)}
+        </div>)}
+        {!shown.length && !loading && <div className="work-queue-empty">{empty}</div>}
+      </div>}
+      {!recordRow && compactRows && <div className="mobile-grid-rows">
         {shown.map(row => <article className="mobile-grid-row" key={row.id}>
           {(showExport || selectionActions) && <label className="mobile-grid-select">
             <input type="checkbox" checked={selected.includes(row.id)} onChange={() => toggle(row.id)} /> انتخاب
           </label>}
-          {mobileRow(row)}
-          {rowDetails && <><Button size="small" aria-expanded={expanded === row.id} onClick={() => setExpanded(current => current === row.id ? undefined : row.id)}>{expanded === row.id ? "بستن اقلام" : "نمایش اقلام"}</Button>{expanded === row.id && rowDetails(row)}</>}
+          {renderMobile(row)}
+          {rowDetails && <>{detailsButton(row)}{expanded === row.id && rowDetails(row)}</>}
         </article>)}
-        {!shown.length && <p className="mobile-grid-empty">{empty}</p>}
+        {!shown.length && !loading && <p className="mobile-grid-empty">{empty}</p>}
       </div>}
-      <div className={"table-scroll" + (mobileRow ? " has-mobile-rows" : "")} tabIndex={0} aria-label="جدول اطلاعات">
+      {!recordRow && !compactRows && <div className="table-scroll has-mobile-rows" tabIndex={0} aria-label="جدول اطلاعات">
         <table className="data-table">
           <thead>
             <tr>
-              {rowDetails && <th className="grid-expand-header" scope="col">اقلام</th>}
+              {separateDetails && <th className="grid-expand-header" scope="col">اقلام</th>}
               {selectable && <th className="grid-selection">
                 <input
                   type="checkbox"
@@ -371,7 +426,7 @@ export function DataTable<T extends { id: string }>({
                   }
                 />
               </th>}
-              {columns.map((c, i) => (
+              {visibleColumns.map(({column:c,index:i}) => (
                 <th
                   key={c.title}
                   className={
@@ -408,10 +463,7 @@ export function DataTable<T extends { id: string }>({
           <tbody>
             {(remote ? rows : paged.rows).map((row, rowIndex) => (
               <Fragment key={row.id}><tr>
-                {rowDetails && <td className="grid-expand"><Button size="small" variant="text"
-                  aria-expanded={expanded === row.id} onClick={() => setExpanded(current => current === row.id ? undefined : row.id)}>
-                  {expanded === row.id ? "بستن" : "اقلام"}
-                </Button></td>}
+                {separateDetails && <td className="grid-expand">{detailsButton(row)}</td>}
                 {selectable && <td>
                   <input
                     type="checkbox"
@@ -426,7 +478,7 @@ export function DataTable<T extends { id: string }>({
                     }
                   />
                 </td>}
-                {columns.map((c) => (
+                {visibleColumns.map(({column:c}) => (
                   <td
                     key={c.title}
                     className={
@@ -434,20 +486,20 @@ export function DataTable<T extends { id: string }>({
                     }
                   >
                     {actionColumn(c.title) ? (
-                      <div className="table-row-actions">{c.render(row)}</div>
+                      <div className="table-row-actions">{detailsInActions && rowDetails && c.title === "عملیات" && detailsButton(row)}{c.render(row)}</div>
                     ) : (
                       c.render(row)
                     )}
                   </td>
                 ))}
               </tr>
-              {rowDetails && expanded === row.id && <tr className="grid-details-row"><td colSpan={columns.length + Number(selectable) + 1}>{rowDetails(row)}</td></tr>}
+              {rowDetails && expanded === row.id && <tr className="grid-details-row"><td colSpan={visibleColumns.length + Number(selectable) + Number(separateDetails)}>{rowDetails(row)}</td></tr>}
               </Fragment>
             ))}
           </tbody>
         </table>
-        {!filtered.length && <div className="empty">{empty}</div>}
-      </div>
+        {!filtered.length && !loading && <div className="empty">{empty}</div>}
+      </div>}
       <PaginationControls {...(remote?.controls ?? paged.controls)} />
     </section>
   );
@@ -456,19 +508,24 @@ export function PageHeader({
   title,
   description,
   action,
+  areaNavigation = true,
 }: {
   title: string;
   description: string;
   action?: ReactNode;
+  areaNavigation?: boolean;
 }) {
   return (
-    <div className="page-heading">
+    <>
+    <header className="page-heading work-page-heading">
       <div>
         <h1>{title}</h1>
         <p>{description}</p>
       </div>
-      {action}
-    </div>
+      {action && <div className="work-heading-actions">{action}</div>}
+    </header>
+    {areaNavigation && <WorkAreaNavigation/>}
+    </>
   );
 }
 export interface Field {
@@ -485,6 +542,9 @@ export function ActionDialog({
   onClose,
   onSubmit,
   requestAdminCode,
+  guideSection,
+  summary,
+  confirmLabel = "ثبت و تأیید",
 }: {
   title: string;
   fields: Field[];
@@ -494,6 +554,9 @@ export function ActionDialog({
     values: Record<string, string>,
     reauthentication?: { request_id: string; code: string },
   ) => Promise<void>;
+  guideSection?: string;
+  summary?: ReactNode;
+  confirmLabel?: string;
   requestAdminCode?: () => Promise<{ request_id: string; test_code?: string }>;
 }) {
   const [error, setError] = useState("");
@@ -525,7 +588,7 @@ export function ActionDialog({
       open={open}
       onClose={busy ? undefined : onClose}
       fullWidth
-      maxWidth={fields.length > 3 ? "lg" : "md"}
+      maxWidth={fields.length > 3 ? "md" : "sm"}
     >
       <Box
         component="form"
@@ -560,11 +623,10 @@ export function ActionDialog({
           }
         }}
       >
-        <DialogTitle>{title}</DialogTitle>
-        <DialogContent>
-          <Alert severity="info" sx={{ mb: 2 }}>
-            این عملیات روی داده آزمون اجرا و در سابقه فعالیت ثبت می‌شود.
-          </Alert>
+        <GuidedFormTitle section={guideSection}>{title}</GuidedFormTitle>
+        <DialogContent className="work-action-dialog-body">
+          {summary}
+          <div className={fields.length > 3 ? "compact-editor-grid" : "compact-editor-stack"}>
           {fields.map((field) => (
             field.type === "date" || field.type === "datetime-local" ? <PersianDateInput key={field.name} name={field.name} label={field.label} dateTime={field.type === "datetime-local"} defaultValue={field.default ?? ""} required disabled={!!pendingValues || busy}/> : <TextField
               key={field.name}
@@ -575,7 +637,7 @@ export function ActionDialog({
               required
               disabled={!!pendingValues || busy}
               fullWidth
-              margin="normal"
+              size="small"
               defaultValue={field.default ?? field.options?.[0]?.value ?? ""}
               inputProps={field.type === "number" ? { min: 0 } : undefined}
             >
@@ -586,6 +648,7 @@ export function ActionDialog({
               ))}
             </TextField>
           ))}
+          </div>
           {pendingValues && (
             <>
               <Alert severity="info" sx={{ mt: 2 }}>
@@ -624,7 +687,7 @@ export function ActionDialog({
             type="submit"
             disabled={busy || (!!pendingValues && !challenge)}
           >
-            {busy ? "در حال ثبت…" : "ثبت و تأیید"}
+            {busy ? "در حال ثبت…" : confirmLabel}
           </Button>
         </DialogActions>
       </Box>

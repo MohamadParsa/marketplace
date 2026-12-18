@@ -1,7 +1,10 @@
+import { PercentOutlined } from "@mui/icons-material";
+import { WorkMenu, WorkQueueRow } from "../../shared/workspace-layout";
+import { EditorTabs } from "../../shared/editor-tabs";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { PersianDateField } from "../../../../../packages/date-controls/persian-date-field";
 import { validISOInstant } from "../../../../../packages/date-controls/calendar";
 import { CreateButton } from "../../shared/create-button";
-import { FilterPanel } from "../../shared/filter-panel";
 import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
 import { OptionSelect } from "../../shared/option-select";
 import { useCallback, useEffect, useState } from "react";
@@ -12,11 +15,10 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   TextField,
 } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
-import { DataTable, PageHeader } from "../../shared/components";
+import { DataTable, PageHeader, Status } from "../../shared/components";
 import { money } from "../../../../../packages/commerce-client/types";
 import { recordNumber } from "../../shared/format";
 
@@ -173,6 +175,7 @@ export function CouponsPage({ token }: { token: string }) {
     setKey(crypto.randomUUID());
     setPreview("");
   };
+  const [editorTab, setEditorTab] = useState("rule");
   const editable = !!draft && permitted(draft.id ? "edit" : "create");
   const save = async () => {
     if (!draft || busy || !editable) return;
@@ -202,6 +205,27 @@ export function CouponsPage({ token }: { token: string }) {
     }
   };
   const [searchDraft, setSearchDraft] = useState(search);
+  const discount = (coupon: Coupon) => coupon.kind === "percent" ? coupon.value + "٪" : money(coupon.value);
+  function startEdit(coupon: Coupon) {
+    setEditorTab("rule");
+    setDraft({ ...coupon, categories: [...coupon.categories] });
+    setPreview("");
+    setError("");
+    setKey(crypto.randomUUID());
+  }
+  async function toggleActive(coupon: Coupon) {
+    if (busy || !permitted("activate")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(token, "/activate", { id: coupon.id, version: coupon.version, active: !coupon.active }, crypto.randomUUID());
+      await load();
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       <PageHeader
@@ -209,18 +233,29 @@ export function CouponsPage({ token }: { token: string }) {
         description="قانون نسخه‌دار؛ رزرو سهمیه همراه سفارش و ثبت سهم هزینه چریوا و فروشنده"
       />
       {!draft && error && <Alert severity="error">{error}</Alert>}
-      <section className="panel">
+      <section className="coupon-directory">
         {!data ? (
           <p role="status">
             {busy ? "در حال دریافت کوپن‌ها…" : "فهرست دریافت نشد."}
           </p>
         ) : (
-          <DataTable
+          <DataTable compactToolbar
+            intro={<div className="dashboard-queue-heading"><h2>کوپن‌ها</h2></div>}
+            empty="کد تخفیفی با این فیلترها پیدا نشد."
+            recordRow={coupon => <WorkQueueRow icon={<PercentOutlined/>} title={<>{coupon.name} · <bdi>{coupon.code}</bdi></>}
+              description={<>{discount(coupon)} · {targets[coupon.target]} · {(coupon.reserved ?? 0).toLocaleString("fa-IR")} رزرو · {(coupon.consumed ?? 0).toLocaleString("fa-IR")} مصرف</>}
+              status={<Status value={coupon.active ? "success" : "inactive"} text={coupon.active ? "فعال" : "غیرفعال"}/>}
+              action={<div className="work-row-actions">
+                <Button variant="outlined" size="small" onClick={() => startEdit(coupon)}>ویرایش کوپن</Button>
+                <WorkMenu label={"سایر عملیات " + coupon.code} items={[{ label: coupon.active ? "غیرفعال‌کردن" : "فعال‌کردن",
+                  disabled: busy || !permitted("activate"), run: () => void toggleActive(coupon) }]}/>
+              </div>}/>}
             actions={
               <CreateButton
                 variant="contained"
                 disabled={busy || !permitted("create")}
                 onClick={() => {
+                  setEditorTab("rule");
                   setDraft(empty());
                   setKey(crypto.randomUUID());
                   setPreview("");
@@ -231,15 +266,11 @@ export function CouponsPage({ token }: { token: string }) {
               </CreateButton>
             }
             refresh={load}
-            filters={
-              <FilterPanel onSearch={() => setSearch(searchDraft)}>
-                <TextField
-                  label="جست‌وجوی کوپن"
-                  value={searchDraft}
-                  onChange={(e) => setSearchDraft(e.target.value)}
-                />
-              </FilterPanel>
-            }
+
+            filters={<form className="work-filter-bar" onSubmit={event => {event.preventDefault();setSearch(searchDraft.trim());}}>
+              <TextField size="small" placeholder="نام یا کد تخفیف" inputProps={{"aria-label":"جست‌وجوی کد تخفیف"}} value={searchDraft} onChange={event => setSearchDraft(event.target.value)}/>
+              <Button type="submit" variant="outlined" size="small">جست‌وجو</Button>
+            </form>}
             searchable={false}
             rows={data.items.filter((c) =>
               (c.name + " " + c.code)
@@ -258,8 +289,7 @@ export function CouponsPage({ token }: { token: string }) {
               },
               {
                 title: "تخفیف",
-                render: (c) =>
-                  c.kind === "percent" ? c.value + "٪" : money(c.value),
+                render: discount,
               },
               {
                 title: "هدف / وضعیت",
@@ -287,45 +317,7 @@ export function CouponsPage({ token }: { token: string }) {
                   </>
                 ),
               },
-              {
-                title: "عملیات",
-                render: (c) => (
-                  <>
-                    <Button
-                      disabled={busy || !permitted("activate")}
-                      onClick={async () => {
-                        setBusy(true);
-                        setError("");
-                        try {
-                          await api(
-                            token,
-                            "/activate",
-                            { id: c.id, version: c.version, active: !c.active },
-                            crypto.randomUUID(),
-                          );
-                          await load();
-                        } catch (e) {
-                          setError((e as Error).message);
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                    >
-                      {c.active ? "غیرفعال‌کردن" : "فعال‌کردن"}
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        setDraft({ ...c, categories: [...c.categories] });
-                        setPreview("");
-                        setError("");
-                        setKey(crypto.randomUUID());
-                      }}
-                    >
-                      مشاهده و ویرایش
-                    </Button>
-                  </>
-                ),
-              },
+
             ]}
           />
         )}
@@ -340,7 +332,7 @@ export function CouponsPage({ token }: { token: string }) {
             if (!busy) setDraft(undefined);
           }}
         >
-          <DialogTitle>{draft.id ? "ویرایش کد تخفیف" : "کد تخفیف جدید"}</DialogTitle>
+          <GuidedFormTitle>{draft.id ? "ویرایش کد تخفیف" : "کد تخفیف جدید"}</GuidedFormTitle>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -349,7 +341,8 @@ export function CouponsPage({ token }: { token: string }) {
           >
             <DialogContent className="coupon-form">
               {error && <Alert severity="error">{error}</Alert>}
-              <fieldset disabled={!editable || busy}>
+<EditorTabs contained label="بخش‌های کد تخفیف" value={editorTab} onChange={setEditorTab} disabled={busy} panels={[
+{ id: "rule", label: "قانون", content: <div className="coupon-tab-content"><fieldset disabled={!editable || busy}>
                 <legend>تعریف قانون</legend>
                 <TextField
                   label="کد کوپن"
@@ -432,8 +425,8 @@ export function CouponsPage({ token }: { token: string }) {
                   ارسال فقط برای فروشگاه‌های دارای کالای واجد شرایط پوشش داده
                   می‌شود.
                 </p>
-              </fieldset>
-              <fieldset disabled={!editable || busy} className="coupon-scope">
+              </fieldset></div> },
+{ id: "scope", label: "فروش و فروشگاه", content: <div className="coupon-tab-content"><fieldset disabled={!editable || busy} className="coupon-scope">
                 <legend>محدودیت روش فروش، پرداخت و فروشگاه</legend>
                 <p>
                   انتخاب خالی یعنی بدون محدودیت همان بخش. انتخاب‌های داخل هر بخش
@@ -483,8 +476,8 @@ export function CouponsPage({ token }: { token: string }) {
                   کد تخفیف می‌گیرند. درگاه‌های با اتصال آماده‌نشده صرفاً قابل
                   پیکربندی‌اند و پرداخت واقعی با آن‌ها هنوز فعال نیست.
                 </p>
-              </fieldset>
-              <fieldset disabled={!editable || busy} className="coupon-scope">
+              </fieldset></div> },
+{ id: "catalog", label: "دسته‌ها", content: <div className="coupon-tab-content"><fieldset disabled={!editable || busy} className="coupon-scope">
                 <legend>دسته‌ها و زیرشاخه‌ها</legend>
                 <label>
                   <Checkbox
@@ -507,8 +500,8 @@ export function CouponsPage({ token }: { token: string }) {
                     onChange={(ids) => change("categories", ids)}
                   />
                 )}
-              </fieldset>
-              <fieldset disabled={!editable || busy}>
+              </fieldset></div> },
+{ id: "limits", label: "زمان و سهمیه", content: <div className="coupon-tab-content"><fieldset disabled={!editable || busy}>
                 <legend>زمان و سهمیه</legend>
                 <p>
                   تاریخ‌ها شمسی و ساعت‌ها به وقت تهران هستند؛ بدون زمان یعنی
@@ -567,8 +560,8 @@ export function CouponsPage({ token }: { token: string }) {
                     }
                   />
                 )}
-              </fieldset>
-              <fieldset disabled={!editable || busy}>
+              </fieldset></div> },
+{ id: "funding", label: "تأمین هزینه", content: <div className="coupon-tab-content"><fieldset disabled={!editable || busy}>
                 <legend>تأمین هزینه</legend>
                 <ChoiceField
                   label="تأمین‌کننده هزینه"
@@ -623,9 +616,8 @@ export function CouponsPage({ token }: { token: string }) {
                 <strong>خلاصهٔ کد {draft.code || "جدید"}</strong>
                 <div>{draft.kind === "percent" ? draft.value + "٪" : money(draft.value)} برای {targets[draft.target]}</div>
                 <div>{draft.all_categories ? "همهٔ دسته‌ها" : draft.categories.length.toLocaleString("fa-IR") + " دسته"} · {draft.store_ids?.length ? draft.store_ids.length.toLocaleString("fa-IR") + " فروشگاه" : "همهٔ فروشگاه‌ها"}</div>
-              </Alert>
-              {draft.id && (
-                <fieldset disabled={busy}>
+              </Alert></div> },
+...(draft.id ? [{id:"preview",label:"پیش‌نمایش",content:<div className="coupon-tab-content"><fieldset disabled={busy}>
                   <legend>پیش‌نمایش قانون ذخیره‌شده</legend>
                   <p>
                     تغییرات فرم ابتدا ذخیره شوند. این محاسبه سهمیه رزرو نمی‌کند
@@ -721,8 +713,8 @@ export function CouponsPage({ token }: { token: string }) {
                   {previewError && (
                     <Alert severity="error">{previewError}</Alert>
                   )}
-                </fieldset>
-              )}
+                </fieldset></div>}] : []),
+]}/>
             </DialogContent>
             <DialogActions>
               <Button disabled={busy} onClick={() => setDraft(undefined)}>

@@ -1,6 +1,7 @@
+import { WorkNavigation } from "../../shared/workspace-layout";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { recordNumber } from "../../shared/format";
 import { CreateButton } from "../../shared/create-button";
-import { FilterPanel } from "../../shared/filter-panel";
 import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
 import { OptionSelect } from "../../shared/option-select";
 import { useEffect, useState } from "react";
@@ -12,7 +13,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   TextField,
 } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
@@ -72,12 +72,11 @@ export function SharedAttributesPage() {
   const editable = may("attribute.create", "management");
   const [searchDraft, setSearchDraft] = useState(search);
   const displayTab = params.get("view") === "display" && !reference;
-  function showDisplay(display: boolean) {
-    const next = new URLSearchParams(params);
-    if (display) next.set("view", "display");
-    else next.delete("view");
-    setParams(next);
-  }
+
+  const navigation = <WorkNavigation label="مدیریت خصوصیات" items={[
+    { to: "/attributes", label: "تعریف خصوصیات", current: !displayTab },
+    { to: "/attributes?view=display", label: "نمایش در کارت کالا", current: displayTab },
+  ]}/>;
   return (
     <>
       <PageHeader
@@ -89,12 +88,7 @@ export function SharedAttributesPage() {
           خصوصیت این پیوند در دسترس نیست؛ از فهرست خصوصیات انتخاب کنید.
         </Alert>
       )}
-      <div className="workspace-quick-filters" aria-label="مدیریت خصوصیات و کارت کالا">
-        <Button variant={displayTab ? "outlined" : "contained"} aria-pressed={!displayTab} onClick={() => showDisplay(false)}>تعریف خصوصیات</Button>
-        <Button variant={displayTab ? "contained" : "outlined"} aria-pressed={displayTab} onClick={() => showDisplay(true)}>نمایش در کارت کالا</Button>
-      </div>
-      {!displayTab && <section className="panel">
-        <DataTable
+      {!displayTab && <DataTable intro={navigation} compactToolbar
           actions={
             !displayTab && (
               <CreateButton
@@ -116,16 +110,12 @@ export function SharedAttributesPage() {
             )
           }
           refresh={true}
-          filters={
-            <FilterPanel onSearch={() => setSearch(searchDraft)}>
-              <TextField
-                label="جست‌وجوی خصوصیت"
-                placeholder="نام یا کد خصوصیت…"
-                value={searchDraft}
-                onChange={(e) => setSearchDraft(e.target.value)}
-              />
-            </FilterPanel>
-          }
+
+          filters={<form className="work-filter-bar" onSubmit={event => {event.preventDefault();setSearch(searchDraft.trim());}}>
+            <TextField size="small" placeholder="نام یا کد خصوصیت" inputProps={{ "aria-label":"جست‌وجوی خصوصیت" }}
+              value={searchDraft} onChange={event => setSearchDraft(event.target.value)}/>
+            <Button type="submit" size="small" variant="outlined">جست‌وجو</Button>
+          </form>}
           searchable={false}
           rows={(state.attributes ?? []).filter((a) =>
             (a.name + " " + a.code)
@@ -152,9 +142,9 @@ export function SharedAttributesPage() {
               ),
             },
           ]}
-        />
-      </section>}
+        />}
       {displayTab && <>
+      <div className="work-queue">{navigation}</div>
       <section className="panel attribute-settings">
         <h2>تنظیمات نمایش کالا</h2>
         <p className="muted">
@@ -346,9 +336,9 @@ function AttributeEditor({
         if (!pending) close();
       }}
     >
-      <DialogTitle>
+      <GuidedFormTitle>
         {attribute.id ? "ویرایش خصوصیت مشترک" : "خصوصیت جدید"}
-      </DialogTitle>
+      </GuidedFormTitle>
       <form
         onSubmit={(e) => {
           e.preventDefault();

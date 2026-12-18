@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, MenuItem, Stack, TextField } from "@mui/material";
 import { apiRequest } from "../../shared/api";
+import { SectionHelp } from "../../shared/section-help";
 import { dateTime, money } from "../../shared/format";
 import { useWorkspace } from "../../shared/workspace";
 
@@ -30,14 +31,17 @@ export function OrderProcurement({purchase}: {purchase:string}){
   };
   if(query.isPending) return <p role="status">دریافت قیمت خرید و سوابق تأمین…</p>;
   if(query.error) return <Alert severity="error">{message(query.error)}</Alert>;
-  if(!data?.lines.length) return <Alert severity="info">قلم قابل ردیابی برای این سفارش پیدا نشد.</Alert>;
-  return <Stack spacing={2}>
+  if(!data?.lines.length) return <section className="work-content-body"><h2>قیمت خرید و سابقهٔ تأمین</h2><p>قلم قابل ردیابی برای این سفارش پیدا نشد.</p></section>;
+  return <Stack spacing={2} className="work-content-body">
     {data.lines.map(line=>{
       const history=line.actual??[];
       const replaced=new Set(history.map(a=>a.replaces_id).filter(Boolean));
       const allocated=history.reduce((n,a)=>n+(replaced.has(a.id)?0:a.quantity),0);
-      return <section className="panel" key={line.item_id}>
-        <h3>{line.name||line.variant_id}</h3>
+      return <section className="work-queue work-content-body compact-editor-stack" key={line.item_id}>
+        <div className="work-row-actions">
+          <h3>{line.name||line.variant_id}</h3>
+          <SectionHelp section="order-procurement" label="راهنمای بهای واقعی تأمین"/>
+        </div>
         <p>تعداد {fa(line.quantity)} · {data.stores?.find(s=>s.id===line.store_id)?.name ?? line.store_id}{line.offer_version?" · نسخهٔ پیشنهاد "+fa(line.offer_version):""}</p>
         <p>قیمت خرید هر واحد در زمان ثبت سفارش <strong>{line.purchase_cost_rial==null?"ثبت نشده":money(line.purchase_cost_rial)}</strong></p>
         {history.length>0&&<details>
@@ -48,8 +52,10 @@ export function OrderProcurement({purchase}: {purchase:string}){
             {replaced.has(a.id)?" · اصلاح‌شده":data.can_write&&<Button disabled={busy} onClick={()=>begin(line,a)}>اصلاح ثبت</Button>}
           </li>)}</ul>
         </details>}
-        {data.can_write && allocated<line.quantity && <Button disabled={busy} onClick={()=>begin(line)}>ثبت بهای واقعی تأمین</Button>}
-        {entry?.item_id===line.item_id && <form onSubmit={async e=>{
+        {data.can_write && allocated<line.quantity && entry?.item_id!==line.item_id && <div>
+          <Button variant="outlined" disabled={busy} onClick={()=>begin(line)}>ثبت بهای واقعی تأمین</Button>
+        </div>}
+        {entry?.item_id===line.item_id && <form className="compact-editor-stack" onSubmit={async e=>{
           e.preventDefault();
           if(busy||!entry) return;
           const input={...entry,quantity:Number(entry.quantity)};
@@ -64,7 +70,7 @@ export function OrderProcurement({purchase}: {purchase:string}){
           } catch(e){setError(message(e));}finally{setBusy(false);}
         }}>
           {error&&<Alert severity="error">{error}</Alert>}
-          <div className="commerce-grid">
+          <div className="compact-editor-grid">
             <TextField type="number" label="تعداد تأمین" value={entry.quantity} required disabled={busy} inputProps={{min:1,max:line.quantity,step:1}} onChange={e=>setEntry({...entry,quantity:e.target.value})}/>
             <TextField type="number" label="بهای واقعی هر واحد (تومان)" value={entry.unit_cost_toman} required disabled={busy} inputProps={{min:0.1,step:0.1}} onChange={e=>setEntry({...entry,unit_cost_toman:e.target.value})}/>
             <TextField select label="فروشگاه تأمین‌کنندهٔ واقعی" value={entry.supplier_store_id} required disabled={busy} onChange={e=>setEntry({...entry,supplier_store_id:e.target.value})}>
@@ -73,7 +79,7 @@ export function OrderProcurement({purchase}: {purchase:string}){
             <TextField label="دلیل" value={entry.reason} required disabled={busy} inputProps={{maxLength:1000}} onChange={e=>setEntry({...entry,reason:e.target.value})}/>
             <TextField label="مرجع سند (اختیاری)" value={entry.document_reference} disabled={busy} inputProps={{maxLength:220}} onChange={e=>setEntry({...entry,document_reference:e.target.value})}/>
           </div>
-          <Button type="submit" variant="contained" disabled={busy}>ثبت</Button><Button disabled={busy} onClick={()=>setEntry(undefined)}>انصراف</Button>
+          <div className="work-row-actions"><Button type="submit" variant="contained" disabled={busy}>ثبت بهای تأمین</Button><Button disabled={busy} onClick={()=>setEntry(undefined)}>انصراف</Button></div>
         </form>}
       </section>;
     })}

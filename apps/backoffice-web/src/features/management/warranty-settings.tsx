@@ -1,7 +1,9 @@
+import { EditorTabs } from "../../shared/editor-tabs";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { CreateButton } from "../../shared/create-button";
 import { useRef, useState } from "react";
-import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
-import { DataTable, PageHeader } from "../../shared/components";
+import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
+import { DataTable, PageHeader, Status } from "../../shared/components";
 import { MultiChoiceField } from "../../shared/option-select";
 import type { AttributeDefinition, AttributeGroup, ProductWorkspace, WarrantyRequest } from "../../shared/types";
 import { useWorkspace } from "../../shared/workspace";
@@ -24,31 +26,29 @@ export function WarrantySettingsPage() {
   const { state, can } = useWorkspace();
   const axes = (state.attributes ?? []).filter((axis) => axis.is_warranty && axis.kind === "enum");
   const [selected, setSelected] = useState("");
-  const [requests, setRequests] = useState(false);
+  const [tab, setTab] = useState("mapping");
   const pendingRequests = (state.warranty_requests ?? []).filter(row => row.state === "pending").length;
   const axis = axes.find((item) => item.id === selected) ?? axes[0];
   return (
     <>
       <PageHeader title="گارانتی‌های نمایشی" description="نگاشت عنوان مشتری و بررسی درخواست گارانتی واقعی" />
       {!can("attribute.groups.set", "management") ? <Alert severity="warning">دسترسی مدیریت گارانتی ندارید.</Alert> : (
-        <>
-          <div className="workspace-quick-filters" aria-label="مدیریت گارانتی">
-            <Button aria-pressed={!requests} variant={requests ? "outlined" : "contained"} onClick={() => setRequests(false)}>نگاشت گارانتی‌ها</Button>
-            <Button aria-pressed={requests} variant={requests ? "contained" : "outlined"} onClick={() => setRequests(true)}>درخواست‌ها ({pendingRequests.toLocaleString("fa-IR")} باز)</Button>
-          </div>
-          {!requests && <section className="panel product-form">
-            <Alert severity="info">هر گارانتی واقعی را به یک عنوان فعال برای مشتری وصل کنید. گارانتی‌های بدون گروه با عنوان «گارانتی کالا» دیده می‌شوند.</Alert>
-            {axis ? <TextField select label="محور گارانتی" value={axis.id} onChange={(event) => setSelected(event.target.value)}>
-              {axes.map((item) => <MenuItem key={item.id} value={item.id}>{item.name} · {item.options.length} گزینه</MenuItem>)}
-            </TextField> : <p>محور انتخابی گارانتی در کاتالوگ پیدا نشد.</p>}
-            {axis && <WarrantyGroups key={axis.id + ":" + axis.version} axis={axis} />}
-          </section>}
-          {requests && <section className="panel product-form">
-            <h2>درخواست‌های گارانتی واقعی</h2>
-            {!state.warranty_requests?.length && <p>درخواستی ثبت نشده است.</p>}
-            {state.warranty_requests?.map((row) => <WarrantyReview key={row.id} row={row} axis={axes.find((item) => item.id === row.attribute_id)} />)}
-          </section>}
-        </>
+
+        <EditorTabs contained label="مدیریت گارانتی" value={tab} onChange={setTab} panels={[
+          { id:"mapping", label:"نگاشت گارانتی‌ها", content:<>
+            {axis ? <div className="work-filter-bar">
+              <TextField select size="small" label="محور گارانتی" value={axis.id} onChange={event => setSelected(event.target.value)}>
+                {axes.map(item => <MenuItem key={item.id} value={item.id}>{item.name} · {item.options.length.toLocaleString("fa-IR")} گزینه</MenuItem>)}
+              </TextField>
+            </div> : <p className="work-content-body">محور گارانتی در کاتالوگ پیدا نشد.</p>}
+            {axis && <WarrantyGroups key={axis.id + ":" + axis.version} axis={axis}/>}
+          </> },
+          { id:"requests", label:"درخواست‌های گارانتی (" + pendingRequests.toLocaleString("fa-IR") + " باز)", content:
+            <section className="work-content-body work-stack" aria-label="درخواست‌های گارانتی واقعی">
+              {!state.warranty_requests?.length && <p>درخواستی ثبت نشده است.</p>}
+              {state.warranty_requests?.map(row => <WarrantyReview key={row.id} row={row} axis={axes.find(item => item.id === row.attribute_id)}/>)}
+            </section> },
+        ]}/>
       )}
     </>
   );
@@ -98,13 +98,13 @@ function WarrantyGroups({ axis }: { axis: AttributeDefinition }) {
           refresh={true} rows={groups} showExport={false} columns={[
       { title: "عنوان نمایشی", render: row => <b>{row.name}</b> },
       { title: "گارانتی‌های نهان", render: row => <span className="grid-truncated" title={row.values.join("، ")}>{row.values.length.toLocaleString("fa-IR")} مورد · {row.values.join("، ")}</span> },
-      { title: "وضعیت", render: row => row.active ? "فعال" : "غیرفعال" },
-      { title: "عملیات", render: row => <Button size="small" onClick={() => editGroup(row)}>مشاهده و ویرایش</Button> },
+      { title: "وضعیت", render: row => <Status value={row.active ? "success" : "inactive"} text={row.active ? "فعال" : "غیرفعال"}/> },
+      { title: "عملیات", render: row => <Button size="small" variant="outlined" onClick={() => editGroup(row)}>مشاهده و ویرایش</Button> },
     ]} />
-    {draft && <Dialog open fullWidth maxWidth="sm" onClose={() => !busy && setDraft(undefined)}>
+    {draft && <Dialog open fullWidth maxWidth="md" onClose={() => !busy && setDraft(undefined)}>
       <form onSubmit={event => { event.preventDefault(); void save(); }}>
-        <DialogTitle>{groups.some(group => group.id === draft.id) ? "ویرایش گارانتی نمایشی" : "گارانتی نمایشی جدید"}</DialogTitle>
-        <DialogContent className="compact-editor-stack">
+        <GuidedFormTitle>{groups.some(group => group.id === draft.id) ? "ویرایش گارانتی نمایشی" : "گارانتی نمایشی جدید"}</GuidedFormTitle>
+        <DialogContent><div className="work-editor-layout"><section className="work-editor-main compact-editor-stack">
           {error && <Alert severity="error">{error}</Alert>}
           <TextField size="small" label="عنوان نمایشی برای مشتری" value={draft.name} required inputProps={{ maxLength: 80 }} onChange={event => setDraft({ ...draft, name: event.target.value })} />
           <MultiChoiceField compactSummary label="گارانتی‌های نهان" value={draft.values} onChange={values => setDraft({ ...draft, values })}
@@ -117,6 +117,13 @@ function WarrantyGroups({ axis }: { axis: AttributeDefinition }) {
               aria-label={"برداشتن " + value} onClick={() => setDraft({ ...draft, values: draft.values.filter(item => item !== value) })}>{value} ×</Button>)}
           </div>}
           <FormControlLabel label="فعال در سایت" control={<Checkbox checked={draft.active} onChange={event => setDraft({ ...draft, active: event.target.checked })} />} />
+
+        </section><aside className="work-editor-preview" aria-label="عنوانی که خریدار می‌بیند">
+          <h2>عنوانی که خریدار می‌بیند</h2>
+          <dl><div><dt>عنوان</dt><dd>{draft.name || "نام نمایشی"}</dd></div>
+            <div><dt>تعداد گارانتی واقعی</dt><dd>{draft.values.length.toLocaleString("fa-IR")}</dd></div></dl>
+          <p>در فرم‌های بک‌آفیس، عنوان اصلی همان گارانتی واقعی است.</p>
+        </aside></div>
         </DialogContent>
         <DialogActions>
           {groups.some(group => group.id === draft.id) && <Button color="error" disabled={busy} onClick={() => {

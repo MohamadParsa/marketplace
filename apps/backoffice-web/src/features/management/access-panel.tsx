@@ -1,3 +1,4 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { CreateButton } from "../../shared/create-button";
 import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
 import { OptionSelect } from "../../shared/option-select";
@@ -8,7 +9,6 @@ import {
   Checkbox,
   Chip,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   TextField,
@@ -123,7 +123,8 @@ export function RolesPage() {
   const { state, role, execute } = useWorkspace();
   const access = state.access;
   const [draft, setDraft] = useState<CustomRole>(),
-    [search, setSearch] = useState(""),
+    [confirmDelete, setConfirmDelete] = useState(false),
+    [scopeFilter, setScopeFilter] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const keys = useRef(new Map<string, string>());
@@ -152,6 +153,7 @@ export function RolesPage() {
     try {
       await execute({ ...body, idempotency_key: key });
       keys.current.delete(signature);
+      setConfirmDelete(false);
       setDraft(undefined);
     } catch (e) {
       setError((e as Error).message);
@@ -167,21 +169,13 @@ export function RolesPage() {
     { id: "store", name: "فروشگاه" },
   ];
   const registry = draft ? (access.registry[draft.scope] ?? []) : [];
-  const visible = registry.filter((p) =>
-    (p + " " + permissionName(p))
-      .toLocaleLowerCase()
-      .includes(search.toLocaleLowerCase()),
-  );
   return (
     <>
       <PageHeader
         title="نقش‌ها و مجوزها"
         description="تعریف نقش مستقل از انتساب است؛ برای اختصاص نقش به یک حساب، فرم کاربران را باز کنید."
       />
-      <Alert severity="info">
-        ادمین و نقش‌های پایه سیستم از فرم کاربر انتخاب می‌شوند. نقش‌های این
-        صفحه، مجموعه مجوزهای سفارشی در بک‌آفیس یا یک فروشگاه هستند.
-      </Alert>
+      <div className="work-record-overview"><dl className="work-record-facts"><div><dt>نقش سراسری</dt><dd>مجوز کار با بک‌آفیس</dd></div><div><dt>نقش فروشگاه</dt><dd>مجوز کار فقط برای فروشگاهی که نقش به آن داده شده است</dd></div></dl></div>
       <section className="panel">
         <DataTable
           actions={
@@ -196,14 +190,16 @@ export function RolesPage() {
                   version: 0,
                 });
                 setError("");
-                setSearch("");
               }}
             >
               نقش جدید
             </CreateButton>
           }
           refresh={true}
-          rows={roles}
+          rows={scopeFilter ? roles.filter(role => role.scope === scopeFilter) : roles}
+          compactToolbar
+          filters={<div className="work-filter-bar"><ChoiceField compact label="محدودهٔ نقش" clearLabel="همهٔ نقش‌ها"
+            value={scopeFilter} options={scopes} onChange={setScopeFilter}/></div>}
           columns={[
             { title: "نام نقش", render: (r) => <b>{r.name}</b> },
             {
@@ -213,18 +209,12 @@ export function RolesPage() {
             { title: "تعداد مجوز", render: (r) => r.permissions.length },
             { title: "انتساب فعال", render: (r) => used(r.id) },
             {
-              title: "مجوزها",
-              render: (r) =>
-                r.permissions.map((p) => permissionName(p)).join("، "),
-            },
-            {
               title: "عملیات",
               render: (r) => (
                 <Button
                   onClick={() => {
                     setDraft({ ...r, permissions: [...r.permissions] });
                     setError("");
-                    setSearch("");
                   }}
                 >
                   مشاهده و ویرایش نقش
@@ -240,14 +230,18 @@ export function RolesPage() {
           fullWidth
           maxWidth="md"
           onClose={() => {
-            if (!busy) setDraft(undefined);
+            if (!busy) {
+              setConfirmDelete(false);
+              setDraft(undefined);
+            }
           }}
         >
-          <DialogTitle>{draft.id ? "ویرایش نقش" : "تعریف نقش"}</DialogTitle>
-          <DialogContent className="user-editor">
+          <GuidedFormTitle section="role-editor">{draft.id ? "ویرایش نقش" : "تعریف نقش"}</GuidedFormTitle>
+          <DialogContent className="user-editor work-role-editor">
             {error && <Alert severity="error">{error}</Alert>}
+            <div className="compact-editor-grid">
             <TextField
-              fullWidth
+              fullWidth size="small"
               label="نام نقش"
               value={draft.name}
               disabled={busy}
@@ -267,16 +261,14 @@ export function RolesPage() {
                 })
               }
             />
-            <p>
-              مجوز فروشگاه فقط هنگام انتساب به همان فروشگاه اثر دارد؛ به
-              فروشگاه‌های دیگر تعمیم داده نمی‌شود.
-            </p>
-            <></>
-            <p>
-              {draft.permissions.length.toLocaleString("fa-IR")} مجوز انتخاب‌شده
-            </p>
+
+            </div>
+            <section className="compact-editor-box work-content-body">
+            <h3>اختیارهای این نقش</h3>
+            <p>{draft.scope === "store" ? "اختیارهای انتخاب‌شده فقط برای فروشگاهِ محل انتساب اعمال می‌شوند." : "اختیارهای انتخاب‌شده در بک‌آفیس اعمال می‌شوند."}</p>
+
             <MultiChoiceField
-              label="مجوزهای نقش"
+              label="مجوزهای نقش" compactSummary
               value={draft.permissions}
               options={registry.map((p) => ({
                 id: p,
@@ -285,7 +277,7 @@ export function RolesPage() {
               disabled={busy}
               onChange={(permissions) => setDraft({ ...draft, permissions })}
             />
-            {!visible.length && <p>مجوزی مطابق جست‌وجو وجود ندارد.</p>}
+            </section>
             {draft.id && (
               <p>
                 این نقش {used(draft.id).toLocaleString("fa-IR")} انتساب دارد؛
@@ -294,14 +286,14 @@ export function RolesPage() {
             )}
           </DialogContent>
           <DialogActions>
-            <Button disabled={busy} onClick={() => setDraft(undefined)}>
+            <Button disabled={busy} onClick={() => {setConfirmDelete(false); setDraft(undefined);}}>
               انصراف
             </Button>
             {draft.id && (
               <Button
                 color="error"
                 disabled={busy || used(draft.id) > 0}
-                onClick={() => void run("role.delete", draft)}
+                onClick={() => {setError(""); setConfirmDelete(true);}}
               >
                 حذف نقش بدون انتساب
               </Button>
@@ -316,6 +308,20 @@ export function RolesPage() {
               ذخیره نقش
             </Button>
           </DialogActions>
+          {confirmDelete && <Dialog open fullWidth maxWidth="xs" onClose={() => !busy && setConfirmDelete(false)}>
+            <GuidedFormTitle section="role-editor">حذف نقش</GuidedFormTitle>
+            <DialogContent className="compact-editor-stack">
+              <p>نقش «{draft.name}» از فهرست حذف می‌شود. هیچ کاربری به این نقش منتسب نیست.</p>
+              {error && <Alert severity="error">{error}</Alert>}
+            </DialogContent>
+            <DialogActions>
+              <Button disabled={busy} onClick={() => setConfirmDelete(false)}>انصراف</Button>
+              <Button color="error" variant="contained" disabled={busy || used(draft.id) > 0}
+                onClick={() => void run("role.delete", draft)}>
+                تأیید حذف نقش
+              </Button>
+            </DialogActions>
+          </Dialog>}
         </Dialog>
       )}
     </>

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Stack, TextField } from "@mui/material";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { ScheduleOutlined, NorthWestOutlined, PaymentsOutlined } from "@mui/icons-material";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../../shared/api";
 import { useWorkspace } from "../../shared/workspace";
-import { DataTable, PageHeader, Status } from "../../shared/components";
-import { FilterPanel } from "../../shared/filter-panel";
+import { DataTable, PageHeader, Status, WorkMetrics } from "../../shared/components";
 import { ChoiceField } from "../../shared/option-select";
 import { EditorTabs } from "../../shared/editor-tabs";
+import { WorkMenu } from "../../shared/workspace-layout";
 import { PersianDateField } from "../../../../../packages/date-controls/persian-date-field";
-import { dateTime } from "../../shared/format";
+import { dateTime, labels } from "../../shared/format";
 import { label, money, type Purchase, type VitrineOrderOrigin } from "../../../../../packages/commerce-client/types";
 import { OrderOperationsPanel } from "./order-operations-panel";
 import { PurchaseRequests, PurchaseHistory } from "./order-requests-panel";
@@ -21,12 +22,12 @@ import { OrderProcurement } from "./procurement";
 import { OrderPrintButton } from "./order-print-button";
 
 interface Row {vitrine?:VitrineOrderOrigin;id:string;number:string;customer:string;stores:string[];total_toman:string;order_status:string;payment_status:string;fulfillment_status:string;groups:number;created_at?:string;legacy:boolean;can_print_invoice?:boolean}
-interface Page {items:Row[];stores:{id:string;name:string}[];vitrines:{id:string;name:string}[];total:number;page:number;size:number}
+interface Page {items:Row[];stores:{id:string;name:string}[];vitrines:{id:string;name:string}[];total:number;page:number;size:number;queues?:{awaiting_supply:number;ready_to_ship:number;awaiting_payment:number}}
 interface Detail {purchase?:Purchase & {customer_name?:string;customer_phone?:string};legacy:boolean;permissions:Record<string,boolean>}
 function OrderOrigin({ vitrine }: { vitrine?: VitrineOrderOrigin }) {
   return <span><b>{vitrine?.name || "چریوا"}</b>{vitrine?.host&&<><br /><small dir="ltr">{vitrine.host}</small></>}</span>;
 }
-const choices=(values:string[])=>values.map(id=>({id,name:label(id)}));
+const choices=(values:string[])=>values.map(id=>({id,name:labels[id] ?? label(id)}));
 const fa=(value:string)=>value.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
 const orderPath = (row: Row) => "/orders/" + encodeURIComponent(row.id);
 
@@ -69,77 +70,145 @@ const blankOrderFilters = { q:"", number:"", mobile:"", store:"", vitrine:"", fr
 const filtersFromURL = (params: URLSearchParams) => Object.fromEntries(
   Object.keys(blankOrderFilters).map(key => [key, params.get(key) ?? ""]),
 ) as typeof blankOrderFilters;
+const fulfillmentStates = ["awaiting-payment", "awaiting-supply", "supplied", "packing", "ready-to-ship", "awaiting-dispatch", "shipped", "delivered", "cancelled", "mixed", "on-hold"];
+const paymentStates = ["unpaid", "pending", "paid", "paid-credit", "returned-to-wallet", "authorized", "failed", "gateway-error", "not-required"];
 
-export function OrderWorkspaceList(){
- const {authToken,can}=useWorkspace();const [params,setParams]=useSearchParams();
- const [draft,setDraft]=useState(() => filtersFromURL(params));
- useEffect(() => setDraft(filtersFromURL(params)), [params]);
- const [dateError, setDateError] = useState("");
- const tab = params.get("tab") === "supply" ? "supply" : "orders";
- const page=Math.max(0,Number(params.get("page"))||0),size=[10,20,50,100].includes(Number(params.get("size")))?Number(params.get("size")):20;
- const query=new URLSearchParams(params);query.delete("tab");query.set("page",String(page));query.set("size",String(size));
- const url="/backoffice/order-workspace?"+query;
- const data=useQuery({queryKey:["order-workspace-list",authToken,url],queryFn:()=>apiRequest<Page>(url,authToken),enabled:tab==="orders",placeholderData:previous=>previous});
- const update=(changes:Record<string,string>)=>{const next=new URLSearchParams(params);Object.entries(changes).forEach(([key,value])=>value?next.set(key,value):next.delete(key));setParams(next);};
- const applyFilters = () => {
-    if (draft.from && draft.to && draft.from > draft.to) {
+export function OrderWorkspaceList() {
+  const { authToken, can } = useWorkspace();
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState(() => filtersFromURL(params));
+  const [searchOpen, setSearchOpen] = useState<"date" | "more">();
+  const [dateError, setDateError] = useState("");
+  useEffect(() => setDraft(filtersFromURL(params)), [params]);
+  const tab = params.get("tab") === "supply" ? "supply" : "orders";
+  const page = Math.max(0, Number(params.get("page")) || 0);
+  const size = [10,20,50,100].includes(Number(params.get("size"))) ? Number(params.get("size")) : 20;
+  const query = new URLSearchParams(params);
+  query.delete("tab");
+  query.set("page", String(page));
+  query.set("size", String(size));
+  const endpoint = "/backoffice/order-workspace";
+  const url = endpoint + "?" + query;
+  const data = useQuery({ queryKey: ["order-workspace-list", authToken, url], queryFn: () => apiRequest<Page>(url, authToken), placeholderData: previous => previous });
+  const update = (changes: Record<string, string>) => {
+    const next = new URLSearchParams(params);
+    Object.entries(changes).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key));
+    setParams(next);
+  };
+  const submit = (values = draft) => {
+    if (values.from && values.to && values.from > values.to) {
       setDateError("تاریخ شروع باید پیش از تاریخ پایان یا برابر با آن باشد.");
       return;
     }
     setDateError("");
-    update({...draft,page:"0"});
- };
- return <><PageHeader title="سفارش‌ها" description="خریدها، پرداخت‌ها و وضعیت عملیات مرسوله‌ها"
-    />
- <EditorTabs label="مدیریت سفارش‌ها" value={tab} onChange={value=>update({tab:value==="orders"?"":value})} panels={[
- {id:"orders",label:"فهرست سفارش‌ها",content:<>
-  {data.error&&<Alert severity="error" action={<Button onClick={()=>void data.refetch()}>تلاش مجدد</Button>}>{data.error.message}</Alert>}
-  {data.isFetching&&<p role="status">دریافت فهرست سفارش‌ها…</p>}
-  <DataTable
-          refresh={() => data.refetch({ throwOnError: true })}
-          filters={
-            <section className="order-filter-shell">
-              <form className="compact-editor-grid order-primary-filters" onSubmit={event => {event.preventDefault(); applyFilters();}}>
-                <TextField size="small" label="شماره سفارش" value={draft.number} onChange={event=>setDraft({...draft,number:event.target.value})} />
-                <TextField size="small" label="نام مشتری یا عبارت جست‌وجو" value={draft.q} onChange={event=>setDraft({...draft,q:event.target.value})} />
-                <TextField size="small" label="موبایل مشتری" value={draft.mobile} inputProps={{dir:"ltr",inputMode:"tel",maxLength:30}} onChange={event=>setDraft({...draft,mobile:event.target.value})} />
-                <div className="quick-status-links">
-                  <Button type="submit" variant="contained">اعمال فیلتر</Button>
-                  <Button onClick={()=>{setDateError("");setDraft(blankOrderFilters);setParams({});}}>پاک‌کردن</Button>
-                </div>
-              </form>
-              <div className="quick-status-links" role="group" aria-label="فیلتر سریع عملیات">
-              {choices(["awaiting-supply","packing","shipped"]).map(option=><Button key={option.id} size="small" variant={params.get("fulfillment")===option.id?"contained":"outlined"}
-                aria-pressed={params.get("fulfillment")===option.id} onClick={()=>{
-                  const fulfillment=params.get("fulfillment")===option.id?"":option.id;
-                  update({fulfillment,page:"0"});
-                }}>{option.name}</Button>)}
-              {can("commerce.deposits.read")&&<Button size="small" component={Link} to="/wallet-operations">عملیات کیف پول</Button>}
-              </div>
-              {dateError && <Alert severity="error">{dateError}</Alert>}
-              <FilterPanel title="فیلترهای پیشرفته" onSearch={applyFilters}><div className="compact-editor-grid order-advanced-filters">
-             <PersianDateField label="از تاریخ" value={draft.from} onChange={from=>setDraft({...draft,from})}/>
-             <PersianDateField label="تا تاریخ" value={draft.to} onChange={to=>setDraft({...draft,to})}/>
-             <ChoiceField label="ویترین مبدأ" value={draft.vitrine} clearLabel="همه ویترین‌ها" options={data.data?.vitrines??[]} onChange={vitrine=>setDraft({...draft,vitrine})}/>
-             <ChoiceField label="فروشگاه" value={draft.store} clearLabel="همه فروشگاه‌ها" options={data.data?.stores??[]} onChange={store=>setDraft({...draft,store})}/>
-             <ChoiceField label="وضعیت سفارش" value={draft.order} clearLabel="همه وضعیت‌ها" options={choices(["placed","processing","completed","cancelled"])} onChange={order=>setDraft({...draft,order})}/>
-             <ChoiceField label="وضعیت پرداخت" value={draft.payment} clearLabel="همه وضعیت‌ها" options={choices(["unpaid","pending","paid","paid-credit","returned-to-wallet","authorized","failed","gateway-error","not-required"])} onChange={payment=>setDraft({...draft,payment})}/>
-             <ChoiceField label="وضعیت عملیات" value={draft.fulfillment} clearLabel="همه مراحل" options={choices(["awaiting-payment","awaiting-supply","supplied","packing","shipped","delivered","cancelled","mixed","on-hold"])} onChange={fulfillment=>setDraft({...draft,fulfillment})}/>
-            </div></FilterPanel></section>
-          } rows={data.data?.items??[]} searchable={false} mobileRow={row=><OrderMobileRow row={row}/>} rowDetails={row=><OrderGridItems row={row}/>} selectionActions={ids=>{
-    const printable=ids.filter(id=>data.data?.items.some(row=>row.id===id&&row.can_print_invoice));
-    return <OrderPrintButton path="/backoffice/order-workspace/invoices" ids={printable}
-      disabled={!ids.length||printable.length!==ids.length||ids.length>50} label="چاپ فاکتور انتخاب‌ها"/>;
-  }} columns={[
-   {title:"شماره سفارش",render:r=><Link to={`/orders/${encodeURIComponent(r.id)}`}>{fa(r.number)}{r.legacy?" · سابقه قدیمی":""}</Link>},
-   {title:"تاریخ ثبت",render:r=>r.created_at?dateTime(r.created_at):"—"},{title:"مشتری",render:r=>r.customer},{title:"ویترین مبدأ",render:r=><OrderOrigin vitrine={r.vitrine}/>},{title:"فروشگاه / مرسوله",render:r=>r.stores.join("، ")+" · "+r.groups.toLocaleString("fa-IR")},
-   {title:"مبلغ",render:r=>money(r.total_toman)},{title:"سفارش",render:r=>label(r.order_status)},{title:"پرداخت",render:r=>label(r.payment_status)},{title:"عملیات",render:r=>label(r.fulfillment_status)},
-   {title:"مشاهده",render:r=><Button component={Link} variant="outlined" size="small" to={`/orders/${encodeURIComponent(r.id)}`}>مشاهده</Button>},
-  ]} remote={{filterKey:url,controls:{page,pages:Math.max(1,Math.ceil((data.data?.total??0)/size)),size,total:data.data?.total??0,setPage:n=>update({page:String(n)}),setSize:n=>update({size:String(n),page:"0"})},exportRows:async(ids,signal)=>{let all:Row[]=[];let index=0;while(true){if(signal?.aborted)throw new Error("دریافت خروجی لغو شد.");const next=new URLSearchParams(query);next.set("page",String(index++));next.set("size","100");const result=await apiRequest<Page>("/backoffice/order-workspace?"+next,authToken);all.push(...result.items);if(all.length>=result.total||!result.items.length)break;}return ids?all.filter(row=>ids.includes(row.id)):all;}}}/>
- </>},
- {id:"supply",label:"صف مهلت تأمین",content:tab==="supply"?<SupplyOverduePanel/>:null},
- ]}/>
- </>;
+    update({...values, q: values.q.trim(), page: "0", tab: ""});
+  };
+  const queue = (fulfillment: string) => {
+    setDateError("");
+    update({...blankOrderFilters, fulfillment: params.get("fulfillment") === fulfillment ? "" : fulfillment, page: "0", tab: ""});
+  };
+  const filtered = Object.values(filtersFromURL(params)).some(Boolean);
+  const totals = data.data?.queues;
+  const orderCount = (value?: number) => value?.toLocaleString("fa-IR") ?? "—";
+  return <>
+    <PageHeader title="سفارش و ارسال" description="پرداخت، تأمین و ارسال هر خرید در یک مسیر قابل پیگیری" areaNavigation={false}
+      action={<div className="work-heading-actions">
+        {can("support.tickets.manage", "support") && <Button component={Link} to="/support" variant="outlined">صف مرجوعی</Button>}
+        {can("commerce.deposits.read") && <Button component={Link} to="/wallet-operations" variant="outlined">عملیات کیف پول</Button>}
+      </div>}/>
+    <WorkMetrics label="صف‌های سفارش" items={[
+      { title: "در انتظار تأمین", value: orderCount(totals?.awaiting_supply), note: "پرداخت قطعی", icon: <ScheduleOutlined />, active: params.get("fulfillment") === "awaiting-supply", onClick: () => queue("awaiting-supply") },
+      { title: "آماده‌سازی و ارسال", value: orderCount(totals?.ready_to_ship), note: "نیاز به ثبت ارسال", icon: <NorthWestOutlined />, active: params.get("fulfillment") === "ready-to-ship", onClick: () => queue("ready-to-ship") },
+      { title: "در انتظار پرداخت", value: orderCount(totals?.awaiting_payment), note: "قابل پیگیری", icon: <PaymentsOutlined />, active: params.get("fulfillment") === "awaiting-payment", onClick: () => queue("awaiting-payment") },
+    ]}/>
+    <EditorTabs contained label="مدیریت سفارش‌ها" value={tab} onChange={value => {
+      if (value === "shipments") navigate("/shipments");
+      else update({tab: value === "orders" ? "" : value});
+    }} panels={[
+      {id:"orders",label:"همهٔ سفارش‌ها",content:tab === "orders" && <>
+        {data.error && <Alert severity="error" action={<Button onClick={() => void data.refetch()}>تلاش مجدد</Button>}>{data.error.message}</Alert>}
+        <DataTable compactToolbar loading={data.isFetching} refresh={() => data.refetch({throwOnError: true})}
+          filters={<section className="order-list-filters">
+            <form className="order-filter-bar" onSubmit={event => {event.preventDefault(); submit();}}>
+              <TextField className="order-search" placeholder="شماره سفارش، نام یا شماره موبایل" size="small"
+                value={draft.q} inputProps={{"aria-label": "جست‌وجوی سفارش", maxLength: 150}}
+                onChange={event => setDraft({...draft, q: event.target.value})}/>
+              <Button type="submit" variant="outlined">جست‌وجو</Button>
+              <ChoiceField compact label="فروشگاه" clearLabel="همهٔ فروشگاه‌ها" value={draft.store}
+                options={data.data?.stores ?? []} onChange={store => submit({...draft,store})}/>
+              <ChoiceField compact label="اقدام فعلی" value={draft.fulfillment} clearLabel="همهٔ وضعیت‌ها"
+                options={choices(fulfillmentStates)} onChange={fulfillment => submit({...draft,fulfillment})}/>
+              <Button type="button" variant="outlined" aria-expanded={searchOpen === "date"}
+                onClick={() => setSearchOpen(current => current === "date" ? undefined : "date")}>بازهٔ تاریخ{(draft.from || draft.to) && " •"}</Button>
+              <Button type="button" variant="outlined" aria-expanded={searchOpen === "more"}
+                onClick={() => setSearchOpen(current => current === "more" ? undefined : "more")}>فیلترهای بیشتر{["number","mobile","order","payment","vitrine"].some(key => params.get(key)) && " •"}</Button>
+              {filtered && <Button type="button" onClick={() => {setDateError("");setDraft(blankOrderFilters);setParams({});}}>پاک‌کردن</Button>}
+            </form>
+            {searchOpen && <form className="order-filter-extra" onSubmit={event => {event.preventDefault();submit();}}>
+              {searchOpen === "date" ? <>
+                <PersianDateField label="از تاریخ" value={draft.from} onChange={from => setDraft({...draft,from})}/>
+                <PersianDateField label="تا تاریخ" value={draft.to} onChange={to => setDraft({...draft,to})}/>
+              </> : <>
+                <TextField label="شماره سفارش" value={draft.number} onChange={event => setDraft({...draft, number: event.target.value})}/>
+                <TextField label="موبایل مشتری" value={draft.mobile} inputProps={{dir:"ltr",inputMode:"tel",maxLength:30}} onChange={event => setDraft({...draft, mobile: event.target.value})}/>
+                <ChoiceField label="ویترین مبدأ" value={draft.vitrine} clearLabel="همهٔ ویترین‌ها" options={data.data?.vitrines ?? []} onChange={vitrine => setDraft({...draft,vitrine})}/>
+                <ChoiceField label="وضعیت سفارش" value={draft.order} clearLabel="همهٔ وضعیت‌ها" options={choices(["placed","processing","completed","cancelled"])} onChange={order => setDraft({...draft,order})}/>
+                <ChoiceField label="وضعیت پرداخت" value={draft.payment} clearLabel="همهٔ وضعیت‌ها" options={choices(paymentStates)} onChange={payment => setDraft({...draft,payment})}/>
+              </>}
+              <Button type="submit" variant="contained">اعمال فیلتر</Button>
+            </form>}
+            {dateError && <Alert severity="error">{dateError}</Alert>}
+          </section>}
+          rows={data.data?.items ?? []} searchable={false}
+          empty={filtered ? "سفارشی با این فیلترها پیدا نشد." : "هنوز سفارشی ثبت نشده است."}
+          mobileRow={row => <OrderMobileRow row={row}/>} detailsInActions rowDetails={row => <>
+            <div className="order-row-context">
+              <span>ویترین مبدأ <OrderOrigin vitrine={row.vitrine}/></span>
+              <span>تاریخ ثبت <b>{row.created_at ? dateTime(row.created_at) : "—"}</b></span>
+              <span>وضعیت سفارش <Status text={label(row.order_status)} value={row.order_status}/></span>
+            </div>
+            <OrderGridItems row={row}/>
+          </>}
+          selectionActions={ids => {
+            const printable = ids.filter(id => data.data?.items.some(row => row.id === id && row.can_print_invoice));
+            return <OrderPrintButton path={endpoint+"/invoices"} ids={printable}
+              disabled={!ids.length || printable.length !== ids.length || ids.length > 50} label="چاپ فاکتور انتخاب‌ها"/>;
+          }}
+          columns={[
+            {title:"سفارش / مشتری", render: row => <><Link className="order-number" to={orderPath(row)}>{fa(row.number)}</Link><small>{row.legacy ? "سابقهٔ قدیمی" : row.customer || "—"}</small></>},
+            {title:"فروشگاه", render: row => <>{row.stores.join("، ") || "—"}{row.groups > 1 && <small>{row.groups.toLocaleString("fa-IR")} مرسوله</small>}</>},
+            {title:"مبلغ سفارش", render: row => money(row.total_toman)},
+            {title:"پرداخت", render: row => <Status value={row.payment_status} text={label(row.payment_status)}/>},
+            {title:"اقدام فعلی", render: row => <Status value={row.fulfillment_status} text={label(row.fulfillment_status)}/>},
+            {title:"عملیات", render: row => <Button component={Link} variant="outlined" size="small" to={orderPath(row)}>جزئیات</Button>},
+            {title:"تاریخ ثبت", exportOnly:true, render: row => row.created_at ? dateTime(row.created_at) : "—"},
+            {title:"ویترین مبدأ", exportOnly:true, render: row => row.vitrine?.name || "چریوا"},
+            {title:"وضعیت سفارش", exportOnly:true, render: row => label(row.order_status)},
+            {title:"تعداد مرسوله", exportOnly:true, render: row => row.groups},
+          ]}
+          remote={{
+            filterKey: url,
+            controls: {page,pages:Math.max(1,Math.ceil((data.data?.total ?? 0)/size)),size,total:data.data?.total ?? 0,setPage:n => update({page:String(n)}),setSize:n => update({size:String(n),page:"0"})},
+            exportRows: async(ids,signal) => {
+              const all:Row[] = [];
+              for (let index = 0; ; index++) {
+                if (signal?.aborted) throw new Error("دریافت خروجی لغو شد.");
+                const next = new URLSearchParams(query);
+                next.set("page",String(index));next.set("size","100");
+                const result = await apiRequest<Page>(endpoint+"?"+next,authToken);
+                all.push(...result.items);
+                if (all.length >= result.total || !result.items.length) break;
+              }
+              return ids ? all.filter(row => ids.includes(row.id)) : all;
+            },
+          }}
+        />
+      </>},
+      {id:"supply",label:"مهلت تأمین",content:tab === "supply" && <SupplyOverduePanel/>},
+      {id:"shipments",label:"مرسوله‌ها",content:null},
+    ]}/>
+  </>;
 }
 
 export function OrderWorkspaceDetail(){
@@ -162,14 +231,28 @@ export function OrderWorkspaceDetail(){
  const chosen=params.get("tab")??(id!==p.id&&id!==p.number?"operations":"summary");
  const canReadProcurement=!!query.data?.permissions["procurement.read"];
  const tab=["summary","payment","operations","requests","history",...(canReadProcurement?["procurement"]:[])].includes(chosen)?chosen:"summary";
- return <><PageHeader title={`سفارش ${fa(p.number)}`} description={`${p.customer_name??"مشتری"} · ${p.created_at && Number.isFinite(Date.parse(p.created_at)) ? dateTime(p.created_at) : "تاریخ ثبت نشده"}`}/><Stack direction="row" spacing={1} mb={2}><Button component={Link} to="/orders">بازگشت به سفارش‌ها</Button><Button onClick={()=>void refresh()}>به‌روزرسانی وضعیت</Button>{p.can_print_invoice&&<OrderPrintButton path={`/backoffice/order-workspace/${encodeURIComponent(p.id)}/invoice`} label="چاپ فاکتور"/>}</Stack>{error&&<Alert severity="error">{error}</Alert>}
+ const related = [
+   ...(can("support.tickets.manage", "support") ? [{label:"تیکت‌های این سفارش",to:"/support-tickets?q=" + encodeURIComponent(p.number)}] : []),
+   ...(query.data?.permissions["commerce.refunds.resolve"] ? [{label:"صف بازپرداخت و انتقال",to:"/wallet-operations"}] : []),
+   {label:"به‌روزرسانی وضعیت",run:()=>void refresh()},
+ ];
+ return <><PageHeader title={`سفارش ${fa(p.number)}`} areaNavigation={false}
+   description={`${p.customer_name??"مشتری"} · ${p.created_at && Number.isFinite(Date.parse(p.created_at)) ? dateTime(p.created_at) : "تاریخ ثبت نشده"}`}
+   action={<div className="work-row-actions">
+     <Button variant="outlined" component={Link} to="/orders">بازگشت به سفارش‌ها</Button>
+     {p.can_print_invoice && <OrderPrintButton path={`/backoffice/order-workspace/${encodeURIComponent(p.id)}/invoice`} label="چاپ فاکتور"/>}
+     <WorkMenu label="پیگیری سفارش" items={related}/>
+   </div>}/>{error&&<Alert severity="error">{error}</Alert>}
  {p.replacement_for&&<Alert severity="info" sx={{mb:2}}>جایگزین سفارش <Link to={"/orders/"+encodeURIComponent(p.replacement_for)}>{fa(p.replacement_for)}</Link> · بدون دریافت وجه از مشتری</Alert>}
- <nav className="quick-status-links" aria-label="پیگیری سفارش">
-  {can("support.tickets.manage", "support") && <Button component={Link} to={"/support-tickets?q=" + encodeURIComponent(p.number)}>تیکت‌های این سفارش</Button>}
-  {query.data?.permissions["commerce.refunds.resolve"] && <Button component={Link} to="/wallet-operations">صف بازپرداخت و انتقال</Button>}
- </nav>
- <div className="order-stage-summary"><span>ویترین مبدأ <OrderOrigin vitrine={p.vitrine}/></span><span>سفارش: <b>{label(p.order_status)}</b></span><span>پرداخت: <b>{label(p.payment_status)}</b></span><span>عملیات: <b>{label(p.fulfillment_status??"")}</b></span></div>
- <EditorTabs label="جزئیات سفارش" value={tab} onChange={value=>{const next=new URLSearchParams(params);next.set("tab",value);setParams(next);}} panels={[
+ <div className="work-record-overview">
+   <dl className="work-record-facts">
+     <div><dt>اقدام فعلی</dt><dd><Status value={p.fulfillment_status??""} text={label(p.fulfillment_status??"")}/></dd></div>
+     <div><dt>پرداخت</dt><dd><Status value={p.payment_status} text={label(p.payment_status)}/></dd></div>
+     <div><dt>وضعیت سفارش</dt><dd><Status value={p.order_status} text={label(p.order_status)}/></dd></div>
+     <div><dt>ویترین مبدأ</dt><dd><OrderOrigin vitrine={p.vitrine}/></dd></div>
+   </dl>
+ </div>
+ <EditorTabs contained label="جزئیات سفارش" value={tab} onChange={value=>{const next=new URLSearchParams(params);next.set("tab",value);setParams(next);}} panels={[
   {id:"summary",label:"خلاصه و اقلام",content:<OrderSummary purchase={p}/>},
   {id:"payment",label:"پرداخت‌ها",content:<PurchaseReview mode="payment" purchase={p} token={authToken} canReadDeposits={!!query.data?.permissions["commerce.deposits.read"]} allowed={!!query.data?.permissions["commerce.orders.confirm"]} busy={busy} submit={(cancel,reason)=>void submit(cancel,reason)}/>},
   {id:"operations",label:"عملیات و مرسوله‌ها",content:<Stack spacing={2}>{p.order_ids.map(order=><OrderOperationsPanel key={order} id={order} onChanged={refresh}/>)}</Stack>},

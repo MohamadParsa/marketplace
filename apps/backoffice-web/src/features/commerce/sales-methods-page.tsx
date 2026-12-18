@@ -1,3 +1,6 @@
+import { PercentOutlined } from "@mui/icons-material";
+import { WorkQueueRow } from "../../shared/workspace-layout";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { CreateButton } from "../../shared/create-button";
 import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
 import { useEffect, useRef, useState } from "react";
@@ -6,13 +9,12 @@ import {
   Button,
   Checkbox,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   TextField,
 } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
-import { DataTable, PageHeader } from "../../shared/components";
+import { DataTable, PageHeader, Status } from "../../shared/components";
 export type Sale = {
   id: string;
   name: string;
@@ -122,6 +124,15 @@ export function SalesMethodsPage() {
   const [localError, setLocalError] = useState("");
   const [draft, setDraft] = useState<Sale>(),
     [rate, setRate] = useState("0");
+  const paymentNames = (method: Sale) => method.payment_method_ids.map(id =>
+    dir.data?.payment_methods.find(payment => payment.id === id)?.name ?? id).join("، ");
+  function startEdit(method: Sale) {
+    setLocalError("");
+    setDraft({ ...method, payment_method_ids: [...method.payment_method_ids] });
+    setRate(percent(method.markup_bps));
+  }
+  let example: string | undefined;
+  try { example = Intl.NumberFormat("fa-IR").format(1_000_000 + parsePercent(rate) * 100); } catch { /* The edit can contain a partial or invalid percentage. */ }
   return (
     <>
       <PageHeader
@@ -151,51 +162,31 @@ export function SalesMethodsPage() {
         }
         refresh={dir.load}
         rows={dir.data?.methods ?? []}
+        intro={<div className="dashboard-queue-heading"><h2>روش‌ها</h2></div>}
+        empty="هنوز روشی برای فروش تعریف نشده است."
+        recordRow={method => <WorkQueueRow icon={<PercentOutlined/>} title={method.name}
+          description={<>مارکاپ پیش‌فرض {percent(method.markup_bps)}٪ · {paymentNames(method) || "روش پرداخت متصل نشده"}</>}
+          status={<Status value={method.active ? "success" : "inactive"} text={method.active ? "فعال" : "غیرفعال"}/>}
+          action={<Button variant="outlined" size="small" onClick={() => startEdit(method)}>ویرایش</Button>}/>}
         columns={[
           { title: "نام", render: (m) => m.name },
           { title: "درصد پیش‌فرض", render: (m) => percent(m.markup_bps) + "٪" },
-          {
-            title: "روش‌های پرداخت",
-            render: (m) =>
-              m.payment_method_ids
-                .map(
-                  (id) =>
-                    dir.data?.payment_methods.find((p) => p.id === id)?.name ??
-                    id,
-                )
-                .join("، "),
-          },
-          { title: "وضعیت", render: (m) => (m.active ? "فعال" : "غیرفعال") },
-          {
-            title: "عملیات",
-            render: (m) => (
-              <Button
-                onClick={() => {
-                  setLocalError("");
-                  setDraft({
-                    ...m,
-                    payment_method_ids: [...m.payment_method_ids],
-                  });
-                  setRate(percent(m.markup_bps));
-                }}
-              >
-                مشاهده و ویرایش
-              </Button>
-            ),
-          },
+          { title: "روش‌های پرداخت", render: paymentNames },
+          { title: "وضعیت", render: method => method.active ? "فعال" : "غیرفعال" },
         ]}
       />
       {draft && dir.data && (
         <Dialog
           open
           fullWidth
-          maxWidth="sm"
+          maxWidth="md"
           onClose={() => {
             if (!dir.busy) setDraft(undefined);
           }}
         >
-          <DialogTitle>تنظیم روش فروش</DialogTitle>
-          <DialogContent className="sales-method-editor">
+          <GuidedFormTitle section="sale-editor">تنظیم روش فروش</GuidedFormTitle>
+          <DialogContent>
+            <div className="work-editor-layout"><section className="work-editor-main sales-method-editor" aria-label="فرم روش فروش">
             <TextField
               fullWidth
               disabled={!dir.data.can_write || dir.busy}
@@ -238,6 +229,14 @@ export function SalesMethodsPage() {
             {(dir.error || localError) && (
               <Alert severity="error">{dir.error || localError}</Alert>
             )}
+
+            </section>
+            <aside className="work-editor-preview">
+              <h2>اثر مارکاپ روی قیمت</h2>
+              <dl><div><dt>قیمت پایهٔ نمونه</dt><dd>۱٬۰۰۰٬۰۰۰ تومان</dd></div>
+                <div><dt>قیمت با این درصد</dt><dd>{example ? example + " تومان" : "درصد معتبر وارد کنید"}</dd></div></dl>
+              <p>دسته‌هایی که درصد جدا دارند، از درصد همان دسته استفاده می‌کنند.</p>
+            </aside></div>
           </DialogContent>
           <DialogActions>
             <Button disabled={dir.busy} onClick={() => setDraft(undefined)}>
@@ -333,7 +332,7 @@ export function CategorySalesDialog({
         if (!dir.busy) close();
       }}
     >
-      <DialogTitle>روش‌های فروش و مارکاپ دسته</DialogTitle>
+      <GuidedFormTitle section="category-markup">روش‌های فروش و مارکاپ دسته</GuidedFormTitle>
       <DialogContent>
         <p>
           خالی یعنی ارث‌بری؛ صفر صریح نرخ والد را خنثی می‌کند. نرخ روی قیمت نقدی

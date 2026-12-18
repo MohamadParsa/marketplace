@@ -1,7 +1,10 @@
+import { HomeContentNav } from "./home-content-nav";
+import { ChoiceField } from "../../shared/option-select";
+import { EditorTabs } from "../../shared/editor-tabs";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { CreateButton } from "../../shared/create-button";
-import { Alert, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
+import { Alert, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, FormControlLabel, MenuItem, Stack, TextField } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, apiRequest, loadVitrineAsset, uploadVitrineAsset } from "../../shared/api";
 import { DataTable, PageHeader } from "../../shared/components";
@@ -47,17 +50,19 @@ export function useHomeSections(vitrineEndpoint?: string) {
   return useQuery({ queryKey: ["home-sections", authToken, path], queryFn: () => apiRequest<SectionList>(path, authToken) });
 }
 
-export function HomeSectionsPage({vitrineEndpoint, vitrineTheme}: {
+export function HomeSectionsPage({vitrineEndpoint, vitrineTheme, initialAction}: {
   vitrineEndpoint?: string;
   vitrineTheme?: string;
+  initialAction?: "copy" | "presets";
 } = {}) {
   const { authToken, execute } = useWorkspace();
   const query = useHomeSections(vitrineEndpoint);
   const saveCommand: typeof execute = action => vitrineEndpoint ? apiRequest<void>(vitrineEndpoint+"/sections", authToken, action) : execute(action);
   const [edit, setEdit] = useState<Edit>();
-  const [copyOpen, setCopyOpen] = useState(false);
+  const [editorTab,setEditorTab] = useState("identity");
+  const [copyOpen, setCopyOpen] = useState(initialAction === "copy");
   const [copySource, setCopySource] = useState("");
-  const [preset, setPreset] = useState("");
+  const [preset, setPreset] = useState(initialAction === "presets" && vitrineTheme && vitrineTheme !== "cherriva" ? vitrineTheme : "");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -177,18 +182,18 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme}: {
       setBusy(false);
     }
   }
+  useEffect(() => setEditorTab("identity"), [edit?.id, !!edit]);
   return <MediaEndpoint.Provider value={vitrineEndpoint}>
-    <PageHeader title="سکشن‌ها" description="ایجاد و انتشار بخش‌های صفحهٔ اصلی"  />
+    {!vitrineEndpoint && <PageHeader title="کتابخانهٔ سکشن‌ها" description="ساخت، ویرایش و انتشار بنرها، دسته‌ها و کروسل‌ها" areaNavigation={false}/>}
     {!edit && notice && <Alert severity="success">{notice}</Alert>}
     {!edit && !copyOpen && !preset && error && <Alert severity="error">{error}</Alert>}
     {query.isPending && <p role="status">در حال دریافت سکشن‌ها…</p>}
     {query.isError && <Alert severity="error" action={<Button onClick={() => void query.refetch()}>تلاش مجدد</Button>}>دریافت سکشن‌ها انجام نشد.</Alert>}
     {vitrineEndpoint && list?.items.some(row => row.published && !list.order.includes(row.id)) &&
       <Alert severity="info" sx={{mb:2}}>سکشن منتشرشده‌ای که در چینش نیست، در سایت نمایش داده نمی‌شود. از دکمهٔ «افزودن به صفحهٔ اصلی» استفاده کنید.</Alert>}
-    {list && <section className="grid-page-panel"><DataTable
+    {list && <section className="grid-page-panel"><DataTable intro={!vitrineEndpoint && <HomeContentNav current="sections"/>}
           actions={
             <Stack direction="row" flexWrap="wrap" gap={1}>
-            {!vitrineEndpoint&&<Button component={Link} to="/home-section-layout">چینش صفحهٔ اصلی چریوا</Button>}
             {vitrineEndpoint && <Button variant="outlined" disabled={!query.data?.can_edit || busy} onClick={() => {
               setError("");
               setCopySource("");
@@ -229,9 +234,9 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme}: {
         </>}
       </> },
     ]} /></section>}
-    {preset && <Dialog open fullWidth maxWidth="sm" onClose={()=>!busy&&setPreset("")}>
+    {preset && list?.can_edit && <Dialog open fullWidth maxWidth="sm" onClose={()=>!busy&&setPreset("")}>
       <form onSubmit={addPresets}>
-        <DialogTitle>افزودن بنرهای نمونه</DialogTitle>
+        <GuidedFormTitle section="vitrine-banners">افزودن بنرهای نمونه</GuidedFormTitle>
         <DialogContent>
           <Stack gap={2}>
             {error&&<Alert severity="error">{error}</Alert>}
@@ -245,16 +250,16 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme}: {
           <Button type="submit" variant="contained" disabled={busy}>افزودن پیش‌نویس‌ها</Button></DialogActions>
       </form>
     </Dialog>}
-    {copyOpen && <Dialog open fullWidth maxWidth="sm" onClose={() => !busy && setCopyOpen(false)}>
+    {copyOpen && list?.can_edit && <Dialog open fullWidth maxWidth="sm" onClose={() => !busy && setCopyOpen(false)}>
       <form onSubmit={copySection}>
-        <DialogTitle>کپی سکشن سایت اصلی</DialogTitle>
+        <GuidedFormTitle section="vitrine-copy">کپی سکشن سایت اصلی</GuidedFormTitle>
         <DialogContent>
           <Stack gap={2} sx={{pt:1}}>
             {error && <Alert severity="error">{error}</Alert>}
-            {list?.copy_sources?.length ? <TextField select label="سکشن منتشرشده" value={copySource}
-              disabled={busy} onChange={event => setCopySource(event.target.value)}>
-              {list.copy_sources.map(row => <MenuItem key={row.id} value={row.id}>{row.title} · {sectionKinds[row.kind]}</MenuItem>)}
-            </TextField> : <p>سکشن منتشرشده‌ای در سایت اصلی وجود ندارد.</p>}
+            {list?.copy_sources?.length ? <ChoiceField label="سکشن منتشرشده" value={copySource}
+              disabled={busy} onChange={setCopySource}
+              options={list.copy_sources.map(row => ({ id: row.id, name: row.title + " · " + sectionKinds[row.kind] }))}/>
+              : <Alert severity="info">سکشن منتشرشده‌ای در سایت اصلی وجود ندارد.</Alert>}
             <p>تنظیمات و تصاویر به پیش‌نویس مستقل ویترین منتقل می‌شوند. دسته‌ها و محصولات کروسل باید در محدودهٔ ویترین باشند.</p>
           </Stack>
         </DialogContent>
@@ -266,11 +271,12 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme}: {
     </Dialog>}
     {edit && <Dialog open fullWidth maxWidth="md" onClose={() => !busy && setEdit(undefined)}>
       <form onSubmit={save}>
-        <DialogTitle>{edit.readOnly ? "نسخهٔ منتشرشده" : edit.id ? "ویرایش سکشن" : "سکشن جدید"}</DialogTitle>
+        <GuidedFormTitle>{edit.readOnly ? "نسخهٔ منتشرشده" : edit.id ? "ویرایش سکشن" : "سکشن جدید"}</GuidedFormTitle>
         <DialogContent>
           <Stack component="fieldset" disabled={busy || edit.readOnly} spacing={2} sx={{ pt: 1, border: 0, m: 0, p: 0, minWidth: 0 }}>
             {error && <Alert severity="error">{error}</Alert>}
-            <section className="settings-form-group">
+            <EditorTabs contained label="بخش‌های سکشن" value={editorTab} onChange={setEditorTab} disabled={busy} panels={[
+            {id:"identity",label:"اطلاعات پایه",content:<section className="settings-form-group">
             <h3>مشخصات سکشن</h3>
             <div className="settings-field-grid">
             <TextField select label="نوع سکشن" disabled={Boolean(edit.id)} value={edit.draft.kind} onChange={e => change(sectionDraft(e.target.value as HomeSectionKind, edit.draft.title, edit.draft.description))}>
@@ -279,8 +285,8 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme}: {
             <TextField required label="عنوان" value={edit.draft.title} onChange={e => change({ ...edit.draft, title: e.target.value })} />
             <TextField className="settings-full-width" required multiline minRows={2} label="شرح" value={edit.draft.description} onChange={e => change({ ...edit.draft, description: e.target.value })} />
             </div>
-            </section>
-            {!edit.draft.legacy_source && <section className="settings-form-group">
+            </section>},
+            {id:"appearance",label:"ظاهر و رنگ",content:!edit.draft.legacy_source ? <section className="settings-form-group">
               <h3>ظاهر و نحوهٔ نمایش</h3>
               <PaletteFields title="ظاهر و رنگ سکشن" value={edit.draft.appearance} tone
                 onChange={appearance => change({ ...edit.draft, appearance })} />
@@ -289,13 +295,14 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme}: {
               <FormControlLabel label="عنوان و شرح در سایت پنهان باشد"
                 control={<Checkbox checked={Boolean(edit.draft.hide_heading)}
                   onChange={e => change({ ...edit.draft, hide_heading: e.target.checked })} />} />
-            </section>}
-            <section className="settings-form-group">
+            </section> : <Alert severity="info">این سکشن از تنظیمات قدیمی خوانده می‌شود. در تب محتوا می‌توانید منبع را اصلاح کنید.</Alert>},
+            {id:"items",label:"محتوا و آیتم‌ها",content:<section className="settings-form-group">
               <h3>محتوای سکشن</h3>
             <HomeSectionFields draft={edit.draft} change={change} upload={!edit.readOnly && edit.id && list?.can_upload ? upload : undefined}
               saved={list?.items.find(row => row.id === edit.id)?.draft} />
             {!edit.id && !edit.draft.products && <p>برای بارگذاری تصویر، پیش‌نویس را ذخیره و دوباره ویرایش کنید.</p>}
-            </section>
+            </section>},
+            ]}/>
           </Stack>
         </DialogContent>
         <DialogActions>

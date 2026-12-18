@@ -1,3 +1,4 @@
+import { HomeContentNav } from "./home-content-nav";
 import { Alert, Box, Button, Chip, Stack } from "@mui/material";
 import { useState, type DragEvent } from "react";
 import { PageHeader } from "../../shared/components";
@@ -92,8 +93,12 @@ export function HomeLayoutPage({vitrineEndpoint, embedded}: {vitrineEndpoint?: s
   }
 
   return <>
-    <PageHeader title={embedded ? "ترتیب نمایش سکشن‌ها" : "سکشن‌های صفحهٔ اصلی"} description="سکشن‌های منتشرشده طبق ترتیب ستون «چینش صفحهٔ اصلی» دیده می‌شوند."
-      action={<Button variant="contained" disabled={!editable || (!draft && version > 0)} onClick={() => void save()}>ذخیرهٔ چینش</Button>} />
+    {embedded ? <div className="work-queue-toolbar">
+      <p>سکشن‌های منتشرشده به ترتیب ستون «چینش صفحهٔ اصلی» نمایش داده می‌شوند.</p>
+      <Button variant="contained" disabled={!editable || (!draft && version > 0)} onClick={() => void save()}>ذخیرهٔ چینش</Button>
+    </div> : <PageHeader title="چینش صفحهٔ اصلی" areaNavigation={false} description="سکشن‌های منتشرشده طبق ترتیب ستون «چینش صفحهٔ اصلی» دیده می‌شوند."
+      action={<Button variant="contained" disabled={!editable || (!draft && version > 0)} onClick={() => void save()}>ذخیرهٔ چینش</Button>} />}
+    {!embedded && <div className="work-queue"><HomeContentNav current="layout"/></div>}
     {query.isPending && <p role="status">در حال دریافت سکشن‌ها…</p>}
     {query.isError && <Alert severity="error" action={<Button onClick={() => void query.refetch()}>تلاش مجدد</Button>}>دریافت چینش انجام نشد.</Alert>}
     {error && <Alert severity="error" action={<Button onClick={async () => {

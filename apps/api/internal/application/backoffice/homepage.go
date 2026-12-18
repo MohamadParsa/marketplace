@@ -39,6 +39,7 @@ type CatalogInput struct {
 	BrandID              string                    `json:"brand_id"`
 	ParentID             string                    `json:"parent_id"`
 	Published            bool                      `json:"published"`
+	PreservePublication  bool                      `json:"preserve_publication,omitempty"`
 }
 
 var homeKeys = []string{"mobile", "earbuds", "power-bank", "smartwatch"}
@@ -387,7 +388,7 @@ func applyHomeCatalog(w *Workspace, c Command, id string, now time.Time) error {
 			if in.Active != nil {
 				candidate.Active = in.Active
 			}
-			if in.Published && p.Status != "published" && !canPublishProduct(*w, candidate) {
+			if !in.PreservePublication && in.Published && p.Status != "published" && !canPublishProduct(*w, candidate) {
 				return ErrInvalid
 			}
 			if in.Attributes != nil {
@@ -405,10 +406,12 @@ func applyHomeCatalog(w *Workspace, c Command, id string, now time.Time) error {
 			p.EnglishName = in.EnglishName
 			p.Description = in.Description
 			p.BrandID = in.BrandID
-			if in.Published {
-				p.Status = "published"
-			} else {
-				p.Status = "draft"
+			if !in.PreservePublication {
+				if in.Published {
+					p.Status = "published"
+				} else {
+					p.Status = "draft"
+				}
 			}
 			p.Version++
 			return nil

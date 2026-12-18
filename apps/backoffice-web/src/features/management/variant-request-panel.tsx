@@ -1,3 +1,4 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { WarrantyCaption, warrantyTitle } from "./warranty-settings";
 import { useState } from "react";
 import {
@@ -5,7 +6,6 @@ import {
   Button,
   TextField,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   MenuItem,
@@ -59,20 +59,15 @@ export function VariantRequestPanel({
   };
   if (!w.variant_requests?.length) return null;
   return (
-    <section className="panel">
-      <h3>درخواست‌های تنوع</h3>
+    <section className="work-queue compact-editor-stack" aria-label="درخواست‌های تنوع">
       {error && <Alert severity="error">{error}</Alert>}
-      {surface === "backoffice" && w.permissions.review_content && (
-        <TextField
-          label="دلیل بررسی تنوع"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          fullWidth
-          multiline
-          minRows={2}
-        />
-      )}
       <DataTable
+        intro={<div className="work-content-body compact-editor-stack">
+          <div><h3>درخواست‌های تنوع</h3><p>ترکیب پیشنهادی، فروشگاه و نتیجهٔ بررسی هر درخواست را ببینید.</p></div>
+          {surface === "backoffice" && w.permissions.review_content && <TextField
+            label="دلیل بررسی تنوع" value={reason} onChange={(event) => setReason(event.target.value)}
+            fullWidth multiline minRows={2}/>}
+        </div>}
         rows={w.variant_requests}
         columns={[
           {
@@ -154,15 +149,17 @@ export function VariantRequestPanel({
             if (!busy) setEditing(undefined);
           }}
         >
-          <DialogTitle>اصلاح درخواست تنوع</DialogTitle>
+          <GuidedFormTitle section="variant-request-edit">اصلاح درخواست تنوع</GuidedFormTitle>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void run(editing, "variant.request.submit");
             }}
           >
-            <DialogContent className="product-form">
+            <DialogContent className="product-form compact-editor-stack">
               {error && <Alert severity="error">{error}</Alert>}
+              {!!editing.reason && <Alert severity="info">{editing.reason}</Alert>}
+              <div className="compact-editor-grid">
               {w.axes.map((a) => (
                 <TextField
                   select
@@ -184,6 +181,7 @@ export function VariantRequestPanel({
                   ))}
                 </TextField>
               ))}
+              </div>
             </DialogContent>
             <DialogActions>
               <Button disabled={busy} onClick={() => setEditing(undefined)}>

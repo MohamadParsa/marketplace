@@ -1,7 +1,11 @@
-import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ticketDate, ticketKinds, ticketStatuses, type TicketDetail, type TicketPage } from "../../../../../packages/commerce-client/support";
+import { ChatBubbleOutline, ReceiptLongOutlined } from "@mui/icons-material";
+import { WorkNavigation, WorkQueue, WorkQueueRow } from "../../shared/workspace-layout";
+import { useWorkspace } from "../../shared/workspace";
+import { PageHeader, Status } from "../../shared/components";
 import { apiRequest } from "../../shared/api";
 
 const endpoint = "/backoffice/support-tickets";
@@ -12,18 +16,23 @@ export function SupportTicketsPage({ token }: { token: string }) {
 }
 
 function TicketQueue({ token }: { token: string }) {
-  const [params] = useSearchParams();
-  const initialSearch = params.get("q") ?? "";
-  const [status, setStatus] = useState("");
-  const [kind, setKind] = useState("");
-  const [draft, setDraft] = useState(initialSearch);
-  const [filter, setFilter] = useState(initialSearch);
+  const { can } = useWorkspace();
+  const [params,setParams] = useSearchParams();
+  const filter = params.get("q") ?? "";
+  const status = params.get("status") ?? "";
+  const kind = params.get("kind") ?? "";
+  const [draft,setDraft] = useState(filter);
+  useEffect(() => setDraft(filter),[filter]);
   const [offset, setOffset] = useState(0);
   const [next, setNext] = useState(0);
   const [rows, setRows] = useState<TicketPage["tickets"]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    setOffset(0);
+  }, [status,kind,filter]);
 
   useEffect(() => {
     let current = true;
@@ -41,81 +50,53 @@ function TicketQueue({ token }: { token: string }) {
     return () => { current = false; };
   }, [status, kind, filter, offset, refresh, token]);
 
-  function search(e: FormEvent) { e.preventDefault(); setOffset(0); setFilter(draft.trim()); setRefresh(v => v + 1); }
+  function change(part: Record<string,string>) {
+    setOffset(0);
+    const nextParams = new URLSearchParams(params);
+    Object.entries(part).forEach(([key,value]) => value ? nextParams.set(key,value) : nextParams.delete(key));
+    setParams(nextParams);
+  }
 
-  return <Stack spacing={2}>
-    <Typography variant="h5" component="h1">تیکت‌های مشتریان</Typography>
-    <p className="muted">گفت‌وگو با مشتری دربارهٔ پرسش عمومی یا پیگیری سفارش</p>
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Box
-        component="form"
-        aria-label="فیلترهای تیکت"
-        onSubmit={search}
-        sx={{
-          display: "grid",
-          gridTemplateColumns: {
-            xs: "minmax(0, 1fr)",
-            sm: "repeat(2, minmax(0, 1fr))",
-            lg: "minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto",
-          },
-          alignItems: "end",
-          gap: 1.5,
-        }}
-      >
-        <TextField
-          id="ticket-search-query"
-          fullWidth
-          label="عنوان، شماره سفارش یا شناسه تیکت"
-          size="small"
-          value={draft}
-          inputProps={{ maxLength: 120 }}
-          onChange={e => setDraft(e.target.value)}
-        />
-        <TextField
-          id="ticket-search-status"
-          select
-          fullWidth
-          value={status}
-          label="وضعیت"
-          size="small"
-          SelectProps={{ displayEmpty: true }}
-          onChange={e => { setOffset(0); setStatus(e.target.value); }}
-        >
-          <MenuItem value="">همه وضعیت‌ها</MenuItem>
-          {Object.entries(ticketStatuses).map(([v, name]) => <MenuItem key={v} value={v}>{name}</MenuItem>)}
+  return <>
+    <PageHeader title="پشتیبانی و تیکت‌ها" description="پرسش مشتری و پیگیری سفارش، از اولین پیام تا نتیجهٔ رسیدگی"
+      action={<>
+        {can("support.cases.read","support") && <Button component={Link} to="/support" variant="outlined">پرونده‌های مرجوعی</Button>}
+        {can("assignments.read","support") && <Button component={Link} to="/assignments" variant="outlined">تأمین جایگزین</Button>}
+      </>}/>
+    <WorkQueue title="صف رسیدگی به تیکت‌ها" busy={loading} error={error}
+      navigation={<WorkNavigation label="نوع تیکت" items={[
+        {to:ticketFilterPath(params,""),label:"همهٔ تیکت‌ها",current:!kind},
+        {to:ticketFilterPath(params,"general"),label:"پرسش عمومی",current:kind==="general"},
+        {to:ticketFilterPath(params,"order"),label:"پیگیری سفارش",current:kind==="order"},
+      ]}/>}
+      filters={<form className="work-filter-bar" aria-label="فیلترهای تیکت" onSubmit={event => {event.preventDefault();change({q:draft.trim()});}}>
+        <TextField placeholder="عنوان تیکت یا شماره سفارش" inputProps={{"aria-label":"جست‌وجوی تیکت",maxLength:120}} value={draft} onChange={event=>setDraft(event.target.value)}/>
+        <Button type="submit" variant="outlined">جست‌وجو</Button>
+        <TextField select label="وضعیت" value={status} SelectProps={{displayEmpty:true}} onChange={event=>change({status:event.target.value})}>
+          <MenuItem value="">همهٔ وضعیت‌ها</MenuItem>
+          {Object.entries(ticketStatuses).map(([id,name])=><MenuItem key={id} value={id}>{name}</MenuItem>)}
         </TextField>
-        <TextField
-          id="ticket-search-kind"
-          select
-          fullWidth
-          value={kind}
-          label="نوع تیکت"
-          size="small"
-          SelectProps={{ displayEmpty: true }}
-          onChange={e => { setOffset(0); setKind(e.target.value); }}
-        >
-          <MenuItem value="">همه نوع‌ها</MenuItem>
-          {Object.entries(ticketKinds).map(([v, name]) => <MenuItem key={v} value={v}>{name}</MenuItem>)}
-        </TextField>
-        <Button type="submit" variant="outlined" sx={{ minHeight: 42, px: 2, whiteSpace: "nowrap" }}>
-          جست‌وجو
-        </Button>
-      </Box>
-    </Paper>
-    {error && <Alert severity="error" action={<Button onClick={() => setRefresh(v => v + 1)}>تلاش دوباره</Button>}>{error}</Alert>}
-    {loading && <Typography role="status">در حال دریافت تیکت‌ها…</Typography>}
-    {!loading && !error && !rows.length && <Alert severity="info">تیکتی با این فیلترها پیدا نشد.</Alert>}
-    {!error && (!loading || offset > 0) && rows.map(t => <Paper key={t.id} variant="outlined" sx={{ p: 2 }}>
-      <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ sm: "center" }} spacing={1}>
-        <Box sx={{ overflowWrap: "anywhere" }}>
-          <Link to={"/support-tickets/" + encodeURIComponent(t.id)}>{t.subject}</Link>
-          <Typography variant="body2">{ticketKinds[t.kind]}{t.purchase_number ? " · سفارش " + t.purchase_number : ""} · {ticketDate(t.updated_at)}</Typography>
-        </Box>
-        <Chip size="small" label={ticketStatuses[t.status]} />
-      </Stack>
-    </Paper>)}
-    {next > 0 && !error && <Button onClick={() => setOffset(next)} disabled={loading}>تیکت‌های بیشتر</Button>}
-  </Stack>;
+        {(status || kind || filter) && <Button onClick={()=>change({status:"",kind:"",q:""})}>پاک‌کردن</Button>}
+        <Button onClick={()=>{setOffset(0);setRefresh(value=>value+1);}}>به‌روزرسانی</Button>
+      </form>}
+      empty={!rows.length ? <><b>{status||kind||filter?"تیکتی با این فیلترها پیدا نشد.":"هنوز تیکتی ثبت نشده است."}</b><p>{status||kind||filter?"فیلترها را پاک کنید تا همهٔ تیکت‌ها دیده شوند.":"پرسش‌ها و پیگیری‌های جدید مشتریان در همین فهرست ظاهر می‌شوند."}</p></> : undefined}
+      footer={next>0 && <Button onClick={()=>setOffset(next)} disabled={loading}>تیکت‌های بیشتر</Button>}>
+      {rows.map(ticket => <WorkQueueRow key={ticket.id}
+        icon={ticket.kind === "order" ? <ReceiptLongOutlined/> : <ChatBubbleOutline/>}
+        title={<Link to={"/support-tickets/"+encodeURIComponent(ticket.id)}>{ticket.subject}</Link>}
+        description={<>{ticketKinds[ticket.kind]}{ticket.purchase_number && " · سفارش "+ticket.purchase_number} · {ticketDate(ticket.updated_at)}</>}
+        status={<Status value={ticket.status} text={ticketStatuses[ticket.status]}/>}
+        action={<Button component={Link} variant={ticket.status==="new"?"contained":"outlined"}
+          to={"/support-tickets/"+encodeURIComponent(ticket.id)}>{ticket.status==="closed"?"مشاهدهٔ گفت‌وگو":"باز کردن و پاسخ"}</Button>}/>)}
+    </WorkQueue>
+  </>;
+}
+
+function ticketFilterPath(current: URLSearchParams, kind: string) {
+  const next = new URLSearchParams(current);
+  if (kind) next.set("kind",kind);
+  else next.delete("kind");
+  return "/support-tickets" + (next.size ? "?"+next : "");
 }
 
 function TicketConversation({ token, id }: { token: string; id: string }) {
@@ -173,22 +154,16 @@ function TicketConversation({ token, id }: { token: string; id: string }) {
     finally { setBusy(false); }
   }
 
-  return <Stack spacing={2}>
-    <Box><Button component={Link} to="/support-tickets">بازگشت به تیکت‌ها</Button></Box>
-    {error && <Alert severity="error" action={<Button disabled={busy || loading} onClick={() => setRefresh(v => v + 1)}>تازه‌سازی</Button>}>{error}</Alert>}
+  if (!ticket) return error
+    ? <Alert severity="error" action={<Button onClick={() => setRefresh(value=>value+1)}>تلاش دوباره</Button>}>{error}</Alert>
+    : <Typography role="status">در حال دریافت گفت‌وگو…</Typography>;
+  return <>
+    <PageHeader title={ticket.subject} description={ticketKinds[ticket.kind]}
+      action={<Button component={Link} to="/support-tickets" variant="outlined">بازگشت به تیکت‌ها</Button>}/>
+    {error && <Alert severity="error" action={<Button disabled={busy || loading} onClick={() => setRefresh(value=>value+1)}>تازه‌سازی</Button>}>{error}</Alert>}
     {notice && <Alert severity="success">{notice}</Alert>}
-    {loading && <Typography role="status">در حال دریافت گفت‌وگو…</Typography>}
-    {ticket && <>
-      <Paper variant="outlined" sx={{ p: 2, overflowWrap: "anywhere" }}>
-        <Typography variant="h5" component="h1">{ticket.subject}</Typography>
-        <Typography>{ticketKinds[ticket.kind]} · {ticketStatuses[ticket.status]}</Typography>
-        <Typography variant="body2">شناسه تیکت <span dir="ltr">{ticket.id}</span></Typography>
-        {ticket.purchase_id && <Typography><Link to={"/orders/" + encodeURIComponent(ticket.purchase_id)}>سفارش {ticket.purchase_number}</Link>{ticket.related_label ? " · " + ticket.related_label : ""}{ticket.display_related_label && <span style={{ display: "block", fontSize: "0.85em" }}>نمایش در سایت · {ticket.display_related_label}</span>}</Typography>}
-        {!!ticket.cases?.length && <Stack spacing={0.5} mt={1}>
-          <Typography variant="body2">پرونده‌های عملیاتی مرتبط</Typography>
-          {ticket.cases.map(c => <Link key={c.id} to={"/support?case=" + encodeURIComponent(c.id)}>{c.name}</Link>)}
-        </Stack>}
-      </Paper>
+    <div className="work-split">
+      <div className="work-stack">
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Stack spacing={1.25}>
           <Typography variant="h6" component="h2">گفت‌وگو با مشتری</Typography>
@@ -206,8 +181,20 @@ function TicketConversation({ token, id }: { token: string; id: string }) {
             <Button type="submit" variant="contained" disabled={busy || loading || !body.trim()} sx={{ alignSelf: "start" }}>ارسال پاسخ</Button>
           </Stack>
         </Paper>
-        <Paper variant="outlined" sx={{ p: 2 }}>
-          <Stack component="form" onSubmit={e => submit(e, "update")} direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+      </>}
+      </div>
+      <aside className="work-stack">
+        <section className="panel work-record-side">
+          <h2>پروندهٔ تیکت</h2>
+          <dl className="work-record-facts">
+            <div><dt>وضعیت</dt><dd><Status value={ticket.status} text={ticketStatuses[ticket.status]}/></dd></div>
+            <div><dt>شناسه</dt><dd dir="ltr">{ticket.id}</dd></div>
+            {ticket.purchase_id && <div><dt>سفارش مرتبط</dt><dd><Link to={"/orders/"+encodeURIComponent(ticket.purchase_id)}>سفارش {ticket.purchase_number}</Link>{ticket.related_label && <small>{ticket.related_label}</small>}{ticket.display_related_label && <small>نمایش در سایت · {ticket.display_related_label}</small>}</dd></div>}
+          </dl>
+          {ticket.cases?.map(item=><Link className="work-side-link" key={item.id} to={"/support?case="+encodeURIComponent(item.id)}>{item.name}</Link>)}
+        </section>
+        {ticket.status !== "closed" && <Paper variant="outlined" sx={{ p: 2 }}>
+          <Stack component="form" onSubmit={e => submit(e, "update")} spacing={1.5}>
             <TextField select label="مسئول پیگیری" value={assignee} onChange={e => setAssignee(e.target.value)} sx={{ minWidth: 185 }}>
               <MenuItem value="">بدون مسئول</MenuItem>
               {ticket.staff?.map(s => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
@@ -218,8 +205,8 @@ function TicketConversation({ token, id }: { token: string; id: string }) {
             </TextField>
             <Button type="submit" variant="outlined" disabled={busy || loading || (status === ticket.status && assignee === (ticket.assignee ?? ""))}>ذخیره تغییرات</Button>
           </Stack>
-        </Paper>
-      </>}
-    </>}
-  </Stack>;
+        </Paper>}
+      </aside>
+    </div>
+  </>;
 }

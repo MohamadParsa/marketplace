@@ -1,7 +1,8 @@
-import { SectionHelp } from "../../shared/section-help";
+import { AccountBalanceWalletOutlined, ArticleOutlined, BusinessOutlined, ContactsOutlined, DoneAllOutlined, FlagOutlined, LocalShippingOutlined, MapOutlined, ScheduleOutlined, SettingsInputAntennaOutlined, LocationCityOutlined, HelpOutline, SearchOutlined } from "@mui/icons-material";
+import { GuidedFormTitle, PageGuide } from "../../shared/section-help";
 import { PurchasePolicyPanel } from "./purchase-policy-panel";
 import { AddressMapSettingsPanel } from "./address-map-settings-panel";
-import {IntegrationSettingsPanel} from "./integration-settings-panel";
+import { IntegrationSettingsPanel } from "./integration-settings-panel";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { PaymentGatewaySettings } from "./payment-gateway-settings";
 import { PaymentLogoField } from "./payment-logo-field";
@@ -12,13 +13,13 @@ import { PurchaseRequests, PurchaseHistory } from "../operations/order-requests-
 import { ReturnFinancePanel } from "./return-finance-panel";
 import { OrderOperationsPanel } from "../operations/order-operations-panel";
 import { SellerOrderPrintButtons } from "../operations/order-print-button";
-import { MultiChoiceField } from "../../shared/option-select";
+import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
 import {
   deliveryPromise,
   shippingCharge,
 } from "../../../../../packages/commerce-client/shipping-presentation";
 import { SupplyOverduePanel } from "../operations/supply-overdue-panel";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   BusinessContentEditor,
   businessDraft,
@@ -39,7 +40,6 @@ import {
   Dialog,
   DialogContent,
   DialogActions,
-  DialogTitle,
   FormControlLabel,
   MenuItem,
   Tab,
@@ -47,7 +47,10 @@ import {
   TextField,
 } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
-import { DataTable } from "../../shared/components";
+import { dateTime } from "../../shared/format";
+import { WorkQueue, WorkQueueRow, WorkTopics } from "../../shared/workspace-layout";
+import { PaginationControls, usePagedRows } from "../../shared/pagination";
+import { DataTable, PageHeader, Status, WorkMetrics } from "../../shared/components";
 import type {
   AdminView,
   Deposit,
@@ -180,24 +183,32 @@ function GatewayAttemptHistory({ purchase, attempt, token }: {purchase: Purchase
     }
   };
   return <>
-    <dl>{fields.map(([name, value]) => <div key={name}>
+    <dl className="work-record-facts">{fields.map(([name, value]) => <div key={name}>
       <dt>{name}</dt><dd><bdi>{value || "—"}</bdi></dd>
     </div>)}</dl>
     <Button size="small" variant="outlined" onClick={() => void show()}>درخواست‌ها و پاسخ‌های درگاه</Button>
     <Dialog open={dialog !== null} onClose={() => setDialog(null)} fullWidth maxWidth="md">
-      <DialogTitle>جزئیات ارتباط با {gateway.provider_name}</DialogTitle>
+      <GuidedFormTitle section="gateway-log">جزئیات ارتباط با {gateway.provider_name}</GuidedFormTitle>
       <DialogContent dividers>
         {dialog?.error && <Alert severity="error">{dialog.error}</Alert>}
         {!dialog?.error && !dialog?.rows && <p role="status">دریافت اطلاعات…</p>}
         {dialog?.rows?.length === 0 && <p>هنوز فراخوانی ثبت نشده است.</p>}
-        {dialog?.rows?.map((row, i) => <section key={row.at + row.stage + i}>
-          <h3>{labels[row.stage] ?? row.stage}</h3>
-          <p>{new Date(row.at).toLocaleString("fa-IR")}{row.http_status ? " · HTTP " + row.http_status : ""}</p>
+        {dialog?.rows?.map((row, i) => <section className="gateway-call" key={row.at + row.stage + i}>
+          <header>
+            <h3>{labels[row.stage] ?? row.stage}</h3>
+            <time dateTime={row.at}>{new Date(row.at).toLocaleString("fa-IR")}</time>
+            {!!row.http_status && <span className="work-status-badge" dir="ltr">HTTP {row.http_status}</span>}
+          </header>
           {row.message && <p><strong>پیام درگاه:</strong> {row.message}</p>}
           {row.customer_message && row.customer_message !== row.message && <Alert severity="warning">{row.customer_message}</Alert>}
-          <pre dir="ltr" style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{row.curl}</pre>
-          {row.response ? <pre dir="ltr" style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{showResponse(row.response)}</pre> :
-            <p>{row.stage === "redirect" ? "ادامه در مرورگر مشتری انجام می‌شود." : "پاسخ قابل خواندن ثبت نشد."}</p>}
+          <div className="gateway-call-payload">
+            <section><h4>درخواست (cURL)</h4>
+              {row.curl ? <pre dir="ltr">{row.curl}</pre> : <p>متن درخواست ثبت نشده است.</p>}
+            </section>
+            <section><h4>پاسخ درگاه</h4>
+              {row.response ? <pre dir="ltr">{showResponse(row.response)}</pre> : <p>{row.stage === "redirect" ? "ادامه در مرورگر مشتری انجام می‌شود." : "پاسخ قابل خواندن ثبت نشد."}</p>}
+            </section>
+          </div>
         </section>)}
       </DialogContent>
       <DialogActions>
@@ -293,11 +304,19 @@ export function CommercePage({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [tab, setTab] = useState(financialOnly ? 1 : 0),
-    [settingsTab, setSettingsTab] = useState("sales-control"),
     [selected, setSelected] = useState<{
       kind: "deposit" | "purchase" | "refund";
       id: string;
     } | null>(null);
+  const [settingsParams, setSettingsParams] = useSearchParams();
+  const requestedSettingsTab = settingsParams.get("tab");
+  const settingsTab = settingsTopics.find(([id]) => id === requestedSettingsTab)?.[0];
+  const setSettingsTab = (next: string) => {
+    const params = new URLSearchParams(settingsParams);
+    params.set("tab", next);
+    params.delete("help");
+    setSettingsParams(params);
+  };
   const running = useRef(false),
     keys = useRef(new Map<string, string>());
   const load = useCallback(async () => {
@@ -376,45 +395,25 @@ export function CommercePage({
     );
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>
-            {settingsOnly
-              ? "تنظیمات خرید، حمل و کسب‌وکار"
-              : financialOnly ? "واریز و برداشت کیف پول" : "سفارش‌ها و پرداخت‌های سایت"}
-          </h1>
-          <p>
-            {settingsOnly
-              ? "مدیریت مقصدها، روش‌های پرداخت، تقویم و اطلاعات کسب‌وکار"
-              : "تأیید واریز ← شارژ کیف پول؛ تأیید سفارش ← مصرف کیف پول"}
-          </p>
-        </div>
-        <Button
-          variant="outlined"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              await load();
-            })
-          }
-        >
-          به‌روزرسانی فهرست
-        </Button>
-      </div>
+      {(!settingsOnly || settingsTab) && <PageHeader title={settingsOnly
+        ? settingsTopics.find(([id]) => id === settingsTab)?.[1] ?? "تنظیمات و اتصال‌ها"
+        : financialOnly ? "مالی و کیف پول" : "سفارش‌ها و پرداخت‌های سایت"}
+        description={settingsOnly
+          ? settingsTopics.find(([id]) => id === settingsTab)?.[2] ?? "موضوع تنظیمات را انتخاب کنید."
+          : financialOnly ? "رسید، برداشت و بازپرداخت را با مبلغ، وضعیت و اقدام بعدی پیگیری کنید." : "تأیید واریز و تأیید پرداخت سفارش"}
+        areaNavigation={!settingsOnly && !financialOnly}
+        action={settingsOnly && settingsTab ? <Button component={Link} to="/commerce-settings" variant="outlined">همهٔ تنظیمات</Button> : financialOnly ? <Button component={Link} to="/finance" variant="outlined">مرکز عملیات مالی</Button> : undefined}/>}
       {error && <Alert severity="error">{error}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
-      {!data ? (
+      {settingsOnly && !settingsTab ? <SettingsDirectory /> : !data ? (
         <section className="panel">
           <p role="status">
             {error ? "اطلاعات در دسترس نیست." : "در حال دریافت…"}
           </p>
         </section>
       ) : settingsOnly ? (
-        settings ? (
+        settings && settingsTab ? (
           <>
-            <Button component={Link} to="/sales-methods">
-              تنظیم روش‌های فروش و مارکاپ
-            </Button>
             <SettingsForm
               token={token}
               key={settings.version}
@@ -425,6 +424,7 @@ export function CommercePage({
               categories={state.categories ?? []}
               stores={state.stores ?? []}
               busy={busy}
+              saveError={error}
               save={(body) =>
                 run(async (key) => {
                   await mutation("settings", body, key);
@@ -437,6 +437,9 @@ export function CommercePage({
         ) : !error ? (
           <p role="status">در حال دریافت تنظیمات…</p>
         ) : null
+      ) : financialOnly ? (
+        <WalletConsole data={data} token={token} refreshing={busy} refresh={() => run(load)}
+          open={row => setSelected({kind:row.kind,id:row.item.id})}/>
       ) : (
         <>
           <Tabs
@@ -569,13 +572,13 @@ export function CommercePage({
         fullWidth
         maxWidth={selectedPurchase?"xl":selectedRefund?"sm":"md"}
       >
-        <DialogTitle>
+        <GuidedFormTitle section={financialOnly ? selectedDeposit ? "wallet-deposit-review" : selectedPurchase ? "wallet-review" : "wallet-transfer-review" : "orders"}>
           {selectedDeposit
             ? "بررسی اعلام واریز"
             : selectedPurchase
               ? "جزئیات سفارش"
               : "ثبت نتیجه انتقال بانکی"}
-        </DialogTitle>
+        </GuidedFormTitle>
         <DialogContent>
           {error && <Alert severity="error">{error}</Alert>}
           {selectedDeposit && (
@@ -645,6 +648,98 @@ export function CommercePage({
     </>
   );
 }
+type WalletRow =
+  | { kind: "deposit"; item: AdminView["deposits"][number] }
+  | { kind: "refund"; item: AdminView["refunds"][number] };
+
+function WalletConsole({ data, token, open, refresh, refreshing }: {
+  data: AdminView;
+  token: string;
+  open: (row: WalletRow) => void;
+  refresh: () => Promise<void>;
+  refreshing: boolean;
+}) {
+  const [params,setParams] = useSearchParams();
+  const [input,setInput] = useState(params.get("q") ?? "");
+  const q = params.get("q") ?? "";
+  const type = params.get("type") ?? "";
+  const stage = params.get("status") ?? "";
+  const tab = params.get("tab") === "adjustments" && data.permissions["commerce.refunds.resolve"]
+    ? "adjustments" : params.get("tab") === "history" ? "history" : "queue";
+  function change(part: Record<string,string>) {
+    const next = new URLSearchParams(params);
+    Object.entries(part).forEach(([key,value]) => value ? next.set(key,value) : next.delete(key));
+    setParams(next);
+  }
+  useEffect(() => setInput(q),[q]);
+  const pendingStatuses = ["pending","requested","awaiting-confirmation","bank-pending","pending-review"];
+  const pending = (row: WalletRow) => pendingStatuses.includes(row.item.status);
+  const rows: WalletRow[] = [
+    ...data.deposits.map(item=>({kind:"deposit" as const,item})),
+    ...data.refunds.map(item=>({kind:"refund" as const,item})),
+  ].sort((a,b)=>b.item.created_at.localeCompare(a.item.created_at));
+  const normalize = (value:string) => value.trim().toLocaleLowerCase().replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)-(d>="۰"?1776:1632)));
+  const filtered = rows.filter(row => (!type || row.kind === type) &&
+    (!stage || pending(row) === (stage === "pending")) &&
+    (!q || normalize([row.item.customer_name,row.item.customer_phone,row.item.reference].filter(Boolean).join(" ")).includes(normalize(q))));
+  const description = (row:WalletRow) => row.kind === "refund" ? "برداشت یا بازپرداخت بانکی"
+    : row.item.purchase_id ? "واریز مرتبط با سفارش" : "واریز به کیف پول";
+  const action = (row:WalletRow) => <Button variant="outlined" size="small" onClick={()=>open(row)}>
+    {pending(row) ? row.kind === "deposit" ? "تطبیق واریز" : "رسیدگی انتقال" : "مشاهدهٔ پرونده"}
+  </Button>;
+  const caption = (row:WalletRow) => <><b>{row.item.customer_name || "مشتری"}</b>
+    <small>{row.item.reference ? "مرجع "+row.item.reference : "بدون مرجع ثبت‌شده"}</small></>;
+  const queue = (kind:string, status:string) => change({type:kind,status,tab:""});
+  return <>
+    <WorkMetrics label="خلاصهٔ عملیات کیف پول" items={[
+      {title:"واریز در انتظار بررسی",value:rows.filter(row=>row.kind==="deposit"&&pending(row)).length.toLocaleString("fa-IR"),icon:<AccountBalanceWalletOutlined/>,active:type==="deposit"&&stage==="pending",onClick:()=>queue("deposit","pending")},
+      {title:"برداشت یا بازپرداخت در صف",value:rows.filter(row=>row.kind==="refund"&&pending(row)).length.toLocaleString("fa-IR"),icon:<ScheduleOutlined/>,active:type==="refund"&&stage==="pending",onClick:()=>queue("refund","pending")},
+      {title:"تراکنش‌های رسیدگی‌شده",value:rows.filter(row=>!pending(row)).length.toLocaleString("fa-IR"),icon:<DoneAllOutlined/>,active:stage==="closed",onClick:()=>queue("","closed")},
+    ]}/>
+    <EditorTabs contained label="نماهای کیف پول" value={tab} onChange={value=>change({tab:value==="queue"?"":value})} panels={[
+      {id:"queue",label:"صف عملیات",content:tab==="queue" && <DataTable compactToolbar
+        rows={filtered.map(row=>({...row,id:row.kind+":"+row.item.id}))} searchable={false} loading={refreshing} refresh={refresh}
+        empty={q||stage||type?"تراکنشی با این فیلترها پیدا نشد.":"هنوز عملیاتی برای کیف پول ثبت نشده است."}
+        filters={<form className="work-filter-bar" onSubmit={event=>{event.preventDefault();change({q:input.trim()});}}>
+          <TextField placeholder="نام، شماره موبایل یا مرجع پرداخت" inputProps={{"aria-label":"جست‌وجوی عملیات کیف پول"}} value={input} onChange={event=>setInput(event.target.value)}/>
+          <Button type="submit" variant="outlined">جست‌وجو</Button>
+          <ChoiceField compact label="نوع عملیات" clearLabel="همهٔ عملیات" value={type} options={[{id:"deposit",name:"واریز"},{id:"refund",name:"برداشت و بازپرداخت"}]} onChange={value=>change({type:value})}/>
+          <ChoiceField compact label="وضعیت عملیات" clearLabel="همهٔ وضعیت‌ها" value={stage} options={[{id:"pending",name:"در انتظار رسیدگی"},{id:"closed",name:"رسیدگی شده"}]} onChange={value=>change({status:value})}/>
+          {(q||stage||type) && <Button onClick={()=>change({q:"",type:"",status:""})}>پاک‌کردن</Button>}
+        </form>}
+        mobileRow={row=><><h3>{row.item.customer_name || "مشتری"}</h3><p>{description(row)} · {money(row.item.amount_toman)}</p><Status value={row.item.status} text={label(row.item.status)}/>{action(row)}</>}
+        columns={[
+          {title:"مرجع / مشتری",render:caption},
+          {title:"نوع عملیات",render:description},
+          {title:"مبلغ",render:row=>money(row.item.amount_toman)},
+          {title:"وضعیت",render:row=><Status value={row.item.status} text={label(row.item.status)}/>},
+          {title:"عملیات",render:action},
+          {title:"روش واریز",exportOnly:true,render:row=>row.kind==="deposit"?row.item.method_name:"—"},
+          {title:"تاریخ",exportOnly:true,render:row=>row.item.date?persianDigits(persianCapacityDate(row.item.date)):"—"},
+        ]}
+      />},
+      ...(data.permissions["commerce.refunds.resolve"] ? [{id:"adjustments",label:"تعدیلات مرجوعی اقلام",content:tab==="adjustments" && <ReturnFinancePanel token={token}/>}]:[]),
+      {id:"history",label:"تاریخچهٔ مالی",content:tab==="history" && <DataTable
+        rows={data.audit.slice(-30).reverse()} searchable={false} showExport={false}
+        empty="هنوز سابقه‌ای برای عملیات مالی ثبت نشده است."
+        columns={[
+          {title:"رخداد",render:row=>walletAuditTitles[row.action] ?? "ثبت عملیات مالی"},
+          {title:"پرونده",render:row=>data.purchases.find(p=>p.id===row.target)?.number ?? data.deposits.find(d=>d.id===row.target)?.customer_name ?? data.refunds.find(r=>r.id===row.target)?.customer_name ?? "—"},
+          {title:"زمان",render:row=>row.at && Number.isFinite(Date.parse(row.at)) ? dateTime(row.at) : "—"},
+        ]}/>},
+    ]}/>
+  </>;
+}
+
+const walletAuditTitles: Record<string,string> = {
+  "commerce.deposit.review":"بررسی اعلام واریز",
+  "commerce.refund.resolve":"ثبت نتیجه برداشت بانکی",
+  "commerce.refund.request":"ثبت درخواست برداشت",
+  "commerce.purchase.confirm":"ثبت پرداخت سفارش",
+  "commerce.purchase.accept":"ثبت سفارش",
+  "commerce.purchase.admin-cancel":"لغو سفارش",
+};
+
 function Field({
   label: caption,
   value,
@@ -690,34 +785,27 @@ function DepositReview({
     [reason, setReason] = useState(""),
     [checked, setChecked] = useState(false);
   return (
-    <>
-      <h3>
-        {d.method_name} · {money(d.amount_toman)}
-      </h3>
-      <p>
-        مرجع اعلام‌شده: {d.reference} · تاریخ {persianDigits(persianCapacityDate(d.date))}
-      </p>
-      {d.destination.card_number && (
-        <p>
-          مقصد: <b dir="ltr">{d.destination.card_number}</b> ·{" "}
-          {d.destination.holder}
-        </p>
-      )}
-      <Alert severity="info">
-        تأیید این فرم فقط کیف پول را شارژ می‌کند؛ سفارش جداگانه بررسی و تأیید
-        می‌شود.
-      </Alert>
-      {d.receipt_id ? (
-        <Receipt id={d.receipt_id} token={token} />
-      ) : (
-        <p>تصویر رسید ارائه نشده؛ تطبیق با تراکنش واقعی همچنان الزامی است.</p>
-      )}
+    <div className="financial-review-layout">
+      <aside className="work-record-overview" aria-label="خلاصهٔ اعلام واریز">
+        <h3>اعلام واریز مشتری</h3>
+        <dl className="work-record-facts">
+          <div><dt>مبلغ اعلام‌شده</dt><dd>{money(d.amount_toman)}</dd></div>
+          <div><dt>روش واریز</dt><dd>{d.method_name}</dd></div>
+          <div><dt>مرجع اعلام‌شده</dt><dd><bdi>{d.reference}</bdi></dd></div>
+          <div><dt>تاریخ واریز</dt><dd>{persianDigits(persianCapacityDate(d.date))}</dd></div>
+          {d.destination.card_number && <div><dt>حساب مقصد</dt><dd><bdi>{d.destination.card_number}</bdi> · {d.destination.holder}</dd></div>}
+        </dl>
+        {d.receipt_id ? <Receipt id={d.receipt_id} token={token} /> : <p>تصویر رسید ارائه نشده است. سوابق بانکی را بررسی کنید.</p>}
+      </aside>
+      <section className="compact-editor-box financial-review-controls" aria-label="نتیجهٔ تطبیق واریز">
+        <h3>نتیجهٔ تطبیق</h3>
+        <Alert severity="info">تأیید واریز، کیف پول مشتری را شارژ می‌کند. رسیدگی به سفارش از پروندهٔ سفارش انجام می‌شود.</Alert>
       {d.status !== "pending" ? (
         <p>
           {label(d.status)} · {d.reason}
         </p>
       ) : allowed ? (
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy} className="refund-review-form">
           <Field
             label="مبلغ واقعی تطبیق‌شده (تومان)"
             value={amount}
@@ -745,7 +833,7 @@ function DepositReview({
             }
             label="پرداخت واقعی را با سوابق بانکی / پرداخت حضوری تطبیق داده‌ام."
           />
-          <div className="commerce-actions">
+          <div className="commerce-actions refund-review-wide">
             <Button
               variant="contained"
               disabled={!checked || !amount || !ref || busy || !validISODate(date)}
@@ -777,7 +865,8 @@ function DepositReview({
       ) : (
         <Alert severity="warning">مجوز بررسی واریز ندارید.</Alert>
       )}
-    </>
+      </section>
+    </div>
   );
 }
 export function PurchaseReview({
@@ -1104,13 +1193,19 @@ function RefundReview({
   const referenceError=transferReferenceError(ref);
   const dateValid=validISODate(date)&&date<=tehranCapacityDate();
   return (
-    <>
-      <h3>
-        {money(r.amount_toman)} · {label(r.status)}
-      </h3>
-      <p>{r.instructions}</p>
-      {(r.reason||r.reference)&&<p>{r.reason}{r.reference&&" · کد پیگیری: "+r.reference}</p>}
-      {allowed && r.status === "pending" && (
+    <div className="financial-review-layout">
+      <aside className="work-record-overview" aria-label="خلاصهٔ انتقال بانکی">
+        <h3>درخواست انتقال بانکی</h3>
+        <dl className="work-record-facts">
+          <div><dt>مبلغ انتقال</dt><dd>{money(r.amount_toman)}</dd></div>
+          <div><dt>وضعیت درخواست</dt><dd><Status value={r.status} text={label(r.status)} /></dd></div>
+          {r.reference && <div><dt>کد پیگیری</dt><dd><bdi>{r.reference}</bdi></dd></div>}
+        </dl>
+        <p>{r.instructions}</p>
+        {r.reason && <p>{r.reason}</p>}
+      </aside>
+      {allowed && r.status === "pending" && <section className="compact-editor-box financial-review-controls" aria-label="نتیجهٔ انتقال بانکی">
+        <h3>ثبت نتیجهٔ انتقال</h3>
         <fieldset disabled={busy} className="refund-review-form">
           <Alert severity="info" className="refund-review-wide">
             این درخواست برای برداشت از کیف پول و واریز به حساب مشتری است. پس از انتقال واقعی مبلغ دقیق، کد پیگیری و تاریخ رسید بانک را وارد کنید؛ ثبت تکمیل مبلغ رزروشده را از کیف پول کم می‌کند.
@@ -1161,8 +1256,8 @@ function RefundReview({
             رد و آزادسازی مبلغ
           </Button>
         </fieldset>
-      )}
-    </>
+      </section>}
+    </div>
   );
 }
 function SettingsForm({
@@ -1173,6 +1268,7 @@ function SettingsForm({
   permissions,
   categories,
   busy,
+  saveError,
   save,
 }: {
   token: string;
@@ -1183,6 +1279,7 @@ function SettingsForm({
   categories: { id: string; name: string }[];
   stores: { id: string; name: string }[];
   busy: boolean;
+  saveError: string;
   save: (body: unknown) => Promise<void>;
 }) {
   const [methods, setMethods] = useState(s.methods),
@@ -1233,22 +1330,18 @@ function SettingsForm({
       </TextField>
     );
   }
-  const section = (title: string, children: ReactNode) => (
-    <section className="panel commerce-settings">
-      <h2>{title}</h2>
-      {children}
-    </section>
-  );
+  const [shippingParams,setShippingParams] = useSearchParams();
+  const schedule = shippingParams.get("schedule") === "calendar" ? "calendar" : "timing";
+  function changeSchedule(value: string) {
+    const next = new URLSearchParams(shippingParams);
+    if (value === "calendar") next.set("schedule",value);
+    else next.delete("schedule");
+    setShippingParams(next);
+  }
   return (
-    <div className="commerce-settings-tabs">
-      <div className="quick-status-links" role="group" aria-label="گروه‌های تنظیمات">
-        {settingsGroups.map(([first,name,tabs])=><Button key={first} disabled={busy}
-          aria-pressed={(tabs as readonly string[]).includes(activeTab)}
-          variant={(tabs as readonly string[]).includes(activeTab)?"contained":"outlined"}
-          onClick={()=>onTabChange(first)}>{name}</Button>)}
-      </div>
+    <div className="commerce-settings-tabs work-stack">
       <EditorTabs
-        label="بخش‌های تنظیمات خرید و حمل"
+        contained label="بخش‌های تنظیمات خرید و حمل"
         value={activeTab}
         onChange={onTabChange}
         disabled={busy}
@@ -1258,7 +1351,7 @@ function SettingsForm({
             label: "کنترل فروش",
             content: <PurchasePolicyPanel token={token} />,
           },
-          {id:"integrations",label:"ارتباطات و سرویس‌ها",content:<IntegrationSettingsPanel token={token}/>},
+          {id:"integrations",label:"ارتباطات و سرویس‌ها",content:<IntegrationSettingsDirectory token={token}/>},
           {
             id: "address-map",
             label: "نقشهٔ نشانی",
@@ -1273,6 +1366,7 @@ function SettingsForm({
                   value={s.geography ?? []}
                   busy={busy}
                   allowed={can("geography.write")}
+                  saveError={saveError}
                   save={(geography) => save({ version: s.version, geography })}
                 />
               </>
@@ -1283,10 +1377,14 @@ function SettingsForm({
             label: "پرداخت و مقصد وجه",
             content: (
               <>
-                <PaymentGatewaySettings token={token} categories={categories} shipping={s.shipping} />
-                {section(
-                  "روش‌های پرداخت و مقصد وجه",
-                  <fieldset disabled={busy || !can("payment.settings.write")}>
+                <PaymentGatewaySettings token={token} categories={categories} shipping={s.shipping}>
+                  <details className="work-manual-payment">
+                    <summary className="work-gateway-row">
+                      <span className="work-topic-icon" aria-hidden><AccountBalanceWalletOutlined/></span>
+                      <span><strong>کارت‌به‌کارت و پرداخت در محل</strong><small>حساب مقصد و شرایط مجاز</small></span>
+                      <span className="work-manual-payment-action">مشاهدهٔ تنظیمات</span>
+                    </summary>
+                    <fieldset disabled={busy || !can("payment.settings.write")}>
                     <Alert severity="info">
                       تمام مبالغ تومان‌اند. سقف روی کل سفارش شامل ارسال سنجیده
                       می‌شود. استثنای یک دسته، همه زیرشاخه‌ها را پوشش می‌دهد.
@@ -1413,8 +1511,9 @@ function SettingsForm({
                     >
                       ذخیره روش‌های پرداخت و مقصد
                     </Button>
-                  </fieldset>,
-                )}
+                    </fieldset>
+                  </details>
+                </PaymentGatewaySettings>
               </>
             ),
           },
@@ -1422,20 +1521,17 @@ function SettingsForm({
             id: "shipping",
             label: "حمل و تقویم",
             content: (
-              <>
-                {section(
-                  "روش‌های ارسال و تقویم کاری",
-                  <fieldset disabled={busy || !can("shipping.write")}>
-                    <p>
-                      روش‌های عمومی، پوشش شهر/دسته و دریافت هزینه از صفحهٔ
-                      روش‌های حمل مدیریت می‌شوند.
-                    </p>
-                    <Button component={Link} to="/shipping">
-                      مدیریت روش‌های حمل
-                    </Button>
-                    <h3>قواعد محاسبهٔ موعد آماده‌شدن و تحویل</h3>
-                    <p>این ساعت‌ها برای محاسبهٔ موعد سفارش‌اند؛ ساعت کاری یا بازهٔ حمل نیستند. روزهای کاری سایت در پایین تعریف می‌شوند و هر فروشگاه می‌تواند روزهای کاری خودش را تنظیم کند.</p>
-                    <div className="commerce-grid">
+              <div className="work-stack">
+                <WorkTopics label="مسیرهای حمل و تقویم" items={[
+                  {to:"/shipping",label:"روش‌های حمل",description:"کرایه، پوشش مقصد و تنظیم هر روش",icon:<LocalShippingOutlined/>},
+                  {to:"/store-preparation",label:"تقویم فروشگاه‌ها",description:"وقفهٔ آماده‌سازی و تعطیلی هر فروشگاه",icon:<ScheduleOutlined/>},
+                ]}/>
+                <EditorTabs contained label="تنظیمات زمان‌بندی و تقویم" value={schedule} onChange={changeSchedule} disabled={busy}
+                  panels={[
+                  {id:"timing",label:"زمان‌بندی سفارش",content:
+                    <fieldset disabled={busy || !can("shipping.write")} className="work-content-body compact-editor-stack">
+                    <h2>زمان آماده‌شدن و تحویل</h2>
+                    <div className="compact-editor-grid">
                       <Field
                         label="ساعت آماده‌شدن در روز پایان وقفه (تهران)"
                         value={timing.ready_time}
@@ -1476,13 +1572,14 @@ function SettingsForm({
                         />
                       }
                     />
-                    <p>
-                      پایان وقفه در تعطیلی به اولین روز کاری منتقل می‌شود. روز
-                      شروع در وقفهٔ مثبت شمرده نمی‌شود. محاسبه از ساعت مهلت به
-                      بعد، از اولین روز کاری بعد آغاز می‌شود.
-                    </p>
-                    <p>مثال: با مهلت ۱۲:۰۰، پرداخت ساعت ۱۳:۰۰ از اولین روز کاری بعد محاسبه می‌شود. اگر پایان وقفه دوشنبه باشد و ساعت آماده‌شدن ۰۹:۰۰، بازهٔ تحویل باید حداقل به‌اندازهٔ فرصت تعیین‌شده پس از آن شروع شود.</p>
-                    <h3>روزهای کاری سایت</h3>
+                    <aside className="compact-editor-box">
+                      <h3>نمونهٔ محاسبهٔ موعد</h3>
+                      <p>اگر مهلت شروع همان روز ۱۲:۰۰ باشد، پرداخت ساعت ۱۳:۰۰ از اولین روز کاری بعد محاسبه می‌شود. اگر پایان وقفه به تعطیلی بیفتد، موعد به اولین روز کاری پس از تعطیلی منتقل می‌شود.</p>
+                    </aside>
+                    </fieldset>},
+                  {id:"calendar",label:"روزهای کاری و تعطیلات",content:
+                    <fieldset disabled={busy || !can("shipping.write")} className="work-content-body compact-editor-stack">
+                    <h2>تقویم عمومی سایت</h2>
                     <MultiChoiceField
                       label="روزهای کاری سایت"
                       value={[0, 1, 2, 3, 4, 5, 6].filter((day) => !days.includes(day)).map(String)}
@@ -1505,6 +1602,9 @@ function SettingsForm({
                       onChange={values=>setHolidays(values.join("\n"))}
                       disabled={busy || !can("shipping.write")}
                     />
+                    </fieldset>},
+                ]}/>
+                <div className="work-row-actions">
                     <Button
                       variant="contained"
                       disabled={busy || !can("shipping.write") || holidays.split("\n").filter(Boolean).some(day=>!validISODate(day))}
@@ -1525,81 +1625,182 @@ function SettingsForm({
                     >
                       ذخیره ارسال و تقویم
                     </Button>
-                  </fieldset>,
-                )}
-              </>
+                </div>
+              </div>
             ),
           },
           {
             id: "business",
             label: "اطلاعات چریوا",
-            content: (
-              <>
-                {section(
-                  "اطلاعات عمومی و قوانین چریوا",
-                  <fieldset disabled={busy || !can("business.write")}>
-                    <BusinessContentEditor
-                      value={business}
-                      onChange={setBusiness}
-                    />
-                    <Button
-                      variant="contained"
-                      disabled={busy || !can("business.write")}
-                      onClick={() =>
-                        void save({ version: s.version, business })
-                      }
-                    >
-                      ذخیره محتوای عمومی
-                    </Button>
-                  </fieldset>,
-                )}
-              </>
-            ),
+            content: <BusinessWorkspace value={business} onChange={setBusiness} busy={busy}
+              allowed={can("business.write")} save={() => save({ version: s.version, business })}/>,
           },
-        ].filter(panel=>settingsGroups.some(([, , tabs])=>(tabs as readonly string[]).includes(activeTab)&&(tabs as readonly string[]).includes(panel.id)))}
+        ].filter(panel => panel.id === activeTab)}
       />
     </div>
   );
 }
 
-const settingsGroups = [["sales-control","فروش و پرداخت",["sales-control","payment"]],["geography","ارسال و مقصد",["geography","shipping"]],["integrations","سرویس‌ها",["integrations","address-map"]],["business","اطلاعات چریوا",["business"]]] as const;
+function BusinessWorkspace({ value, onChange, busy, allowed, save }: {
+  value: import("../../../../../packages/commerce-client/types").Business;
+  onChange: (value: import("../../../../../packages/commerce-client/types").Business) => void;
+  busy: boolean;
+  allowed: boolean;
+  save: () => Promise<void>;
+}) {
+  const [params, setParams] = useSearchParams();
+  const selected = params.get("part");
+  const tab = selected === "identity" || selected === "pages" || selected === "social" ? selected : undefined;
+  function changePart(part: string) {
+    const next = new URLSearchParams(params);
+    if (part) next.set("part", part); else next.delete("part");
+    setParams(next);
+  }
+  return tab ? <WorkQueue title="ویرایش اطلاعات چریوا" navigation={<div className="work-queue-toolbar">
+    <Button variant="outlined" size="small" disabled={busy} onClick={() => changePart("")}>بخش‌های محتوا</Button>
+  </div>} footer={<Button variant="contained" disabled={busy || !allowed} onClick={() => void save()}>ذخیرهٔ محتوای عمومی</Button>}>
+      <fieldset className="business-workspace-editor" disabled={busy || !allowed}>
+        <BusinessContentEditor value={value} onChange={onChange} tab={tab} onTabChange={changePart}/>
+      </fieldset>
+    </WorkQueue> : <WorkQueue title="بخش‌های محتوا" navigation={<div className="dashboard-queue-heading"><h2>بخش‌های محتوا</h2></div>}>
+    <WorkQueueRow icon={<ContactsOutlined/>} title="پشتیبانی و تماس" description="شماره زیر نماد و ایمیل پشتیبانی"
+      action={<Button size="small" variant="outlined" onClick={() => changePart("identity")}>ویرایش تماس</Button>}/>
+    <WorkQueueRow icon={<ArticleOutlined/>} title="صفحات سایت" description="درباره، قوانین، حریم خصوصی، تماس، ارسال و بازگشت"
+      action={<Button size="small" variant="outlined" onClick={() => changePart("pages")}>ویرایش متن</Button>}/>
+    <WorkQueueRow icon={<BusinessOutlined/>} title="شبکه‌های اجتماعی" description="راه ارتباطی بله و پیوندهای فوتر"
+      action={<Button size="small" variant="outlined" onClick={() => changePart("social")}>ویرایش پیوندها</Button>}/>
+  </WorkQueue>;
+}
+const settingsTopics = [
+  ["sales-control", "کنترل فروش", "شرایط ثبت سفارش در سایت"],
+  ["payment", "پرداخت، درگاه و مقصد وجه", "درگاه‌ها، طرح‌ها و حساب کارت‌به‌کارت"],
+  ["shipping", "حمل و تقویم عمومی", "قواعد زمان‌بندی و تعطیلات چریوا"],
+  ["geography", "جغرافیا و نقشه", "جست‌وجوی شهر و استان در فهرست مقصدهای ارسال"],
+  ["integrations", "پیامک، بله و سرویس‌ها", "تنظیم ارتباطات و گروه‌های اعلان"],
+  ["address-map", "نقشهٔ نشانی", "سرویس انتخاب موقعیت گیرنده"],
+  ["business", "اطلاعات و محتوای چریوا", "هویت، تماس، صفحات محتوایی و فوتر"],
+] as const;
+
+const topicIcons = {
+  "sales-control": FlagOutlined,
+  payment: AccountBalanceWalletOutlined,
+  shipping: LocalShippingOutlined,
+  geography: LocationCityOutlined,
+  integrations: SettingsInputAntennaOutlined,
+  "address-map": MapOutlined,
+  business: BusinessOutlined,
+};
+function IntegrationSettingsDirectory({ token }: { token: string }) {
+  const [params, setParams] = useSearchParams();
+  if (params.get("service") === "bale") return <>
+    <div className="work-record-tools">
+      <Button component={Link} to="?tab=integrations" variant="outlined">فهرست سرویس‌ها</Button>
+    </div>
+    <IntegrationSettingsPanel token={token}/>
+  </>;
+  return <WorkQueue title="سرویس‌ها" navigation={<div className="dashboard-queue-heading"><h2>سرویس‌ها</h2></div>}>
+    <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="گروه‌های بله" description="نام گروه، وضعیت و رخدادهای اختصاص‌یافته"
+      action={<Button size="small" variant="outlined" onClick={() => {
+        const next = new URLSearchParams(params);
+        next.set("service", "bale");
+        setParams(next);
+      }}>مدیریت گروه‌ها</Button>}/>
+    <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="پیامک و OTP" description="سابقه و وضعیت پیامک‌ها و اعلان‌ها"
+      action={<Button component={Link} to="/notifications" size="small" variant="outlined">مشاهدهٔ اعلان‌ها</Button>}/>
+    <WorkQueueRow icon={<MapOutlined/>} title="سرویس نقشه" description="کلید اتصال و وضعیت سرویس نشانی"
+      action={<Button component={Link} to="?tab=address-map" size="small" variant="outlined">تنظیم نقشه</Button>}/>
+  </WorkQueue>;
+}
+function SettingsDirectory() {
+  const { can } = useWorkspace();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const query = search.trim();
+  const cards = [
+    { id: "payment", label: "پرداخت، درگاه و مقصد وجه", description: "روش‌های پرداخت، طرح‌های دیجی‌پی، کیف پول و حساب کارت‌به‌کارت" },
+    { id: "sales-control", label: "کنترل فروش", description: "فعال‌بودن ثبت سفارش، محدودیت دسترسی و اثر تغییر در سایت" },
+    { id: "integrations", label: "پیامک، بله و سرویس‌ها", description: "اتصال سرویس، گروه اعلان و نتیجهٔ آزمون" },
+    { id: "shipping", label: "حمل، تقویم و ظرفیت", description: "پوشش، روزهای تعطیل و تنظیمات فروشگاه" },
+    { id: "geography", label: "جغرافیا و نقشه", description: "استان، شهر، پوشش مقصد و سرویس نقشهٔ نشانی" },
+    { id: "business", label: "اطلاعات و محتوای چریوا", description: "تماس، شمارهٔ پشتیبانی، فوتر و متن صفحات" },
+  ] as const;
+  const additional = [
+    { id: "address-map", label: "نقشهٔ نشانی", description: "سرویس انتخاب موقعیت گیرنده" },
+  ] as const;
+  const topics = [...cards, ...(query ? additional : [])]
+    .filter(card => (card.label + " " + card.description).includes(query))
+    .map(card => {
+      const Icon = topicIcons[card.id];
+      return { ...card, to: "/commerce-settings?tab=" + card.id, icon: <Icon/> };
+    });
+  return <>
+    <PageHeader title="تنظیمات و اتصال‌ها" description="تنظیمات هر موضوع صفحه و ذخیرهٔ مستقل دارد." areaNavigation={false}
+      action={<Button variant="outlined" startIcon={<SearchOutlined/>} aria-expanded={searchOpen}
+        onClick={() => {setSearchOpen(!searchOpen);setSearch("");}}>جست‌وجو در تنظیمات</Button>}/>
+    {searchOpen && <TextField autoFocus size="small" label="موضوع تنظیمات" value={search}
+      onChange={event => setSearch(event.target.value)} className="settings-directory-search"/>}
+    {topics.length ? <div className="settings-directory-topics"><WorkTopics label="موضوع‌های تنظیمات" items={topics}/></div> :
+      <Alert severity="info">موضوعی با این عبارت پیدا نشد.</Alert>}
+    {!query && <div className="dashboard-work-queues settings-directory-queues">
+      <WorkQueue title="تنظیمات حساس" navigation={<div className="dashboard-queue-heading"><h2>تنظیمات حساس</h2></div>}>
+        <WorkQueueRow icon={<FlagOutlined/>} title="وضعیت ثبت سفارش" description="وضعیت فروش و اثر تغییر قبل از ذخیره"
+          action={<Button component={Link} to="/commerce-settings?tab=sales-control" size="small" variant="outlined">باز کردن</Button>}/>
+        <WorkQueueRow icon={<AccountBalanceWalletOutlined/>} title="پیکربندی درگاه" description="گزینه‌های مشترک و تنظیمات مختص درگاه"
+          action={<Button component={Link} to="/commerce-settings?tab=payment" size="small" variant="outlined">باز کردن</Button>}/>
+      </WorkQueue>
+      <WorkQueue title="راهنما و تنظیمات مرتبط" navigation={<div className="dashboard-queue-heading"><h2>راهنما و تنظیمات مرتبط</h2></div>}>
+        <WorkQueueRow icon={<HelpOutline/>} title="راهنمای هر صفحه" description="مثال تصویری و اقدام بعدی در همان فرم"
+          action={<PageGuide label="راهنمای تنظیمات" section="settings" seller={false}/>}/>
+        <WorkQueueRow icon={<MapOutlined/>} title="نقشهٔ نشانی" description="سرویس انتخاب موقعیت گیرنده"
+          action={<Button component={Link} to="/commerce-settings?tab=address-map" size="small" variant="outlined">باز کردن</Button>}/>
+        {can("sales-methods.read","management") && <WorkQueueRow icon={<AccountBalanceWalletOutlined/>} title="روش‌های فروش و مارکاپ"
+          description="قواعد فروش نقدی، اعتباری و اقساطی"
+          action={<Button component={Link} to="/sales-methods" size="small" variant="outlined">باز کردن</Button>}/>}
+      </WorkQueue>
+    </div>}
+  </>;
+}
 
 export function SellerCheckoutPage({ token }: { token: string }) {
   const { state } = useWorkspace();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "supply" ? "supply" : "orders";
   const status = params.get("status") ?? "";
   const search = params.get("q") ?? "";
-  const matches = (value: string) => value.replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).trim();
-  const filters = [
-    {id:"work", name:"نیاز به تأمین"}, {id:"ready",name:"آماده‌سازی و ارسال"}, {id:"shipped",name:"ارسال‌شده"},
+  const activeStore = params.get("store") ?? "";
+  const [expanded,setExpanded] = useState("");
+  const [searchDraft,setSearchDraft] = useState(search);
+  useEffect(() => {setSearchDraft(search);setExpanded("");}, [search,status,activeStore]);
+  const normalized = (value: string) => value.replace(/[۰-۹٠-٩]/g, digit => String(digit.charCodeAt(0) - (digit >= "۰" ? 1776 : 1632))).trim();
+  const queues = [
+    {id:"work", name:"نیاز به تأمین", icon:<ScheduleOutlined/>, states:["placed","awaiting-supply","supply-exception","on-hold","confirmed"]},
+    {id:"ready",name:"آماده‌سازی و ارسال",icon:<LocalShippingOutlined/>,states:["supplied","preparing","packing","ready-to-ship","awaiting-dispatch"]},
+    {id:"shipped",name:"ارسال‌شده", icon:<DoneAllOutlined/>,states:["shipped","delivered"]},
   ];
-  const changeFilter = (key: string, value: string) => {
+  const changeFilters = (changes: Record<string,string>) => {
     const next = new URLSearchParams(params);
-    if(value)next.set(key,value);else next.delete(key);
+    Object.entries(changes).forEach(([key,value]) => value ? next.set(key,value) : next.delete(key));
     setParams(next);
   };
-  const [selectedOrder,setSelectedOrder] = useState<string | null>(null);
-  const [rows, setRows] = useState<
-      | {
-          id: string;
-          purchase_number: string;
-          store_id: string;
-          can_print?: boolean;
-          city: string;
-          status: string;
-          order_status: string;
-          payment_status: string;
-          shipping_method: string;
-          collection_mode?: string;
-          shipping_fee_toman?: string;
-          delivery?: import("../../../../../packages/commerce-client/types").DeliveryPlan;
-          delivery_from: string;
-          delivery_to: string;
-          items: { name: string; quantity: number; unit_price_toman: string }[];
-        }[]
-      | null
-    >(null),
-    [error, setError] = useState("");
+  const [rows, setRows] = useState<{
+    id: string;
+    purchase_number: string;
+    store_id: string;
+    can_print?: boolean;
+    city: string;
+    status: string;
+    order_status: string;
+    payment_status: string;
+    shipping_method: string;
+    collection_mode?: string;
+    shipping_fee_toman?: string;
+    delivery?: import("../../../../../packages/commerce-client/types").DeliveryPlan;
+    delivery_from: string;
+    delivery_to: string;
+    items: {name: string; quantity: number; unit_price_toman: string}[];
+  }[] | null>(null);
+  const [error,setError] = useState("");
   const load = useCallback(async () => {
     try {
       setRows(await request("/seller/checkout/orders", token));
@@ -1608,79 +1809,67 @@ export function SellerCheckoutPage({ token }: { token: string }) {
       setError((e as Error).message);
     }
   }, [token]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const filtered = (rows ?? []).filter(row=>{
-    if (search && !matches(row.purchase_number).includes(matches(search))) return false;
-    switch(status){
-      case "work": return ["placed","awaiting-supply","supply-exception","on-hold","confirmed"].includes(row.status);
-      case "ready": return ["supplied","preparing","packing"].includes(row.status);
-      case "shipped": return ["shipped","delivered"].includes(row.status);
-      default: return true;
-    }
-  });
-  return (
-    <>
-      <div className="page-heading">
-        <div>
-          <h1>سفارش‌های فروشگاه</h1>
-          <p>نمایش فقط با عضویت و مجوز مشاهده سفارش همان فروشگاه</p>
-        </div>
-        <div className="vitrine-actions"><SectionHelp section="orders" label="راهنمای سفارش‌ها" /><Button onClick={() => void load()}>به‌روزرسانی فهرست</Button></div>
-      </div>
-      <div className="quick-status-links" aria-label="صف‌های سفارش" role="group">
-        {filters.map(filter=><Button key={filter.id} variant={status===filter.id?"contained":"outlined"}
-          aria-pressed={status===filter.id} onClick={()=>changeFilter("status",status===filter.id?"":filter.id)}>{filter.name}</Button>)}
-        <TextField label="شماره سفارش" value={search} onChange={event=>changeFilter("q",event.target.value)}/>
-      </div>
-      <details className="panel"><summary>مهلت‌های تأمین</summary><SupplyOverduePanel /></details>
-      {error && <Alert severity="error">{error}</Alert>}
-      <section className="panel commerce-list">
-        {rows === null ? (
-          <p>دریافت سفارش…</p>
-        ) : !filtered.length ? (
-          <p>{rows.length?"سفارشی با این فیلترها پیدا نشد.":"هنوز سفارشی برای فروشگاه شما ثبت نشده است."}</p>
-        ) : (
-          filtered.map((o) => (
-            <article key={o.id} className="seller-order-card">
-              <div>
-                <h2>سفارش {o.purchase_number.replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)]) || "قدیمی"} · {state.stores?.find(store=>store.id===o.store_id)?.name || "فروشگاه مجاز"}</h2>
-                <b>
-                  {o.city} · {o.shipping_method}
-                </b>
-                <p>
-                  {shippingCharge(
-                    o.collection_mode,
-                    o.shipping_fee_toman ?? "0",
-                  )}
-                </p>
-                {o.delivery_from && (
-                  <p>
-                    {deliveryPromise(
-                      o.delivery,
-                      o.delivery_from,
-                      o.delivery_to,
-                    )}
-                  </p>
-                )}
-                <p>
-                  وضعیت سفارش: {label(o.order_status)} · عملیات: {label(o.status)} · وضعیت پرداخت:{" "}
-                  {label(o.payment_status)}
-                </p>
-                <Button variant="outlined" onClick={() => setSelectedOrder(current => current === o.id ? null : o.id)}>{selectedOrder === o.id ? "بستن عملیات" : ["supplied","packing","preparing"].includes(o.status) ? "آماده‌سازی و ارسال" : "مشاهده و عملیات سفارش"}</Button>
-                {o.can_print && <SellerOrderPrintButtons id={o.id} />}
-                {o.items.map((i, index) => (
-                  <p key={index}>
-                    {i.name} · تعداد {i.quantity.toLocaleString("fa-IR")} · {money(i.unit_price_toman)}
-                  </p>
-                ))}
+  useEffect(() => {void load();}, [load]);
+  const storeOptions = [...new Set((rows ?? []).map(row => row.store_id))].map(id => ({
+    id, name: state.stores?.find(store => store.id === id)?.name || "فروشگاه مجاز",
+  }));
+  const visible = (rows ?? []).filter(row => !activeStore || row.store_id === activeStore);
+  const states = queues.find(item => item.id === status)?.states;
+  const filtered = visible.filter(row => (!search || normalized([row.purchase_number,...row.items.map(item=>item.name)].join(" "))
+    .toLowerCase().includes(normalized(search).toLowerCase())) && (!states || states.includes(row.status)));
+  const paged = usePagedRows(filtered);
+  return <>
+    <PageHeader title="سفارش‌های فروشگاه" description="سفارش‌های نیازمند تأمین، آماده‌سازی و ارسال را پیگیری کنید."/>
+    <WorkMetrics label="صف‌های سفارش فروشگاه" items={queues.map(item => ({
+      title:item.name, icon:item.icon, value:rows ? persianDigits(String(visible.filter(row => item.states.includes(row.status)).length)) : "—",
+      active:status === item.id, onClick:() => changeFilters({status: status === item.id ? "" : item.id, tab:""}),
+    }))}/>
+    {error && <Alert severity="error" action={<Button onClick={() => void load()}>تلاش مجدد</Button>}>{error}</Alert>}
+    <EditorTabs contained label="سفارش‌های فروشگاه" value={tab} onChange={value => {
+      if (value === "shipments") navigate("/shipments");
+      else changeFilters({tab:value === "orders" ? "" : value});
+    }} panels={[
+      {id:"orders",label:"همهٔ سفارش‌ها",content:tab === "orders" && <WorkQueue title="سفارش‌های فروشگاه"
+        busy={rows === null && !error}
+        empty={!filtered.length ? status || search || activeStore ? "سفارشی با این فیلترها پیدا نشد." : "هنوز سفارشی برای فروشگاه شما ثبت نشده است." : undefined}
+        actions={<Button variant="outlined" disabled={rows===null&&!error} onClick={()=>void load()}>به‌روزرسانی</Button>}
+        footer={filtered.length>paged.controls.size && <PaginationControls {...paged.controls}/>}
+        filters={<form className="work-filter-bar" onSubmit={event => {event.preventDefault();changeFilters({q:searchDraft});}}>
+          <TextField placeholder="شماره سفارش یا نام کالا" inputProps={{"aria-label":"شماره سفارش"}} value={searchDraft} onChange={event => setSearchDraft(event.target.value)}/>
+          <Button type="submit" variant="outlined">جست‌وجو</Button>
+          {storeOptions.length > 1 && <ChoiceField label="فروشگاه" clearLabel="همهٔ فروشگاه‌ها" value={activeStore} options={storeOptions} onChange={store => changeFilters({store})}/>}
+          {(search || status || activeStore) && <Button onClick={() => {setSearchDraft("");changeFilters({q:"",status:"",store:""});}}>پاک‌کردن</Button>}
+        </form>}>
+        {paged.rows.map(row => {
+          const open = expanded === row.id;
+          const ready = queues[1].states.includes(row.status);
+          const title = "سفارش " + (persianDigits(row.purchase_number) || "قدیمی");
+          return <div key={row.id} className="seller-queue-entry">
+            <WorkQueueRow icon={ready ? <LocalShippingOutlined/> : <ScheduleOutlined/>}
+              title={<Link to={"/orders/" + encodeURIComponent(row.id)}>{title}</Link>}
+              description={<>{storeOptions.find(store=>store.id===row.store_id)?.name} · {row.city} · {row.shipping_method}
+                {row.items.length>0 && <small>{row.items[0].name} × {row.items[0].quantity.toLocaleString("fa-IR")}{row.items.length>1 && " و سایر اقلام"}</small>}</>}
+              status={<><Status value={row.status} text={label(row.status)}/><small><Status value={row.payment_status} text={label(row.payment_status)}/></small></>}
+              action={<Button variant={ready?"contained":"outlined"} aria-expanded={open} onClick={()=>setExpanded(open?"":row.id)}>
+                {open?"بستن جزئیات":ready?"آماده‌سازی و ارسال":"مشاهدهٔ سفارش"}
+              </Button>}/>
+            {open && <div className="work-queue-detail">
+              <dl className="work-record-facts"><div><dt>روش ارسال</dt><dd>{row.shipping_method || "—"}</dd></div>
+                <div><dt>کرایه</dt><dd>{shippingCharge(row.collection_mode,row.shipping_fee_toman ?? "0")}</dd></div>
+                {row.delivery_from && <div><dt>بازهٔ ارسال</dt><dd>{deliveryPromise(row.delivery,row.delivery_from,row.delivery_to)}</dd></div>}
+              </dl>
+              <div className="order-items-inline">{row.items.map((item,index)=><article key={index}><strong>{item.name}</strong><span>{item.quantity.toLocaleString("fa-IR")} عدد · {money(item.unit_price_toman)}</span></article>)}</div>
+              <div className="seller-order-actions">
+                <Button component={Link} to={"/orders/" + encodeURIComponent(row.id)} variant="outlined">پروندهٔ کامل سفارش</Button>
+                {row.can_print && <SellerOrderPrintButtons id={row.id}/>}
               </div>
-              {selectedOrder === o.id && <OrderOperationsPanel id={o.id} onChanged={load} />}
-            </article>
-          ))
-        )}
-      </section>
-    </>
-  );
+              <OrderOperationsPanel id={row.id} onChanged={load}/>
+            </div>}
+          </div>;
+        })}
+      </WorkQueue>},
+      {id:"supply",label:"مهلت تأمین",content:tab === "supply" && <SupplyOverduePanel/>},
+      {id:"shipments",label:"مرسوله‌ها",content:null},
+    ]}/>
+  </>;
 }

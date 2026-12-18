@@ -1,3 +1,4 @@
+import { WorkMenu } from "../../shared/workspace-layout";
 import { CreateButton } from "../../shared/create-button";
 import { CancellationPolicyDialog, categoryCancellation } from "./cancellation-policy";
 import { FilterPanel } from "../../shared/filter-panel";
@@ -5,7 +6,7 @@ import { OptionSelect } from "../../shared/option-select";
 import { useMemo, useState } from "react";
 import { Alert, Button, TextField } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
-import { ActionDialog, DataTable } from "../../shared/components";
+import { ActionDialog, DataTable, Status } from "../../shared/components";
 import type { Category } from "../../shared/types";
 import { CategoryTree, categoryPath } from "./category-tree";
 import { CategoryBindingsDialog } from "./shared-attributes";
@@ -37,6 +38,7 @@ export function CategoryCatalogGrid({
     [sales, setSales] = useState<string>(),
     [archive, setArchive] = useState<Category>();
   const [archiveKey, setArchiveKey] = useState(crypto.randomUUID());
+  const applyFilter = () => setApplied({ name, english, published, archived, attribute, parent, branch });
   const categories = state.categories ?? [];
   const [applied, setApplied] = useState({
     name: "",
@@ -125,56 +127,25 @@ export function CategoryCatalogGrid({
       />
       <div>
         <b>{c.name}</b>
-        <small>{c.english_name || "نام انگلیسی ثبت نشده"}</small>
-        <small>{categoryPath(categories, c.id)}</small>
-        <small>
-          {c.display_priority == null
-            ? "بدون اولویت"
-            : `اولویت: ${c.display_priority.toLocaleString("fa-IR")}`}
-        </small>
+        <small>{[c.parent_id && categoryPath(categories, c.parent_id), c.english_name, c.display_priority != null && "اولویت " + c.display_priority.toLocaleString("fa-IR")].filter(Boolean).join(" · ") || "دستهٔ اصلی"}</small>
       </div>
     </div>
   );
-  const renderActions = (c: Category) => (
-    <div className="catalog-row-actions">
-      <Button
-        disabled={
-          busy ||
-          c.archived ||
-          !can("catalog.category.update", "management")
-        }
-        onClick={() => onEdit(c)}
-      >
-        ویرایش
-      </Button>
-      <Button onClick={() => setBindings(c)}>تنظیم خصوصیات</Button>
-      <Button
-        disabled={
-          busy ||
-          c.archived ||
-          !can("category.icon.set", "management")
-        }
-        onClick={() => setIcon({ ...c, kind: "category" })}
-      >
-        آیکن
-      </Button>
-      <Button onClick={() => setSales(c.id)}>
-        مارکاپ روش فروش
-      </Button>
-      {can("catalog.cancellation.set","management")&&<Button onClick={()=>setPolicy(c)}>سیاست انصراف</Button>}
-      <Button
-        disabled={
-          busy ||
-          c.archived ||
-          !can("category.archive", "management")
-        }
-        onClick={() => {
+
+  const renderActions = (category: Category) => (
+    <div className="work-row-actions">
+      <Button size="small" variant="outlined" disabled={busy || category.archived || !can("catalog.category.update", "management")}
+        onClick={() => onEdit(category)}>ویرایش</Button>
+      <WorkMenu label={"سایر عملیات " + category.name} items={[
+        { label: "تنظیم خصوصیات", run: () => setBindings(category) },
+        { label: "آیکن", disabled: busy || category.archived || !can("category.icon.set", "management"), run: () => setIcon({ ...category, kind: "category" }) },
+        { label: "مارکاپ روش فروش", run: () => setSales(category.id) },
+        ...(can("catalog.cancellation.set", "management") ? [{ label: "سیاست انصراف", run: () => setPolicy(category) }] : []),
+        { label: "بایگانی", disabled: busy || category.archived || !can("category.archive", "management"), run: () => {
           setArchiveKey(crypto.randomUUID());
-          setArchive(c);
-        }}
-      >
-        بایگانی
-      </Button>
+          setArchive(category);
+        } },
+      ]}/>
     </div>
   );
   return (
@@ -201,32 +172,19 @@ export function CategoryCatalogGrid({
             </CreateButton>
           }
           refresh={true}
-          filters={
-            <FilterPanel
-              onSearch={() =>
-                setApplied({
-                  name,
-                  english,
-                  published,
-                  archived,
-                  attribute,
-                  parent,
-                  branch,
-                })
-              }
-            >
+
+          filters={<>
+            <form className="work-filter-bar" onSubmit={event => {event.preventDefault();applyFilter();}}>
+              <TextField size="small" placeholder="نام دسته‌بندی" inputProps={{"aria-label":"جست‌وجوی دسته‌بندی"}} value={name} onChange={event => setName(event.target.value)}/>
+              <Button size="small" type="submit" variant="outlined">جست‌وجو</Button>
+            </form>
+            <FilterPanel title="فیلترهای بیشتر" onSearch={applyFilter}>
               <section
                 className="panel catalog-filters"
                 aria-label="فیلترهای دسته‌بندی"
               >
                 <h2 className="filter-panel-title">فیلترهای دسته‌بندی</h2>
                 <div className="catalog-filter-text">
-                  <TextField
-                    size="small"
-                    label="فیلتر نام فارسی"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                  />
                   <TextField
                     size="small"
                     label="فیلتر نام انگلیسی"
@@ -312,7 +270,7 @@ export function CategoryCatalogGrid({
                 </div>
               </section>
             </FilterPanel>
-          }
+          </>}
           searchable={false}
           filterKey={JSON.stringify(applied)}
           rows={rows}
@@ -325,8 +283,7 @@ export function CategoryCatalogGrid({
               title: "انتشار و بایگانی",
               render: (c) => (
                 <>
-                  <span>{c.published ? "منتشرشده" : "پیش‌نویس"}</span>
-                  <small>{c.archived ? "بایگانی‌شده" : "غیربایگانی"}</small>
+                  <Status value={c.archived ? "archived" : c.published ? "published" : "draft"} text={c.archived ? "بایگانی‌شده" : c.published ? "منتشرشده" : "پیش‌نویس"}/>
                 </>
               ),
             },

@@ -1,3 +1,4 @@
+import { SectionHelp } from "../../shared/section-help";
 import { useState } from "react";
 import { GoldOfferFields, isGoldProduct, useGoldOffer } from "../commerce/gold-pricing";
 import { useQueryClient } from "@tanstack/react-query";
@@ -58,9 +59,10 @@ export function OfferEditor({
     setError("");
   };
   return (
-    <Dialog open fullWidth maxWidth="md" onClose={() => !busy && close()}>
-      <DialogTitle>
-        قیمت و موجودی · {w.stores.find((s) => s.id === offer.store_id)?.name}
+    <Dialog open fullWidth maxWidth="lg" onClose={() => !busy && close()}>
+      <DialogTitle className="form-guide-title">
+        <span>قیمت و موجودی · {w.stores.find((s) => s.id === offer.store_id)?.name}</span>
+        <SectionHelp section="offer" label="راهنمای تغییر قیمت و موجودی" />
       </DialogTitle>
       <form
         onSubmit={async (e) => {
@@ -125,12 +127,10 @@ export function OfferEditor({
           }
         }}
       >
-        <DialogContent className="product-form">
+        <DialogContent><div className="work-editor-layout"><section className="work-editor-main compact-editor-stack">
           {surface === "seller" && (
             <Alert severity="info">
-              قیمت پایه و تخفیف هم‌زمان کنترل می‌شوند. پیشنهاد خارج تلورانس تا
-              تأیید ادمین اعمال نمی‌شود؛ قیمت معتبر قبلی حفظ می‌شود. اولین قیمتِ
-              نیازمند بررسی تا تأیید قابل خرید نیست.
+              تغییر خارج از محدودهٔ مجاز برای بررسی می‌رود. نتیجه را از «درخواست‌های من» ببینید.
             </Alert>
           )}
           <p>
@@ -247,6 +247,17 @@ export function OfferEditor({
               بازخوانی و بازبینی
             </Button>
           )}
+
+          </section>
+          <aside className="work-editor-preview" aria-label="خلاصهٔ قیمت و تعداد">
+            <h2>خلاصهٔ عرضه</h2>
+            <dl>
+              <div><dt>قیمت جاری</dt><dd>{current.gold_pricing ? money(current.gold_pricing.total_rial) : money(current.price)}</dd></div>
+              <div><dt>تعداد رزرو</dt><dd>{current.reserved.toLocaleString("fa-IR")}</dd></div>
+              <div><dt>آزاد پس از ذخیره</dt><dd>{stock.trim() && Number.isInteger(Number(stock)) && Number(stock) >= current.reserved ? (Number(stock)-current.reserved).toLocaleString("fa-IR") : "—"}</dd></div>
+            </dl>
+            <p>موجودی آزاد از کم‌کردن تعداد رزرو از موجودی کل به دست می‌آید.</p>
+          </aside></div>
         </DialogContent>
         <DialogActions>
           <Button disabled={busy} onClick={close}>

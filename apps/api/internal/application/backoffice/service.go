@@ -353,7 +353,7 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 				if err != nil {
 					return err
 				}
-				if command.Catalog.Published != (p.Status == "published") && !allowsAction(current, "product.publish") {
+				if !command.Catalog.PreservePublication && command.Catalog.Published != (p.Status == "published") && !allowsAction(current, "product.publish") {
 					return ErrForbidden
 				}
 			}

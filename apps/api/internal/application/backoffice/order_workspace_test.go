@@ -18,6 +18,9 @@ func TestOrderWorkspaceServerFiltersBoundedRowsAliasesAndPrivacy(t *testing.T) {
 	if e != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].Groups != 2 {
 		t.Fatal(page, e)
 	}
+	if page.Queues.AwaitingSupply != 1 {
+		t.Fatal("queue count must include all matching orders before pagination", page.Queues)
+	}
 	date := page.Items[0].CreatedAt.In(time.FixedZone("Tehran", 3*3600+1800)).Format(time.DateOnly)
 	exact := backoffice.OrderWorkspaceQuery{Size: 20, Number: "۱۰۰۰", Vitrine: "main", From: date, To: date}
 	filtered, err := h.s.QueryOrderWorkspace(ctx, h.ops, exact)
@@ -96,6 +99,14 @@ func TestOrderWorkspaceExactMobileFilterNormalizesBeforePagination(t *testing.T)
 		return nil
 	}); e != nil {
 		t.Fatal(e)
+	}
+	quick, e := h.s.QueryOrderWorkspace(ctx, h.admin, backoffice.OrderWorkspaceQuery{Search: "۰۹۰۰۰۰۰۰۱۱۱", Size: 1})
+	if e != nil || quick.Total != 1 || quick.Items[0].ID != p.ID {
+		t.Fatal("unified phone search", quick, e)
+	}
+	quick, e = h.s.QueryOrderWorkspace(ctx, h.admin, backoffice.OrderWorkspaceQuery{Search: "not-an-order", Size: 1})
+	if e != nil || quick.Total != 0 || quick.Queues.AwaitingSupply != 1 {
+		t.Fatal("queue counts must survive a filter with no results", quick, e)
 	}
 	for _, mobile := range []string{"09000000111", "۰۹۰۰۰۰۰۰۱۱۱", "٠٩٠٠٠٠٠٠١١١", "+989000000111"} {
 		page, e := h.s.QueryOrderWorkspace(ctx, h.admin, backoffice.OrderWorkspaceQuery{Mobile: mobile, Payment: "paid", Store: "store1", Size: 1})

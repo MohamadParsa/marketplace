@@ -1,3 +1,4 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { useState, type DragEvent } from "react";
 import {
   Alert,
@@ -5,7 +6,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   TextField,
 } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
@@ -168,7 +168,7 @@ export function CategoryBindingsDialog({
     );
   return (
     <Dialog open fullWidth maxWidth="xl" onClose={() => !pending && close()}>
-      <DialogTitle>خصوصیات دسته · {original.name}</DialogTitle>
+      <GuidedFormTitle section="category-bindings">خصوصیات دسته · {original.name}</GuidedFormTitle>
       <DialogContent className="category-zone-editor">
         <p className="muted">
           خصوصیت را از کتابخانه به هر بخش بکشید؛ یک خصوصیت می‌تواند در چند بخش
@@ -201,8 +201,8 @@ export function CategoryBindingsDialog({
             className="attribute-zone attribute-library-zone"
             aria-label="کتابخانه خصوصیات"
           >
-            <h3>۰ · کتابخانه خصوصیات</h3>
-            <TextField
+            <h3>کتابخانهٔ خصوصیات</h3>
+            <TextField size="small"
               label="جست‌وجوی خصوصیت"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -252,7 +252,8 @@ export function CategoryBindingsDialog({
             </div>
             <PaginationControls {...available.controls} />
           </section>
-          {roles.map((role, index) => (
+          <div className="attribute-zone-groups">
+          {roles.map((role) => (
             <section
               key={role.id}
               aria-label={role.title}
@@ -270,7 +271,7 @@ export function CategoryBindingsDialog({
               onDrop={(e) => drop(e, role.id)}
             >
               <h3>
-                {(index + 1).toLocaleString("fa-IR")} · {role.title}{" "}
+                {role.title}{" "}
                 <small>
                   ({members(role.id).length.toLocaleString("fa-IR")})
                 </small>
@@ -354,6 +355,7 @@ export function CategoryBindingsDialog({
               </div>
             </section>
           ))}
+          </div>
         </div>
       </DialogContent>
       <DialogActions>

@@ -1,3 +1,4 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -5,7 +6,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
 } from "@mui/material";
 import { CategoryOutlined, LabelOutlined } from "@mui/icons-material";
 import { api } from "../../shared/api";
@@ -169,9 +169,9 @@ export function CatalogIconDialog({
         if (!pending) close();
       }}
     >
-      <DialogTitle>
+      <GuidedFormTitle section="category-icon">
         آیکن {target.kind === "category" ? "دسته" : "برند"} {target.name}
-      </DialogTitle>
+      </GuidedFormTitle>
       <DialogContent>
         {target.kind === "brand" &&
           !(state.brands ?? []).find((b) => b.id === target.id)?.active && (

@@ -1,3 +1,6 @@
+import { CategoryOutlined, FactCheckOutlined, SellOutlined } from "@mui/icons-material";
+import { WorkQueue, WorkQueueRow } from "../../shared/workspace-layout";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { SellerCatalogPage } from "./seller-catalog-page";
 import { SellerOfferReviewPanel } from "./seller-offer-review-panel";
 import { CatalogChoice } from "./catalog-choice";
@@ -5,13 +8,13 @@ import { BrandCatalogGrid } from "./brand-catalog-grid";
 import { CategorySalesDialog } from "../commerce/sales-methods-page";
 import { CategoryCatalogGrid } from "./category-catalog-grid";
 import { ManagementPage } from "./management-page";
+import { TaskSteps } from "../../shared/task-steps";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Alert,
   Button,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
 } from "@mui/material";
@@ -54,6 +57,7 @@ export function CatalogPage({
 }) {
   const { state, execute, busy, can, surface } = useWorkspace();
   const [params, setParams] = useSearchParams();
+  const view = params.get("view");
   const opened = useRef("");
   const [editorTab, setEditorTab] = useState("general");
   const [salesCategory, setSalesCategory] = useState<string>();
@@ -145,11 +149,11 @@ export function CatalogPage({
           },
     });
   }
-  useEffect(() => setEditorTab("general"), [editing?.kind, editing?.id]);
+  useEffect(() => setEditorTab(editing?.kind === "product" && params.get("edit") === "content" ? "content" : "general"), [editing?.kind, editing?.id, params]);
   const closeEditing = () => {
     setEditing(undefined);
     const next = new URLSearchParams(params);
-    for (const key of ["create", "category", "brand", "product"])
+    for (const key of ["create", "category", "brand", "product", "edit"])
       next.delete(key);
     setParams(next, { replace: true });
   };
@@ -193,6 +197,8 @@ export function CatalogPage({
     state.products,
     state.brands,
   ]);
+  const productSteps = ["general","content","attrs","review"];
+  const creatingProduct = editing?.kind === "product" && !editing.id;
   async function save(e: FormEvent) {
     e.preventDefault();
     if (
@@ -211,6 +217,11 @@ export function CatalogPage({
           !editing.input.owner_store_id))
     ) {
       setError("دسته و در محصول مستقل، فروشگاه مالک را انتخاب کنید.");
+      return;
+    }
+    if (creatingProduct && editorTab !== "review") {
+      setError("");
+      setEditorTab(productSteps[productSteps.indexOf(editorTab)+1]);
       return;
     }
     const original = state.categories?.find((c) => c.id === editing.id);
@@ -521,15 +532,16 @@ export function CatalogPage({
       <section
         className="catalog-page-content"
       >
-        {section === "products" && <div className="quick-status-links" role="group" aria-label="حوزهٔ محصولات">
-          <Button variant={params.get("view")==="review"?"outlined":"contained"} onClick={()=>setParams({})}>کاتالوگ محصولات</Button>
-          <Button variant={params.get("view")==="review"?"contained":"outlined"} onClick={()=>setParams({view:"review"})}>صف بررسی عرضه‌ها</Button>
-          <Button component={Link} to="/product-reviews">نظرات</Button><Button component={Link} to="/product-questions">پرسش‌ها</Button>
-        </div>}
-        {section === "products" && params.get("view")==="review" && <SellerOfferReviewPanel />}
-        {section === "products" && params.get("view")!=="review" && (
+        {section === "products" && view === "review" && <>
+          <PageHeader title="صف بررسی عرضه‌ها" description="درخواست‌های فروشندگان برای قیمت فروش و تخفیف" areaNavigation={false}/>
+          <CatalogWorkspaceNav view="review"/>
+          <SellerOfferReviewPanel/>
+        </>}
+        {section === "products" && (view === "taxonomy" || view === "attributes") && <CatalogStructure view={view}/>}
+        {section === "products" && view !== "review" && view !== "taxonomy" && view !== "attributes" && (
           <ManagementPage
             section="products"
+            navigation={<CatalogWorkspaceNav/>}
             onCatalogEdit={(row) => open("product", row)}
           />
         )}
@@ -549,14 +561,14 @@ export function CatalogPage({
         dir="rtl"
       >
         <form onSubmit={save}>
-          <DialogTitle>
+          <GuidedFormTitle section={creatingProduct?"create-product":editing?.kind==="category"?"category-editor":undefined}>
             {editing?.id ? "ویرایش" : "ایجاد"}{" "}
             {editing?.kind === "product"
               ? "محصول"
               : editing?.kind === "category"
                 ? "دسته"
                 : "برند"}
-          </DialogTitle>
+          </GuidedFormTitle>
           <DialogContent className="catalog-edit-dialog">
             {error && <Alert severity="error">{error}</Alert>}
             <fieldset
@@ -570,7 +582,8 @@ export function CatalogPage({
                 )
               }
             >
-{editing && (editing.kind === "product" ? <EditorTabs label="ویرایش محصول" value={editorTab} onChange={setEditorTab} disabled={busy} panels={[{id:"general",label:"اطلاعات پایه",content:<div className="compact-editor-grid">{generalFields}</div>},
+{creatingProduct && <TaskSteps labels={["اطلاعات پایه","محتوا و سئو","ویژگی‌های کالا","بازبینی"]} current={productSteps.indexOf(editorTab)} onStep={step=>setEditorTab(productSteps[step])} busy={busy}/>}
+{editing && (editing.kind === "product" ? <EditorTabs hideNavigation={creatingProduct} label="ویرایش محصول" value={editorTab} onChange={setEditorTab} disabled={busy} panels={[{id:"general",label:"اطلاعات پایه",content:<div className="compact-editor-grid">{generalFields}</div>},
 {id:"content",label:"محتوا و سئو",content:<div className="compact-editor-grid">                  {editing.kind === "product" && (
                     <ProductContentFields
                       value={editing.input.content ?? emptyProductContent()}
@@ -668,7 +681,16 @@ export function CatalogPage({
                       </small>
                     </fieldset>
                   )}
-</div>}]} /> : editing.kind === "category" ? (
+</div>}, ...(creatingProduct ? [{id:"review",label:"بازبینی",content:<div className="work-record-overview">
+  <h3>اطلاعات پیش از ثبت محصول</h3>
+  <dl className="work-record-facts">
+    <div><dt>نام کالا</dt><dd>{editing.input.name}</dd></div>
+    <div><dt>دسته</dt><dd>{state.categories?.find(row=>row.id===editing.input.category_id)?.name ?? "—"}</dd></div>
+    <div><dt>برند</dt><dd>{state.brands?.find(row=>row.id===editing.input.brand_id)?.name ?? "بدون برند"}</dd></div>
+    <div><dt>نوع کالا</dt><dd>{editing.input.model==="independent"?"مستقل":"مشترک"}</dd></div>
+  </dl>
+  <p>پس از ذخیره، تصاویر و تنوع‌ها را از پروندهٔ کالا اضافه کنید.</p>
+</div>}] : [])]} /> : editing.kind === "category" ? (
                 <CategoryEditFields
                   input={editing.input}
                   categories={state.categories ?? []}
@@ -682,6 +704,7 @@ export function CatalogPage({
             </fieldset>
           </DialogContent>
           <DialogActions>
+            {creatingProduct&&editorTab!=="general"&&<Button disabled={busy} onClick={()=>setEditorTab(productSteps[productSteps.indexOf(editorTab)-1])}>مرحلهٔ قبل</Button>}
             <Button disabled={busy} onClick={closeEditing}>
               انصراف
             </Button>
@@ -697,7 +720,7 @@ export function CatalogPage({
                 )
               }
             >
-              ذخیره
+              {creatingProduct ? editorTab==="review" ? "ثبت پیش‌نویس کالا" : "مرحلهٔ بعد" : "ذخیره"}
             </Button>
           </DialogActions>
         </form>
@@ -710,4 +733,38 @@ export function CatalogPage({
       )}
     </>
   );
+}
+
+function CatalogWorkspaceNav({ view = "products" }: { view?: string }) {
+  const { can } = useWorkspace();
+  return <nav className="work-sibling-nav" aria-label="بخش‌های کاتالوگ">
+    <Link to="/products" aria-current={view === "products" ? "page" : undefined}>کالاها</Link>
+    {can("catalog.category.read", "management") && <Link to="/products?view=taxonomy" aria-current={view === "taxonomy" ? "page" : undefined}>دسته و برند</Link>}
+    {can("attribute.groups.set", "management") && <Link to="/products?view=attributes" aria-current={view === "attributes" ? "page" : undefined}>ویژگی و گارانتی</Link>}
+    <Link to="/products?view=review" aria-current={view === "review" ? "page" : undefined}>درخواست‌های فروشندگان</Link>
+  </nav>;
+}
+
+function CatalogStructure({ view }: { view: "taxonomy" | "attributes" }) {
+  const { can } = useWorkspace();
+  const taxonomy = can("catalog.category.read", "management");
+  const attributes = can("attribute.groups.set", "management");
+  return <>
+    <PageHeader title="دسته، برند، ویژگی و گارانتی" description="بخش مربوط را انتخاب کنید و اطلاعات هر مورد را در فهرست خودش تغییر دهید." areaNavigation={false}
+      action={<Button component={Link} to="/products" variant="outlined">بازگشت به کالاها</Button>}/>
+    <WorkQueue title="مدیریت ساختار کاتالوگ" navigation={<>
+      <CatalogWorkspaceNav view={view}/>
+      <div className="dashboard-queue-heading"><h2>مدیریت ساختار کاتالوگ</h2></div>
+    </>} empty={!taxonomy && !attributes ? "این بخش در محدودهٔ دسترسی شما نیست." : undefined}>
+      {taxonomy && <WorkQueueRow icon={<CategoryOutlined/>} title="دسته‌بندی" description="درخت، اولویت، خصوصیات، فروش و سئو"
+        action={<Button component={Link} to="/categories" size="small" variant="outlined">مدیریت دسته‌ها</Button>}/>}
+      {(taxonomy || attributes) && <WorkQueueRow icon={<SellOutlined/>} title="برند و ویژگی" description="اسلاگ، لوگو و گروه مقدارها"
+        action={<div className="work-row-actions">
+          {taxonomy && <Button component={Link} to="/brands" size="small" variant="outlined">مدیریت برندها</Button>}
+          {attributes && <Button component={Link} to="/attributes" size="small" variant="outlined">مدیریت ویژگی‌ها</Button>}
+        </div>}/>}
+      {attributes && <WorkQueueRow icon={<FactCheckOutlined/>} title="گارانتی نمایشی" description="یک عنوان نمایشی برای چند گارانتی واقعی"
+        action={<Button component={Link} to="/warranties" size="small" variant="outlined">ویرایش نگاشت</Button>}/>}
+    </WorkQueue>
+  </>;
 }

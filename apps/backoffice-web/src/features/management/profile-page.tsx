@@ -1,9 +1,21 @@
+import { EditorTabs } from "../../shared/editor-tabs";
+import { PageHeader, Status } from "../../shared/components";
+import { SectionHelp } from "../../shared/section-help";
+import { useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Alert, Button, TextField } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
 import { PasswordSettings } from "../../../../../packages/identity-client/password-forms";
 export function ProfilePage() {
   const { loadProfile, updateProfile } = useWorkspace();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "security" ? "security" : "account";
+  const setTab = (next: string) => {
+    const query = new URLSearchParams(params);
+    if (next === "security") query.set("tab", next);
+    else query.delete("tab");
+    setParams(query);
+  };
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
@@ -33,14 +45,11 @@ export function ProfilePage() {
   }, [loadProfile]);
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>پروفایل و امنیت حساب</h1>
-          <p>یک حساب برای خرید، مدیریت و عضویت فروشگاه</p>
-        </div>
-      </div>
-      <div className="staff-profile-grid">
-        <section className="panel staff-profile-details" aria-labelledby="staff-profile-title">
+      <PageHeader title="پروفایل و امنیت حساب" description="مشخصات خود و روش ورود به پنل را مدیریت کنید."
+        action={<SectionHelp section="profile" label="راهنمای حساب کاربری"/>} areaNavigation={false}/>
+      <EditorTabs contained label="تنظیمات حساب" value={tab} onChange={setTab} disabled={busy} panels={[
+        {id:"account",label:"اطلاعات حساب",content:
+        <div className="work-editor-layout profile-settings-layout"><section className="work-editor-main staff-profile-details" aria-labelledby="staff-profile-title">
           <h2 id="staff-profile-title">اطلاعات حساب</h2>
           {error && <Alert severity="error">{error}</Alert>}
           {notice && <Alert severity="success">{notice}</Alert>}
@@ -48,7 +57,7 @@ export function ProfilePage() {
             <p role="status">در حال دریافت حساب…</p>
           ) : hasPassword !== null && (
             <form
-              className="staff-profile-form"
+              className="staff-profile-form compact-editor-stack"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (busy) return;
@@ -87,8 +96,19 @@ export function ProfilePage() {
             </form>
           )}
         </section>
-        {hasPassword !== null && <PasswordSettings hasPassword={hasPassword} savePassword={(password) => updateProfile({ password })} />}
-      </div>
+        <aside className="work-editor-preview" aria-label="روش ورود به حساب">
+          <h2>ورود به حساب</h2>
+          {hasPassword !== null && <div className="work-stack">
+            <Status value={hasPassword ? "active" : "pending"} text={hasPassword ? "رمز تعیین شده است" : "رمز تعیین نشده است"}/>
+            <p>برای تنظیم یا تغییر رمز، بخش «رمز و امنیت» را باز کنید.</p>
+            <div className="work-row-actions"><Button size="small" variant="outlined" disabled={busy} onClick={() => setTab("security")}>رمز و امنیت</Button></div>
+          </div>}
+        </aside></div>},
+        {id:"security",label:"رمز و امنیت",content:hasPassword !== null && <PasswordSettings hasPassword={hasPassword} savePassword={async password => {
+          await updateProfile({ password });
+          setHasPassword(true);
+        }} />},
+      ]}/>
     </>
   );
 }

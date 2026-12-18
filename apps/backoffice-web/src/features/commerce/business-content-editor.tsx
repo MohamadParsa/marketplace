@@ -1,3 +1,4 @@
+import { EditorTabs } from "../../shared/editor-tabs";
 import { CreateButton } from "../../shared/create-button";
 import { OptionSelect } from "../../shared/option-select";
 import {
@@ -41,9 +42,13 @@ export function businessDraft(b: Business): Business {
 export function BusinessContentEditor({
   value: b,
   onChange,
+  tab,
+  onTabChange,
 }: {
   value: Business;
   onChange: (b: Business) => void;
+  tab: string;
+  onTabChange: (tab: string) => void;
 }) {
   const links = b.social_links ?? [];
   const patch = (i: number, p: Partial<(typeof links)[number]>) =>
@@ -58,7 +63,8 @@ export function BusinessContentEditor({
         اطلاعات تأییدنشده را پیش‌نویس نگه دارید. نشان مجوز یا تعهد ساختگی نمایش
         داده نمی‌شود.
       </Alert>
-      <div className="catalog-filter-text">
+      <EditorTabs contained label="بخش‌های محتوای سایت" value={tab} onChange={onTabChange} panels={[
+      {id:"identity",label:"هویت و تماس",content:<div className="work-form-grid work-form-pad">
         {(
           [
             ["name", "نام کسب‌وکار"],
@@ -79,12 +85,13 @@ export function BusinessContentEditor({
             onChange={(e) => onChange({ ...b, [key]: e.target.value })}
           />
         ))}
-      </div>
-      {businessPages.map(([slug, key, label]) => (
+      </div>},
+      {id:"pages",label:"صفحه‌های سایت",content:<div className="work-stack work-form-pad">{businessPages.map(([slug, key, label]) => (
         <details key={slug} className="business-page-editor">
           <summary>
             {label} — {b.published_pages?.[slug] ? "منتشرشده" : "پیش‌نویس"}
           </summary>
+          <div className="work-editor-layout business-editor-layout"><section className="work-editor-main">
           <TextField
             label={`متن ${label}`}
             fullWidth
@@ -111,15 +118,16 @@ export function BusinessContentEditor({
             }
             label={`انتشار صفحه ${label}`}
           />
-          <div
-            className="business-text-preview"
+          </section><div
+            className="business-text-preview work-editor-preview"
             aria-label={`پیش‌نمایش ${label}`}
           >
+            <h3>پیش‌نمایش {label}</h3>
             {b[key] || "متن ثبت نشده است."}
-          </div>
+          </div></div>
         </details>
-      ))}
-      <section aria-label="مدیریت شبکه‌های اجتماعی">
+      ))}</div>},
+      {id:"social",label:"شبکه‌های اجتماعی",content:<section className="work-form-pad" aria-label="مدیریت شبکه‌های اجتماعی">
         <div className="toolbar">
           <h3>شبکه‌های اجتماعی</h3>
           <CreateButton
@@ -218,7 +226,8 @@ export function BusinessContentEditor({
             </Button>
           </article>
         ))}
-      </section>
+      </section>},
+      ]}/>
     </div>
   );
 }

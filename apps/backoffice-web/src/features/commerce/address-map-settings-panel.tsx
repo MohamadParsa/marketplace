@@ -3,6 +3,8 @@ import {
   Alert, Button, Checkbox, FormControlLabel, Switch, TextField,
 } from "@mui/material";
 import { ApiError, apiRequest } from "../../shared/api";
+import { Status } from "../../shared/components";
+import { Link } from "react-router-dom";
 
 type KeySource = "panel" | "environment" | "missing";
 type MapSettings = {
@@ -111,8 +113,7 @@ export function AddressMapSettingsPanel({ token }: { token: string }) {
   }
 
   return (
-    <section className="panel" dir="rtl">
-      <h2>نقشهٔ نشانی مشتری</h2>
+    <section className="work-stack" dir="rtl" aria-label="نقشهٔ نشانی مشتری">
       {error && (
         <Alert severity="error">
           {error}
@@ -124,8 +125,11 @@ export function AddressMapSettingsPanel({ token }: { token: string }) {
       {notice && <Alert severity="success">{notice}</Alert>}
       {!settings && !error && <p role="status">دریافت تنظیمات نقشه…</p>}
       {settings && draft && (
-        <form onSubmit={(event) => void save(event)}>
-          <p>برای نمایش نقشه، کلید وب نشان و برای پیشنهاد نشانی، کلید سرویس تبدیل مختصات به نشانی را وارد کنید. ورود دستی نشانی همیشه در دسترس است.</p>
+        <div className="work-editor-layout">
+        <form className="work-editor-main compact-editor-stack" onSubmit={(event) => void save(event)}>
+          <div><h2>نمایش نقشه در نشانی</h2>
+            <p>کلید وب نشان نقشه را نمایش می‌دهد. کلید سرویس نشان برای پیشنهاد نشانی از روی مختصات استفاده می‌شود.</p>
+          </div>
           {!settings.credentials_writable && (
             <Alert severity="warning">برای ذخیرهٔ کلید تازه، کلید رمزنگاری در محیط API باید تنظیم شود.</Alert>
           )}
@@ -174,6 +178,17 @@ export function AddressMapSettingsPanel({ token }: { token: string }) {
             </Button>
           </fieldset>
         </form>
+        <aside className="work-editor-preview" aria-label="وضعیت نقشه در سایت">
+          <h2>وضعیت فعلی سایت</h2>
+          <dl>
+            <div><dt>نقشهٔ نشانی</dt><dd><Status value={settings.enabled && settings.ready ? "active" : "pending"}
+              text={!settings.enabled ? "خاموش" : settings.ready ? "آمادهٔ نمایش" : "نیازمند تنظیم کلید"}/></dd></div>
+            <div><dt>سقف روزانه</dt><dd>{settings.daily_limit.toLocaleString("fa-IR")}</dd></div>
+          </dl>
+          <p>مشتری همیشه می‌تواند نشانی را دستی وارد کند. استان‌ها و شهرهای قابل انتخاب در بخش جغرافیا مدیریت می‌شوند.</p>
+          <Button component={Link} variant="outlined" size="small" to="/commerce-settings?tab=geography">استان‌ها و شهرها</Button>
+        </aside>
+        </div>
       )}
     </section>
   );

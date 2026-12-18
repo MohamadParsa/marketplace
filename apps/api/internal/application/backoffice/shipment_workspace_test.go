@@ -41,6 +41,19 @@ func TestShipmentQueueRequiresOwnProcessingAndScopesEveryProjection(t *testing.T
 	if e != nil || page.Total != 1 || page.Items[0].ID != one || len(page.Stores) != 1 || page.Stores[0].ID != "store1" {
 		t.Fatal("scope leaked", page, e)
 	}
+	if page.Queues.Preparation != 1 || page.Queues.Dispatch != 0 || page.Queues.Dispatched != 0 {
+		t.Fatal("foreign shipment leaked through status counts", page.Queues)
+	}
+	scope := backoffice.ShipmentQuery{Size: 1, Status: "dispatch"}
+	ready, e := h.s.QueryShipments(ctx, seller, scope)
+	if e != nil || ready.Total != 0 || ready.Queues.Preparation != 1 {
+		t.Fatal("queue filter and counts diverged", ready, e)
+	}
+	scope.Status = "preparation"
+	active, e := h.s.QueryShipments(ctx, seller, scope)
+	if e != nil || active.Total != 1 || active.Items[0].ID != one {
+		t.Fatal("preparation filter or scope failed", active, e)
+	}
 	detail, e := h.s.ReadShipment(ctx, seller, one)
 	if e != nil || detail.Operations.Address != nil || len(detail.Operations.AllowedActions) != 0 {
 		t.Fatal("cross-store action union or early address leak", detail, e)

@@ -244,6 +244,14 @@ func (s *Service) ManageProductQuestion(ctx context.Context, actor identity.User
 		if mutation.Text != "" || (mutation.Status != catalog.QAApproved && mutation.Status != catalog.QARejected) {
 			return ErrInvalid
 		}
+	case "edit":
+		if mutation.Status != "" {
+			return ErrInvalid
+		}
+	case "remove":
+		if mutation.Text != "" || mutation.Status != "" {
+			return ErrInvalid
+		}
 	default:
 		return ErrInvalid
 	}
@@ -255,7 +263,7 @@ func (s *Service) changeProductQA(ctx context.Context, actor identity.User, prod
 		return ErrInvalid
 	}
 	mutation.Text = strings.TrimSpace(mutation.Text)
-	if mutation.Action != "moderate" && (mutation.Text == "" || !utf8.ValidString(mutation.Text) || strings.ContainsRune(mutation.Text, 0) || utf8.RuneCountInString(mutation.Text) > catalog.ProductQATextLimit) {
+	if mutation.Action != "moderate" && mutation.Action != "remove" && (mutation.Text == "" || !utf8.ValidString(mutation.Text) || strings.ContainsRune(mutation.Text, 0) || utf8.RuneCountInString(mutation.Text) > catalog.ProductQATextLimit) {
 		return ErrInvalid
 	}
 	store := s.qaRepository()
@@ -297,8 +305,8 @@ func authorizeQAChange(w Workspace, actor identity.User, product, action string)
 			return ErrForbidden
 		}
 	}
-	if action == "moderate" {
-		// Staff can remove or review historical content on hidden products.
+	if action == "moderate" || action == "edit" || action == "remove" {
+		// Staff can manage historical content on hidden products.
 		_, err := findProduct(&w, product)
 		return err
 	}
@@ -319,7 +327,10 @@ func authorizeQAChange(w Workspace, actor identity.User, product, action string)
 }
 
 func (s *Service) applyQAChange(item *catalog.ProductQuestion, mutation ProductQAMutation) (*catalog.ProductQuestion, error) {
-	if mutation.Action == "moderate" {
+	if item != nil && item.RemovedAt != nil {
+		return nil, ErrConflict
+	}
+	if mutation.Action == "moderate" || mutation.Action == "edit" || mutation.Action == "remove" {
 		target := &item.ProductQAContent
 		if mutation.AnswerID != "" {
 			index := slices.IndexFunc(item.Answers, func(a catalog.ProductQAContent) bool { return a.ID == mutation.AnswerID })
@@ -328,7 +339,20 @@ func (s *Service) applyQAChange(item *catalog.ProductQuestion, mutation ProductQ
 			}
 			target = &item.Answers[index]
 		}
-		target.Status = mutation.Status
+		if target.RemovedAt != nil {
+			return nil, ErrConflict
+		}
+		switch mutation.Action {
+		case "moderate":
+			target.Status = mutation.Status
+		case "edit":
+			target.Text = mutation.Text
+			target.Status = catalog.QAPending
+		case "remove":
+			now := s.clock.Now()
+			target.RemovedAt = &now
+			target.Status = catalog.QARejected
+		}
 		item.Version++
 		return item, nil
 	}
