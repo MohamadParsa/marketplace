@@ -1,9 +1,10 @@
+import { EditorTabs } from "../../shared/editor-tabs";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { useEffect, useState } from "react";
 import {
   Alert,
   Button,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
 } from "@mui/material";
@@ -88,12 +89,14 @@ export function ProductMediaDialog({
       ].filter((x): x is string => !!x),
     ),
   ];
+  const [tab, setTab] = useState("gallery");
   return (
     <Dialog open fullWidth maxWidth="lg" onClose={() => !busy && close()}>
-      <DialogTitle>گالری و تصویر تنوع</DialogTitle>
+      <GuidedFormTitle>گالری و تصویر تنوع</GuidedFormTitle>
       <DialogContent>
-        <div className="home-admin-form">
           {error && <Alert severity="error">{error}</Alert>}
+        <EditorTabs contained label="تصاویر کالا" value={tab} onChange={setTab} disabled={busy} panels={[
+          {id:"gallery",label:"گالری کالا",content:<div className="home-admin-form work-content-body">
           <p>
             تصویر اصلی از اکشن «تصویر اصلی» مدیریت می‌شود. حداکثر۸ تصویر تکمیلی؛
             PNG/JPEG/WebP تا۵MiB، ضلع ورودی تا۴۰۹۶ و خروجی تا۱۰۲۴ پیکسل.
@@ -192,6 +195,8 @@ export function ProductMediaDialog({
               </li>
             ))}
           </ol>
+          </div>},
+          {id:"variants",label:"تصویر تنوع‌ها",content:<div className="home-admin-form work-content-body">
           {vs
             .filter((v) => v.product_id === id)
             .map((v) => (
@@ -220,7 +225,8 @@ export function ProductMediaDialog({
             حذف از گالری، تصویری را که هنوز به تنوع متصل است حذف نمی‌کند؛ برای
             حذف کامل، انتساب تنوع را هم پاک کنید.
           </small>
-        </div>
+        </div>},
+        ]}/>
       </DialogContent>
       <DialogActions>
         <Button disabled={busy} onClick={close}>

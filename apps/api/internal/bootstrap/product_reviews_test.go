@@ -170,6 +170,14 @@ func testProductReviewsHTTP(t *testing.T, repo backoffice.Repository) {
 	if disabled.SubmissionsEnabled || len(disabled.Reviews) != 1 || disabled.Reviews[0].Reply != reply.Text {
 		t.Fatalf("toggle affected approved history or reply: %+v", disabled)
 	}
+	withdraw := backoffice.ProductReviewDecision{Action: "reject", Text: "اصلاح تصمیم انتشار", Version: 3, IdempotencyKey: "withdraw-published-review"}
+	ensureReviewStatus(t, reviewRequest(h, ops, "POST", path, withdraw), 403)
+	ensureReviewStatus(t, reviewRequest(h, admin, "POST", path, withdraw), 204)
+	ensureReviewStatus(t, reviewRequest(h, admin, "POST", path, withdraw), 204)
+	removed := public(secondPath)
+	if len(removed.Reviews) != 0 || removed.RatingSummary == nil || removed.RatingSummary.Count != 5 {
+		t.Fatalf("Withdrawing a review must update publication and rating: %+v", removed)
+	}
 	ensureReviewStatus(t, reviewRequest(h, "", "PATCH", storefrontReviews, guestReview), 405)
 	if err := repo.Update(context.Background(), func(w *backoffice.Workspace) error {
 		w.Products[0].Status = "draft"

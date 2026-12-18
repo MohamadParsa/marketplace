@@ -1,3 +1,4 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { useRef, useState } from "react";
 import DOMPurify from "dompurify";
 import {
@@ -6,7 +7,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   TextField,
   MenuItem,
 } from "@mui/material";
@@ -259,7 +259,7 @@ function ContentEditDialog({
         if (!busy) close();
       }}
     >
-      <DialogTitle>محتوای محصول فروشگاه</DialogTitle>
+      <GuidedFormTitle section="seller-product-content">محتوای محصول فروشگاه</GuidedFormTitle>
       <DialogContent>
         <Alert severity="info">
           محتوای مجاز فروشگاه را تکمیل و ارسال کنید. محصول پیشنهادی جدید پس از
@@ -283,6 +283,7 @@ function ContentEditDialog({
           }}
         >
           <fieldset disabled={busy}>
+            <div className="work-editor-layout"><section className="work-editor-main compact-editor-stack"><h3>اطلاعات و متن کالا</h3>
             <label>
               نام فارسی
               <input
@@ -325,6 +326,15 @@ function ContentEditDialog({
               onChange={(content) => setInput({ ...input, content })}
             />
             {error && <Alert severity="error">{error}</Alert>}
+            </section>
+            <aside className="work-editor-preview" aria-label="خلاصهٔ محتوای کالا">
+              <h3>خلاصهٔ محتوا</h3>
+              <b>{input.name || "نام فارسی را وارد کنید"}</b>
+              {input.english_name && <p dir="auto">{input.english_name}</p>}
+              {input.content?.short_description && <p>{input.content.short_description}</p>}
+              <p>{state.brands?.find(brand => brand.id === input.brand_id)?.name || "بدون برند"}</p>
+            </aside>
+            </div>
           </fieldset>
         </form>
       </DialogContent>

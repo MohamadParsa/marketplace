@@ -120,20 +120,17 @@ export function PurchasePolicyPanel({ token }: { token: string }) {
       {!saved && !error && <p role="status">دریافت وضعیت فروش…</p>}
       {saved && draft && (
         <>
-          <Button disabled={busy} onClick={() => void load()}>
-            بازخوانی تنظیمات فروش
-          </Button>
-          <details className="gateway-provider-section">
-            <summary>
-              <strong>وضعیت فعلی فروش سایت</strong>
-              <span>{labels[saved.mode]}</span>
-            </summary>
-            <Alert severity="info">
-              خانه، کالاها، سبد و حساب‌ها فعال می‌مانند. این تنظیم فقط ثبت و
-              پرداخت سفارش پرداخت‌نشده و شارژ مستقل کیف پول را محدود می‌کند؛
-              عملیات سفارش پرداخت‌شده، رسیدگی مالی و نتیجه پرداخت قبلاً آغازشده
-              ادامه دارند.
-            </Alert>
+
+          <div className="work-editor-layout">
+            <aside className="work-editor-preview" aria-label="اثر تنظیم کنترل فروش">
+              <h3>اثر تغییر در سایت</h3>
+              <dl>
+                <div><dt>وضعیت ذخیره‌شده</dt><dd>{labels[saved.mode]}</dd></div>
+                <div><dt>پس از ذخیره</dt><dd>{labels[draft.mode]}</dd></div>
+              </dl>
+              <p>این تغییر روی ثبت و پرداخت سفارش پرداخت‌نشده و شارژ مستقل کیف پول اثر می‌گذارد.</p>
+              <Button size="small" variant="outlined" disabled={busy} onClick={() => void load()}>بازخوانی وضعیت</Button>
+            </aside>
             <form onSubmit={(e) => void save(e)}>
               <fieldset className="gateway-settings-fieldset" disabled={busy}>
                 <div className="gateway-settings-grid">
@@ -183,7 +180,7 @@ export function PurchasePolicyPanel({ token }: { token: string }) {
                 </Button>
               </fieldset>
             </form>
-          </details>
+          </div>
         </>
       )}
     </section>

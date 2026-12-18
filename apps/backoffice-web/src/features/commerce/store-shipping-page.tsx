@@ -1,12 +1,12 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { ChoiceField } from "../../shared/option-select";
 import { persianText } from "../../../../../packages/commerce-client/presentation";
-import { FilterPanel } from "../../shared/filter-panel";
+import { WorkMenu } from "../../shared/workspace-layout";
 import { useEffect, useState } from "react";
 import {
   Alert,
   Button,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   LinearProgress,
@@ -15,7 +15,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../../shared/workspace";
 import { ShippingCapacityDialog } from "./shipping-capacity-dialog";
-import { DataTable } from "../../shared/components";
+import { DataTable, Status } from "../../shared/components";
 import {
   MethodEditor,
   MethodError,
@@ -157,6 +157,7 @@ export function StoreShippingPanel({
   const [selected, setSelected] = useState(""),
     [all, setAll] = useState(false),
     [notice, setNotice] = useState("");
+  const [storeSearch, setStoreSearch] = useState("");
   const [methodSearch, setMethodSearch] = useState(""),
     [status, setStatus] = useState(""),
     [draftMethodSearch, setDraftMethodSearch] = useState(""),
@@ -245,78 +246,68 @@ export function StoreShippingPanel({
           فروشگاهی با مجوز مشاهدهٔ حمل در دسترس نیست.
         </Alert>
       )}
+
       {!storeID && !!directory?.stores.length && (
-        <div className="admin-shipping-scope">
-          <ChoiceField
-            label="فروشگاه موردنظر"
-            value={selected}
-            clearLabel="انتخاب فروشگاه"
-            options={directory.stores.map((s) => ({ id: s.id, name: s.name }))}
-            disabled={busy || bulk}
-            onChange={(id) => {
-              setSelected(id);
-              setNotice("");
-            }}
-          />
-          {allAllowed && (
-            <ChoiceField
-              label="محدوده اعمال روش حمل"
-              value={bulk ? "all" : "one"}
-              options={[
-                { id: "one", name: "یک فروشگاه" },
-                { id: "all", name: "همه فروشگاه‌ها" },
-              ]}
-              disabled={busy}
-              onChange={(value) => {
-                setAll(value === "all");
-                setNotice("");
-              }}
-            />
-          )}
-        </div>
+        <section className="store-shipping-picker" aria-label="انتخاب فروشگاه">
+          <div className="shipping-picker-head">
+            <h2>{bulk ? "همهٔ فروشگاه‌ها" : store?.name || "فروشگاه موردنظر را پیدا کنید"}</h2>
+            <div className="work-row-actions">
+              {store && !bulk && <Button variant="outlined" size="small" disabled={busy} onClick={() => {setSelected("");setNotice("");}}>تغییر فروشگاه</Button>}
+              {allAllowed && <Button variant="outlined" size="small" aria-pressed={bulk} disabled={busy}
+                onClick={() => {setAll(!bulk);setNotice("");}}>{bulk ? "انتخاب یک فروشگاه" : "تنظیم مشترک همهٔ فروشگاه‌ها"}</Button>}
+            </div>
+          </div>
+          {!store && <>
+            <TextField size="small" placeholder="نام فروشگاه" inputProps={{"aria-label":"جست‌وجوی فروشگاه"}} value={storeSearch} onChange={event => setStoreSearch(event.target.value)}/>
+            <div className="shipping-picker-results">
+              {directory.stores.filter(row => row.name.includes(storeSearch.trim())).map(row => (
+                <button key={row.id} type="button" disabled={busy} onClick={() => {
+                  setSelected(row.id);
+                  setNotice("");
+                }}>
+                  <strong>{row.name}</strong><span>روش‌های ارسال</span>
+                </button>
+              ))}
+              {!directory.stores.some(row => row.name.includes(storeSearch.trim())) && <p>فروشگاهی با این نام پیدا نشد.</p>}
+            </div>
+          </>}
+        </section>
       )}
-      {directory && !!directory.stores.length && !store && (
+      {storeID && directory && !!directory.stores.length && !store && (
         <Alert severity={storeID ? "warning" : "info"}>
-          {storeID
-            ? "مجوز مشاهدهٔ حمل این فروشگاه را ندارید یا فروشگاه در دسترس نیست."
-            : "یک فروشگاه یا محدودهٔ همهٔ فروشگاه‌ها را انتخاب کنید."}
+          مجوز مشاهدهٔ حمل این فروشگاه را ندارید یا فروشگاه در دسترس نیست.
         </Alert>
       )}
       {store && (
         <>
-          <Alert severity={bulk ? "warning" : "info"}>
+          {surface !== "seller" && <Alert severity={bulk ? "warning" : "info"}>
             {bulk
               ? "تغییرات مشترک برای همهٔ فروشگاه‌ها اعمال می‌شوند؛ بررسی اصلاحات و ظرفیت روز برای هر فروشگاه جداست."
               : "برای هر روش، تنظیمات عمومی را بپذیرید یا اصلاحات اختصاصی پیشنهاد دهید. اصلاحات پس از تأیید قابل استفاده می‌شوند."}
-          </Alert>
-          {!methodID && (
-            <FilterPanel
-              onSearch={() => {
-                setMethodSearch(draftMethodSearch);
-                setStatus(draftStatus);
-              }}
-            >
-              <div className="admin-shipping-filters">
-                <TextField
-                  label="جست‌وجوی روش حمل"
-                  value={draftMethodSearch}
-                  onChange={(e) => setDraftMethodSearch(e.target.value)}
-                />
-                <ChoiceField
-                  label="وضعیت روش حمل"
-                  value={draftStatus}
-                  clearLabel="همه وضعیت‌ها"
-                  options={Object.entries(statuses)
-                    .filter(([id]) => id !== "withdrawn")
-                    .map(([id, name]) => ({ id, name }))}
-                  onChange={setDraftStatus}
-                />
-              </div>
-            </FilterPanel>
-          )}
+          </Alert>}
+
           <DataTable
             key={store.id + ":" + status + ":" + methodSearch + ":" + bulk}
+            intro={surface === "seller" && <div className="dashboard-queue-heading"><div>
+              <h2>شرایط ارسال برای مشتری</h2>
+              <p>کرایه و زمان فعلی را ببینید و درخواست تغییر هر روش را از همان ردیف پیگیری کنید.</p>
+            </div></div>}
             searchable={false}
+            compactToolbar
+            countLabel="روش"
+            empty="روش ارسالی در این محدوده پیدا نشد."
+            filters={!methodID && <form className="work-filter-bar" onSubmit={event => {
+              event.preventDefault();
+              setMethodSearch(draftMethodSearch.trim());
+              setStatus(draftStatus);
+            }}>
+              <TextField size="small" placeholder="نام روش ارسال" inputProps={{"aria-label":"جست‌وجوی روش حمل فروشگاه"}}
+                value={draftMethodSearch} onChange={event => setDraftMethodSearch(event.target.value)}/>
+              {!bulk && <ChoiceField compact label="وضعیت روش حمل" value={draftStatus} clearLabel="همهٔ وضعیت‌ها"
+                options={Object.entries(statuses).filter(([id]) => id !== "withdrawn").map(([id,name]) => ({id,name}))}
+                onChange={value => {setDraftStatus(value);setStatus(value);}}/>}
+              <Button size="small" variant="outlined" type="submit">جست‌وجو</Button>
+            </form>}
             rows={store.methods
               .filter(
                 (row) =>
@@ -325,159 +316,67 @@ export function StoreShippingPanel({
                   row.base.name.includes(methodSearch),
               )
               .map((row) => ({ ...row, id: row.base.id }))}
+
             columns={[
+              { title: "روش", render: row => <><b>{row.base.name}</b>{!row.base.active && <small>روش سراسری غیرفعال است</small>}</> },
               {
-                title: "روش حمل",
-                render: (row) => (
-                  <>
-                    <b>{row.base.name}</b>
-                    <small>
-                      {row.base.active ? "عمومی فعال" : "روش عمومی غیرفعال"}
-                    </small>
-                  </>
-                ),
+                title: "شرایط جاری",
+                render: row => {
+                  const current = row.effective;
+                  if (bulk) return "جداگانه برای هر فروشگاه";
+                  if (!current) return <>در خرید نمایش داده نمی‌شود{row.unavailable_reason && <small>{row.unavailable_reason}</small>}</>;
+                  const price = current.collection_mode === "collect" ? "پس‌کرایه" :
+                    current.fee_toman === "0" ? "رایگان" : persianText(current.fee_toman) + " تومان";
+                  const timing = current.delivery_mode === "slots" ? "انتخاب روز و ساعت" :
+                    current.min_days.toLocaleString("fa-IR") + " تا " + current.max_days.toLocaleString("fa-IR") +
+                    (current.day_basis === "calendar" ? " روز تقویمی" : " روز کاری");
+                  return <>{price} · {row.effective_source === "custom" ? "اختصاصی" : "عمومی"}<small>{timing}</small></>;
+                },
               },
               {
-                title: "روش مؤثر خرید",
-                render: (row) =>
-                  bulk ? (
-                    "اعمال مشترک؛ وضعیت هر فروشگاه مستقل است"
-                  ) : (
-                    <>
-                      {row.effective_source==="custom"?"نسخه اختصاصی تأییدشده":row.effective_source==="public"?"ارث‌بری عمومی":"در خرید ارائه نمی‌شود"}
-                      <small>
-                        {row.effective?"شرایط همین نسخه در خرید تازه استفاده می‌شود؛ پیشنهاد در انتظار جای آن را نمی‌گیرد.":row.unavailable_reason}
-                      </small>
-                      {row.base_changed && (
-                        <small>
-                          روش عمومی تغییر کرده؛ اصلاحات نیاز به بازبینی دارد.
-                        </small>
-                      )}
-                    </>
-                  ),
-              },
-              {
-                title:"وضعیت پیشنهاد اختصاصی",
-                render:(row)=>bulk?"برای هر فروشگاه مستقل":row.draft?<><b>{statuses[row.draft.status]??row.draft.status}</b><small>نسخه {row.draft.number.toLocaleString("fa-IR")} · {row.draft.status==="approved"?"تأیید و منتشر شده":"تا تأیید، قیمت و برنامه پیشنهادی وارد خرید نمی‌شوند."}</small></>:"پیشنهاد تازه‌ای ندارد",
-              },
-              {
-                title: "هزینه و زمان حمل",
-                render: (row) =>
-                  bulk ? (
-                    "برای مشاهده، یک فروشگاه انتخاب کنید"
-                  ) : row.effective ? (
-                    <>
-                      {row.effective.collection_mode === "collect"
-                        ? "پس‌کرایه؛ پرداخت به حمل‌کننده"
-                        : persianText(row.effective.fee_toman) + " تومان پیش‌کرایه"}
-                      <small>
-                        {row.effective.delivery_mode==="slots"?"بازه‌های تحویل طبق برنامهٔ مؤثر":<>{row.effective.min_days.toLocaleString("fa-IR")} تا {row.effective.max_days.toLocaleString("fa-IR")} روز{" "}
-                        {row.effective.day_basis === "calendar"
-                          ? "تقویمی"
-                          : "کاری"}</>}
-                      </small>
-                    </>
-                  ) : (
-                    "در خرید ارائه نمی‌شود"
-                  ),
+                title: "تغییر درخواستی",
+                render: row => bulk ? "جداگانه برای هر فروشگاه" : row.draft ? <>
+                  <Status value={row.draft.status === "submitted" ? "pending" : row.draft.status} text={statuses[row.draft.status] ?? row.draft.status}/>
+                  <small>نسخهٔ {row.draft.number.toLocaleString("fa-IR")}{row.base_changed && " · نیازمند بازبینی"}</small>
+                </> : "درخواست ندارد",
               },
               {
                 title: "عملیات",
-                render: (row) => {
+                render: row => {
+                  const writable = bulk || store.can_write;
+                  const changeDisabled = busy || !row.base.active;
                   const submitReady = bulk
-                    ? directory!.stores.every((s) => {
-                        const binding = s.methods.find(
-                          (m) => m.base.id === row.base.id,
-                        );
-                        return (
-                          binding?.draft?.status === "draft" &&
-                          !binding.base_changed
-                        );
+                    ? directory!.stores.every(s => {
+                        const method = s.methods.find(item => item.base.id === row.base.id);
+                        return method?.draft?.status === "draft" && !method.base_changed;
                       })
                     : row.draft?.status === "draft";
-                  return (
-                    <div className="table-row-actions">
-                      {(bulk || store.can_write) && (
-                        <>
-                          <Button
-                            disabled={
-                              busy ||
-                              !row.base.active ||
-                              (!bulk &&
-                                row.enabled &&
-                                row.mode === "public" &&
-                                !row.draft)
-                            }
-                            onClick={() => action(row, "public")}
-                          >
-                            استفاده از تنظیمات عمومی
-                          </Button>
-                          <Button
-                            disabled={busy || !row.base.active}
-                            onClick={() => action(row, row.enabled ? "disable" : "enable")}
-                          >
-                            {row.enabled?"غیرفعال‌کردن":"فعال‌سازی روش مؤثر"}
-                          </Button>
-                          <Button
-                            disabled={busy || !row.base.active}
-                            onClick={() =>
-                              setEditing({ row, targets: targets(), all: bulk })
-                            }
-                          >
-                            اصلاح تنظیمات
-                          </Button>
-                          {submitReady && (
-                            <Button
-                              disabled={busy || (!bulk && row.base_changed)}
-                              onClick={() => action(row, "submit")}
-                            >
-                              ارسال اصلاحات برای بررسی
-                            </Button>
-                          )}
-                        </>
-                      )}
-                      {!bulk && (row.draft || row.live) && (
-                        <Button
-                          disabled={busy}
-                          onClick={() => action(row, "view")}
-                        >
-                          مشاهده اصلاحات
-                        </Button>
-                      )}
-                      {!bulk && (
-                        <Button
-                          disabled={busy}
-                          onClick={() => setCapacity(row)}
-                        >
-                          ظرفیت روز
-                        </Button>
-                      )}
-                      {!bulk &&
-                        store.can_review &&
-                        row.draft?.status === "submitted" && (
-                          <>
-                            <Button
-                              disabled={
-                                busy || row.base_changed || !row.base.active
-                              }
-                              onClick={() => action(row, "approve")}
-                            >
-                              بررسی و تأیید
-                            </Button>
-                            <Button
-                              disabled={busy}
-                              color="error"
-                              onClick={() => action(row, "reject")}
-                            >
-                              بررسی و رد
-                            </Button>
-                          </>
-                        )}
-                    </div>
-                  );
+                  const review = !bulk && store.can_review && row.draft?.status === "submitted";
+                  const edit = () => setEditing({ row, targets: targets(), all: bulk });
+                  return <div className="work-row-actions">
+                    {review ?
+                      <Button size="small" variant="outlined" disabled={changeDisabled || row.base_changed} onClick={() => action(row,"approve")}>بررسی و تأیید</Button> :
+                      submitReady && writable ?
+                      <Button size="small" variant="contained" disabled={busy || (!bulk && row.base_changed)} onClick={() => action(row,"submit")}>ارسال برای بررسی</Button> :
+                      !bulk && (row.draft || row.live) ?
+                      <Button size="small" variant="outlined" disabled={busy} onClick={() => action(row,"view")}>مشاهدهٔ درخواست</Button> :
+                      writable && row.base.active ?
+                      <Button size="small" variant="outlined" disabled={busy} onClick={edit}>اصلاح تنظیمات</Button> : null}
+                    <WorkMenu label={"سایر عملیات " + row.base.name} items={[
+                      ...(writable ? [
+                        { label:"استفاده از تنظیمات عمومی", disabled:changeDisabled || (!bulk && row.enabled && row.mode === "public" && !row.draft), run:() => action(row,"public") },
+                        { label:row.enabled ? "غیرفعال‌کردن" : "فعال‌سازی روش مؤثر", disabled:changeDisabled, run:() => action(row,row.enabled ? "disable" : "enable") },
+                        { label:"اصلاح تنظیمات", disabled:changeDisabled, run:edit },
+                      ] : []),
+                      ...(!bulk && (row.draft || row.live) && (review || submitReady) ? [{ label:"مشاهدهٔ درخواست", disabled:busy, run:() => action(row,"view") }] : []),
+                      ...(!bulk ? [{ label:"ظرفیت روز", disabled:busy, run:() => setCapacity(row) }] : []),
+                      ...(review ? [{ label:"بررسی و رد", disabled:busy, run:() => action(row,"reject") }] : []),
+                    ]}/>
+                  </div>;
                 },
               },
             ]}
+
           />
         </>
       )}
@@ -676,9 +575,9 @@ function ShippingDecision({
       maxWidth={showDiff ? "lg" : "sm"}
       onClose={() => !busy && close()}
     >
-      <DialogTitle>
+      <GuidedFormTitle section="shipping">
         {showDiff ? "بررسی اصلاحات " + row.base.name : actionLabel}
-      </DialogTitle>
+      </GuidedFormTitle>
       <DialogContent>
         {error && <Alert severity="error">{error}</Alert>}
         <p>

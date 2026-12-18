@@ -1,6 +1,11 @@
+import { GuidedFormTitle } from "../../shared/section-help";
+import { EditorTabs } from "../../shared/editor-tabs";
+import { WorkMenu, WorkQueue, WorkQueueRow } from "../../shared/workspace-layout";
+import { PaidOutlined, RuleOutlined, WorkspacesOutlined } from "@mui/icons-material";
 import { useState } from "react";
-import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Paper, Stack, Tab, Tabs, TextField, Tooltip, Typography } from "@mui/material";
-import HelpOutline from "@mui/icons-material/HelpOutline";
+import { useSearchParams } from "react-router-dom";
+import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { SectionHelp } from "../../shared/section-help";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "../../shared/api";
 import { PageHeader } from "../../shared/components";
@@ -35,13 +40,7 @@ const initialProfile: Profile = { id: "", version: 0, name: "", category_id: "",
 const initialPolicy: Policy = { category_id: "", mode: "choice", allow_custom: false };
 
 export function GoldHelp({ section = "gold-pricing" }: { section?: string }) {
-  const { surface } = useWorkspace();
-  const guide = surface === "seller" ? "seller-guide" : "backoffice-guide";
-  return <Tooltip title="راهنمای این بخش">
-    <IconButton component="a" href={`/guides/${guide}.html#${section}`} target="_blank" rel="noopener" aria-label="راهنمای قیمت‌گذاری طلا">
-      <HelpOutline />
-    </IconButton>
-  </Tooltip>;
+  return <SectionHelp section={section} label="راهنمای قیمت‌گذاری طلا" />;
 }
 
 const digits = (value: string) => value.replace(/[۰-۹]/g, c => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))
@@ -155,7 +154,9 @@ export function GoldOfferFields({ directory, spec, onChange, product, store, off
 export function GoldPricingPage() {
   const { surface, authToken } = useWorkspace();
   const cache = useQueryClient();
-  const [tab, setTab] = useState("profiles");
+  const [params, setParams] = useSearchParams();
+  const selectedTab = params.get("tab");
+  const tab = selectedTab === "rates" || (selectedTab === "policies" && surface === "backoffice") ? selectedTab : "profiles";
   const [notice, setNotice] = useState("");
   const endpoint = `/${surface}/gold-pricing`;
   const query = useQuery({
@@ -175,24 +176,35 @@ export function GoldPricingPage() {
     return mutation.mutateAsync(command).then(() => true).catch(() => false);
   };
   const directory = query.data;
+  const selectTab = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value === "profiles") next.delete("tab");
+    else next.set("tab", value);
+    setParams(next);
+    mutation.reset();
+    setNotice("");
+  };
   return <>
     <PageHeader title="قیمت‌گذاری طلا" description={surface === "seller" ? "الگوها، پروفایل‌های فروشگاه و نرخ‌های قابل استفاده" : "نرخ پایه، الگوهای نسخه‌دار و سیاست دسته و فروشگاه"} action={<GoldHelp section={tab === "rates" ? "gold-rates" : tab === "policies" ? "gold-policies" : "gold-profiles"} />} />
     {query.isLoading && <Typography role="status">در حال بارگیری تنظیمات…</Typography>}
     {query.error && <Alert severity="error">{query.error.message}</Alert>}
     {mutation.error && <Alert severity="error">{mutation.error.message}</Alert>}
     {notice && <Alert severity="success">{notice}</Alert>}
-    {directory && <>
-      <Tabs value={tab} onChange={(_, value: string) => { setTab(value); mutation.reset(); setNotice(""); }}>
-        <Tab value="profiles" label="پروفایل‌های قیمت" />
-        <Tab value="rates" label="نرخ پایه" />
-        {surface === "backoffice" && <Tab value="policies" label="سیاست فروشگاه و دسته" />}
-      </Tabs>
-      <Paper variant="outlined" sx={{ p: 2, mt: 2 }}>
-        {tab === "rates" && <RatesPanel data={directory} save={save} busy={mutation.isPending} />}
-        {tab === "profiles" && <ProfilesPanel data={directory} save={save} busy={mutation.isPending} saveError={mutation.error?.message} clearSaveError={mutation.reset} />}
-        {tab === "policies" && <PoliciesPanel data={directory} save={save} busy={mutation.isPending} endpoint={endpoint} />}
-      </Paper>
-    </>}
+    {directory && <EditorTabs contained label="ابزارهای قیمت‌گذاری طلا" value={tab}
+      onChange={selectTab} panels={[
+      {id:"profiles",label:"پروفایل‌های قیمت",content:tab==="profiles" && <>
+        <ProfilesPanel data={directory} save={save} busy={mutation.isPending} saveError={mutation.error?.message} clearSaveError={mutation.reset}/>
+        <WorkQueue title="نرخ‌ها و سیاست قیمت">
+          <WorkQueueRow icon={<PaidOutlined/>} title="نرخ پایه" description="نرخ هر گرم و هر سکه را با زمان اعتبار ببینید."
+            action={<Button variant="outlined" size="small" onClick={()=>selectTab("rates")}>مشاهدهٔ نرخ‌ها</Button>}/>
+          {surface === "backoffice" && <WorkQueueRow icon={<RuleOutlined/>} title="سیاست فروشگاه و دسته"
+            description="روش قیمت‌گذاری مجاز را برای دسته یا فروشگاه تعیین کنید."
+            action={<Button variant="outlined" size="small" onClick={()=>selectTab("policies")}>مشاهدهٔ سیاست‌ها</Button>}/>}
+        </WorkQueue>
+      </>},
+      {id:"rates",label:"نرخ پایه",content:tab==="rates" && <RatesPanel data={directory} save={save} busy={mutation.isPending}/>},
+      ...(surface==="backoffice" ? [{id:"policies",label:"سیاست فروشگاه و دسته",content:tab==="policies" && <PoliciesPanel data={directory} save={save} busy={mutation.isPending} endpoint={endpoint}/>}] : []),
+    ]}/>}
   </>;
 }
 
@@ -214,9 +226,11 @@ function RatesPanel({ data, save, busy }: PanelProps) {
       coin: kind === "coin" ? coin : undefined, toman: digits(toman), reason,
       expires_at: expires ? expires + ":00+03:30" : undefined },
   });
-  return <Stack gap={2}>
-    {data.can_rates && <>
-      <Box className="commerce-grid">
+  const ratesHeading = data.can_rates ? "آخرین نرخ هر نوع" : "نرخ‌های معتبر";
+  return <div className={data.can_rates ? "work-editor-layout work-content-body gold-policy-layout" : "work-content-body"}>
+    {data.can_rates && <section className="work-editor-main" aria-label="ثبت نرخ پایهٔ طلا">
+      <h2>ثبت نرخ دستی</h2>
+      <Box className="compact-editor-grid">
         <TextField select label="واحد نرخ" value={kind} onChange={e => setKind(e.target.value as Kind)}>
           <MenuItem value="grams">هر گرم بر اساس عیار</MenuItem><MenuItem value="coin">هر عدد سکه</MenuItem>
         </TextField>
@@ -233,22 +247,23 @@ function RatesPanel({ data, save, busy }: PanelProps) {
         <Button variant="contained" disabled={busy || !toman || !reason.trim()} onClick={() => void submit("publish-rate")}>انتشار نرخ دستی</Button>
         <Button color="error" disabled={busy || !selected || selected.revoked || !reason.trim()} onClick={() => void submit("revoke-rate")}>لغو آخرین نرخ این نوع</Button>
       </Stack>
-    </>}
-    <Typography fontWeight={700}>{data.can_rates ? "آخرین نرخ هر نوع" : "نرخ‌های معتبر"}</Typography>
-    {!rates.length && <Alert severity="info">هنوز نرخ پایه‌ای برای نمایش وجود ندارد.</Alert>}
-    {latestRates(rates).map(rate => <Paper key={rate.key} variant="outlined" sx={{ p: 1.5 }}>
-      {rateLabel(rate.key)} · {rate.revoked ? "لغوشده" : money(rate.amount_rial)} · نسخه {number(rate.version)}
-      {!rate.revoked && " · تا " + dateTime(rate.expires_at)}
-      {!rate.revoked && Date.parse(rate.expires_at) <= Date.now() && <Alert severity="warning">نرخ منقضی شده است. نرخ معتبر تازه را در همین بخش ثبت کنید.</Alert>}
-    </Paper>)}
-    {data.can_rates && !!rates.length && <details>
-      <summary>تاریخچهٔ نرخ‌ها</summary>
-      <ul>{[...rates].reverse().map(rate => <li key={rate.key + rate.version}>
-        {rateLabel(rate.key)} · نسخه {number(rate.version)} · {rate.revoked ? "لغو" : money(rate.amount_rial)}
-        {" · "}{dateTime(rate.at)}{" · "}{rate.reason}{" · ثبت‌کننده "}{rate.actor}
-      </li>)}</ul>
-    </details>}
-  </Stack>;
+    </section>}
+    <WorkQueue title={ratesHeading} navigation={<div className="dashboard-queue-heading"><h2>{ratesHeading}</h2></div>}
+      empty={!rates.length ? "هنوز نرخ پایه‌ای برای نمایش وجود ندارد." : undefined}
+      footer={data.can_rates && !!rates.length && <details>
+        <summary>تاریخچهٔ نرخ‌ها</summary>
+        <ul>{[...rates].reverse().map(rate => <li key={rate.key + rate.version}>
+          {rateLabel(rate.key)} · نسخه {number(rate.version)} · {rate.revoked ? "لغو" : money(rate.amount_rial)}
+          {" · "}{dateTime(rate.at)}{" · "}{rate.reason}{" · ثبت‌کننده "}{rate.actor}
+        </li>)}</ul>
+      </details>}>
+      {latestRates(rates).map(rate => <WorkQueueRow key={rate.key} icon={<PaidOutlined/>} title={rateLabel(rate.key)}
+        description={rate.revoked ? "نسخهٔ " + number(rate.version) : "نسخهٔ " + number(rate.version) + " · تا " + dateTime(rate.expires_at)}
+        status={<Chip size="small" color={rate.revoked || Date.parse(rate.expires_at) <= Date.now() ? "warning" : "default"}
+          label={rate.revoked ? "لغوشده" : Date.parse(rate.expires_at) <= Date.now() ? "منقضی‌شده" : "معتبر"}/>}
+        action={!rate.revoked && <strong>{money(rate.amount_rial)}</strong>}/>)}
+    </WorkQueue>
+  </div>;
 }
 
 function ProfilesPanel({ data, save, busy, saveError, clearSaveError }: PanelProps & { saveError?: string; clearSaveError: () => void }) {
@@ -260,38 +275,44 @@ function ProfilesPanel({ data, save, busy, saveError, clearSaveError }: PanelPro
   const available = data.categories.filter(c => admin || data.custom_categories[draft?.store_id ?? ""]?.includes(c.id));
   const stores = data.stores.filter(s => admin || data.custom_categories[s.id]?.length);
   const editable = admin ? data.can_profiles : stores.length > 0;
-  const profiles = latestProfiles(data.profiles ?? []);
+  const versions = (data.profiles ?? []).map(profile => ({ ...profile, rows: profile.rows ?? [] }));
+  const profiles = latestProfiles(versions);
   return <Stack gap={2}>
-    {editable && <Button variant="outlined" sx={{ alignSelf: "start" }} onClick={() => {
+    <WorkQueue title="پروفایل‌ها و الگوهای قیمت"
+      actions={<div className="work-filter-bar">{editable && <Button variant="contained" sx={{ alignSelf: "start" }} onClick={() => {
       setError("");
       clearSaveError();
       setDraft({ ...initialProfile, store_id: admin ? undefined : stores[0]?.id });
     }}>پروفایل جدید</Button>}
-    {!profiles.length && <Alert severity="info">هنوز پروفایلی برای نمایش وجود ندارد.</Alert>}
-    {profiles.map(p => <Paper variant="outlined" key={p.id} sx={{ p: 1.5 }}>
-      <Stack direction="row" gap={1} justifyContent="space-between" alignItems="center" flexWrap="wrap">
-        <Typography>{p.name} · نسخه {number(p.version)} · {data.categories.find(c => c.id === p.category_id)?.name}</Typography>
-        <Stack direction="row" gap={1} flexWrap="wrap">
-          <Chip label={p.store_id ? data.stores.find(s => s.id === p.store_id)?.name ?? "اختصاصی" : "الگوی ادمین"} size="small" />
-          <Button onClick={() => setInspected(p)}>جزئیات پروفایل</Button>
-          {(admin ? data.can_profiles : p.store_id && data.custom_categories[p.store_id]?.includes(p.category_id)) &&
-            <Button variant="outlined" onClick={() => { setError(""); clearSaveError(); setDraft(p); }}>ویرایش پروفایل</Button>}
-          {editable && !p.store_id && (admin || stores.some(s => data.custom_categories[s.id]?.includes(p.category_id))) &&
-            <Button onClick={() => { setError(""); clearSaveError(); setDraft({ ...p, id: "", version: 0, name: p.name + " (کپی)",
-              store_id: admin ? undefined : stores.find(s => data.custom_categories[s.id]?.includes(p.category_id))?.id }); }}>
-              ساخت کپی
-            </Button>}
-        </Stack>
-      </Stack>
-    </Paper>)}
+</div>}
+      empty={!profiles.length ? "هنوز پروفایلی برای نمایش وجود ندارد." : undefined}>
+      {profiles.map(p => <WorkQueueRow key={p.id} icon={<WorkspacesOutlined/>} title={p.name}
+        description={[(p.kind==="grams"?"وزن و عیار":"نرخ مستقل سکه"),"نسخهٔ "+ number(p.version),data.categories.find(c => c.id===p.category_id)?.name].filter(Boolean).join(" · ")}
+        status={<Chip label={p.store_id ? data.stores.find(s=>s.id===p.store_id)?.name ?? "اختصاصی" : "الگوی ادمین"} size="small"/>}
+
+        action={<div className="work-row-actions">
+
+          {(admin ? data.can_profiles : p.store_id && data.custom_categories[p.store_id]?.includes(p.category_id)) ?
+            <Button size="small" variant="outlined" onClick={() => {setError("");clearSaveError();setDraft(p);}}>ویرایش پروفایل</Button> :
+            <Button size="small" variant="outlined" onClick={() => setInspected(p)}>جزئیات پروفایل</Button>}
+          <WorkMenu label={"سایر عملیات " + p.name} items={[
+            ...(admin ? data.can_profiles : Boolean(p.store_id && data.custom_categories[p.store_id]?.includes(p.category_id)))
+              ? [{label:"جزئیات پروفایل",run:()=>setInspected(p)}] : [],
+            ...(editable && !p.store_id && (admin || stores.some(s => data.custom_categories[s.id]?.includes(p.category_id))) ? [
+              {label:"ساخت کپی",run:()=>{setError("");clearSaveError();setDraft({...p,id:"",version:0,name:p.name+" (کپی)",
+                store_id:admin ? undefined : stores.find(s => data.custom_categories[s.id]?.includes(p.category_id))?.id});}},
+            ] : []),
+          ]}/>
+        </div>}/>)}
+    </WorkQueue>
     {inspected && <Dialog open fullWidth maxWidth="sm" onClose={() => setInspected(undefined)}>
-      <DialogTitle>جزئیات پروفایل</DialogTitle>
+      <GuidedFormTitle section="gold-profiles">جزئیات پروفایل</GuidedFormTitle>
       <DialogContent><Stack gap={1}>
         <TextField select label="نسخهٔ پروفایل" value={profileKey(inspected)} onChange={event => {
-          const profile = data.profiles?.find(row => profileKey(row) === event.target.value);
+          const profile = versions.find(row => profileKey(row) === event.target.value);
           if (profile) setInspected(profile);
         }}>
-          {data.profiles?.filter(row => row.id === inspected.id).map(row => <MenuItem key={profileKey(row)} value={profileKey(row)}>نسخه {number(row.version)}</MenuItem>)}
+          {versions.filter(row => row.id === inspected.id).map(row => <MenuItem key={profileKey(row)} value={profileKey(row)}>نسخه {number(row.version)}</MenuItem>)}
         </TextField>
         <Typography>{inspected.name} · {data.categories.find(c => c.id === inspected.category_id)?.name}</Typography>
         <Typography>{inspected.kind === "grams" ? "وزن و عیار" : "نرخ مستقل هر سکه"}{inspected.reference_fineness ? " · عیار مرجع " + number(inspected.reference_fineness) : ""}</Typography>
@@ -300,11 +321,11 @@ function ProfilesPanel({ data, save, busy, saveError, clearSaveError }: PanelPro
       </Stack></DialogContent>
       <DialogActions><Button onClick={() => setInspected(undefined)}>بستن</Button></DialogActions>
     </Dialog>}
-    {draft && <Dialog open fullWidth maxWidth="md" onClose={() => { if (!busy) setDraft(undefined); }}>
+    {draft && <Dialog open fullWidth maxWidth="lg" onClose={() => { if (!busy) setDraft(undefined); }}>
       <DialogTitle><Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
         {draft.id ? "ویرایش پروفایل" : "پروفایل جدید"}<GoldHelp section="gold-profiles" />
       </Stack></DialogTitle>
-      <DialogContent><Stack gap={1.5} sx={{ pt: 1 }}>
+      <DialogContent><div className="work-editor-layout"><section className="work-editor-main"><Stack gap={1.5}>
       {draft.id && <Alert severity="info">در حال ویرایش نسخهٔ {number(draft.version)} هستید. ذخیره، نسخهٔ {number(draft.version + 1)} را می‌سازد. عرضه‌های فعلی تا انتخاب نسخهٔ تازه، فرمول قبلی خود را دارند.</Alert>}
       {(error || saveError) && <Alert severity="error">{error || saveError}</Alert>}
       <Box className="commerce-grid">
@@ -359,7 +380,17 @@ function ProfilesPanel({ data, save, busy, saveError, clearSaveError }: PanelPro
       <Stack direction="row" flexWrap="wrap" gap={1}>
         <Button disabled={busy || draft.rows.length >= 20} onClick={() => setDraft({ ...draft, rows: [...draft.rows, { label: "", basis: "fixed" }] })}>افزودن ردیف</Button>
       </Stack>
-      </Stack></DialogContent>
+
+      </Stack></section>
+      <aside className="work-editor-preview" aria-label="خلاصهٔ پروفایل قیمت">
+        <h2>خلاصهٔ پروفایل</h2>
+        <dl><div><dt>دسته</dt><dd>{available.find(c => c.id === draft.category_id)?.name || "انتخاب نشده"}</dd></div>
+          <div><dt>مبنای قیمت</dt><dd>{draft.kind === "grams" ? "وزن و عیار" : "نرخ مستقل سکه"}</dd></div>
+          <div><dt>تعداد اجزای فرمول</dt><dd>{number(draft.rows.length)}</dd></div>
+        </dl>
+        <p>{draft.kind === "grams" ? "مثال: برای پارسیان ۱۸ عیار، ابتدا وزن ضربدر نرخ طلای هم‌عیار محاسبه می‌شود." : "مثال: ارزش پایهٔ یک ربع‌سکه از نرخ همان نوع سکه خوانده می‌شود."}</p>
+      </aside></div></DialogContent>
+
       <DialogActions>
         <Button variant="contained" disabled={busy} onClick={() => {
           if (!draft.name.trim() || !draft.category_id || draft.rows.some(row => !row.label.trim())) {
@@ -379,15 +410,18 @@ function PoliciesPanel({ data, save, busy, endpoint }: PanelProps & { endpoint: 
   const [policy, setPolicy] = useState(initialPolicy);
   const preview = useMutation({ mutationFn: () => apiRequest<Impact>(endpoint, authToken, { action: "preview-policy", policy }) });
   const update = (next: Policy) => { preview.reset(); setPolicy(next); };
-  return <Stack gap={2}>
-    {(data.policies ?? []).map(p => <Paper variant="outlined" key={p.category_id + ":" + p.store_id} sx={{ p: 1.5 }}>
-      {data.categories.find(c => c.id === p.category_id)?.name} · {data.stores.find(s => s.id === p.store_id)?.name ?? "همهٔ فروشگاه‌ها"}
-      {" · "}{modeLabels[p.mode]}{p.allow_custom && " · پروفایل اختصاصی مجاز"}
-      {data.can_policies && <Button onClick={() => update(p)}>ویرایش</Button>}
-    </Paper>)}
-    {!data.policies?.length && <Alert severity="info">سیاست اختصاصی ثبت نشده است. انتخاب مدل با فروشنده است.</Alert>}
-    {data.can_policies && <>
-      <Box className="commerce-grid">
+  return <div className="work-content-body work-stack">
+    <WorkQueue title="سیاست‌های ثبت‌شده" navigation={<div className="dashboard-queue-heading"><h2>سیاست‌های ثبت‌شده</h2></div>}
+      empty={!data.policies?.length ? "سیاست اختصاصی ثبت نشده است. انتخاب مدل با فروشنده است." : undefined}>
+      {(data.policies ?? []).map(p => <WorkQueueRow key={p.category_id + ":" + p.store_id} icon={<RuleOutlined/>}
+        title={data.categories.find(c => c.id === p.category_id)?.name || "دستهٔ ثبت‌شده"}
+        description={(data.stores.find(s => s.id === p.store_id)?.name ?? "همهٔ فروشگاه‌ها") + " · " + modeLabels[p.mode] + (p.allow_custom ? " · پروفایل اختصاصی مجاز" : "")}
+        action={data.can_policies && <Button variant="outlined" size="small" onClick={() => update(p)}>ویرایش</Button>}/>)}
+    </WorkQueue>
+    {data.can_policies && <div className="work-editor-layout gold-policy-layout">
+      <section className="work-editor-main" aria-label="تنظیم سیاست">
+      <h2>دامنه و مدل قیمت‌گذاری</h2>
+      <Box className="compact-editor-grid">
         <TextField select label="دسته‌بندی" value={policy.category_id} onChange={e => update({ ...policy, category_id: e.target.value })}>
           <MenuItem value="">انتخاب کنید</MenuItem>
           {data.categories.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
@@ -407,11 +441,16 @@ function PoliciesPanel({ data, save, busy, endpoint }: PanelProps & { endpoint: 
         <Button variant="outlined" disabled={!policy.category_id || preview.isPending} onClick={() => preview.mutate()}>پیش‌نمایش اثر سیاست</Button>
         <Button variant="contained" disabled={!preview.data || busy} onClick={() => void save({ action: "save-policy", policy })}>اعمال سیاست</Button>
       </Stack>
+      </section>
+      <aside className="work-editor-preview" aria-label="اثر سیاست">
+      <h2>اثر سیاست</h2>
+      {!preview.data && !preview.error && <p>پس از انتخاب دسته و فروشگاه، «پیش‌نمایش اثر سیاست» را بزنید.</p>}
       {preview.error && <Alert severity="error">{preview.error.message}</Alert>}
       {preview.data && <Alert severity={preview.data.unavailable ? "warning" : "info"}>
         {number(preview.data.offers)} عرضه تحت تأثیر است و {number(preview.data.unavailable)} عرضه با این سیاست بدون قیمت قابل خرید می‌شود.
         {!!preview.data.products.length && <ul>{preview.data.products.map(p => <li key={p}>{p}</li>)}</ul>}
       </Alert>}
-    </>}
-  </Stack>;
+      </aside>
+    </div>}
+  </div>;
 }

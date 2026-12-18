@@ -1,3 +1,4 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { OptionSelect } from "../../shared/option-select";
 import { PersianDateField } from "../../../../../packages/date-controls/persian-date-field";
 import { persianDigits,validISODate } from "../../../../../packages/date-controls/calendar";
@@ -6,7 +7,6 @@ import {
   Alert,
   Button,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   LinearProgress,
@@ -14,7 +14,8 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useWorkspace } from "../../shared/workspace";
 import { ApiError } from "../../shared/api";
-import { DataTable } from "../../shared/components";
+import { Inventory2Outlined, LocalShippingOutlined, ScheduleOutlined } from "@mui/icons-material";
+import { DataTable, WorkMetrics } from "../../shared/components";
 import type { ShippingAvailability } from "../../../../../packages/commerce-client/types";
 import {
   persianCapacityDate,
@@ -100,9 +101,9 @@ export function ShippingCapacityDialog({
   const data = query.data;
   return (
     <Dialog open fullWidth maxWidth="md" onClose={close}>
-      <DialogTitle>ظرفیت حمل — {name}</DialogTitle>
+      <GuidedFormTitle section="shipping-capacity">ظرفیت حمل — {name}</GuidedFormTitle>
       <DialogContent>
-        <PersianDateField
+        <div className="work-filter-bar"><PersianDateField
           label="روز ظرفیت (شمسی)"
           value={date}
           onChange={setDate}
@@ -113,7 +114,7 @@ export function ShippingCapacityDialog({
           onClick={() => void query.refetch()}
         >
           دریافت آخرین مصرف
-        </Button>
+        </Button></div>
         {query.isFetching && <LinearProgress aria-label="دریافت ظرفیت" />}
         {query.error && (
           <Alert severity="error">
@@ -139,26 +140,12 @@ export function ShippingCapacityDialog({
                 تازه صفر است.
               </Alert>
             )}
-            <div className="commerce-status">
-              <div>
-                سقف روزانه
-                <strong>
-                  {data.limit == null ? "تعیین نشده" : number(data.limit)}
-                </strong>
-              </div>
-              <div>
-                مصرف کل<strong>{number(data.used)}</strong>
-              </div>
-              <div>
-                رزرو موقت<strong>{number(data.held)}</strong>
-              </div>
-              <div>
-                تثبیت‌شده<strong>{number(data.committed)}</strong>
-              </div>
-              <div>
-                باقیمانده<strong>{number(data.remaining)}</strong>
-              </div>
-            </div>
+
+            <WorkMetrics label="مصرف ظرفیت روز" items={[
+              { title:"ظرفیت باقیمانده", value:number(data.remaining), note:data.limit == null ? "سقف تعیین نشده" : "سقف: " + number(data.limit), icon:<LocalShippingOutlined/> },
+              { title:"مرسولهٔ تثبیت‌شده", value:number(data.committed), note:"مصرف کل: " + number(data.used), icon:<Inventory2Outlined/> },
+              { title:"رزرو موقت", value:number(data.held), icon:<ScheduleOutlined/> },
+            ]}/>
             <p>
               هر مرسوله یک واحد؛ ظرفیت پاسخ لحظه‌ای است و هنگام رزرو دوباره
               کنترل می‌شود. روز ظرفیت در روش بدون اسلات، روز ارسال و در روش

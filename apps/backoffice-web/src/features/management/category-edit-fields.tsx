@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { EditorTabs } from "../../shared/editor-tabs";
 import { Button, Checkbox, FormControlLabel } from "@mui/material";
 import type { CatalogInput, Category, CategorySEO } from "../../shared/types";
 import { CategoryTree, categoryPath } from "./category-tree";
@@ -21,6 +23,7 @@ export function CategoryEditFields({
   onChange,
   onOpenSales,
 }: CategoryEditFieldsProps) {
+  const [tab,setTab] = useState("identity");
   const slug = input.slug ?? suggestedSlug;
   const parentName = input.parent_id
     ? categoryPath(categories, input.parent_id) || "والد در فهرست کنونی در دسترس نیست"
@@ -39,7 +42,8 @@ export function CategoryEditFields({
   }
 
   return (
-    <div className="category-editor">
+    <EditorTabs contained label="بخش‌های دسته‌بندی" value={tab} onChange={setTab} panels={[
+      {id:"identity",label:"اطلاعات پایه",content:
       <section className="category-editor-section" aria-labelledby="category-info">
         <h3 id="category-info">اطلاعات دسته</h3>
         <div className="category-editor-grid">
@@ -79,9 +83,8 @@ export function CategoryEditFields({
               onChange={(event) => onChange({ description: event.target.value })} />
           </label>
         </div>
-      </section>
-
-      <section className="category-editor-section" aria-labelledby="category-structure">
+      </section>},
+      {id:"structure",label:"ساختار و انتشار",content:<section className="category-editor-section" aria-labelledby="category-structure">
         <h3 id="category-structure">ساختار و انتشار</h3>
         <div className="category-editor-grid category-editor-structure">
           {isEditing ? (
@@ -98,10 +101,25 @@ export function CategoryEditFields({
             control={<Checkbox size="small" disabled={!canPublish} checked={input.published}
               onChange={(event) => onChange({ published: event.target.checked })} />} />
         </div>
-      </section>
+      </section>},
 
-      <details className="category-editor-section">
-        <summary>سئوی فهرست این دسته</summary>
+      ...(isEditing ? [{id:"properties",label:"خصوصیات",content:
+        <section className="category-editor-section">
+          <h3>خصوصیات و محورهای تنوع</h3>
+          <p>خصوصیت مرتبط را به مشخصات کالا، فیلتر، کارت محصول یا محور تنوع وصل کنید.</p>
+          <p>برای تغییر انتساب، در فهرست دسته‌ها منوی سه‌نقطهٔ همین دسته و «تنظیم خصوصیات» را باز کنید.</p>
+        </section>
+      }] : []),
+      ...(onOpenSales ? [{id:"sales",label:"فروش و مارکاپ",content:
+        <div className="category-editor-section category-editor-sales">
+          <h3>روش‌های فروش و مارکاپ دسته</h3>
+          <Button type="button" size="small" variant="outlined" onClick={onOpenSales}>
+            تنظیم روش‌های فروش
+          </Button>
+        </div>
+      }] : []),
+      {id:"seo",label:"سئو",content:<section className="category-editor-section">
+        <h3>سئوی فهرست این دسته</h3>
         <div className="category-editor-grid editor-section-body">
           <label>
             عنوان متا
@@ -119,16 +137,7 @@ export function CategoryEditFields({
               onChange={(event) => changeSEO("meta_description", event.target.value)} />
           </label>
         </div>
-      </details>
-
-      {onOpenSales && (
-        <div className="category-editor-section category-editor-sales">
-          <h3>روش‌های فروش و مارکاپ دسته</h3>
-          <Button type="button" size="small" variant="outlined" onClick={onOpenSales}>
-            تنظیم روش‌های فروش
-          </Button>
-        </div>
-      )}
-    </div>
+      </section>},
+    ]}/>
   );
 }

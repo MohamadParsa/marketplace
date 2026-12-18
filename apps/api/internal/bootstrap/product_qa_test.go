@@ -22,6 +22,87 @@ func TestProductQAHTTP(t *testing.T) {
 	testProductQAHTTP(t, backofficememory.New(qaFixture()))
 }
 
+func TestProductQAStaffEditAndRemove(t *testing.T) {
+	run := func(t *testing.T, repo backoffice.Repository) {
+		t.Helper()
+		if err := repo.Update(context.Background(), func(w *backoffice.Workspace) error {
+			*w = qaFixture()
+			w.Products[0].Content = &catalog.ProductContent{QAEnabled: true}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		handler := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)
+		admin := login(t, handler, "09000000001")
+		operator := login(t, handler, "09000000002")
+		customer := loginAt(t, handler, "storefront", "09000000005")["token"].(string)
+		call := func(token, method, path string, input any, key string, code int) []byte {
+			t.Helper()
+			return commerceHTTP(t, handler, token, "", method, path, input, key, code)
+		}
+		staff := func() catalog.ProductQuestion {
+			t.Helper()
+			page := readJSON[backoffice.AdminProductQAPage](t, call(admin, "GET", qaAdminPath, nil, "", 200))
+			if len(page.Questions) != 1 {
+				t.Fatalf("Expected exactly one question, got %d", len(page.Questions))
+			}
+			return page.Questions[0]
+		}
+		call(customer, "POST", qaPublicPath, map[string]string{"text": "پرسش نمونه"}, "initial-question", 204)
+		path := qaAdminPath + "/" + staff().ID
+		moderate := func(target string, status catalog.QAStatus, key string) {
+			t.Helper()
+			call(admin, "POST", path, backoffice.ProductQAMutation{Action: "moderate", Version: staff().Version, Status: status, AnswerID: target}, key, 204)
+		}
+		moderate("", catalog.QAApproved, "approve-question")
+		call(admin, "POST", path, backoffice.ProductQAMutation{Action: "reply", Version: staff().Version, Text: "پاسخ نمونه"}, "reply", 204)
+		answerID := staff().Answers[0].ID
+		moderate(answerID, catalog.QAApproved, "approve-answer")
+
+		edit := backoffice.ProductQAMutation{Action: "edit", Version: staff().Version, AnswerID: answerID, Text: "پاسخ اصلاح شده"}
+		call(operator, "POST", path, edit, "operator-edit", 403)
+		call(admin, "POST", path, edit, "edit-answer", 204)
+		call(admin, "POST", path, edit, "edit-answer", 204)
+		if page := qaPublicPage(t, handler, qaPublicPath, 200); len(page.Questions) != 1 || len(page.Questions[0].Answers) != 0 {
+			t.Fatalf("Edited answer must await publication: %+v", page)
+		}
+		moderate(answerID, catalog.QAApproved, "approve-edited-answer")
+		if page := qaPublicPage(t, handler, qaPublicPath, 200); len(page.Questions) != 1 || len(page.Questions[0].Answers) != 1 || page.Questions[0].Answers[0].Text != edit.Text {
+			t.Fatalf("Edited answer was not published: %+v", page)
+		}
+		remove := backoffice.ProductQAMutation{Action: "remove", Version: staff().Version, AnswerID: answerID}
+		call(admin, "POST", path, remove, "remove-answer", 204)
+		call(admin, "POST", path, remove, "remove-answer", 204)
+		if answer := staff().Answers[0]; answer.RemovedAt == nil || answer.Text != edit.Text {
+			t.Fatalf("Removed answer should remain in staff history: %+v", answer)
+		}
+		call(admin, "POST", path, backoffice.ProductQAMutation{Action: "moderate", Version: staff().Version, AnswerID: answerID, Status: catalog.QAApproved}, "restore-deleted-answer", 409)
+
+		edit = backoffice.ProductQAMutation{Action: "edit", Version: staff().Version, Text: "پرسش اصلاح شده"}
+		call(admin, "POST", path, edit, "edit-question", 204)
+		if page := qaPublicPage(t, handler, qaPublicPath, 200); len(page.Questions) != 0 {
+			t.Fatal("Edited question should be hidden until approval")
+		}
+		moderate("", catalog.QAApproved, "approve-edited-question")
+		remove = backoffice.ProductQAMutation{Action: "remove", Version: staff().Version}
+		call(admin, "POST", path, remove, "remove-question", 204)
+		if page := qaPublicPage(t, handler, qaPublicPath, 200); len(page.Questions) != 0 {
+			t.Fatal("Removed question must be hidden")
+		}
+		if question := staff(); question.RemovedAt == nil || question.Text != edit.Text {
+			t.Fatal("Removed question must remain in staff history")
+		}
+		call(admin, "POST", path, backoffice.ProductQAMutation{Action: "reply", Version: staff().Version, Text: "پاسخ نامعتبر"}, "reply-to-deleted", 409)
+	}
+	t.Run("memory", func(t *testing.T) {
+		run(t, backofficememory.New(qaFixture()))
+	})
+	t.Run("postgres", func(t *testing.T) {
+		repo, _ := cachePostgres(t)
+		run(t, repo)
+	})
+}
+
 func TestProductQAPostgres(t *testing.T) {
 	repository, db := cachePostgres(t)
 	if err := repository.Update(context.Background(), func(state *backoffice.Workspace) error {

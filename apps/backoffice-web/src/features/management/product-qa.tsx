@@ -5,6 +5,9 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
   Stack,
   TextField,
 } from "@mui/material";
@@ -15,6 +18,7 @@ import type {
   ProductQAStatus,
 } from "../../shared/types";
 import { useWorkspace } from "../../shared/workspace";
+import { GuidedFormTitle } from "../../shared/section-help";
 
 const labels: Record<ProductQAStatus, string> = {
   pending: "در انتظار تأیید",
@@ -88,7 +92,16 @@ export function ProductQA({ productId }: { productId: string }) {
 
 type QAAction =
   | Omit<Extract<ProductQAMutation, { action: "reply" }>, "version">
-  | Omit<Extract<ProductQAMutation, { action: "moderate" }>, "version">;
+  | Omit<Extract<ProductQAMutation, { action: "moderate" }>, "version">
+  | Omit<Extract<ProductQAMutation, { action: "edit" }>, "version">
+  | Omit<Extract<ProductQAMutation, { action: "remove" }>, "version">;
+
+type Correction = {
+  action: "edit" | "remove";
+  answerId?: string;
+  label: string;
+  text: string;
+};
 
 export function QuestionEditor({
   productId,
@@ -107,6 +120,7 @@ export function QuestionEditor({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [correction, setCorrection] = useState<Correction>();
   const pending = useRef<{ signature: string; key: string } | null>(null);
   const running = useRef(false);
 
@@ -131,6 +145,7 @@ export function QuestionEditor({
       );
       pending.current = null;
       if (action.action === "reply") setText("");
+      if (action.action === "edit" || action.action === "remove") setCorrection(undefined);
       await refresh();
     } catch (cause) {
       setError(
@@ -152,13 +167,16 @@ export function QuestionEditor({
   }
 
   function moderation(
-    status: ProductQAStatus,
+    item: Pick<ProductQAQuestion, "status" | "text" | "removed_at">,
     label: string,
     answerId?: string,
   ) {
+    const status = item.status;
+    if (item.removed_at || question.removed_at)
+      return answerId && <Chip size="small" label={item.removed_at ? "حذف‌شده" : labels[status]} />;
     return (
       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-        <Chip size="small" label={labels[status]} />
+        {answerId && <Chip size="small" label={labels[status]} />}
         <Button
           size="small"
           aria-label={`انتشار ${label}`}
@@ -187,6 +205,14 @@ export function QuestionEditor({
         >
           رد
         </Button>
+        <Button size="small" aria-label={`ویرایش ${label}`} disabled={busy}
+          onClick={() => { setError(""); setCorrection({action:"edit", answerId, label, text:item.text}); }}>
+          ویرایش
+        </Button>
+        <Button size="small" color="error" aria-label={`حذف ${label}`} disabled={busy}
+          onClick={() => { setError(""); setCorrection({action:"remove", answerId, label, text:item.text}); }}>
+          حذف
+        </Button>
       </Stack>
     );
   }
@@ -199,7 +225,7 @@ export function QuestionEditor({
     >
       <header className="moderation-card-heading">
         {productName ? <a href={"/products/" + encodeURIComponent(productId)}><strong>{productName}</strong></a> : <strong>پرسش مشتری</strong>}
-        <Chip size="small" label={labels[question.status]} />
+        <Chip size="small" label={question.removed_at ? "حذف‌شده" : labels[question.status]} />
       </header>
       <p
         dir="auto"
@@ -207,8 +233,8 @@ export function QuestionEditor({
       >
         {question.text}
       </p>
-      {moderation(question.status, "پرسش")}
-      {question.answers.map((answer, index) => (
+      {moderation(question, "پرسش")}
+      {(question.answers ?? []).map((answer, index) => (
         <Stack
           key={answer.id}
           spacing={1}
@@ -221,10 +247,10 @@ export function QuestionEditor({
           >
             {answer.text}
           </p>
-          {moderation(answer.status, `پاسخ ${index + 1}`, answer.id)}
+          {moderation(answer, `پاسخ ${index + 1}`, answer.id)}
         </Stack>
       ))}
-      {canReply && (
+      {canReply && !question.removed_at && (
         <details open={productName ? undefined : true} className="compact-editor-box"><summary>نوشتن پاسخ</summary>
         <Stack
           component="form"
@@ -252,7 +278,35 @@ export function QuestionEditor({
           </Button>
         </Stack></details>
       )}
-      {error && <Alert severity="error">{error}</Alert>}
+      {error && !correction && <Alert severity="error">{error}</Alert>}
+      {correction && <Dialog open fullWidth maxWidth="sm" onClose={() => !busy && setCorrection(undefined)}>
+        <form onSubmit={event => {
+          event.preventDefault();
+          if (correction.action === "remove") void change({action:"remove", answer_id:correction.answerId});
+          else if (correction.text.trim()) void change({action:"edit", answer_id:correction.answerId, text:correction.text.trim()});
+        }}>
+          <GuidedFormTitle>{correction.action === "edit" ? "ویرایش " : "حذف "}{correction.label}</GuidedFormTitle>
+          <DialogContent className="compact-editor-stack">
+            {error && <Alert severity="error">{error}</Alert>}
+            {correction.action === "edit" ? <>
+              <p>متن ویرایش‌شده پس از تأیید دوباره در سایت نمایش داده می‌شود.</p>
+              <TextField autoFocus fullWidth multiline minRows={3} required label="متن جدید"
+                value={correction.text} disabled={busy} slotProps={{htmlInput:{maxLength:2000,dir:"auto"}}}
+                onChange={event => setCorrection({...correction, text:event.target.value})}/>
+            </> : <>
+              <p>{correction.answerId ? "این پاسخ از سایت حذف می‌شود." : "این پرسش و پاسخ‌هایش از سایت حذف می‌شوند."} سابقه در بک‌آفیس می‌ماند.</p>
+              <p dir="auto">{correction.text}</p>
+            </>}
+          </DialogContent>
+          <DialogActions>
+            <Button disabled={busy} onClick={() => setCorrection(undefined)}>انصراف</Button>
+            <Button type="submit" variant="contained" color={correction.action === "remove" ? "error" : "primary"}
+              disabled={busy || (correction.action === "edit" && !correction.text.trim())}>
+              {correction.action === "remove" ? "تأیید حذف" : "ذخیرهٔ ویرایش"}
+            </Button>
+          </DialogActions>
+        </form>
+      </Dialog>}
     </Stack>
   );
 }

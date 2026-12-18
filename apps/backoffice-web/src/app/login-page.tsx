@@ -1,3 +1,4 @@
+import { PageGuide } from "../shared/section-help";
 import { useEffect, useState } from "react";
 import { Alert, Button, TextField } from "@mui/material";
 import {
@@ -176,6 +177,7 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
       </section>
       <section className="login-form">
         <div className="login-card">
+          <div className="login-guide"><PageGuide section="login" label="راهنمای ورود" seller={surface === "seller"} /></div>
           {stage === "recovery" ? <PasswordRecovery
             identifier={identifier}
             requestCode={(phone) => api.requestPasswordRecovery(phone, surface)}

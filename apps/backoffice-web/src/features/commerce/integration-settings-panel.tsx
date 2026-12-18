@@ -1,5 +1,10 @@
+import { Add, ChatBubbleOutline } from "@mui/icons-material";
+import { EditorTabs } from "../../shared/editor-tabs";
+import { Status } from "../../shared/components";
+import { WorkQueue, WorkQueueRow } from "../../shared/workspace-layout";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
 import { apiRequest, ApiError } from "../../shared/api";
 import { MultiChoiceField } from "../../shared/option-select";
 import { baleEventOptions as options, baleEventName as eventName } from "./bale-events";
@@ -19,6 +24,8 @@ const newGroup = (): BaleGroup => ({ id: "", title: "", chat_id: "", events: [],
 
 export function IntegrationSettingsPanel({ token }: { token: string }) {
   const [view, setView] = useState<View>();
+  const [tab,setTab] = useState("groups");
+  const [groupSearch,setGroupSearch] = useState("");
   const [origin, setOrigin] = useState("");
   const [secret, setSecret] = useState("");
   const [clear, setClear] = useState(false);
@@ -105,17 +112,27 @@ export function IntegrationSettingsPanel({ token }: { token: string }) {
     } finally { setBusy(false); }
   }
 
-  return <section className="panel">
-    <h2>ارتباطات و سرویس‌ها</h2>
-    <details className="gateway-provider-section">
-      <summary><strong>اطلاع‌رسانی تیم در بله</strong><span>{groups.filter(g => g.enabled).length.toLocaleString("fa-IR")} گروه فعال</span></summary>
-      <Stack spacing={1} sx={{ py: 1 }}>
-        {error && <Alert severity="error" action={<Button disabled={busy} onClick={() => setRefresh(n => n + 1)}>بارگذاری دوباره</Button>}>{error}</Alert>}
-        {notice && <Alert severity="success">{notice}</Alert>}
-        {!view ? (!error && <Typography role="status">دریافت تنظیمات…</Typography>) : <>
-          <Alert severity="info">بازوی مشترک را به هر گروهی که تعریف می‌کنید اضافه کنید. هر اعلان فقط به یک گروه اختصاص می‌یابد. گروه خاموش اعلان نمی‌فرستد، ولی انتخاب‌هایش را حفظ می‌کند.</Alert>
-          <details>
-            <summary><strong>تنظیمات مشترک بازو</strong> · {view.bale.token_configured ? "توکن ذخیره شده" : "بدون توکن"}</summary>
+  const filtered = groups.filter(group=>[group.title,group.chat_id,...group.events.map(eventName)].join(" ").includes(groupSearch.trim()));
+  return <>
+    {error && !draft && <Alert severity="error" action={<Button disabled={busy} onClick={() => setRefresh(n => n+1)}>بارگذاری دوباره</Button>}>{error}</Alert>}
+    {notice && <Alert severity="success">{notice}</Alert>}
+    {!view && !error && <Typography role="status">دریافت تنظیمات…</Typography>}
+    {view && <EditorTabs contained label="تنظیمات بله" value={tab} onChange={setTab} disabled={busy} panels={[
+      {id:"groups",label:"گروه‌های اعلان",content:tab==="groups" && <WorkQueue title="گروه‌های اعلان بله"
+        filters={<div className="work-filter-bar">
+          <TextField placeholder="نام، شناسه یا رخداد گروه" inputProps={{"aria-label":"جست‌وجوی گروه بله"}} value={groupSearch} onChange={event=>setGroupSearch(event.target.value)}/>
+          <Button type="button" variant="contained" startIcon={<Add/>} disabled={busy || Boolean(draft)} onClick={()=>{setDraft(newGroup());setNotice("");}}>افزودن گروه</Button>
+        </div>}
+        empty={!filtered.length ? groups.length ? "گروهی با این عبارت پیدا نشد." : "هنوز گروهی تعریف نشده است." : undefined}>
+        {filtered.map(group=><WorkQueueRow key={group.id} icon={<ChatBubbleOutline/>} title={group.title}
+          description={<><bdi>{group.chat_id}</bdi> · {group.events.length.toLocaleString("fa-IR")} اعلان
+            {!!group.events.length && <details><summary>اعلان‌های اختصاص‌داده‌شده</summary>{group.events.map(eventName).join("، ")}</details>}</>}
+          status={<Status value={group.enabled?"success":"inactive"} text={group.enabled?"فعال":"خاموش"}/>}
+          action={<Button variant="outlined" disabled={busy || !!draft} onClick={()=>{setDraft({...group});setNotice("");}}>ویرایش گروه</Button>}/>)}
+      </WorkQueue>},
+      {id:"connection",label:"اتصال بازو",content:tab==="connection" && <section className="panel">
+        <h2>تنظیمات مشترک بازو</h2>
+        <p>بازوی متصل را به هر گروه اضافه کنید. هر رخداد می‌تواند عضو یک گروه باشد.</p>
             <Stack component="form" onSubmit={saveShared} spacing={1.5} sx={{ mt: 2, maxWidth: 720 }}>
               {!view.credentials_writable && <Alert severity="warning">کلید رمزنگاری سرور برای ذخیرهٔ توکن در دسترس نیست.</Alert>}
               <TextField fullWidth required size="small" label="آدرس اصلی بک‌آفیس" value={origin}
@@ -129,28 +146,11 @@ export function IntegrationSettingsPanel({ token }: { token: string }) {
                 control={<Checkbox checked={clear} disabled={anyActive || busy} onChange={e => { setClear(e.target.checked); setSecret(e.target.checked ? "" : view.bale_token ?? ""); }} />} />}
               <Button type="submit" variant="contained" sx={{ alignSelf: "start" }} disabled={busy}>ذخیره تنظیمات بازو</Button>
             </Stack>
-          </details>
-          <Stack direction="row" gap={1} alignItems="center" justifyContent="space-between" flexWrap="wrap">
-            <Typography component="h3" variant="h6">گروه‌های اعلان</Typography>
-            <Button type="button" variant="outlined" disabled={busy || Boolean(draft)} onClick={() => { setDraft(newGroup()); setNotice(""); }}>افزودن گروه</Button>
-          </Stack>
-          {!groups.length && <Typography variant="body2">هنوز گروهی تعریف نشده است.</Typography>}
-          {groups.map(g => <Stack key={g.id} spacing={1} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
-            <Stack direction="row" gap={1} alignItems="center" justifyContent="space-between" flexWrap="wrap">
-              <Typography component="h4" sx={{ overflowWrap: "anywhere" }}>{g.title} <small dir="ltr">({g.chat_id})</small></Typography>
-              <Stack direction="row" spacing={1} alignItems="center">
-                <Chip size="small" color={g.enabled ? "success" : "default"} label={g.enabled ? "فعال" : "خاموش"} />
-                <Button type="button" disabled={busy || Boolean(draft)} onClick={() => { setDraft({ ...g }); setNotice(""); }}>ویرایش</Button>
-              </Stack>
-            </Stack>
-            <Box sx={{ display: "flex", flexWrap: "wrap", gap: .75 }}>
-              {g.events.length ? g.events.map(event => <Chip key={event} size="small" variant="outlined" label={eventName(event)} />)
-                : <Typography variant="body2">اعلانی انتخاب نشده است.</Typography>}
-            </Box>
-          </Stack>)}
-          {draft && <Dialog open fullWidth maxWidth="sm" onClose={() => !busy && setDraft(undefined)}>
+      </section>},
+    ]}/>}
+    {view && draft && <Dialog open fullWidth maxWidth="sm" onClose={() => !busy && setDraft(undefined)}>
             <form aria-label="ویرایش گروه بله" onSubmit={saveGroup}>
-            <DialogTitle>{draft.id ? "ویرایش گروه بله" : "افزودن گروه بله"}</DialogTitle>
+            <GuidedFormTitle section="bale-group">{draft.id ? "ویرایش گروه بله" : "افزودن گروه بله"}</GuidedFormTitle>
             <DialogContent className="compact-editor-stack">
             {error && <Alert severity="error">{error}</Alert>}
             <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "repeat(2,minmax(0,1fr))" } }}>
@@ -159,11 +159,14 @@ export function IntegrationSettingsPanel({ token }: { token: string }) {
               <TextField required fullWidth size="small" label="شناسه عددی گروه بله" value={draft.chat_id}
                 onChange={e => setDraft({ ...draft, chat_id: e.target.value })} inputProps={{ dir: "ltr", maxLength: 21, pattern: "-?[1-9][0-9]{0,19}" }} />
             </Box>
-            <MultiChoiceField compactSummary label="اعلان‌های آزاد و انتخاب‌شدهٔ همین گروه" value={draft.events} options={available}
+            <section className="compact-editor-box work-content-body bale-group-events">
+            <h3>اعلان‌های این گروه</h3>
+            <MultiChoiceField compactSummary label="انتخاب اعلان" value={draft.events} options={available}
               onChange={events => setDraft({ ...draft, events })} />
             <Typography variant="body2" color="text.secondary">
               {available.length ? "برای انتقال یک اعلان، ابتدا آن را از گروه فعلی بردارید." : "همهٔ اعلان‌ها در گروه‌های دیگر انتخاب شده‌اند."}
             </Typography>
+            </section>
             <FormControlLabel label="ارسال اعلان به این گروه" control={<Switch checked={draft.enabled}
               disabled={!view.bale.token_configured || busy} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} />} />
             </DialogContent>
@@ -174,8 +177,5 @@ export function IntegrationSettingsPanel({ token }: { token: string }) {
             </DialogActions>
             </form>
           </Dialog>}
-        </>}
-      </Stack>
-    </details>
-  </section>;
+  </>;
 }

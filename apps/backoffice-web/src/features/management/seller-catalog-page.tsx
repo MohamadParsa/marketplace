@@ -1,17 +1,17 @@
+import { WorkNavigation } from "../../shared/workspace-layout";
+import { WarrantyCaption } from "./warranty-settings";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { CreateButton } from "../../shared/create-button";
 import { SectionHelp } from "../../shared/section-help";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Button,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   TextField,
   MenuItem,
-  Tabs,
-  Tab,
 } from "@mui/material";
 import { Link, useSearchParams } from "react-router-dom";
 import { useWorkspace } from "../../shared/workspace";
@@ -34,16 +34,25 @@ export function SellerCatalogPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "catalog" ? "catalog" : params.get("tab") === "requests" ? "requests" : "offers";
   const emptyStock = params.get("stock")==="empty";
-  const [filters, setFilters] = useState(emptyProductFilters),
+  const query = params.get("q") ?? "";
+  const [filters, setFilters] = useState({...emptyProductFilters,query}),
     [target, setTarget] = useState<{ id: string; tab: number }>(),
     [editor, setEditor] = useState<Product | "new">(),
     [error, setError] = useState("");
+  useEffect(()=>setFilters(current=>({...current,query})),[query]);
   const mine = new Set(state.offers?.map((o) => o.product_id));
-  const rows = filterProductRows(state, filters).filter(
+  const rows = filterProductRows(state, tab === "offers" ? { ...filters, stock: "all" } : filters).filter(
     (p) => p.status === "published" && (tab === "catalog" || mine.has(p.id)) &&
       (!emptyStock || tab !== "offers" || state.offers?.some(o=>o.product_id===p.id && o.stock - o.reserved <= 0)),
   );
   const requests = state.products?.filter((p) => p.request_store_id) ?? [];
+  const priceRequests = state.offer_revisions ?? [];
+  const offersByProduct = new Map<string, NonNullable<typeof state.offers>>();
+  for (const offer of state.offers ?? []) {
+    const offers = offersByProduct.get(offer.product_id) ?? [];
+    offers.push(offer);
+    offersByProduct.set(offer.product_id, offers);
+  }
   const upload = async (
     p: Product,
     file: File | undefined,
@@ -63,30 +72,51 @@ export function SellerCatalogPage() {
       setError((e as Error).message);
     }
   };
+
+  const navigation = <WorkNavigation label="کاتالوگ فروشنده" items={[
+    { to: "/products", label: "کالاهای در فروش", current: tab === "offers" },
+    { to: "/products?tab=catalog", label: "کاتالوگ مجاز", current: tab === "catalog" },
+    { to: "/products?tab=requests", label: "درخواست‌های من", current: tab === "requests" },
+  ]}/>;
+  const variants = new Map((state.variants ?? []).map(variant => [variant.id, variant]));
+  const pendingOffers = new Set(priceRequests.filter(row => row.state === "pending").map(row => row.offer_id));
+  const offerRows = (tab === "offers" ? rows : []).flatMap(product =>
+    (offersByProduct.get(product.id) ?? []).filter(offer =>
+      (!emptyStock || offer.stock <= offer.reserved) &&
+      (filters.stock === "all" || (filters.stock === "yes") === (offer.stock > offer.reserved)),
+    ).map(offer => ({ id: offer.id, offer, product, variant: variants.get(offer.variant_id) })),
+  );
   return (
     <>
       <PageHeader
-        title="محصولات و عرضه‌های فروشگاه"
-        description="محتوای مشترک با بررسی ادمین؛ قیمت و موجودی مستقل برای فروشگاه شما"
+        title="قیمت و موجودی فروشگاه"
+        description="قیمت فروش و تعداد قابل فروش را کنار هم ببینید." areaNavigation={false}
         action={
-          <div className="vitrine-actions"><SectionHelp section={tab === "requests" ? "product-request" : tab === "catalog" ? "scope" : "offer"} label="راهنمای کاتالوگ و عرضه" /></div>
+          <><SectionHelp section={tab === "requests" ? "product-request" : tab === "catalog" ? "scope" : "offer"} label="راهنمای قیمت و موجودی"/>{tab !== "catalog" && <CreateButton onClick={() => setParams({tab: "catalog"})}>ثبت قیمت کالا</CreateButton>}</>
         }
       />
       {error && <Alert severity="error">{error}</Alert>}
-      <Tabs
-        value={tab}
-        onChange={(_, value: string) => setParams(value==="offers" ? {} : {tab:value})}
-        aria-label="کاتالوگ فروشنده"
-        variant="scrollable" scrollButtons="auto"
-      >
-        <Tab value="offers" label={`عرضه‌های من (${number(mine.size)})`} />
-        <Tab value="catalog" label="کاتالوگ مجاز" />
-        <Tab value="requests" label={`درخواست‌ها (${number(requests.length)})`} />
-      </Tabs>
       {tab !== "requests" && <>
-      <p>{tab==="offers" ? "عرضه یعنی قیمت و موجودی یک تنوع برای فروشگاه شما." : "کاتالوگ مجاز شامل محصولاتی است که می‌توانید برایشان قیمت و موجودی ثبت کنید."}</p>
       {emptyStock&&tab==="offers"&&<Alert action={<Button onClick={()=>setParams({})}>حذف فیلتر</Button>}>عرضه‌های بدون موجودی آزاد</Alert>}
-      <DataTable
+
+      {tab === "offers" && <DataTable intro={navigation} compactToolbar countLabel="تنوع"
+        rows={offerRows} searchable={false} refresh={true}
+        empty="عرضه‌ای پیدا نشد. برای ثبت قیمت یک کالا از کاتالوگ مجاز شروع کنید."
+        filters={<ProductCatalogFilters state={state} value={filters} seller onChange={setFilters}/>}
+        columns={[
+          { title: "کالا و تنوع", render: ({product,variant,offer}) => <><b>{product.name}</b>
+            <small>{variant?.values.map(value => value.value).join("، ") || product.public_code}</small>
+            <WarrantyCaption axes={state.attributes ?? []} values={variant?.values}/>
+            {state.stores && state.stores.length > 1 && <small>{state.stores.find(store => store.id === offer.store_id)?.name}</small>}
+          </> },
+          { title: "قیمت فروش", render: ({offer}) => offer.gold?.profile_id ? "بر اساس نرخ روز" : offer.price > 0 ? money(offer.price) : "تعریف نشده" },
+          { title: "موجودی آزاد", render: ({offer}) => <>{number(offer.stock - offer.reserved)} عدد{offer.reserved > 0 && <small>{number(offer.reserved)} عدد رزرو</small>}</> },
+          { title: "وضعیت", render: ({offer}) => pendingOffers.has(offer.id) ? <Status value="pending" text="تغییر در انتظار بررسی"/> :
+            offer.stock <= offer.reserved ? <Status value="on-hold" text="بدون موجودی آزاد"/> : <Status value="success" text="دارای موجودی"/> },
+          { title: "عملیات", render: ({product,offer}) => <Button component={Link} variant="outlined" size="small"
+              to={"/products/" + encodeURIComponent(product.id) + "?offer=" + encodeURIComponent(offer.id)}>قیمت و تعداد</Button> },
+        ]}/>}
+      {tab === "catalog" && <DataTable intro={navigation}
         actions={
           <CreateButton
             variant="contained"
@@ -104,13 +134,14 @@ export function SellerCatalogPage() {
           <ProductCatalogFilters
             state={state}
             value={filters}
+            seller
             onChange={setFilters}
           />
         }
         rows={rows}
         searchable={false}
-        empty={tab==="offers"?"عرضه‌ای برای این فیلترها پیدا نشد. برای افزودن عرضه، کاتالوگ مجاز را باز کنید.":"محصولی با این فیلترها در کاتالوگ مجاز پیدا نشد."}
-        mobileRow={p=><><h3>{p.name}</h3><small>{p.public_code}</small><Button variant="outlined" onClick={()=>setTarget({id:p.id,tab:1})}>{tab==="catalog"?"تعریف قیمت و موجودی":"ویرایش قیمت و موجودی"}</Button><Button component={Link} to={`/products/${p.id}`}>جزئیات محصول</Button></>}
+        empty="محصولی با این فیلترها در کاتالوگ مجاز پیدا نشد."
+        mobileRow={p=><><h3>{p.name}</h3><small>{p.public_code}</small><Button variant="outlined" onClick={()=>setTarget({id:p.id,tab:1})}>تعریف قیمت و موجودی</Button><Button component={Link} to={`/products/${p.id}`}>جزئیات محصول</Button></>}
         columns={[
           {
             title: "محصول",
@@ -126,36 +157,38 @@ export function SellerCatalogPage() {
             render: (p) =>
               state.categories?.find((c) => c.id === p.category_id)?.name,
           },
-          {
-            title: "عرضه‌های من",
-            render: (p) =>
-              String(
-                state.offers?.filter((o) => o.product_id === p.id).length ?? 0,
-              ).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[+d]),
-          },
-          {
-            title: "قیمت و موجودی فروشگاه من",
-            render: (p) => state.offers?.filter(o => o.product_id === p.id).map(o => <small key={o.id}>{state.stores?.find(s => s.id === o.store_id)?.name} · {o.price > 0 ? money(o.price) : "قیمت قابل خرید ندارد"} · موجودی {number(o.stock)} / آزاد {number(o.stock - o.reserved)}</small>),
-          },
+          { title: "عرضه‌های شما", render: row => number(offersByProduct.get(row.id)?.length ?? 0) },
           {
             title: "عملیات",
-            render: (p) => (
-              <>
-                <Button variant="outlined" onClick={() => setTarget({ id: p.id, tab: 1 })}>
+            render: (p) => {
+              const direct = offersByProduct.get(p.id)?.length === 1 ? offersByProduct.get(p.id)?.[0] : undefined;
+              return <>
+                {direct ? <Button component={Link} to={"/products/"+encodeURIComponent(p.id)+"?offer="+encodeURIComponent(direct.id)} variant="outlined">تغییر قیمت و موجودی</Button> : <Button variant="outlined" onClick={() => setTarget({ id: p.id, tab: 1 })}>
                   {tab==="catalog"?"تعریف قیمت و موجودی":"ویرایش قیمت و موجودی"}
-                </Button>
+                </Button>}
                 <Button component={Link} to={`/products/${p.id}`}>
                   جزئیات محصول
                 </Button>
                 <Button onClick={() => setTarget({ id: p.id, tab: 0 })}>
                   تنوع‌ها
                 </Button>
-              </>
-            ),
+              </>;
+            },
           },
         ]}
-      />
+      />}
       </>}
+      {tab === "requests" && <div className="work-queue">{navigation}</div>}
+      {tab === "requests" && priceRequests.length > 0 && <section className="panel">
+        <h2>درخواست‌های قیمت و تخفیف</h2>
+        <DataTable showExport={false} rows={priceRequests} columns={[
+          {title:"کالا",render:row => state.products?.find(product => product.id === row.product_id)?.name ?? "عرضهٔ فروشگاه"},
+          {title:"قیمت پیشنهادی",render:row => money(row.price)},
+          {title:"وضعیت",render:row => <Status value={row.state} text={({pending:"در انتظار بررسی",applied:"اعمال شد",approved:"تأیید شد",rejected:"رد شد",superseded:"جایگزین شده"} as Record<string,string>)[row.state]}/>},
+          {title:"نتیجه یا دلیل",render:row => row.reason || "—"},
+          {title:"عملیات",render:row => <Button component={Link} to={"/products/"+encodeURIComponent(row.product_id)+"?tab=requests"} variant="outlined">پروندهٔ کالا</Button>},
+        ]}/>
+      </section>}
       {tab==="requests" && <section className="panel">
         <h2>درخواست‌های محصول من</h2>
         <p>
@@ -357,9 +390,9 @@ function SellerProductEditor({
   };
   return (
     <Dialog open fullWidth maxWidth="lg" onClose={() => !busy && close()}>
-      <DialogTitle>
+      <GuidedFormTitle section="product-request">
         {p ? "تکمیل درخواست محصول" : "پیش‌نویس محصول جدید"}
-      </DialogTitle>
+      </GuidedFormTitle>
       <form
         onSubmit={(e) => {
           e.preventDefault();

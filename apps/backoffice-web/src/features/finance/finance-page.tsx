@@ -1,17 +1,30 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { Alert, Button, MenuItem, Tab, Tabs, TextField } from "@mui/material";
+import { Link, useSearchParams } from "react-router-dom";
+import { WorkTopics } from "../../shared/workspace-layout";
+import { Button, MenuItem, TextField } from "@mui/material";
+import { AccountBalanceWalletOutlined, ErrorOutline, ScheduleOutlined } from "@mui/icons-material";
+import { EditorTabs } from "../../shared/editor-tabs";
 import { useWorkspace } from "../../shared/workspace";
 import {
   ActionDialog,
   DataTable,
   PageHeader,
   Status,
+  WorkMetrics,
 } from "../../shared/components";
 import { labels, money, number, recordNumber } from "../../shared/format";
 import type { Transfer } from "../../shared/types";
 export function FinancePage() {
   const { state, can, execute } = useWorkspace();
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("tab");
+  const view = requested === "ledger" || requested === "wallet" ? requested : "queue";
+  const setView = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value === "queue") next.delete("tab");
+    else next.set("tab", value);
+    setParams(next);
+  };
   const [tab, setTab] = useState("all");
   const [selected, setSelected] = useState<Transfer | null>(null);
   const transfers = state.transfers ?? [];
@@ -29,68 +42,42 @@ export function FinancePage() {
     <>
       <PageHeader
         title="مرکز عملیات مالی"
-        description="پرداخت، بازپرداخت، برداشت و تسویه؛ قابل ردیابی تا قلم و منشأ وجه"
+        description="پرداخت، بازپرداخت، برداشت و تسویه تا قلم و منشأ وجه"
+        areaNavigation={false}
+        action={<Button component={Link} to="/wallet-operations" variant="outlined">صف کیف پول</Button>}
       />
-      <Alert severity="warning" sx={{ mb: 3 }}>
-        آداپتر آزمون مالی فعال است. نتیجه‌های موفق، ناموفق و نامشخص شبیه‌سازی
-        می‌شوند؛ هیچ انتقال بانکی واقعی انجام نمی‌شود.
-      </Alert>
-      <div className="metric-grid three">
-        <div className="metric">
-          <span>در انتظار تعیین نتیجه</span>
-          <strong>
-            {number(transfers.filter((t) => t.status === "pending").length)}
-          </strong>
-          <small>رزرو تا نتیجه قطعی حفظ می‌شود</small>
-        </div>
-        <div className="metric">
-          <span>نیازمند بررسی</span>
-          <strong>
-            {number(transfers.filter((t) => t.status === "unknown").length)}
-          </strong>
-          <small>وضعیت نامشخص، موفقیت محسوب نمی‌شود</small>
-        </div>
-        <div className="metric">
-          <span>بدهی فروشگاه‌ها</span>
-          <strong className="amount">
-            {money(
-              transfers
-                .filter((t) => t.kind === "debt")
-                .reduce((sum, t) => sum + t.amount, 0),
-            )}
-          </strong>
-          <small>ناشی از بازپرداخت پس از تسویه</small>
-        </div>
-      </div>
-      <section className="panel">
-        <Tabs
-          value={tab}
-          onChange={(_, value) => setTab(value)}
-          variant="scrollable"
-          scrollButtons="auto"
-        >
-          <Tab value="all" label="همه تراکنش‌ها" />
-          {["payment", "refund", "withdrawal", "settlement", "debt"].map(
-            (value) => (
-              <Tab key={value} value={value} label={labels[value]} />
-            ),
-          )}
-        </Tabs>
-        <div className="workspace-filter-fields">
-          <TextField size="small" label="شماره یا شناسهٔ سفارش" value={orderQuery} onChange={event => setOrderQuery(event.target.value)} />
-          <TextField select size="small" label="فروشگاه" value={store} onChange={event => setStore(event.target.value)}>
+      <details className="compact-editor-box finance-environment-note">
+        <summary>عملیات این صفحه آزمایشی است</summary>
+        <p>آداپتر این صفحه نتیجهٔ انتقال بانکی را شبیه‌سازی می‌کند.</p>
+      </details>
+      <WorkMetrics label="وضعیت عملیات مالی" items={[
+        {title:"در انتظار تعیین نتیجه", value:number(transfers.filter(t => t.status === "pending").length), icon:<ScheduleOutlined/>, onClick:() => {setView("queue");setTab("all");setStatus("pending");}},
+        {title:"نیازمند بررسی", value:number(transfers.filter(t => t.status === "unknown").length), icon:<ErrorOutline/>, onClick:() => {setView("queue");setTab("all");setStatus("unknown");}},
+        {title:"بدهی فروشگاه‌ها", value:money(transfers.filter(t => t.kind === "debt").reduce((sum,t) => sum+t.amount,0)), icon:<AccountBalanceWalletOutlined/>, onClick:() => {setView("queue");setTab("debt");setStatus("");}},
+      ]}/>
+      <EditorTabs contained label="نماهای عملیات مالی" value={view} onChange={setView} panels={[
+        {id:"queue",label:"صف عملیات",content:view === "queue" && <DataTable searchable={false} compactToolbar refresh={true} filters={<div className="work-filter-bar">
+          <TextField label="شماره یا شناسهٔ سفارش" value={orderQuery} onChange={event => setOrderQuery(event.target.value)} />
+          <TextField select label="فروشگاه" value={store} onChange={event => setStore(event.target.value)}>
             <MenuItem value="">همهٔ فروشگاه‌ها</MenuItem>
             {(state.stores ?? []).map(row => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
           </TextField>
-          <TextField select size="small" label="مرحلهٔ رسیدگی" value={status} onChange={event => setStatus(event.target.value)}>
-            <MenuItem value="">همهٔ مراحل</MenuItem>
-            <MenuItem value="action">نیاز به تصمیم</MenuItem>
-            <MenuItem value="final">نتیجهٔ ثبت‌شده</MenuItem>
-          </TextField>
-        </div>
-        <DataTable
+          {view === "queue" && <>
+            <TextField select label="نوع تراکنش" value={tab} onChange={event => setTab(event.target.value)}>
+              <MenuItem value="all">همهٔ تراکنش‌ها</MenuItem>
+              {["payment", "refund", "withdrawal", "settlement", "debt"].map(value => <MenuItem key={value} value={value}>{labels[value]}</MenuItem>)}
+            </TextField>
+            <TextField select label="مرحلهٔ رسیدگی" value={status} onChange={event => setStatus(event.target.value)}>
+              <MenuItem value="">همهٔ مراحل</MenuItem>
+              <MenuItem value="action">نیاز به تصمیم</MenuItem>
+              <MenuItem value="pending">در انتظار تعیین نتیجه</MenuItem>
+              <MenuItem value="unknown">نیازمند بررسی</MenuItem>
+              <MenuItem value="final">نتیجهٔ ثبت‌شده</MenuItem>
+            </TextField>
+          </>}
+        </div>}
           rows={transfers.filter(t => (tab === "all" || t.kind === tab) && matchesContext(t) &&
-            (!status || (status === "action") === ["pending", "unknown"].includes(t.status)))}
+            (!status || (status === "action" ? ["pending","unknown"].includes(t.status) : status === "final" ? !["pending","unknown"].includes(t.status) : t.status === status)))}
           empty="تراکنشی با فیلترهای انتخابی پیدا نشد."
           columns={[
             {
@@ -138,15 +125,15 @@ export function FinancePage() {
             },
           ]}
         />
-      </section>
-      <section className="panel">
-        <div className="section-heading">
-          <div>
-            <h2>دفتر ثبت نتایج قطعی</h2>
-            <p>هر نتیجه موفق یک بار ثبت می‌شود؛ retry اثر مالی مضاعف ندارد.</p>
-          </div>
-        </div>
-        <DataTable
+} ,
+        {id:"ledger",label:"دفتر نتایج قطعی",content:view === "ledger" && <DataTable searchable={false} compactToolbar refresh={true} filters={<div className="work-filter-bar">
+          <TextField label="شماره یا شناسهٔ سفارش" value={orderQuery} onChange={event => setOrderQuery(event.target.value)} />
+          <TextField select label="فروشگاه" value={store} onChange={event => setStore(event.target.value)}>
+            <MenuItem value="">همهٔ فروشگاه‌ها</MenuItem>
+            {(state.stores ?? []).map(row => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
+          </TextField>
+
+        </div>}
           rows={(state.ledger ?? []).filter(entry => (!store && !numberQuery) || transfers.some(transfer => transfer.id === entry.transfer_id && matchesContext(transfer)))}
           columns={[
             { title: "شناسه انتقال", render: (e) => recordNumber(state, "transfer", e.transfer_id) },
@@ -155,7 +142,15 @@ export function FinancePage() {
             { title: "منشأ", render: (e) => e.source },
           ]}
         />
-      </section>
+},
+        {id:"wallet",label:"کیف پول و بازپرداخت",content:view === "wallet" && <div className="work-content-body">
+          <WorkTopics label="مسیرهای مالی" items={[
+            { to: "/wallet-operations", label: "واریز، برداشت و بازپرداخت", description: "رسیدها و درخواست‌های در انتظار بررسی", icon: <AccountBalanceWalletOutlined/> },
+            { to: "/pricing", label: "قیمت و کمیسیون", description: "قوانین و زمان اثر کمیسیون", icon: <ScheduleOutlined/> },
+          ]}/>
+        </div>},
+      ]}/>
+
       {selected && (
         <ActionDialog
           open

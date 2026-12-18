@@ -22,7 +22,7 @@ export function ProductQuestionsPage() {
   });
   return <>
     <PageHeader title="پرسش و پاسخ محصولات" description="بررسی پرسش‌های تمام محصولات و پاسخ‌گویی؛ محصول فیلتر اختیاری است." />
-    <section className="panel">
+    <section className="work-queue review-queue" aria-label="صف بررسی پرسش‌ها">
       <Tabs value={["pending", "approved", "rejected", ""].includes(status) ? status : false} aria-label="وضعیت پرسش‌ها" variant="scrollable" onChange={(_, value: string) => {
         setCursors([0]);
         setParams({ ...filters, ...(product ? { product } : {}), status: value });
@@ -36,7 +36,7 @@ export function ProductQuestionsPage() {
         setCursors([0]);
         setParams({ status, ...value });
       }} />
-      <Stack spacing={2}>
+      <Stack className="moderation-results" spacing={2}>
         {query.isPending && <CircularProgress size={24} aria-label="در حال دریافت پرسش‌ها" />}
         {query.error && <Alert severity="error" action={<Button onClick={() => void query.refetch()}>تلاش مجدد</Button>}>{query.error.message}</Alert>}
         {query.data?.questions.length === 0 && <p>{status || product ? "پرسشی با این فیلتر وجود ندارد." : "هنوز پرسشی ثبت نشده است."}</p>}

@@ -385,7 +385,7 @@ export interface AdminView {
   deposits: (Deposit & AdminCustomer)[];
   refunds: (Refund & AdminCustomer)[];
   permissions: Record<string, boolean>;
-  audit: { id: string; action: string; target: string; created_at: string }[];
+  audit: { id: string; action: string; target: string; at: string }[];
 }
 export const statuses: Record<string, string> = {
   "fulfillment.start": "شروع پردازش",

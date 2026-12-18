@@ -1,10 +1,12 @@
+import { GuidedFormTitle } from "../../shared/section-help";
+import { SectionHelp } from "../../shared/section-help";
+import { TaskSteps } from "../../shared/task-steps";
 import { CreateButton } from "../../shared/create-button";
-import { persianText } from "../../../../../packages/commerce-client/presentation";
 import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
-import { FilterPanel } from "../../shared/filter-panel";
+import { WorkMenu, WorkNavigation } from "../../shared/workspace-layout";
 import { OptionSelect } from "../../shared/option-select";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -21,7 +23,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../../shared/workspace";
 import { ApiError } from "../../shared/api";
-import { DataTable, PageHeader } from "../../shared/components";
+import { DataTable, PageHeader, Status } from "../../shared/components";
 import { CategoryTree, categoryPath } from "../management/category-tree";
 import { WeeklyScheduleEditor, scheduleError } from "./weekly-schedule-editor";
 import { StoreShippingPanel } from "./store-shipping-page";
@@ -94,9 +96,20 @@ export function ShippingMethodsPage() {
   const [filter, setFilter] = useState<Filters>(defaults),
     [page, setPage] = useState(0),
     [size, setSize] = useState(20),
-    [editing, setEditing] = useState<{ method: Method; create: boolean }>(),
     [notice, setNotice] = useState("");
-  const [draftFilter, setDraftFilter] = useState<Filters>(defaults);
+  const [params, setParams] = useSearchParams();
+  const [newMethod, setNewMethod] = useState(blank);
+  const create = params.get("mode") === "create";
+  const methodID = params.get("edit") ?? "";
+  const storesTab = params.get("tab") === "stores";
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setFilter(current => current.query === search ? current : { ...current, query: search });
+      setPage(0);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [storeMethod, setStoreMethod] = useState<Method>();
   const [storeBusy, setStoreBusy] = useState(false);
   const root =
@@ -127,7 +140,7 @@ export function ShippingMethodsPage() {
   }
   const query = useQuery({
     queryKey: ["shipping-methods", authToken, filter, page, size],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       request<Directory>(
         "?" +
           new URLSearchParams({
@@ -135,139 +148,111 @@ export function ShippingMethodsPage() {
             page: String(page),
             size: String(size),
           }),
+        "GET", undefined, undefined, signal,
       ),
   });
+
   const directory = query.data;
+  const editQuery = useQuery({
+    queryKey: ["shipping-method-editor", authToken, methodID],
+    enabled: !!methodID && !create,
+    queryFn: ({ signal }) => request<Directory>("?" + new URLSearchParams({ query: methodID, size: "100" }), "GET", undefined, undefined, signal),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const selected = create ? newMethod : editQuery.data?.rows.find(row => row.id === methodID);
+  const editorDirectory = create ? directory : editQuery.data;
+  const cities = (directory?.geography ?? []).flatMap(p => p.cities.map(c => ({ id: c.id, name: c.name })));
   const change = (patch: Partial<Filters>) => {
-    setDraftFilter({ ...draftFilter, ...patch });
+    setFilter(current => ({ ...current, ...patch }));
+    setPage(0);
   };
-  function choices(
-    field: "active" | "collection_mode" | "delivery_mode",
-    label: string,
-    options: [string, string][],
-  ) {
-    return (
-      <div role="group" aria-label={label} className="toolbar">
-        <OptionSelect
-          label={label}
-          multiple={false}
-          options={options.map(([value, name]) => ({
-            id: String(value),
-            name: String("" + name + ""),
-            selected: draftFilter[field] === value,
-            disabled: false,
-            onSelect: () => change({ [field]: value }),
-          }))}
-        />
-      </div>
+  const nav = <WorkNavigation label="حمل و پوشش" items={[
+    { to: "/shipping", label: "روش‌های ارسال", current: !storesTab },
+    ...(can("stores.shipping.read", "management") ? [{ to: "/shipping?tab=stores", label: "تنظیمات فروشگاه", current: storesTab }] : []),
+    { to: "/store-preparation", label: "ظرفیت و تقویم" },
+  ]}/>;
+
+  if (create || methodID) {
+    if (selected && editorDirectory) return (
+      <MethodEditor
+        key={selected.id}
+        initial={selected}
+        create={create}
+        allowed={editorDirectory.can_write}
+        geography={editorDirectory.geography}
+        standalone
+        close={() => setParams({})}
+        save={async (input, key) => {
+          await request<Method>(create ? "" : "/" + encodeURIComponent(input.id), create ? "POST" : "PUT", input, key);
+          await Promise.all([
+            client.invalidateQueries({ queryKey: ["shipping-methods"] }),
+            client.invalidateQueries({ queryKey: ["store-shipping"] }),
+          ]);
+          setParams({});
+          setNotice("روش حمل ذخیره شد.");
+        }}
+        reload={async () => {
+          const next = await editQuery.refetch({ throwOnError: true });
+          const row = next.data?.rows.find(row => row.id === methodID);
+          if (!row) throw new Error("Missing shipping method");
+          return row;
+        }}
+      />
     );
+    const loading = create ? query.isPending : editQuery.isPending;
+    return <><PageHeader title="تعریف روش حمل" description="هر روش یک محدودهٔ مقصد و یک شیوهٔ دریافت هزینه دارد."
+      action={<Button component={Link} to="/shipping" variant="outlined">فهرست روش‌ها</Button>} areaNavigation={false}/>
+      {loading ? <LinearProgress aria-label="دریافت روش حمل"/> : <Alert severity="error">{(create ? query.error : editQuery.error) ? "دریافت روش حمل انجام نشد." : "این روش حمل پیدا نشد."}</Alert>}
+    </>;
   }
   return (
-    <div className="shipping-methods-page">
-      <PageHeader
-        title="روش‌های عمومی حمل"
-        description="دریافت هزینه، زمان حمل و پوشش مجاز هر روش"
+    <div className="shipping-directory">
+      <PageHeader title="حمل و پوشش"
+        description="روش‌های سراسری، نحوهٔ ارسال هر فروشگاه و استثناها را جدا مدیریت کنید."
+        areaNavigation={false}
+        action={!storesTab && <CreateButton disabled={!directory?.can_write} variant="contained" onClick={() => {
+          setNotice("");
+          setNewMethod(blank());
+          setParams({ mode: "create" });
+        }}>روش ارسال جدید</CreateButton>}
       />
       {notice && <Alert severity="success">{notice}</Alert>}
-      {query.isFetching && <LinearProgress aria-label="دریافت روش‌های حمل" />}
-      {query.error && (
-        <Alert severity="error">
-          دریافت روش‌ها انجام نشد.{" "}
-          <Button onClick={() => void query.refetch()}>تلاش دوباره</Button>
-        </Alert>
-      )}
+      {storesTab ? <section className="work-queue" aria-label="تنظیمات ارسال فروشگاه">
+        {nav}
+        <div className="shipping-store-panel">
+          <StoreShippingPanel allowBulk enabled={can("stores.shipping.read", "management")}/>
+        </div>
+      </section> : <>
+      {!directory && query.isFetching && <LinearProgress aria-label="دریافت روش‌های حمل"/>}
+      {query.error && <Alert severity="error" action={<Button onClick={() => void query.refetch()}>تلاش دوباره</Button>}>دریافت روش‌ها انجام نشد.</Alert>}
       {directory && (
-        <>
-          {!directory.can_write && (
-            <Alert severity="info">
-              فقط مشاهده؛ مجوز ویرایش روش‌های عمومی را ندارید.
-            </Alert>
-          )}
           <DataTable
-            actions={
-              <CreateButton
-                disabled={!directory?.can_write}
-                variant="contained"
-                onClick={() => {
-                  setEditing({ method: blank(), create: true });
-                  setNotice("");
-                }}
-              >
-                روش حمل جدید
-              </CreateButton>
-            }
+            intro={nav}
+            compactToolbar
+            countLabel="روش"
+            loading={query.isFetching}
+            empty="روشی با این فیلترها پیدا نشد."
             refresh={() => query.refetch({ throwOnError: true })}
-            filters={
-              <FilterPanel
-                onSearch={() => {
-                  if (JSON.stringify(filter) === JSON.stringify(draftFilter))
-                    void query.refetch();
-                  else setFilter({ ...draftFilter });
-                  setPage(0);
-                }}
-              >
-                <section className="store-detail-box shipping-method-filters">
-                  <h2 className="filter-panel-title">فیلترهای روش حمل</h2>
-                  <div className="shipping-filter-fields">
-                    <TextField
-                      label="جست‌وجوی نام روش"
-                      value={draftFilter.query}
-                      onChange={(event) => change({ query: event.target.value })}
-                      size="small"
-                    />
-                    {choices("active", "وضعیت", [
-                      ["", "همه"],
-                      ["true", "فعال"],
-                      ["false", "غیرفعال"],
-                    ])}
-                    {choices("collection_mode", "دریافت هزینه", [
-                      ["", "همه"],
-                      ["prepaid", "پیش‌کرایه"],
-                      ["collect", "پس‌کرایه"],
-                    ])}
-                    {choices("delivery_mode", "زمان تحویل", [
-                      ["", "همه"],
-                      ["range", "بازهٔ روز"],
-                      ["slots", "بازهٔ ساعت"],
-                    ])}
+            filters={<div className="shipping-filters">
+              <form className="work-filter-bar" onSubmit={event => {
+                event.preventDefault();
+                change({ query: search });
+              }}>
+                <TextField placeholder="نام روش حمل" size="small" inputProps={{ "aria-label": "جست‌وجوی روش حمل", maxLength: 200 }} value={search} onChange={event => setSearch(event.target.value)}/>
+                <ChoiceField compact label="مقصد" value={filter.city_id} clearLabel="همهٔ محدوده‌ها" options={cities} onChange={city_id => change({ city_id })}/>
+                <ChoiceField compact label="وضعیت" value={filter.active} clearLabel="همهٔ وضعیت‌ها" options={[{ id: "true", name: "فعال" }, { id: "false", name: "غیرفعال" }]} onChange={active => change({ active })}/>
+                <details className="work-inline-filter">
+                  <summary>فیلترهای بیشتر</summary>
+                  <div className="compact-editor-grid">
+                    <ChoiceField label="دریافت هزینه" value={filter.collection_mode} clearLabel="همه" options={[{ id: "prepaid", name: "پیش‌کرایه" }, { id: "collect", name: "پس‌کرایه" }]} onChange={collection_mode => change({ collection_mode })}/>
+                    <ChoiceField label="زمان تحویل" value={filter.delivery_mode} clearLabel="همه" options={[{ id: "range", name: "بازهٔ روز" }, { id: "slots", name: "انتخاب روز و ساعت" }]} onChange={delivery_mode => change({ delivery_mode })}/>
+                    <CategoryTree categories={state.categories ?? []} value={filter.category_id} onChange={category_id => change({ category_id })}/>
+                    <Button type="button" onClick={() => {setSearch("");setFilter(defaults);setPage(0);}}>پاک‌کردن فیلترها</Button>
                   </div>
-                  <details>
-                    <summary>فیلتر دسته و شهر</summary>
-                    <CategoryTree
-                      categories={state.categories ?? []}
-                      value={draftFilter.category_id}
-                      onChange={(category_id) => change({ category_id })}
-                    />
-                    <ChoiceField
-                      label="شهر"
-                      value={draftFilter.city_id}
-                      clearLabel="همه شهرها"
-                      options={(directory?.geography ?? []).flatMap((p) =>
-                        p.cities.map((c) => ({
-                          id: c.id,
-                          name: p.name + " / " + c.name,
-                        })),
-                      )}
-                      onChange={(city_id) => change({ city_id })}
-                    />
-                  </details>
-                  <div className="toolbar">
-                    <Button
-                      onClick={() => {
-                        setFilter(defaults);
-                        setDraftFilter(defaults);
-                        setPage(0);
-                      }}
-                    >
-                      پاک‌کردن فیلترها
-                    </Button>
-                    <Button component={Link} to="/commerce-settings">
-                      تقویم عمومی و ساعت آماده‌سازی
-                    </Button>
-                  </div>
-                </section>
-              </FilterPanel>
-            }
+                </details>
+              </form>
+            </div>}
             rows={directory.rows}
             remote={{
               controls: {
@@ -306,86 +291,23 @@ export function ShippingMethodsPage() {
                   : records;
               },
             }}
+
             columns={[
-              {
-                title: "روش حمل",
-                render: (row) => (
-                  <>
-                    <b>{row.name}</b>
-                    <small>
-                      {row.active ? "فعال" : "غیرفعال"} · نسخه{" "}
-                      {row.version.toLocaleString("fa-IR")}
-                    </small>
-                  </>
-                ),
-              },
-              {
-                title: "هزینه",
-                render: (row) =>
-                  row.collection_mode === "collect"
-                    ? "پس‌کرایه؛ پرداخت به حمل‌کننده"
-                    : row.fee_toman === "0"
-                      ? "پیش‌کرایه رایگان"
-                      : `${persianText(row.fee_toman)} تومان پیش‌کرایه`,
-              },
-              {
-                title: "زمان تحویل",
-                render: (row) =>
-                  row.delivery_mode === "slots"
-                    ? "بازه‌های ساعت قابل تعریف"
-                    : `${row.min_days.toLocaleString("fa-IR")} تا ${row.max_days.toLocaleString("fa-IR")} روز ${row.day_basis === "calendar" ? "تقویمی" : "کاری"} پس از تأمین`,
-              },
-              {
-                title: "ظرفیت روزانه",
-                render: (row) =>
-                  row.daily_capacity == null
-                    ? "تعیین نشده"
-                    : row.daily_capacity.toLocaleString("fa-IR"),
-              },
-              {
-                title: "پوشش",
-                render: (row) => (
-                  <>
-                    {row.all_cities
-                      ? "همه شهرهای فعال"
-                      : `${row.city_ids?.length ?? 0} شهر`}{" "}
-                    ·{" "}
-                    {row.category_mode === "selected"
-                      ? "دسته‌های انتخابی"
-                      : "همه دسته‌ها با استثناها"}
-                    {!!row.unresolved_cities?.length && (
-                      <small>شهر قدیمی نیازمند اصلاح است.</small>
-                    )}
-                  </>
-                ),
-              },
-              {
-                title: "عملیات",
-                render: (row) => (
-                  <>
-                    <Button
-                      onClick={() => setEditing({ method: row, create: false })}
-                    >
-                      {directory.can_write ? "ویرایش" : "مشاهده"}
-                    </Button>
-                    {can("stores.shipping.read", "management") && (
-                      <Button
-                        onClick={() => setStoreMethod(row)}
-                        aria-label={"تنظیم فروشگاه‌ها برای " + row.name}
-                      >
-                        تنظیم فروشگاه‌ها
-                      </Button>
-                    )}
-                  </>
-                ),
-              },
+              { title: "روش", render: row => <b>{row.name}</b>, exportValue: row => row.name },
+              { title: "محدودهٔ مقصد", render: row => <>
+                {destination(row, directory.geography)}
+                {!!row.unresolved_cities?.length && <small>بعضی نام‌های شهر نیاز به اصلاح دارند.</small>}
+              </>, exportValue: row => destination(row, directory.geography) },
+              { title: "هزینهٔ مشتری", render: charge },
+              { title: "وضعیت", render: row => <Status value={row.active ? "success" : "inactive"} text={row.active ? "فعال" : "غیرفعال"}/>, exportValue: row => row.active ? "فعال" : "غیرفعال" },
+              { title: "عملیات", render: row => <div className="work-row-actions">
+                <Button component={Link} to={"/shipping?" + new URLSearchParams({ edit: row.id })} size="small" variant="outlined">{directory.can_write ? "ویرایش" : "مشاهده"}</Button>
+                {can("stores.shipping.read", "management") && <WorkMenu label={"سایر عملیات " + row.name} items={[{ label: "تنظیم فروشگاه‌ها", run: () => setStoreMethod(row) }]}/>}
+              </div> },
             ]}
           />
-          {!directory.rows.length && (
-            <Alert severity="info">روشی با این فیلترها پیدا نشد.</Alert>
-          )}
-        </>
       )}
+      </>}
       {storeMethod && (
         <Dialog
           open
@@ -393,7 +315,7 @@ export function ShippingMethodsPage() {
           maxWidth="xl"
           onClose={() => !storeBusy && setStoreMethod(undefined)}
         >
-          <DialogTitle>{storeMethod.name} · تنظیم فروشگاه‌ها</DialogTitle>
+          <GuidedFormTitle section="shipping-stores">{storeMethod.name} · تنظیم فروشگاه‌ها</GuidedFormTitle>
           <DialogContent>
             <StoreShippingPanel
               key={storeMethod.id}
@@ -412,38 +334,31 @@ export function ShippingMethodsPage() {
           </DialogActions>
         </Dialog>
       )}
-      {editing && (
-        <MethodEditor
-          key={editing.method.id}
-          initial={editing.method}
-          create={editing.create}
-          allowed={directory?.can_write ?? false}
-          geography={directory?.geography ?? []}
-          close={() => setEditing(undefined)}
-          save={async (input, key) => {
-            await request<Method>(
-              editing.create ? "" : "/" + encodeURIComponent(input.id),
-              editing.create ? "POST" : "PUT",
-              input,
-              key,
-            );
-            setEditing(undefined);
-            setNotice("روش حمل ذخیره شد.");
-            await client.invalidateQueries({ queryKey: ["shipping-methods"] });
-          }}
-          reload={async () => {
-            const next = await request<Directory>(
-              "?query=" + encodeURIComponent(editing.method.id),
-            );
-            const row = next.rows.find((row) => row.id === editing.method.id);
-            if (!row) throw new Error("missing method");
-            return row;
-          }}
-        />
-      )}
     </div>
   );
 }
+
+
+function destination(method: Method, geography: Province[]) {
+  if (method.all_cities) return "همهٔ شهرهای فعال";
+  const ids = method.city_ids ?? [];
+  if (!ids.length) return "مقصد تعیین نشده";
+  const names = geography.flatMap(p => p.cities.filter(c => ids.includes(c.id)).map(c => c.name));
+  return ids.length <= 2 && names.length === ids.length ? names.join("، ") : ids.length.toLocaleString("fa-IR") + " شهر انتخاب‌شده";
+}
+
+function charge(method: Method) {
+  if (method.collection_mode === "collect") return "پس‌کرایه · هنگام تحویل";
+  if (method.fee_toman === "0") return "رایگان";
+  return new Intl.NumberFormat("fa-IR").format(Number(method.fee_toman)) + " تومان · همراه سفارش";
+}
+
+const stepTitles = ["نام و شیوهٔ دریافت هزینه", "مقصد و دسته‌های مجاز", "زمان حمل و ظرفیت", "آنچه مشتری می‌بیند"];
+const stepDescriptions = [
+  "همین نام به مشتری در مرحلهٔ ارسال نشان داده می‌شود.",
+  "شهرها و دسته‌هایی را که می‌توانند با این روش ارسال شوند مشخص کنید.",
+  "زمان آماده‌سازی هر فروشگاه جداگانه محاسبه می‌شود.",
+];
 
 export function MethodEditor({
   initial,
@@ -456,6 +371,7 @@ export function MethodEditor({
   custom = false,
   scopeLabel,
   bulk = false,
+  standalone = false,
 }: {
   initial: Method;
   create: boolean;
@@ -467,6 +383,7 @@ export function MethodEditor({
   custom?: boolean;
   scopeLabel?: string;
   bulk?: boolean;
+  standalone?: boolean;
 }) {
   const { state } = useWorkspace();
   const categories = state.categories ?? [];
@@ -479,6 +396,8 @@ export function MethodEditor({
     [category, setCategory] = useState(""),
     [citySearch, setCitySearch] = useState("");
   const [batchConfirmed, setBatchConfirmed] = useState(false);
+  const [step, setStep] = useState(0);
+  const wizard = standalone || (create && !custom && allowed);
   function patch(value: Partial<Method>) {
     setDraft({ ...draft, ...value });
     setKey(crypto.randomUUID());
@@ -550,16 +469,10 @@ export function MethodEditor({
       onChange={(ids) => patch({ [field]: ids })}
     />
   );
-  return (
-    <Dialog open fullWidth maxWidth="xl" onClose={() => !busy && close()}>
-      <DialogTitle>
-        {custom
-          ? `پیش‌نویس اختصاصی ${draft.name}`
-          : create
-            ? "روش حمل جدید"
-            : `روش حمل ${draft.name}`}
-      </DialogTitle>
-      <DialogContent className="shipping-methods-page">
+  const title = custom ? "پیش‌نویس اختصاصی " + draft.name : create ? "تعریف روش حمل" : "ویرایش روش حمل";
+  const content = <>
+        {wizard && <TaskSteps labels={["روش و هزینه", "پوشش", "زمان و ظرفیت", "بازبینی"]} current={step} onStep={setStep} busy={busy} />}
+        {wizard && <div className="work-step-heading"><h2>{stepTitles[step]}</h2>{stepDescriptions[step] && <p>{stepDescriptions[step]}</p>}</div>}
         {custom && (
           <Alert severity="info">
             نوع دریافت هزینه از روش عمومی ارث می‌رسد و فقط‌خواندنی است. پوشش
@@ -615,8 +528,8 @@ export function MethodEditor({
           </Alert>
         )}
         {busy && <LinearProgress aria-label="ثبت روش حمل" />}
-        <fieldset disabled={busy || !allowed} className="compact-editor-stack shipping-editor-sections">
-          <details open className="compact-editor-box"><summary>مشخصات و نوع رهگیری</summary>
+        <fieldset disabled={busy || !allowed} className={"compact-editor-stack shipping-editor-sections" + (standalone ? " shipping-editor-standalone" : "")} data-stage={wizard ? step : undefined}>
+          <details open data-part="0" className="compact-editor-box"><summary>مشخصات و نوع رهگیری</summary>
           <div className="compact-editor-grid editor-section-body"><TextField size="small"
             fullWidth
             label="نام روش حمل"
@@ -625,16 +538,6 @@ export function MethodEditor({
             error={!!fields.name}
             helperText={fields.name}
             onChange={(event) => patch({ name: event.target.value })}
-          />
-          <FormControlLabel
-            label="فعال"
-            control={
-              <Checkbox
-                disabled={custom}
-                checked={draft.active}
-                onChange={(event) => patch({ active: event.target.checked })}
-              />
-            }
           />
           <ChoiceField
             label="شناسه لازم هنگام ارسال"
@@ -647,37 +550,26 @@ export function MethodEditor({
             options={[{id:"tracking",name:"کد رهگیری"},{id:"delivery",name:"کد تحویل"},{id:"none",name:"بدون کد"}]}
             onChange={value => patch({dispatch_identifier:value as Method["dispatch_identifier"]})}
           />
+          {!standalone && <FormControlLabel label="فعال" control={<Checkbox disabled={custom} checked={draft.active} onChange={event => patch({ active: event.target.checked })}/>}/>}
           </div></details>
-          <details open className="compact-editor-box"><summary>هزینهٔ ارسال</summary>
-          <div className="compact-editor-grid editor-section-body"><div role="group" aria-label="شیوه دریافت هزینه">
-            <OptionSelect
-              label={"شیوه دریافت هزینه"}
-              multiple={false}
-              options={(
-                [
-                  ["prepaid", "پیش‌کرایه"],
-                  ["collect", "پس‌کرایه"],
-                ] as const
-              ).map(([value, label]) => ({
-                id: String(value),
-                name: String("" + label + ""),
-                selected: draft.collection_mode === value,
-                disabled: custom,
-                onSelect: () =>
-                  patch({
-                    collection_mode: value,
-                    fee_toman:
-                      value === "collect" ? "" : draft.fee_toman || "0",
-                  }),
-              }))}
-            />
+          <details open data-part="0" className="compact-editor-box"><summary>هزینهٔ ارسال</summary>
+          <div className="compact-editor-grid editor-section-body"><div className="shipping-charge-options" role="group" aria-label="شیوه دریافت هزینه">
+            {([
+              ["collect", "پس‌کرایه", "مشتری کرایه را هنگام تحویل به حمل‌کننده می‌دهد."],
+              ["prepaid", "پیش‌کرایه", "چریوا هزینه را همراه سفارش دریافت می‌کند."],
+            ] as const).map(([value, name, description]) => (
+              <button key={value} type="button" aria-pressed={draft.collection_mode === value} disabled={custom}
+                onClick={() => patch({ collection_mode: value, fee_toman: value === "collect" ? "" : draft.fee_toman || "0" })}>
+                <strong>{name}</strong><small>{description}</small>
+              </button>
+            ))}
           </div>
-          {draft.collection_mode === "collect" ? (
+          {draft.collection_mode === "collect" ? (!standalone && (
             <Alert severity="info">
               هزینه را حمل‌کننده هنگام تحویل دریافت می‌کند؛ مبلغ آن در چریوا
               وصول نمی‌شود و این روش رایگان نیست.
             </Alert>
-          ) : (
+          )) : (
             <TextField
               label="هزینه هر مرسوله (تومان)"
               value={draft.fee_toman}
@@ -687,7 +579,7 @@ export function MethodEditor({
             />
           )}
           </div></details>
-          <details open className="compact-editor-box"><summary>زمان تحویل و ظرفیت</summary><div className="compact-editor-stack editor-section-body">
+          <details open data-part="2" className="compact-editor-box"><summary>زمان تحویل و ظرفیت</summary><div className="compact-editor-stack editor-section-body">
           <div className="toolbar" role="group" aria-label="نوع زمان تحویل">
             <OptionSelect
               label={"نوع زمان تحویل"}
@@ -826,7 +718,7 @@ export function MethodEditor({
             }
           />
           </div></details>
-          <details className="compact-editor-box"><summary>پوشش شهر{fields.city_ids ? " · نیاز به بررسی" : ""}</summary><div className="compact-editor-stack editor-section-body">
+          <details open={wizard || undefined} data-part="1" className="compact-editor-box"><summary>پوشش شهر{fields.city_ids ? " · نیاز به بررسی" : ""}</summary><div className="compact-editor-stack editor-section-body">
           <ChoiceField
             label="پوشش شهر"
             value={draft.all_cities ? "all" : "selected"}
@@ -860,7 +752,7 @@ export function MethodEditor({
           )}
           {!draft.all_cities && <></>}
           </div></details>
-          <details className="compact-editor-box"><summary>پوشش دسته</summary><div className="compact-editor-stack editor-section-body">
+          <details open={wizard || undefined} data-part="1" className="compact-editor-box"><summary>پوشش دسته</summary><div className="compact-editor-stack editor-section-body">
           <div className="toolbar" role="group" aria-label="حالت پوشش دسته">
             <OptionSelect
               label={"حالت پوشش دسته"}
@@ -923,12 +815,26 @@ export function MethodEditor({
           {list("denied_categories")}
           </div></details>
         </fieldset>
-      </DialogContent>
-      <DialogActions>
+        {wizard && step === 3 && <section className="panel wizard-review" aria-label="بازبینی روش حمل">
+          <h2>{draft.name || "نام روش هنوز وارد نشده"}</h2>
+          <dl>
+            <div><dt>هزینهٔ مشتری</dt><dd>{draft.collection_mode === "collect" ? "پس‌کرایه؛ پرداخت به حمل‌کننده هنگام تحویل" : draft.fee_toman + " تومان؛ همراه سفارش"}</dd></div>
+            <div><dt>مقصد</dt><dd>{draft.all_cities ? "همهٔ شهرهای فعال" : (draft.city_ids?.length ?? 0).toLocaleString("fa-IR") + " شهر انتخاب‌شده"}</dd></div>
+            <div><dt>پوشش کالا</dt><dd>{draft.category_mode === "selected" ? "دسته‌های انتخاب‌شده" : "همهٔ دسته‌های مجاز"} · {(draft.denied_categories?.length ?? 0).toLocaleString("fa-IR")} استثنا</dd></div>
+            <div><dt>زمان تحویل</dt><dd>{draft.delivery_mode === "slots" ? "انتخاب روز و ساعت" : draft.min_days.toLocaleString("fa-IR") + " تا " + draft.max_days.toLocaleString("fa-IR") + " روز"}</dd></div>
+            <div><dt>وضعیت</dt><dd>{draft.active ? "فعال" : "غیرفعال"}</dd></div>
+          </dl>
+          {standalone && <FormControlLabel label="این روش فعال باشد" control={<Checkbox disabled={busy || !allowed} checked={draft.active} onChange={event => patch({ active: event.target.checked })}/>}/>}
+          {!valid && <Alert severity="warning">برای ذخیره، نام، نوع رهگیری، پوشش مقصد و دسته، زمان و ظرفیت را کامل کنید.</Alert>}
+        </section>}
+      </>;
+  const actions = <>
         <Button disabled={busy} onClick={close}>
           بستن
         </Button>
-        {allowed && (
+        {wizard && step > 0 && <Button disabled={busy} onClick={() => setStep(step - 1)}>مرحلهٔ قبل</Button>}
+        {wizard && step < 3 && <Button variant="contained" disabled={busy} onClick={() => setStep(step + 1)}>مرحلهٔ بعد</Button>}
+        {allowed && (!wizard || step === 3) && (
           <Button
             variant="contained"
             disabled={busy || !valid || stale}
@@ -937,7 +843,29 @@ export function MethodEditor({
             {custom ? "ذخیرهٔ پیش‌نویس اختصاصی" : "ذخیرهٔ روش حمل"}
           </Button>
         )}
-      </DialogActions>
-    </Dialog>
-  );
+      </>;
+  const help = <SectionHelp section={custom ? "store-shipping" : "shipping-editor"} label="راهنمای تعریف روش حمل" />;
+  if (standalone) return <>
+    <PageHeader title={title} description="هر روش یک محدودهٔ مقصد و یک شیوهٔ دریافت هزینه دارد." areaNavigation={false}
+      action={<>{help}<Button onClick={close} disabled={busy} variant="outlined">فهرست روش‌ها</Button></>}/>
+    <div className="work-editor-layout">
+      <section className="work-editor-main shipping-methods-page" aria-label="فرم روش ارسال">
+        {content}
+        <div className="work-editor-actions">{actions}</div>
+      </section>
+      <aside className="work-editor-preview" aria-label="پیش‌نمایش مسیر خرید">
+        <h2>پیش‌نمایش مسیر خرید</h2>
+        <dl>
+          <div><dt>عنوان</dt><dd>{draft.name || "نام روش ارسال"}</dd></div>
+          <div><dt>دریافت هزینه</dt><dd>{charge(draft)}</dd></div>
+          <div><dt>مقصد</dt><dd>{destination(draft, geography)}</dd></div>
+        </dl>
+      </aside>
+    </div>
+  </>;
+  return <Dialog open fullWidth maxWidth="md" onClose={() => !busy && close()}>
+    <DialogTitle className="form-guide-title"><span>{title}</span>{help}</DialogTitle>
+    <DialogContent className="shipping-methods-page">{content}</DialogContent>
+    <DialogActions>{actions}</DialogActions>
+  </Dialog>;
 }

@@ -1,3 +1,4 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -5,9 +6,10 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   LinearProgress,
 } from "@mui/material";
+import { Inventory2Outlined, ListAltOutlined } from "@mui/icons-material";
+import { WorkMetrics } from "../../shared/components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../../shared/workspace";
 import { ApiError } from "../../shared/api";
@@ -186,7 +188,7 @@ export function AxisConversionDialog({
     ) || !!preview.data?.conflicts.length;
   return (
     <Dialog open fullWidth maxWidth="lg" onClose={() => !busy && close()}>
-      <DialogTitle>تکمیل تغییر محورها · {category.name}</DialogTitle>
+      <GuidedFormTitle section="axis-conversion">تکمیل تغییر محورها · {category.name}</GuidedFormTitle>
       <DialogContent className="axis-conversion-dialog">
         {(stale || conflicted) && (
           <Alert
@@ -203,7 +205,7 @@ export function AxisConversionDialog({
               </Button>
             }
           >
-            دسته از زمان بازشدن زون‌ها تغییر کرده است؛ برای جلوگیری از جایگزینی
+            دسته از زمان بازشدن تنظیم خصوصیات تغییر کرده است؛ برای جلوگیری از جایگزینی
             تغییرات دیگر، تنظیمات تازه را دریافت کنید.
           </Alert>
         )}
@@ -230,14 +232,13 @@ export function AxisConversionDialog({
         )}
         {data && (
           <>
-            <p>
-              {data.products.length.toLocaleString("fa-IR")} محصول ·{" "}
-              {data.variants.length.toLocaleString("fa-IR")} تنوع · محورهای
-              مقصد:{" "}
-              {axes
-                .map((id) => data.attributes.find((a) => a.id === id)?.name)
-                .join("، ") || "بدون محور"}
-            </p>
+            <WorkMetrics label="دامنهٔ تغییر محورها" items={[
+              { title: "کالاهای این دسته", value: data.products.length.toLocaleString("fa-IR"), icon: <Inventory2Outlined/> },
+              { title: "تنوع‌های قابل بررسی", value: data.variants.length.toLocaleString("fa-IR"), icon: <ListAltOutlined/> },
+            ]}/>
+            <div className="work-queue-toolbar"><b>محورهای پس از تغییر</b>
+              <span>{axes.map(id => data.attributes.find(attribute => attribute.id === id)?.name).filter(Boolean).join("، ") || "بدون محور"}</span>
+            </div>
             {mappingNeeded && (
               <div className="axis-mapping-compact">
                 {rows.rows.map((v) => (
@@ -312,7 +313,7 @@ export function AxisConversionDialog({
       </DialogContent>
       <DialogActions>
         <Button disabled={busy} onClick={close}>
-          بازگشت به زون‌ها
+          بازگشت به خصوصیات دسته
         </Button>
         <Button
           variant="contained"

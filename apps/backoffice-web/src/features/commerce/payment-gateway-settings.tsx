@@ -1,5 +1,7 @@
+import { Status } from "../../shared/components";
+import { GuidedFormTitle } from "../../shared/section-help";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Switch, TextField } from "@mui/material";
+import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, FormControlLabel, MenuItem, Switch, TextField } from "@mui/material";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { MultiChoiceField } from "../../shared/option-select";
 import { PaymentLogoField } from "./payment-logo-field";
@@ -21,7 +23,7 @@ const base = import.meta.env.VITE_API_BASE_URL ?? "";
 const digits = (v: string) => v.replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632));
 const isCredential = (field: ProviderField) => field.kind === "secret" || field.kind === "credential";
 
-export function PaymentGatewaySettings({ token, categories, shipping }: { token: string; categories: { id: string; name: string }[]; shipping: { id:string; name:string }[] }) {
+export function PaymentGatewaySettings({ token, categories, shipping, children }: { token: string; categories: { id: string; name: string }[]; shipping: { id:string; name:string }[]; children?: import("react").ReactNode }) {
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [loading, setLoading] = useState(false), [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null), [tab, setTab] = useState("general"), [fields, setFields] = useState<Record<string, string>>({});
@@ -171,22 +173,27 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
       {credential && draft.clear_credentials.includes(field.key) && <p className="gateway-field-help">این مقدار پس از ذخیره پاک می‌شود.</p>}
     </div>;
   }
-  return <section className="panel payment-gateway-settings" aria-label="تنظیمات درگاه‌های آنلاین" aria-busy={loading || busy}>
-    <div className="page-toolbar"><div><h2>درگاه‌های بانکی و آنلاین</h2><p>تنظیمات همه درگاه‌های پشتیبانی‌شده همیشه در این بخش نمایش داده می‌شود.</p></div></div>
-    <Alert severity="info">درگاه‌های نقدی به فروش نقدی وصل‌اند. طرح‌های دیجی‌پی را جداگانه فعال و در «روش‌های فروش» نگاشت کنید.</Alert>
+  return <section className="work-queue payment-gateway-settings" aria-label="درگاه‌ها و روش‌های پرداخت" aria-busy={loading || busy}>
+    <div className="dashboard-queue-heading work-row-actions"><h2>درگاه‌ها و روش‌های پرداخت</h2>
+      <Button size="small" disabled={loading || busy} onClick={() => void load()}>به‌روزرسانی درگاه‌ها</Button>
+    </div>
     {!draft && error && <Alert severity="error">{error}</Alert>}{notice && <Alert severity="success">{notice}</Alert>}
     {loading && !directory && <p role="status">دریافت تنظیمات درگاه‌ها…</p>}
-    <Button disabled={loading || busy} onClick={() => void load()}>به‌روزرسانی درگاه‌ها</Button>
-    {directory?.items.map(item => <details className="gateway-provider-section" key={item.provider}>
-      <summary>
-        <img src={base + (item.logo_url ?? "/payment-logos/" + item.provider)} alt="" width={40} height={40} style={{objectFit:"contain",verticalAlign:"middle",marginInlineEnd:10}} />
-        <strong>{item.name}</strong>
-        <span>{item.active ? "فعال در تنظیمات" : "غیرفعال"}</span>
-        <span>روش‌های ارسال مجاز: {item.shipping_method_ids?.length
+    <div aria-label="فهرست درگاه‌های پرداخت">
+    {directory?.items.map(item => <article className="work-gateway-item" key={item.provider}>
+      <header className="work-gateway-row">
+        <img src={base + (item.logo_url ?? "/payment-logos/" + item.provider)} alt="" width={42} height={36}/>
+        <div><strong>{item.name}</strong><small>{item.shipping_method_ids?.length
           ? item.shipping_method_ids.map(id => shipping.find(method => method.id === id)?.name ?? id).join("، ")
-          : "همهٔ روش‌ها"}</span>
-      </summary>
-      <div className="gateway-setting-summary">
+          : "همهٔ روش‌های مجاز ارسال"}</small></div>
+        <Status value={item.active ? "success" : "inactive"} text={item.active ? "فعال" : "غیرفعال"}/>
+        <Button size="small" variant="outlined" disabled={loading || busy} onClick={() => open(item)}>
+          {directory.can_write ? item.provider === "digipay" ? "تنظیم درگاه و طرح‌ها" : "تنظیم درگاه" : "مشاهدهٔ تنظیمات"}
+        </Button>
+      </header>
+      <details className="work-gateway-details">
+        <summary>کاربردها، سقف و گزینه‌های فعال‌سازی</summary>
+      <div className="gateway-setting-summary work-service-body">
         <div><p>{directory.providers.find(p => p.id === item.provider)?.name} · {item.values.environment === "local-live" ? "پرداخت واقعی از لوکال" : item.values.environment === "production" ? "محیط واقعی" : item.provider === "digipay" ? "شبیه‌ساز محلی" : "محیط آزمایشی"}</p><p>تلاش مجدد: {item.max_automatic_retries.toLocaleString("fa-IR")} · شارژ مستقل کیف پول: {item.allow_wallet_topup ? "مجاز" : "غیرمجاز"}</p><p>حداقل: {money(item.min_toman)} · حداکثر: {item.max_toman ? money(item.max_toman) : "بدون سقف"}</p></div>
         <div className="gateway-setting-actions">
           <div className="gateway-switches">
@@ -199,7 +206,6 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
               label="امکان برداشت از شارژ این درگاه"
             />}
           </div>
-          <Button variant="outlined" disabled={loading || busy} onClick={() => open(item)}>{directory.can_write ? "ویرایش تنظیمات" : "مشاهده تنظیمات"}</Button>
           {item.provider === "digipay" && directory.can_test_digipay && <Button variant="outlined" disabled={loading || busy}
             onClick={() => void checkDigipayConnection()}>تست اتصال API</Button>}
         </div>
@@ -222,15 +228,17 @@ export function PaymentGatewaySettings({ token, categories, shipping }: { token:
             } />)}
         </div>
       </div>}
-    </details>)}
+    </details></article>)}
+    {children}
+    </div>
     <Dialog open={!!draft} onClose={close} fullWidth maxWidth="md" PaperProps={{ component: "form", onSubmit: (event: FormEvent) => void save(event), noValidate: true }}>
-      <DialogTitle>{draft ? "تنظیمات درگاه «" + draft.name + "»" : "تنظیمات درگاه"}</DialogTitle>
+      <GuidedFormTitle section="gateway-editor">{draft ? "تنظیمات درگاه «" + draft.name + "»" : "تنظیمات درگاه"}</GuidedFormTitle>
       <DialogContent>{draft && provider && <>
         {error && <Alert severity="error">{error}</Alert>}
         <Alert severity="info">محیط پرداخت و اطلاعات پذیرنده را پیش از فعال‌سازی بررسی کنید.</Alert>
         {draft.values.environment === "local-live" && <Alert severity="warning">این حالت به صفحهٔ رسمی درگاه می‌رود و پرداخت می‌تواند واقعی باشد. {provider.id === "zibal" ? "اگر زیبال آدرس بازگشت یا مبدأ مرورگر را نپذیرد، تست را از دامنهٔ تأییدشدهٔ پذیرنده که به نسخهٔ لوکال متصل است انجام دهید." : "در صفحهٔ دیجی‌پی فقط طرح وام را انتخاب کنید."}</Alert>}
         <div className="gateway-settings-fieldset">
-          <EditorTabs label="بخش‌های تنظیمات درگاه" value={tab} onChange={setTab} disabled={busy} panels={[
+          <EditorTabs contained label="بخش‌های تنظیمات درگاه" value={tab} onChange={setTab} disabled={busy} panels={[
             { id: "general", label: "تنظیمات عمومی", content: <fieldset disabled={busy || !directory?.can_write} className="gateway-settings-fieldset"><div className="gateway-settings-grid">
               <TextField fullWidth size="small" label="ارائه‌دهنده درگاه" value={provider.name} inputProps={{ readOnly: true }} />
               <TextField label="نام نمایشی درگاه" fullWidth size="small" required value={draft.name} error={!!fields.name} helperText={fields.name} onChange={e => patch({ name: e.target.value })} inputProps={{ maxLength: 80 }} />

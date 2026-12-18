@@ -1,3 +1,4 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -6,7 +7,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControlLabel,
   LinearProgress,
   TextField,
@@ -142,26 +142,21 @@ export function WalletCreditDialog({
       }}
       aria-labelledby="wallet-credit-title"
     >
-      <DialogTitle id="wallet-credit-title">
+      <GuidedFormTitle id="wallet-credit-title" section="wallet-credit">
         شارژ کیف پول · {wallet?.customer_name ?? user.name}
-      </DialogTitle>
+      </GuidedFormTitle>
       <DialogContent>
         {busy && <LinearProgress aria-label="دریافت یا ثبت اعتبار" />}
-        <p>
-          حساب مقصد: <b>{wallet?.customer_name ?? user.name}</b>
-          <small
-            className="muted"
-            style={{ display: "block", overflowWrap: "anywhere" }}
-          >
-            {recordNumber(state, "user", user.id)}
-          </small>
-        </p>
-        {wallet && (
-          <p>
-            موجودی فعلی: <b>{money(wallet.balance_toman)}</b> · قابل برداشت:{" "}
-            {money(wallet.withdrawable_toman)}
-          </p>
-        )}
+
+        <section className="work-record-overview" aria-label="حساب و ماندهٔ مقصد">
+          <dl className="work-record-facts">
+            <div><dt>حساب مقصد</dt><dd>{wallet?.customer_name ?? user.name}<small>{recordNumber(state, "user", user.id)}</small></dd></div>
+            {wallet && <>
+              <div><dt>موجودی فعلی</dt><dd>{money(wallet.balance_toman)}</dd></div>
+              <div><dt>قابل برداشت</dt><dd>{money(wallet.withdrawable_toman)}</dd></div>
+            </>}
+          </dl>
+        </section>
         {error && (
           <Alert severity="error" role="alert">
             {error}

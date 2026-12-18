@@ -1,3 +1,6 @@
+import { PageGuide } from "../shared/section-help";
+import { WorkAreaContext } from "../shared/workspace-layout";
+import { navigationPath, panelNavigation, workAreaFor, PanelFind, PanelMobileNav, PanelRail, usePanelPins } from "./panel-navigation";
 import { StoresPage } from "../features/management/stores-page";
 import { ShippingMethodsPage } from "../features/commerce/shipping-methods-page";
 import { accountDisplayName } from "../../../../packages/commerce-client/presentation";
@@ -8,11 +11,10 @@ import { UsersPage } from "../features/management/users-page";
 import { RolesPage } from "../features/management/access-panel";
 import { TemporaryPassword } from "../../../../packages/identity-client/temporary-password";
 import { CouponsPage } from "../features/commerce/coupons-page";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   BrowserRouter,
   Link,
-  NavLink,
   Navigate,
   Route,
   Routes,
@@ -30,6 +32,8 @@ import {
   Alert,
   Button,
   CircularProgress,
+  Menu,
+  MenuItem,
   Snackbar,
   ThemeProvider,
   createTheme,
@@ -81,7 +85,7 @@ import { OperationsPage } from "../features/operations/operations-page";
 import { SupportTicketsPage } from "../features/operations/support-tickets-page";
 import { OperationReportsPage } from "../features/operations/operation-reports-page";
 import { OrderWorkspaceList, OrderWorkspaceDetail } from "../features/operations/order-workspace";
-import { ShipmentWorkspace, ShipmentWorkspaceDetail } from "../features/operations/shipment-workspace";
+import { SellerOrderRecord, ShipmentWorkspace, ShipmentWorkspaceDetail } from "../features/operations/shipment-workspace";
 import { FinancePage } from "../features/finance/finance-page";
 import { LoginPage } from "./login-page";
 import { readStaffSession, saveStaffSession } from "../shared/staff-session";
@@ -100,7 +104,7 @@ const theme = createTheme({
     fontFamily: "Vazirmatn, Tahoma, sans-serif",
     button: { textTransform: "none", fontWeight: 600 },
   },
-  palette: { primary: { main: "#B51F46" }, background: { default: "#F7F7F9" } },
+  palette: { primary: { main: "#8d2457" }, background: { default: "#f6f5f8" }, text: { primary: "#221c2a", secondary: "#665d71" } },
   shape: { borderRadius: 10 },
   components: {
     MuiTextField: { defaultProps: { size: "small", fullWidth: true, InputLabelProps: { shrink: true } } },
@@ -259,6 +263,7 @@ function Workspace({
   const cache = useQueryClient();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountAnchor, setAccountAnchor] = useState<HTMLElement | null>(null);
   const [notice, setNotice] = useState("");
   const loadCatalogMedia = useCallback(
     (id: string) => api.catalogMedia(session.token, id, session.user.Surface),
@@ -305,19 +310,6 @@ function Workspace({
   useEffect(() => {
     if (query.error instanceof ApiError && query.error.sessionExpired) logout();
   }, [query.error, logout]);
-  const [expandedPanels, setExpandedPanels] = useState<Record<string,boolean>>(
-    Object.fromEntries(menu.map(group => [group.heading, false]))
-  );
-  const previousMenuPath = useRef(location.pathname);
-  useEffect(() => {
-    if (previousMenuPath.current === location.pathname) return;
-    previousMenuPath.current = location.pathname;
-    const active=menu.find(group=>group.items.some(item=>location.pathname===item.path||item.path!=="/"&&location.pathname.startsWith(item.path+"/")));
-    if(active)setExpandedPanels(previous=>({...previous,[active.heading]:true}));
-  }, [location.pathname]);
-  const current = menu
-    .flatMap((g) => g.items)
-    .find((i) => i.path === location.pathname);
   const role = session.user.Role;
   const permissions = session.user.Permissions ?? [];
   const canTickets = session.user.Surface === "backoffice" &&
@@ -355,71 +347,21 @@ function Workspace({
       ),
     }))
     .filter((group) => group.items.length > 0);
-  const sellerItems = [
-    {path:"/", label:"خانهٔ فروشنده", icon:<DashboardOutlined />},
-    ...["/orders","/products","/shipments","/my-stores","/store-preparation","/gold-pricing","/vitrines"].flatMap(path=>{
-      const item=visibleMenu.flatMap(group=>group.items).find(row=>row.path===path);
-      return item ? [item] : [];
-    }),
-  ];
+  const seller = session.user.Surface === "seller";
+  const accessible = visibleMenu.flatMap(group => group.items);
+  const groups = panelNavigation(seller ? [...menu[0].items, ...accessible] : accessible, seller);
+  const selected = navigationPath(location.pathname, location.search, seller);
+  const pins = usePanelPins("cherriva-nav:" + session.user.Surface + ":" + session.user.ID);
+  const current = groups.flatMap(group => group.items).find(item => item.path === selected);
   return (
     <div className="app-layout">
       <aside className={"sidebar " + (menuOpen ? "is-open" : "")}>
-        <Link className="brand" to="/">
-          <img
-            src="/brand/cherriva-wordmark.svg"
-            alt="Cherriva"
-            width="160"
-            height="44"
-          />
-          <small>
-            فضای مدیریت
-            <br />
-            چریوا
-          </small>
+        <Link className="brand panel-identity" to="/">
+          <img src="/brand/cherriva-wordmark.svg" alt="" width="134" height="32" />
+          <span>{seller ? "پنل فروشنده" : "بک‌آفیس"}{showReviewLabels && <small>محیط آزمون</small>}</span>
         </Link>
-        <div className="workspace-badge">
-          <span className="workspace-symbol">◈</span>
-          <div>
-            فضای مدیریت{showReviewLabels && <small>محیط آزمون و بررسی</small>}
-          </div>
-          <span className="live-dot" />
-        </div>
-        <nav>
-          {session.user.Surface === "seller" ? <div className="seller-navigation" aria-label="کارهای فروشگاه">
-            {sellerItems.map(item=><NavLink key={item.path} to={item.path} end={item.path==="/"} onClick={()=>setMenuOpen(false)}>
-              {item.icon}<span>{item.label}</span>
-            </NavLink>)}
-          </div> : visibleMenu.map((group,index) => (
-            <section className="nav-group nav-panel" key={group.heading}>
-              <button className="nav-panel-heading" id={`nav-panel-heading-${index}`} aria-expanded={!!expandedPanels[group.heading]} aria-controls={`nav-panel-content-${index}`} onClick={()=>setExpandedPanels(previous=>({...previous,[group.heading]:!previous[group.heading]}))}>
-                <span>{group.heading}</span><span className="nav-panel-arrow" aria-hidden="true">⌄</span>
-              </button>
-              <div
-                id={`nav-panel-content-${index}`}
-                role="group"
-                aria-labelledby={`nav-panel-heading-${index}`}
-                className="nav-panel-content"
-                hidden={!expandedPanels[group.heading]}
-              >
-                {group.items.map((item) => (
-                  <NavLink
-                    key={item.path}
-                    to={item.path}
-                    end={item.path === "/"}
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    {item.icon}
-                    <span>{item.label}</span>
-                    {item.path === "/support" && supportSummary && (
-                      <b>{supportSummary.filter((c) => c.status !== "closed").length}</b>
-                    )}
-                  </NavLink>
-                ))}
-              </div>
-            </section>
-          ))}
-        </nav>
+        <PanelRail groups={groups} pinned={pins.items} current={selected} seller={seller} onNavigate={() => setMenuOpen(false)}
+          cases={supportSummary?.filter(item => item.status !== "closed").length} />
         <div className="sidebar-bottom">
           <div className="avatar">{accountName.slice(0,1)}</div>
           <div>
@@ -462,6 +404,8 @@ function Workspace({
             </strong>
           </div>
           <div className="topbar-actions">
+            <PanelFind groups={groups} current={selected} pinned={pins.items.includes(selected)} onPin={() => pins.toggle(selected)} />
+            <PageGuide key={location.key} seller={seller} />
             {showReviewLabels && (
               <span className="environment">
                 <i />
@@ -471,17 +415,15 @@ function Workspace({
             <Link aria-label="اعلان‌ها" to="/notifications">
               <NotificationsNoneOutlined />
             </Link>
-            <Link
-              to="/profile"
-              className="avatar small-avatar"
-              aria-label="پروفایل و تنظیم رمز"
-            >
+            <button type="button" className="avatar small-avatar account-button" aria-label="منوی حساب کاربری"
+              aria-haspopup="menu" aria-expanded={Boolean(accountAnchor)}
+              onClick={event => setAccountAnchor(event.currentTarget)}>
               {accountName.slice(0,1)}
-            </Link>
-            <button type="button" className="topbar-logout" aria-label="خروج از حساب" onClick={logout}>
-              <LogoutOutlined fontSize="small" />
-              خروج
             </button>
+            <Menu anchorEl={accountAnchor} open={Boolean(accountAnchor)} onClose={() => setAccountAnchor(null)}>
+              <MenuItem component={Link} to="/profile" onClick={() => setAccountAnchor(null)}>پروفایل و امنیت حساب</MenuItem>
+              <MenuItem onClick={() => {setAccountAnchor(null); logout();}}>خروج از حساب</MenuItem>
+            </Menu>
           </div>
         </header>
         <main className="content">
@@ -571,6 +513,7 @@ function Workspace({
                 busy: mutation.isPending,
               }}
             >
+              <WorkAreaContext.Provider value={workAreaFor(groups,selected,location.pathname,seller)}>
               <PageErrorBoundary key={location.pathname}>
               <Routes>
                 <Route path="/gold-pricing" element={<GoldPricingPage />} />
@@ -746,7 +689,7 @@ function Workspace({
                 ))}
                 <Route
                   path="/orders/:id"
-                  element={session.user.Surface === "seller" ? <OperationsPage section="orders"/> : <OrderWorkspaceDetail/>}
+                  element={session.user.Surface === "seller" ? <SellerOrderRecord/> : <OrderWorkspaceDetail/>}
                 />
                 <Route
                   path="/finance"
@@ -769,6 +712,7 @@ function Workspace({
                 />
               </Routes>
               </PageErrorBoundary>
+              </WorkAreaContext.Provider>
             </WorkspaceContext.Provider>
           )}
           <footer className="page-footer">
@@ -778,6 +722,7 @@ function Workspace({
           </footer>
         </main>
       </div>
+      <PanelMobileNav groups={groups} seller={seller} current={selected} />
       <Snackbar
         open={!!notice}
         autoHideDuration={3500}
@@ -870,7 +815,7 @@ function SessionApp() {
       onLogin={(s) => {
         acceptSession(s);
         if (s.user.Surface === "seller" && location.pathname === "/seller-login")
-          navigate("/products", { replace: true });
+          navigate("/", { replace: true });
       }}
     />
   );

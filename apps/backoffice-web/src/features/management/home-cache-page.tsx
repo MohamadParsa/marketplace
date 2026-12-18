@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { HomeContentNav } from "./home-content-nav";
 import { dateTime } from "../../shared/format";
 import { Alert, Button, Stack } from "@mui/material";
 import { useRef, useState } from "react";
@@ -33,9 +33,10 @@ export function HomeCachePage() {
   }
 
   return <>
-    <PageHeader title="کش صفحهٔ اصلی چریوا" description="پاسخ عمومی صفحهٔ اصلی سایت چریوا تا پنج دقیقه در کش می‌ماند." action={<Button component={Link} to="/home-sections">سکشن‌های چریوا</Button>} />
-    <section className="panel">
-      <Stack alignItems="start" spacing={2}>
+    <PageHeader title="کش صفحهٔ اصلی چریوا" description="پاسخ عمومی صفحهٔ اصلی سایت چریوا تا پنج دقیقه در کش می‌ماند." areaNavigation={false} />
+    <section className="work-queue">
+      <HomeContentNav current="cache"/>
+      <Stack alignItems="start" spacing={2} className="work-content-body">
         <Button variant="contained" disabled={busy} onClick={() => void refresh()}>
           {busy ? "در حال بازسازی…" : "خالی‌کردن و بازسازی کش صفحهٔ اصلی"}
         </Button>

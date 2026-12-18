@@ -76,23 +76,17 @@ export function SellerOfferReviewPanel({
     }
   };
   if (!admin && !revisions.length) return null;
+  const heading = "کنترل قیمت و تخفیف فروشندگان · " + number(revisions.filter(row => row.state === "pending").length) + " درخواست در انتظار";
+  const Container = product ? "details" : "section";
   return (
-    <details className="panel seller-offer-review">
-      <summary>
-        کنترل قیمت و تخفیف فروشندگان ·{" "}
-        {number(revisions.filter((r) => r.state === "pending").length)} درخواست
-        در انتظار
-      </summary>
+    <Container className="work-queue seller-offer-review">
+      {product ? <summary>{heading}</summary> : <div className="dashboard-queue-heading"><h2>{heading}</h2></div>}
       {error && <Alert severity="error">{error}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
       {admin && !product && (
         <>
           <h3>تلورانس عمومی فروشندگان</h3>
-          <Alert severity="info">
-            صفر یعنی تأیید قیمت/تخفیف لازم نیست، حتی اولین قیمت. تغییر تنظیم،
-            درخواست‌های قبلی را خودکار تأیید نمی‌کند و قیمت منتشرشده را تغییر
-            نمی‌دهد. تأیید محتوای محصول و تنوع مستقل است.
-          </Alert>
+          <p>با مقدار صفر، قیمت‌گذاری بدون صف تأیید انجام می‌شود. درخواست‌های موجود از جدول پایین پیگیری می‌شوند.</p>
           {!editing ? (
             <Button onClick={() => setEditing({ ...controls })}>
               ویرایش تلورانس قیمت و تخفیف
@@ -172,6 +166,8 @@ export function SellerOfferReviewPanel({
         />
       )}
       <DataTable
+        compactToolbar
+        empty="درخواستی برای بررسی قیمت یا تخفیف ثبت نشده است."
         rows={revisions}
         columns={[
           {
@@ -284,6 +280,6 @@ export function SellerOfferReviewPanel({
           },
         ]}
       />
-    </details>
+    </Container>
   );
 }

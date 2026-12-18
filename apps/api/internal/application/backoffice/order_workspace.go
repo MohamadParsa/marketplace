@@ -36,13 +36,19 @@ type OrderStoreOption struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
+type OrderWorkspaceQueues struct {
+	AwaitingSupply  int `json:"awaiting_supply"`
+	ReadyToShip     int `json:"ready_to_ship"`
+	AwaitingPayment int `json:"awaiting_payment"`
+}
 type OrderWorkspacePage struct {
-	Items    []OrderWorkspaceRow `json:"items"`
-	Stores   []OrderStoreOption  `json:"stores"`
-	Vitrines []OrderStoreOption  `json:"vitrines"`
-	Total    int                 `json:"total"`
-	Page     int                 `json:"page"`
-	Size     int                 `json:"size"`
+	Queues   OrderWorkspaceQueues `json:"queues"`
+	Items    []OrderWorkspaceRow  `json:"items"`
+	Stores   []OrderStoreOption   `json:"stores"`
+	Vitrines []OrderStoreOption   `json:"vitrines"`
+	Total    int                  `json:"total"`
+	Page     int                  `json:"page"`
+	Size     int                  `json:"size"`
 }
 type OrderWorkspaceItem struct {
 	Name      string `json:"name"`
@@ -116,9 +122,25 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 		return "فروشگاه سابق"
 	}
 	originChoices := map[string]string{"main": "چریوا"}
+	needle := strings.ToLower(strings.TrimSpace(normalizeDigits(q.Search)))
+	phoneQuery := identity.NormalizePhone(needle)
+	ready := func(state string) bool {
+		return state == "packing" || state == "ready-to-ship" || state == "awaiting-dispatch"
+	}
+	awaitingPayment := func(row OrderWorkspaceRow) bool {
+		return row.FulfillmentStatus == "awaiting-payment" || row.FulfillmentStatus == "" && row.OrderStatus == "placed" && slices.Contains([]string{"unpaid", "pending", "failed", "gateway-error", "authorized"}, row.PaymentStatus)
+	}
 	matches := func(row OrderWorkspaceRow, storeIDs []string, mobile string) bool {
 		if row.Vitrine.ID != "" {
 			originChoices[row.Vitrine.ID] = row.Vitrine.Name
+		}
+		switch {
+		case row.FulfillmentStatus == "awaiting-supply":
+			result.Queues.AwaitingSupply++
+		case ready(row.FulfillmentStatus):
+			result.Queues.ReadyToShip++
+		case awaitingPayment(row):
+			result.Queues.AwaitingPayment++
 		}
 		if q.Vitrine != "" && !(q.Vitrine == "main" && row.Vitrine.ID == "" || q.Vitrine == row.Vitrine.ID) {
 			return false
@@ -135,10 +157,28 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 		if q.Store != "" && !slices.Contains(storeIDs, q.Store) {
 			return false
 		}
-		if q.Order != "" && row.OrderStatus != q.Order || q.Payment != "" && row.PaymentStatus != q.Payment || q.Fulfillment != "" && row.FulfillmentStatus != q.Fulfillment {
+		if q.Order != "" && row.OrderStatus != q.Order || q.Payment != "" && row.PaymentStatus != q.Payment {
 			return false
 		}
-		needle := strings.ToLower(normalizeDigits(q.Search))
+		switch q.Fulfillment {
+		case "awaiting-payment":
+			if !awaitingPayment(row) {
+				return false
+			}
+		case "ready-to-ship":
+			if !ready(row.FulfillmentStatus) {
+				return false
+			}
+		case "":
+		default:
+			if row.FulfillmentStatus != q.Fulfillment {
+				return false
+			}
+		}
+		phone := identity.NormalizePhone(mobile)
+		if len(phoneQuery) == 11 && strings.HasPrefix(phoneQuery, "09") && phoneQuery == phone {
+			return true
+		}
 		return needle == "" || strings.Contains(strings.ToLower(row.Number+" "+row.Customer+" "+strings.Join(row.Stores, " ")+" "+row.Vitrine.Name+" "+row.Vitrine.Host), needle)
 	}
 	rows := []OrderWorkspaceRow{}

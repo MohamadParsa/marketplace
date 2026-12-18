@@ -1,3 +1,7 @@
+import { SettingsOutlined, EventAvailableOutlined, PeopleAltOutlined } from "@mui/icons-material";
+import { WorkTopics } from "../../shared/workspace-layout";
+import { SectionHelp } from "../../shared/section-help";
+import { TaskSteps } from "../../shared/task-steps";
 import { recordNumber } from "../../shared/format";
 import { CreateButton } from "../../shared/create-button";
 import { EditorTabs } from "../../shared/editor-tabs";
@@ -216,9 +220,16 @@ export function StoresPage() {
   return (
     <>
       <PageHeader
-        title="فروشگاه‌ها"
-        description="پروفایل، تصویر و اطلاعات ارتباطی خصوصی فروشگاه؛ عضویت کاربران از فرم کاربران مدیریت می‌شود."
+        title="فروشگاه‌ها و دسترسی"
+        description="فروشگاه‌ها، اعضا، مجوزها و روزهای کاری را از همین بخش پیدا کنید."
+        areaNavigation={false}
       />
+
+      {!linkedStore && <WorkTopics label="بخش‌های مدیریت فروشگاه" items={[
+        ...(can("users.read", "management") ? [{ to: "/users", label: "کاربران و نقش‌ها", description: "عضویت فروشگاه و دسترسی سراسری", icon: <PeopleAltOutlined/> }] : []),
+        { to: "/store-preparation", label: "وقفه و تقویم", description: "زمان آماده‌سازی و روزهای کاری هر فروشگاه", icon: <EventAvailableOutlined/> },
+        ...(can("stores.shipping.read", "management") && can("commerce.settings.read","management") ? [{ to: "/shipping?tab=stores", label: "تنظیمات ارسال", description: "روش عمومی و تغییرات اختصاصی فروشگاه‌ها", icon: <SettingsOutlined/> }] : []),
+      ]}/>}
       {linkedStore &&
         query.isSuccess &&
         !query.isFetching &&
@@ -249,8 +260,13 @@ export function StoresPage() {
                 </CreateButton>
               }
               refresh={() => query.refetch({ throwOnError: true })}
-              filters={
-                <FilterPanel>
+              filters={<>
+<form className="work-filter-bar" onSubmit={event=>{event.preventDefault();setFilter({...draft});setPage(0);}}>
+  <TextField placeholder="نام فروشگاه" inputProps={{"aria-label":"جست‌وجوی فروشگاه"}} value={draft.name} onChange={event=>setDraft({...draft,name:event.target.value})}/>
+  <Button type="submit" variant="outlined">جست‌وجو</Button>
+</form>
+
+                <FilterPanel title="فیلترهای بیشتر">
                   <form
                     className="user-filter-form"
                     onSubmit={(e) => {
@@ -345,7 +361,7 @@ export function StoresPage() {
                       </Button>
                     </div>
                   </form>
-                </FilterPanel>
+                </FilterPanel></>
               }
               rows={data.rows}
               remote={{
@@ -523,7 +539,7 @@ function StoreEditor({
     return () => URL.revokeObjectURL(url);
   }, [file]);
   async function save() {
-    if (busy || !directory.can_write) return;
+    if (busy || !directory.can_write || (!current && tab !== "review")) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -554,6 +570,7 @@ function StoreEditor({
         key,
       );
       setCurrent(value);
+      if (!current) setTab("details");
       setProfile(value.profile ?? {});
       setName(value.name);
       setSlug(value.slug??"");
@@ -820,6 +837,7 @@ function StoreEditor({
         }
         saved={(value) => {
           setCurrent(value);
+      if (!current) setTab("details");
           saved();
         }}
       />
@@ -929,8 +947,9 @@ function StoreEditor({
         if (!busy) close();
       }}
     >
-      <DialogTitle>
-        {current ? `ویرایش فروشگاه · ${current.name}` : "فروشگاه جدید"}
+      <DialogTitle className="form-guide-title">
+        <span>{current ? `ویرایش فروشگاه · ${current.name}` : "فروشگاه جدید"}</span>
+        <SectionHelp section={tab === "shipping" ? "store-shipping" : "stores"} label="راهنمای تنظیم فروشگاه" />
       </DialogTitle>
       <DialogContent className="store-editor">
         {error && <Alert severity="error">{error}</Alert>}
@@ -940,7 +959,12 @@ function StoreEditor({
             مجوز ویرایش ندارید؛ اطلاعات فقط خواندنی است.
           </Alert>
         )}
+        <div className={current ? "work-stack" : "work-editor-layout"}><div className={current ? undefined : "work-editor-main"}>
+        {!current && <TaskSteps labels={["اطلاعات اصلی", "نشانی و تماس", "بازبینی"]} current={["details", "contact", "review"].indexOf(tab)}
+          onStep={(step) => setTab(["details", "contact", "review"][step])} busy={busy} />}
         <EditorTabs
+          contained={!!current}
+          hideNavigation={!current}
           label="بخش‌های فروشگاه"
           value={tab}
           onChange={setTab}
@@ -979,20 +1003,38 @@ function StoreEditor({
                   },
                   { id: "members", label: "اعضا", content: membersContent },
                 ]
-              : []),
+              : [{ id: "review", label: "بازبینی", content: <section className="panel wizard-review">
+                <h2>{name}</h2>
+                <dl>
+                  <div><dt>وضعیت</dt><dd>{active ? "فعال" : "غیرفعال"}</dd></div>
+                  <div><dt>شهر</dt><dd>{city || "ثبت نشده"}</dd></div>
+                  <div><dt>نشانی</dt><dd>{profile.address || "ثبت نشده"}</dd></div>
+                  <div><dt>شماره تماس</dt><dd>{profile.mobile || profile.phone || "ثبت نشده"}</dd></div>
+                </dl>
+                <p>پس از ایجاد فروشگاه، اعضا، مجوز فروش و روش‌های حمل در پروندهٔ همین فروشگاه مدیریت می‌شوند.</p>
+              </section> }]),
           ]}
         />
-        {!current && (
-          <Alert severity="info">
-            پس از ایجاد فروشگاه، تب‌های تصویر، مجوزهای فروش، انتشار محتوا و اعضا
-            در همین فرم در دسترس خواهند بود.
-          </Alert>
-        )}
+        </div>
+
+        {!current && <aside className="work-editor-preview" aria-label="خلاصهٔ فروشگاه">
+          <h2>خلاصهٔ فروشگاه</h2>
+          <dl>
+            <div><dt>نام</dt><dd>{name || "وارد نشده"}</dd></div>
+            <div><dt>شهر</dt><dd>{city || "انتخاب نشده"}</dd></div>
+            <div><dt>وضعیت</dt><dd>{active ? "فعال" : "غیرفعال"}</dd></div>
+          </dl>
+          <p>پس از ذخیره، روش‌های ارسال، مجوز فروش و عضوهای فروشگاه در پروندهٔ همین فروشگاه مدیریت می‌شوند.</p>
+        </aside>}
+        </div>
       </DialogContent>
       <DialogActions>
         <Button disabled={busy} onClick={close}>
           بستن
         </Button>
+        {!current && tab !== "details" && <Button disabled={busy} onClick={() => setTab(tab === "review" ? "contact" : "details")}>مرحلهٔ قبل</Button>}
+        {!current && tab !== "review" && <Button variant="contained" disabled={busy || !directory.can_write || !name.trim()}
+          onClick={() => setTab(tab === "details" ? "contact" : "review")}>مرحلهٔ بعد</Button>}
         <Button
           type="submit"
           form="store-profile-form"
@@ -1000,7 +1042,7 @@ function StoreEditor({
           disabled={busy || !directory.can_write}
           sx={{
             display:
-              tab !== "details" && tab !== "contact" ? "none" : undefined,
+              (current ? tab !== "details" && tab !== "contact" : tab !== "review") ? "none" : undefined,
           }}
         >
           ذخیره فروشگاه

@@ -1,3 +1,5 @@
+import { CalendarMonthOutlined, LocalShippingOutlined } from "@mui/icons-material";
+import { WorkTopics } from "../../shared/workspace-layout";
 import { SectionHelp } from "../../shared/section-help";
 import { useState } from "react";
 import { useSearchParams, Navigate } from "react-router-dom";
@@ -5,10 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Alert,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   LinearProgress,
 } from "@mui/material";
 import { DataTable, PageHeader } from "../../shared/components";
@@ -87,7 +85,9 @@ export function SellerStoresPage() {
   const rows = [...stores.values()].sort((a, b) =>
     a.name.localeCompare(b.name, "fa"),
   );
-  const selected = rows.find((store) => store.id === params.get("store"));
+  const storeParam = params.get("store");
+  const selected = storeParam ? rows.find(store => store.id === storeParam) :
+    rows.length === 1 && !shipping.isPending && !preparation.isPending ? rows[0] : undefined;
   const requestedTab = params.get("tab");
   const tab =
     selected?.shipping && requestedTab !== "preparation"
@@ -146,9 +146,9 @@ export function SellerStoresPage() {
   return (
     <>
       <PageHeader
-        title="فروشگاه‌های من"
-        action={<SectionHelp section="shipping" label="راهنمای فروشگاه و ارسال" />}
-        description="تنظیم روش‌های حمل، وقفه و تقویم فقط برای فروشگاه‌های مجاز شما"
+        title={selected ? "تنظیم فروشگاه" : "فروشگاه‌های من"}
+        action={<>{selected && rows.length > 1 && <Button variant="outlined" disabled={busy} onClick={close}>بازگشت به فروشگاه‌ها</Button>}<SectionHelp section="shipping" label="راهنمای فروشگاه و ارسال" /></>}
+        description={selected ? selected.name + " · روش‌های ارسال، روزهای کاری و تعطیلی" : "فروشگاهی را که می‌خواهید تنظیم کنید انتخاب کنید."} areaNavigation={false}
       />
       {(shipping.isPending || preparation.isPending) && (
         <LinearProgress aria-label="دریافت فروشگاه‌های من" />
@@ -176,9 +176,11 @@ export function SellerStoresPage() {
             هنوز فروشگاهی با مجوز تنظیمات حمل یا تقویم در دسترس نیست.
           </Alert>
         )}
-      <DataTable
+      {!selected && <DataTable
         rows={rows}
-        searchable={false}
+        searchable={rows.length > 1}
+        showExport={false}
+        refresh={async()=>{await Promise.all([shipping.refetch(),preparation.refetch()]);}}
         columns={[
           { title: "فروشگاه", render: (store) => <b>{store.name}</b> },
           {
@@ -207,7 +209,7 @@ export function SellerStoresPage() {
             ),
           },
         ]}
-      />
+      />}
       {params.has("store") &&
         !selected &&
         !shipping.isPending &&
@@ -217,25 +219,21 @@ export function SellerStoresPage() {
             <Button onClick={close}>بازگشت به فروشگاه‌های من</Button>
           </Alert>
         )}
-      {selected && (
-        <Dialog open fullWidth maxWidth="lg" onClose={() => !busy && close()}>
-          <DialogTitle>تنظیمات فروشگاه · {selected.name}</DialogTitle>
-          <DialogContent>
-            <EditorTabs
-              label="بخش‌های فروشگاه من"
-              value={tab}
-              onChange={changeTab}
-              disabled={busy}
-              panels={panels}
-            />
-          </DialogContent>
-          <DialogActions>
-            <Button disabled={busy} onClick={close}>
-              بستن
-            </Button>
-          </DialogActions>
-        </Dialog>
-      )}
+
+      {selected && <WorkTopics label="تنظیم فروشگاه" items={[
+        ...(selected.shipping ? [{ to: "/my-stores?" + new URLSearchParams({ store: selected.id, tab:"shipping" }), label:"روش‌های ارسال فروشگاه", description:"تنظیمات مؤثر در خرید و درخواست تغییر اختصاصی", icon:<LocalShippingOutlined/> }] : []),
+        ...(selected.preparation ? [{ to: "/my-stores?" + new URLSearchParams({ store: selected.id, tab:"preparation" }), label:"روزهای کاری و تعطیلی", description:"زمان آماده‌سازی، وقفه و تقویم", icon:<CalendarMonthOutlined/> }] : []),
+      ].filter(() => !busy)}/>}
+      {selected && <div className={tab === "preparation" ? "work-split" : "work-stack"}>
+        <EditorTabs contained label="بخش‌های فروشگاه من" value={tab} onChange={changeTab} disabled={busy} panels={panels}/>
+        {tab === "preparation" && <aside className="panel work-record-side">
+          <h2>اثر تنظیمات برای خریدار</h2>
+          <dl className="work-record-facts">
+            {selected.shipping && <div><dt>روش‌های حمل</dt><dd>روش‌های مجاز و مبلغ کرایه در سبد خرید نمایش داده می‌شوند.</dd></div>}
+            {selected.preparation && <div><dt>وقفه و تقویم</dt><dd>روزهای کاری و تعطیلی‌ها در زمان آماده‌شدن سفارش اثر دارند.</dd></div>}
+          </dl>
+        </aside>}
+      </div>}
     </>
   );
 }

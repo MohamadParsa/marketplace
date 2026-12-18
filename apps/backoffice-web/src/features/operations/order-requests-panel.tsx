@@ -25,5 +25,5 @@ export function PurchaseRequests({id,onChanged}:{id:string;onChanged?:()=>void|P
 export function PurchaseHistory({id,version}:{id:string;version:number}) {
  const {authToken,surface}=useWorkspace();
  const request=useCallback(<T,>(path:string)=>apiRequest<T>(path,authToken),[authToken]);
- return <OrderHistoryPanel path={`/${surface}/purchases/${encodeURIComponent(id)}/history`} version={version} request={request}/>;
+ return <OrderHistoryPanel path={`/${surface}/purchases/${encodeURIComponent(id)}/history`} version={version} request={request} initiallyOpen={surface === "backoffice"}/>;
 }

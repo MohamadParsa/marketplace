@@ -13,6 +13,7 @@ export function ChoiceField({
   onChange,
   disabled,
   clearLabel,
+  compact = false,
   ...field
 }: {
   label: string;
@@ -21,6 +22,7 @@ export function ChoiceField({
   onChange: (value: string) => void;
   disabled?: boolean;
   clearLabel?: string;
+  compact?: boolean;
 } & Pick<TextFieldProps, "required" | "helperText" | "error">) {
   const choices = clearLabel
     ? [{ id: "", name: clearLabel }, ...options.filter((o) => o.id !== "")]
@@ -45,7 +47,8 @@ export function ChoiceField({
       closeText="بستن گزینه‌ها"
       clearText="پاک‌کردن انتخاب"
       renderInput={(params) => (
-        <TextField {...params} {...field} label={label} />
+        <TextField {...params} {...field} label={compact ? undefined : label}
+          inputProps={{...params.inputProps, "aria-label": label}} />
       )}
     />
   );

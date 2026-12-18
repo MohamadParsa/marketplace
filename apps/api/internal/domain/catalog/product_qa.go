@@ -13,10 +13,11 @@ const (
 const ProductQATextLimit = 2000
 
 type ProductQAContent struct {
-	ID        string    `json:"id"`
-	Text      string    `json:"text"`
-	Status    QAStatus  `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        string     `json:"id"`
+	Text      string     `json:"text"`
+	Status    QAStatus   `json:"status"`
+	CreatedAt time.Time  `json:"created_at"`
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
 }
 
 type ProductQuestion struct {

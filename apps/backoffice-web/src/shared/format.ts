@@ -46,6 +46,8 @@ export const labels: Record<string, string> = {
   shipped: "ارسال‌شده",
   delivered: "تحویل‌شده",
   "awaiting-payment": "در انتظار پرداخت",
+  "ready-to-ship": "آمادهٔ ارسال",
+  "awaiting-dispatch": "در انتظار ارسال",
   "awaiting-confirmation": "در انتظار تأیید",
   "supply-exception": "عدم تأمین",
   confirmed: "تأییدشده",

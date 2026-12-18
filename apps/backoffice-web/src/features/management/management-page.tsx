@@ -1,5 +1,8 @@
+import { Inventory2Outlined, PercentOutlined, PriceChangeOutlined, SellOutlined } from "@mui/icons-material";
+import { WorkQueue, WorkQueueRow, WorkTopics } from "../../shared/workspace-layout";
 import { CreateButton } from "../../shared/create-button";
 import { TextField } from "@mui/material";
+import { WorkMenu } from "../../shared/workspace-layout";
 import { FilterPanel } from "../../shared/filter-panel";
 import {
   ProductCatalogFilters,
@@ -12,7 +15,7 @@ import type { WalletCreditResult } from "../../../../../packages/commerce-client
 import { CategorySalesDialog } from "../commerce/sales-methods-page";
 import { useEffect, useState } from "react";
 import { Alert, Button, Switch } from "@mui/material";
-import { Add } from "@mui/icons-material";
+import { Add, CategoryOutlined, RateReviewOutlined } from "@mui/icons-material";
 
 import { useWorkspace, can } from "../../shared/workspace";
 import {
@@ -22,12 +25,11 @@ import {
   Status,
   type Field,
 } from "../../shared/components";
-import { labels, money, recordNumber } from "../../shared/format";
+import { labels, money, number, recordNumber } from "../../shared/format";
 import type { Command, Category, Product } from "../../shared/types";
 import { CategoryBindingsDialog } from "./shared-attributes";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { categoryPath } from "./category-tree";
-import { ProductQuickDialog } from "./product-workspace";
 import { ProductThumbnail } from "./product-thumbnail";
 import {
   CatalogIcon,
@@ -44,7 +46,9 @@ const roleOptions = [
 export function ManagementPage({
   section,
   onCatalogEdit,
+  navigation,
 }: {
+  navigation?: import("react").ReactNode;
   onCatalogEdit?: (row?: Product) => void;
   section:
     | "users"
@@ -63,27 +67,24 @@ export function ManagementPage({
     Record<string, WalletCreditResult>
   >({});
   const categoryParam = params.get("category") ?? "";
+  const productQuery = params.get("q") ?? "";
   useEffect(
     () =>
       setProductFilters((previous) => ({
         ...previous,
-        category: categoryParam,
+        category: categoryParam, query: productQuery,
       })),
-    [categoryParam],
+    [categoryParam,productQuery],
   );
   const [policyError, setError] = useState("");
   const [salesCategory, setSalesCategory] = useState<string>();
   const [search, setSearch] = useState("");
   const [productFilters, setProductFilters] = useState({
     ...emptyProductFilters,
-    category: params.get("category") ?? "",
+    category: categoryParam, query: productQuery,
   });
   const [iconTarget, setIconTarget] = useState<IconTarget>();
   const [bindingTarget, setBindingTarget] = useState<Category>();
-  const [productTarget, setProductTarget] = useState<{
-    id: string;
-    tab: number;
-  }>();
   const [dialog, setDialog] = useState<{
     title: string;
     fields: Field[];
@@ -97,8 +98,8 @@ export function ManagementPage({
     stores: "فروشگاه‌ها",
     categories: "دسته‌ها و خصوصیات",
     brands: "برندها",
-    products: "محصولات و بررسی محتوا",
-    pricing: "راهنمای قیمت و کمیسیون",
+    products: "کاتالوگ کالا",
+    pricing: "تخفیف و قیمت‌گذاری",
     shipping: "ارسال و تقویم کاری",
   };
   const create = () =>
@@ -147,12 +148,17 @@ export function ManagementPage({
                     : "دسته"}
             </CreateButton>
           ) : undefined;
+  const categoryNames = new Map(state.categories?.map(category=>[category.id,category.name]));
+  const brandNames = new Map(state.brands?.map(brand=>[brand.id,brand.name]));
+  const variantCounts = new Map<string,number>();
+  for(const variant of state.variants ?? []) variantCounts.set(variant.product_id,(variantCounts.get(variant.product_id) ?? 0)+1);
   return (
     <>
       <PageHeader
         title={titles[section]}
         action={section !== "products" ? creationAction : undefined}
-        description={section === "pricing" ? "مسیر تنظیم قیمت فروش، مارکاپ و وضعیت تعریف قواعد کمیسیون" : "مشاهده، بررسی و مدیریت اطلاعات با ثبت تاریخچه تغییرات"}
+        areaNavigation={section !== "products"}
+        description={section === "products" ? "کالاهای مشترک، ساختار دسته‌ها و موارد در انتظار تأیید" : section === "pricing" ? "مسیر تنظیم قیمت فروش، مارکاپ و وضعیت تعریف قواعد کمیسیون" : "مشاهده، بررسی و مدیریت اطلاعات با ثبت تاریخچه تغییرات"}
       />
       {policyError && <Alert severity="error">{policyError}</Alert>}
       <section className="panel">
@@ -441,132 +447,77 @@ export function ManagementPage({
             ]}
           />
         )}
-        {section === "products" && (
-          <>
-            <DataTable
-              actions={creationAction}
-              refresh={true}
-              filters={
-                <ProductCatalogFilters
-                  state={state}
-                  value={productFilters}
-                  onChange={setProductFilters}
-                />
-              }
-              searchable={false}
-              filterKey={JSON.stringify(productFilters)}
-              rows={filtered(filterProductRows(state, productFilters))}
-              columns={[
-                {
-                  title: "محصول",
-                  render: (p) => (
-                    <>
-                      <div className="product-grid-name">{surface === "backoffice" && <ProductThumbnail imageID={p.image_id || p.gallery_ids?.[0]} name={p.name} />}<b>{p.name}</b></div>
-                      {p.content_revision?.state === "pending" && (
-                        <small>
-                          ویرایش در انتظار بررسی؛ نسخه عمومی قبلی محفوظ است.
-                        </small>
-                      )}
-                      <small>
-                        نسخه {p.version} · {p.public_code || "کد در حال تخصیص"}
-                      </small>
-                    </>
-                  ),
-                },
-                {
-                  title: "دسته",
-                  render: (p) =>
-                    state.categories?.find((c) => c.id === p.category_id)?.name,
-                },
-                { title: "نام انگلیسی", render: (p) => p.english_name || "—" },
-                {
-                  title: "برند",
-                  render: (p) =>
-                    state.brands?.find((b) => b.id === p.brand_id)?.name || "—",
-                },
-                {
-                  title: "فعال‌بودن",
-                  render: (p) => (p.active === false ? "غیرفعال" : "فعال"),
-                },
-                { title: "نوع", render: (p) => labels[p.model] },
-                { title: "وضعیت", render: (p) => <Status value={p.status} /> },
-                {
-                  title: "عملیات",
-                  render: (p) => (
-                    <>
-                      <Button component={Link} to={`/products/${p.id}`}>جزئیات محصول</Button>
-                      <Button
-                        onClick={() => onCatalogEdit?.(p)}
-                        disabled={
-                          surface !== "backoffice" ||
-                          !allowed("catalog.product.update", "management")
-                        }
-                      >
-                        ویرایش
-                      </Button>
-                      <Button
-                        onClick={() => setProductTarget({ id: p.id, tab: 0 })}
-                      >
-                        تنوع‌ها
-                      </Button>
-                      <Button
-                        onClick={() => setProductTarget({ id: p.id, tab: 1 })}
-                      >
-                        قیمت و موجودی
-                      </Button>
-                      <Button
-                        disabled={
-                          !allowed("product.publish", "management") ||
-                          p.status === "published" ||
-                          p.content_revision?.state === "pending"
-                        }
-                        onClick={() =>
-                          open(
-                            "تأیید و انتشار محتوا",
-                            {
-                              action: "product.publish",
-                              target: p.id,
-                              version: p.version,
-                            },
-                            [{ name: "reason", label: "یادداشت بررسی" }],
-                          )
-                        }
-                      >
-                        انتشار
-                      </Button>
-                      <Button
-                        color="error"
-                        disabled={
-                          !allowed("product.reject", "management") ||
-                          p.status === "rejected" ||
-                          p.content_revision?.state === "pending"
-                        }
-                        onClick={() =>
-                          open(
-                            "رد محتوای محصول",
-                            {
-                              action: "product.reject",
-                              target: p.id,
-                              version: p.version,
-                            },
-                            [{ name: "reason", label: "دلیل رد" }],
-                          )
-                        }
-                      >
-                        رد
-                      </Button>
-                    </>
-                  ),
-                },
-              ]}
-            />
-          </>
-        )}
-        {section === "pricing" && <section>
-          <h2>قیمت فروش و قرارداد فروشگاه</h2>
-          <p>قیمت پایه و موجودی برای عرضهٔ هر فروشگاه در «محصولات و محتوا ← قیمت و موجودی» تنظیم می‌شوند. مارکاپ هر روش فروش از تنظیمات همان دسته و روش فروش خوانده می‌شود.</p>
-          <Alert severity="info">این صفحه قرارداد فروشگاه نیست. تعریف و ویرایش قانون کمیسیون، پس از تعیین قواعد قرارداد و تسویه در دسترس قرار می‌گیرد.</Alert>
-          <div className="toolbar"><Button component={Link} to="/products">قیمت و موجودی محصولات</Button><Button component={Link} to="/categories">مارکاپ دسته‌ها</Button><Button component={Link} to="/sales-methods">روش‌های فروش</Button></div>
+        {section === "products" && <>
+          <DataTable intro={navigation} actions={creationAction} refresh={true}
+            filters={<ProductCatalogFilters state={state} value={productFilters} onChange={setProductFilters}/>}
+            searchable={false} filterKey={JSON.stringify(productFilters)} rows={filtered(filterProductRows(state,productFilters))}
+            empty="کالایی با این فیلترها پیدا نشد."
+            mobileRow={product => <>
+              <div className="work-product-title"><ProductThumbnail imageID={product.image_id || product.gallery_ids?.[0]} name={product.name}/>
+                <span><b>{product.name}</b><small>{product.public_code}</small></span></div>
+              <div className="mobile-row-statuses"><Status value={product.status}/>{product.active===false && <Status value="inactive" text="غیرفعال"/>}</div>
+              <Button component={Link} to={"/products/"+encodeURIComponent(product.id)} variant="outlined">پروندهٔ کالا</Button>
+            </>}
+            columns={[
+              {title:"کالا",render:product => <div className="work-product-title">
+                <ProductThumbnail imageID={product.image_id || product.gallery_ids?.[0]} name={product.name}/>
+                <span><Link to={"/products/"+encodeURIComponent(product.id)}><b>{product.name}</b></Link>
+                  <small dir="auto">{product.public_code || "کد در حال تخصیص"}</small></span></div>},
+              {title:"دسته / برند",render:product => <>{categoryNames.get(product.category_id) ?? "—"}
+                <small>{brandNames.get(product.brand_id ?? "") ?? "بدون برند"}</small></>},
+              {title:"تنوع",render:product => <>{number(variantCounts.get(product.id) ?? 0)} تنوع</>},
+              {title:"وضعیت",render:product => <><Status value={product.status}/>
+                {product.active===false && <small>فروش غیرفعال</small>}
+                {product.content_revision?.state==="pending" && <small>ویرایش در انتظار بررسی</small>}</>},
+              {title:"عملیات",render:product => {
+                const destination = "/products/"+encodeURIComponent(product.id);
+                const review = product.content_revision?.state==="pending";
+                const needsReview = review || product.status === "pending";
+                return <>
+                  <Button component={Link} to={destination + (needsReview ? "?tab=requests" : "")} size="small" variant="outlined">{needsReview ? "بررسی" : editable ? "ویرایش" : "پروندهٔ کالا"}</Button>
+                  <WorkMenu items={[
+                    {label:"ویرایش اطلاعات",disabled:!allowed("catalog.product.update","management"),run:()=>onCatalogEdit?.(product)},
+                    {label:"تنوع‌ها",to:destination+"?tab=variants"},
+                    {label:"عرضه، قیمت و موجودی",to:destination+"?tab=offers"},
+                    {label:"انتشار",disabled:!allowed("product.publish","management") || product.status==="published" || review,run:()=>open(
+                      "تأیید و انتشار محتوا",{action:"product.publish",target:product.id,version:product.version},[{name:"reason",label:"یادداشت بررسی"}])},
+                    {label:"رد محتوا",disabled:!allowed("product.reject","management") || product.status==="rejected" || review,run:()=>open(
+                      "رد محتوای محصول",{action:"product.reject",target:product.id,version:product.version},[{name:"reason",label:"دلیل رد"}])},
+                  ]}/>
+                </>;
+              }},
+              {title:"نام انگلیسی",exportOnly:true,render:product => product.english_name || "—"},
+              {title:"نوع محصول",exportOnly:true,render:product => labels[product.model]},
+              {title:"فعال‌بودن",exportOnly:true,render:product => product.active===false?"غیرفعال":"فعال"},
+            ]}
+          />
+          <div className="dashboard-work-queues work-follow-up">
+            <WorkQueue title="کارهای کاتالوگ" navigation={<div className="dashboard-queue-heading"><h2>کارهای کاتالوگ</h2></div>}>
+              <WorkQueueRow icon={<RateReviewOutlined/>} title="بررسی درخواست‌های فروشندگان" description="قیمت و تخفیف پیشنهادی فروشندگان"
+                action={<Button component={Link} to="/products?view=review" size="small" variant="outlined">صف بررسی عرضه‌ها</Button>}/>
+              <WorkQueueRow icon={<CategoryOutlined/>} title="ویرایش ساختار دسته‌بندی" description="اطلاعات پایه، خصوصیات، فروش و سئوی دسته"
+                action={<Button component={Link} to="/products?view=taxonomy" size="small" variant="outlined">ساختار کاتالوگ</Button>}/>
+            </WorkQueue>
+            <WorkQueue title="قیمت و تعداد کالا" navigation={<div className="dashboard-queue-heading"><h2>قیمت و تعداد کالا</h2></div>}>
+              <p className="work-content-body">پروندهٔ کالا را باز کنید و در «عرضهٔ فروشگاه‌ها»، قیمت و موجودی هر فروشنده را ببینید.</p>
+            </WorkQueue>
+          </div>
+        </>}
+
+        {section === "pricing" && <section className="work-stack" aria-label="کارهای قیمت‌گذاری">
+          <WorkTopics label="مسیرهای قیمت‌گذاری" items={[
+            { to:"/sales-methods", label:"روش‌های فروش", description:"ارتباط پرداخت با روش نقدی، اعتباری و اقساطی", icon:<PriceChangeOutlined/> },
+            { to:"/gold-pricing", label:"قیمت‌گذاری طلا", description:"نرخ پایه، پروفایل و سیاست فروشگاه", icon:<SellOutlined/> },
+            { to:"/coupons", label:"کد تخفیف", description:"نوع، اعتبار و دامنهٔ کاربرد کد", icon:<PercentOutlined/> },
+          ]}/>
+          <WorkQueue title="ابزار بررسی" navigation={<div className="dashboard-queue-heading"><h2>ابزار بررسی</h2></div>}>
+            <WorkQueueRow icon={<Inventory2Outlined/>} title="قیمت و موجودی کالا" description="قیمت پایه و موجودی عرضهٔ هر فروشگاه"
+              action={<Button component={Link} to="/products" size="small" variant="outlined">باز کردن کالاها</Button>}/>
+            <WorkQueueRow icon={<PercentOutlined/>} title="مارکاپ دسته‌ها" description="درصد افزایش قیمت متناسب با دسته و روش فروش"
+              action={<Button component={Link} to="/categories" size="small" variant="outlined">مدیریت دسته‌ها</Button>}/>
+            <WorkQueueRow icon={<PriceChangeOutlined/>} title="وضعیت کمیسیون" description="مدیریت این قوانین به تکمیل قابلیت قرارداد و تسویه وابسته است."
+              action={<Button component={Link} to="/finance" size="small" variant="outlined">مرکز عملیات مالی</Button>}/>
+          </WorkQueue>
         </section>}
         {section === "shipping" && (
           <>
@@ -630,13 +581,6 @@ export function ManagementPage({
         <CatalogIconDialog
           target={iconTarget}
           close={() => setIconTarget(undefined)}
-        />
-      )}
-      {productTarget && (
-        <ProductQuickDialog
-          id={productTarget.id}
-          initialTab={productTarget.tab}
-          close={() => setProductTarget(undefined)}
         />
       )}
       {bindingTarget && (

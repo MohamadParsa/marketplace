@@ -1,11 +1,10 @@
-import { FilterPanel } from "../../shared/filter-panel";
-import { Alert, Button, LinearProgress } from "@mui/material";
+import { useState } from "react";
+import { Alert, Button, TextField } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { useState } from "react";
 import { useWorkspace } from "../../shared/workspace";
-import { ApiError } from "../../shared/api";
-import { DataTable } from "../../shared/components";
+import { apiRequest } from "../../shared/api";
+import { DataTable, Status } from "../../shared/components";
 
 type Row = {
   order_id: string;
@@ -26,9 +25,15 @@ const instant = (value: string) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
+const searchNumber = (value: string) => value
+  .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776))
+  .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
+  .trim();
+
 export function SupplyOverduePanel() {
   const { authToken, surface, can, role } = useWorkspace();
   const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState("");
   const enabled =
     surface === "seller" ||
     can("commerce.orders.read") ||
@@ -38,163 +43,58 @@ export function SupplyOverduePanel() {
     enabled,
     refetchInterval: 60_000,
     refetchOnWindowFocus: false,
-    queryFn: async () => {
-      const response = await fetch(
-        (import.meta.env.VITE_API_BASE_URL ?? "") +
-          `/${surface}/orders/supply-overdue`,
-        {
-          cache: "no-store",
-          headers: { Authorization: `Bearer ${authToken}` },
-        },
-      );
-      if (!response.ok) throw new ApiError(response.status);
-      return response.json() as Promise<View>;
-    },
+    queryFn: () => apiRequest<View>(`/${surface}/orders/supply-overdue`, authToken),
   });
   if (!enabled) return null;
-  const [searchDraft, setSearchDraft] = useState(search);
+  const rows = (query.error ? [] : query.data?.rows ?? [])
+    .filter(row => searchNumber([row.order_id, row.purchase_number, row.store_name].join(" ")).includes(search))
+    .map(row => ({ ...row, id: row.order_id }));
   return (
-    <section className="panel supply-overdue-panel" aria-label="صف تأخیر تأمین">
-      <div className="page-heading">
-        <div>
-          <h2>صف تأخیر تأمین</h2>
-          <p>
-            سفارش پرداخت‌شده و منتظر تأمین، از زمان پایان مهلت ثبت‌شدهٔ
-            آماده‌سازی؛ زمان تهران.
-          </p>
-        </div>
-        <Button
-          onClick={() => void query.refetch()}
-          disabled={query.isFetching}
-        >
-          بررسی دوبارهٔ مهلت‌ها
-        </Button>
-      </div>
-      {query.isFetching && <LinearProgress aria-label="بررسی مهلت تأمین" />}
-      {query.error && (
-        <Alert severity="error">دریافت صف انجام نشد؛ دوباره تلاش کنید.</Alert>
-      )}
-      {!query.data && !query.error ? (
-        <p role="status">دریافت صف تأخیر…</p>
-      ) : (
-        query.data &&
-        !(
-          query.error instanceof ApiError &&
-          [401, 403].includes(query.error.status)
-        ) && (
-          <>
-            <p className="muted">
-              آخرین بررسی: {instant(query.data.checked_at)} ·{" "}
-              {query.data.rows.length.toLocaleString("fa-IR")} مرسوله
-            </p>
-            {!!query.data.missing_deadline_count && (
+    <section aria-label="صف تأخیر تأمین">
+      {query.error && <Alert severity="error">دریافت صف انجام نشد. دوباره تلاش کنید.</Alert>}
+      <DataTable
+        searchable={false}
+        compactToolbar
+        loading={query.isFetching}
+        refresh={() => query.refetch({ throwOnError: true })}
+        intro={
+          <div className="work-content-body">
+            <h2>صف تأخیر تأمین</h2>
+            <p>مرسوله‌های پرداخت‌شده‌ای که هنوز تأمین نشده‌اند و مهلت ثبت‌شدهٔ آن‌ها گذشته است.</p>
+            {query.data && <small>آخرین بررسی به وقت تهران · {instant(query.data.checked_at)}</small>}
+            {!!query.data?.missing_deadline_count && !query.error && (
               <Alert severity="warning">
-                {query.data.missing_deadline_count.toLocaleString("fa-IR")}{" "}
-                سفارش منتظر تأمین، مهلت تاریخی معتبر ندارد؛ در جزئیات سفارش
-                بررسی شود.
+                {query.data.missing_deadline_count.toLocaleString("fa-IR")} سفارش منتظر تأمین مهلت ثبت‌شده ندارد. پروندهٔ سفارش را بررسی کنید.
               </Alert>
             )}
-            <FilterPanel onSearch={() => setSearch(searchDraft)}>
-              <div className="filter-bar">
-                <input
-                  className="search"
-                  aria-label="جست‌وجوی صف تأخیر تأمین"
-                  placeholder="شماره سفارش یا فروشگاه…"
-                  value={searchDraft}
-                  onChange={(e) => setSearchDraft(e.target.value)}
-                />
-              </div>
-            </FilterPanel>
-            {!query.data.rows.length && (
-              <p role="status">
-                در محدودهٔ مجاز شما سفارشی خارج از مهلت تأمین نیست.
-              </p>
-            )}
-            {!!query.data.rows.length && (
-              <DataTable
-                searchable={false}
-                rows={query.data.rows
-                  .filter((r) =>
-                    (
-                      r.order_id +
-                      " " +
-                      r.purchase_number +
-                      " " +
-                      r.store_name
-                    ).includes(
-                      search.replace(/[۰-۹]/g, (c) =>
-                        String(c.charCodeAt(0) - 1776),
-                      ),
-                    ),
-                  )
-                  .map((r) => ({ ...r, id: r.order_id }))}
-                columns={[
-                  {
-                    title: "سفارش / فروشگاه",
-                    render: (r) => (
-                      <>
-                        <b>#{r.purchase_number || r.order_id}</b>
-                        <small>{r.store_name}</small>
-                      </>
-                    ),
-                  },
-                  {
-                    title: "مهلت ثبت‌شده",
-                    render: (r) => (
-                      <>
-                        <b>{instant(r.deadline)}</b>
-                        <small>
-                          {r.lead_days.toLocaleString("fa-IR")} روز{" "}
-                          {r.day_basis === "calendar" ? "تقویمی" : "کاری"} ·
-                          تقویم نسخهٔ{" "}
-                          {r.calendar_version.toLocaleString("fa-IR")}
-                        </small>
-                      </>
-                    ),
-                  },
-                  {
-                    title: "تأخیر",
-                    render: (r) =>
-                      `${r.overdue_minutes.toLocaleString("fa-IR")} دقیقه`,
-                  },
-                  {
-                    title: "مبدأ پرداخت قطعی",
-                    render: (r) => instant(r.paid_at),
-                  },
-                  {
-                    title: "پیگیری",
-                    render: (r) =>
-                      surface === "backoffice" ? (
-                        <div className="action-group">
-                          <Button
-                            component={Link}
-                            to={"/orders/" + encodeURIComponent(r.order_id)}
-                          >
-                            جزئیات سفارش
-                          </Button>
-                          <Button
-                            component={Link}
-                            to={
-                              "/support?order=" + encodeURIComponent(r.order_id)
-                            }
-                          >
-                            پرونده‌های مرتبط
-                          </Button>
-                        </div>
-                      ) : (
-                        <span>جزئیات در فهرست سفارش‌های فروشگاه</span>
-                      ),
-                  },
-                ]}
-              />
-            )}
-          </>
-        )
-      )}
-      <p className="muted">
-        بررسی این صف، وضعیت سفارش یا موجودی کیف پول را تغییر نمی‌دهد؛ رسیدگی از
-        مسیر جزئیات سفارش و پشتیبانی انجام می‌شود.
-      </p>
+          </div>
+        }
+        filters={
+          <form className="work-filter-bar" onSubmit={event => {
+            event.preventDefault();
+            setSearch(searchNumber(draft));
+          }}>
+            <TextField size="small" label="شماره سفارش یا نام فروشگاه"
+              value={draft} onChange={event => setDraft(event.target.value)} />
+            <Button type="submit" variant="outlined" size="small">جست‌وجو</Button>
+          </form>
+        }
+        rows={rows}
+        empty={search ? "مرسوله‌ای با این جست‌وجو پیدا نشد." : "مرسوله‌ای خارج از مهلت تأمین در صف نیست."}
+        columns={[
+          { title: "سفارش / فروشگاه", render: row => <><b>#{row.purchase_number || row.order_id}</b><small>{row.store_name}</small></> },
+          { title: "مهلت تأمین", render: row => <><b>{instant(row.deadline)}</b><small>
+            {row.lead_days.toLocaleString("fa-IR")} روز {row.day_basis === "calendar" ? "تقویمی" : "کاری"} · تقویم نسخهٔ {row.calendar_version.toLocaleString("fa-IR")}
+          </small></> },
+          { title: "تأخیر", render: row => <Status value="pending" text={row.overdue_minutes.toLocaleString("fa-IR") + " دقیقه"}/> },
+          { title: "پرداخت قطعی", render: row => instant(row.paid_at) },
+          { title: "پیگیری", render: row => <div className="work-row-actions">
+            <Button component={Link} to={"/orders/" + encodeURIComponent(row.order_id)} size="small" variant="outlined">جزئیات سفارش</Button>
+            {surface === "backoffice" && <Button component={Link}
+              to={"/support?order=" + encodeURIComponent(row.order_id)} size="small">پرونده‌های مرتبط</Button>}
+          </div> },
+        ]}
+      />
     </section>
   );
 }

@@ -356,6 +356,7 @@ export interface CatalogInput {
   brand_id: string;
   parent_id: string;
   published: boolean;
+  preserve_publication?: boolean;
 }
 export interface Workspace {
   seller_offer_controls?: SellerOfferControls;
@@ -547,6 +548,7 @@ interface ProductQAContent {
   id: string;
   text: string;
   status: ProductQAStatus;
+  removed_at?: string;
 }
 
 export interface ProductQAQuestion extends ProductQAContent {
@@ -565,6 +567,8 @@ export interface ProductQAPage {
 
 export type ProductQAMutation =
   | { action: "reply"; text: string; version: number }
+  | { action: "edit"; answer_id?: string; text: string; version: number }
+  | { action: "remove"; answer_id?: string; version: number }
   | {
       action: "moderate";
       answer_id?: string;
@@ -586,5 +590,6 @@ export type AdminProductReview = {
   created_at: string;
   version: number;
   rejection_reason?: string;
+  can_reply?: boolean;
   reply?: string;
 };

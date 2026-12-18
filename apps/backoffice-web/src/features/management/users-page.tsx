@@ -1,3 +1,4 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { CreateButton } from "../../shared/create-button";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
@@ -13,7 +14,6 @@ import {
   Chip,
   Checkbox,
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   TextField,
@@ -74,6 +74,15 @@ const defaults: Filter = {
   store: "",
   sort: "name",
 };
+const accessActionTitles: Record<string, string> = {
+  "membership.add": "افزودن عضویت فروشگاه",
+  "membership.remove": "حذف عضویت فروشگاه",
+  "user.role": "تغییر نقش پایه",
+  "user.role-grant": "افزودن نقش",
+  "user.role-revoke": "سلب نقش",
+  "user.toggle": "فعال‌کردن حساب",
+};
+
 export const baseRoles = [
   { id: "", name: "بدون نقش پایهٔ بک‌آفیس" },
   { id: "super-admin", name: "ادمین" },
@@ -230,8 +239,13 @@ export function UsersPage() {
               </CreateButton>
             }
             refresh={() => query.refetch({ throwOnError: true })}
-            filters={
-              <FilterPanel>
+            filters={<>
+<form className="work-filter-bar" onSubmit={event=>{event.preventDefault();setFilter({...draft});setPage(0);}}>
+  <TextField placeholder="شماره موبایل" inputProps={{"aria-label":"جست‌وجوی کاربر"}} value={draft.phone} onChange={event=>setDraft({...draft,phone:event.target.value})}/>
+  <Button type="submit" variant="outlined">جست‌وجو</Button>
+</form>
+
+              <FilterPanel title="فیلترهای بیشتر">
                 <form
                   className="user-filter-form"
                   onSubmit={(e) => {
@@ -333,7 +347,7 @@ export function UsersPage() {
                     </Button>
                   </div>
                 </form>
-              </FilterPanel>
+              </FilterPanel></>
             }
             rows={data?.rows ?? []}
             remote={{
@@ -810,9 +824,9 @@ function UserEditor({
           if (!busy) close();
         }}
       >
-        <DialogTitle>
+        <GuidedFormTitle>
           {current ? "ویرایش کاربر · " + current.name : "ایجاد کاربر"}
-        </DialogTitle>
+        </GuidedFormTitle>
         <DialogContent className="user-editor">
           {error && <Alert severity="error">{error}</Alert>}
           {!current && assignableStore && <Alert severity="info">نمایندهٔ {assignableStore.name} · ابتدا حساب را بسازید، سپس در تب عضویت، فروشگاه و نقش را ثبت کنید.</Alert>}
@@ -883,11 +897,23 @@ function UserEditor({
           </Button>
         </DialogActions>
       </Dialog>
-      {pending && (
+      {pending && current && (
         <ActionDialog
           title="تأیید تغییر دسترسی کاربر"
           open
           fields={[]}
+          guideSection="user-access-confirm"
+          confirmLabel="تأیید تغییر دسترسی"
+          summary={<section className="work-record-overview" aria-label="خلاصهٔ تغییر دسترسی">
+            <h3>تغییر درخواستی</h3>
+            <dl className="work-record-facts">
+              <div><dt>حساب</dt><dd>{current.name}</dd></div>
+              <div><dt>اقدام</dt><dd>{accessActionTitles[pending.action] ?? "تغییر دسترسی"}</dd></div>
+              <div><dt>محدوده</dt><dd>{pending.store_id ? state.stores?.find(store => store.id === pending.store_id)?.name ?? pending.store_id : "بک‌آفیس"}</dd></div>
+              {pending.value !== undefined && <div><dt>نقش</dt><dd>{directory.roles.find(role => role.id === pending.value)?.name ?? baseRoles.find(role => role.id === pending.value)?.name ?? pending.value}</dd></div>}
+            </dl>
+            <p>حساب، محدوده و اقدام را مرور کنید. برای اعطای اختیار ادمین ممکن است کد تأیید حساب خودتان درخواست شود.</p>
+          </section>}
           requestAdminCode={requestAdminCode}
           onClose={() => setPending(undefined)}
           onSubmit={async (_values, reauthentication) => {

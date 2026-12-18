@@ -1,3 +1,4 @@
+import { GuidedFormTitle } from "../../shared/section-help";
 import { useState } from "react";
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { ChoiceField } from "../../shared/option-select";
@@ -21,7 +22,7 @@ export function CancellationPolicyDialog({target,close,onSaved}:{target:PolicyTa
   const allowed=surface==="backoffice"&&can("catalog.cancellation.set","management");
   async function save(){try{setError("");await execute({action:"catalog.cancellation.set",target:target.id,policy_level:target.level,version:target.version,value});await onSaved?.();close()}catch(e){setError(e instanceof Error?e.message:"ذخیره انجام نشد.")}}
   return <Dialog open fullWidth maxWidth="sm" onClose={()=>!busy&&close()}>
-    <DialogTitle>سیاست انصراف اختیاری · {target.name}</DialogTitle>
+    <GuidedFormTitle section="catalog-cancellation">سیاست انصراف اختیاری · {target.name}</GuidedFormTitle>
     <DialogContent className="user-editor">
       {error&&<Alert severity="error">{error}</Alert>}
       <Alert severity="info">این گزینه فقط انصراف اختیاری مشتری پیش از ارسال را محدود می‌کند. درخواست خرابی و مرجوعی، عدم تأمین فروشگاه و رسیدگی پشتیبانی باقی می‌مانند. سفارش‌های قبلی تغییر نمی‌کنند.</Alert>
