@@ -268,7 +268,7 @@ func (s *Service) SalesPrices(ctx context.Context, product, variant, offer strin
 			eligible := false
 			for _, id := range m.PaymentMethodIDs {
 				for _, p := range payments {
-					if p.ID == id && methodEligible(w, p, []commerce.LineSnapshot{{ProductID: product}}, total) {
+					if p.ID == id && methodEligible(w, p, []commerce.LineSnapshot{{ProductID: product, StoreID: o.StoreID}}, total) {
 						eligible = true
 					}
 				}

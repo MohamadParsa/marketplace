@@ -18,8 +18,8 @@ import (
 type torobPayAdapter struct{}
 
 type torobPayError struct {
-	Code      int `json:"code"`
-	ErrorCode int `json:"errorCode"`
+	Code      json.Number `json:"code"`
+	ErrorCode json.Number `json:"errorCode"`
 }
 
 type torobPayReply struct {
@@ -110,9 +110,9 @@ func torobPayJSON(ctx context.Context, client *http.Client, c gatewayConnection,
 		}
 		return reply, call, errGatewayResponse
 	}
-	code := reply.Error.Code
+	code, _ := strconv.Atoi(string(reply.Error.Code))
 	if code == 0 {
-		code = reply.ErrorData.ErrorCode
+		code, _ = strconv.Atoi(string(reply.ErrorData.ErrorCode))
 	}
 	status := reply.Response.Status
 	if status != "PENDING" && status != "VERIFY" && status != "SETTLE" && status != "REVERT" {
@@ -176,15 +176,19 @@ func torobPayAccess(ctx context.Context, client *http.Client, c gatewayConnectio
 		}
 		torobPayJWT.Unlock()
 	}
-	reply, call, err := torobPayJSON(ctx, client, c, "authentication", http.MethodPost, "/api/online/v1/oauth/token", "", nil,
-		map[string]any{"username": c.TorobCredentials["username"], "password": c.TorobCredentials["api_password"]},
-		map[string]any{"username": "<USERNAME>", "password": "<PASSWORD>"})
+	reply, call, err := torobPayLogin(ctx, client, c)
 	if err == nil && client == gatewayClient {
 		torobPayJWT.Lock()
 		torobPayJWT.key, torobPayJWT.token, torobPayJWT.until = key, reply.AccessToken, time.Now().Add(45*time.Minute)
 		torobPayJWT.Unlock()
 	}
 	return reply.AccessToken, call, err
+}
+
+func torobPayLogin(ctx context.Context, client *http.Client, c gatewayConnection) (torobPayReply, commerce.GatewayCall, error) {
+	return torobPayJSON(ctx, client, c, "authentication", http.MethodPost, "/api/online/v1/oauth/token", "", nil,
+		map[string]any{"username": c.TorobCredentials["username"], "password": c.TorobCredentials["api_password"]},
+		map[string]any{"username": "<USERNAME>", "password": "<PASSWORD>"})
 }
 
 func linkTorobPayCalls(calls ...commerce.GatewayCall) commerce.GatewayCall {
@@ -212,28 +216,6 @@ func torobPayEligibility(ctx context.Context, client *http.Client, c gatewayConn
 		call.CustomerMessage = "ترب‌پی این مبلغ را برای پرداخت اعتباری نپذیرفت."
 	}
 	return reply.Response.Eligible, call, err
-}
-
-func (s *Service) torobPayAvailableForAmount(ctx context.Context, w Workspace, amount commerce.Amount) bool {
-	g, ok := configuredGateway(w, torobPayProvider)
-	if !ok {
-		return false
-	}
-	c, err := s.paymentConnection(g)
-	if err != nil {
-		return false
-	}
-	if c.Environment == torobPaySimulation {
-		return true
-	}
-	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
-	defer cancel()
-	token, _, err := torobPayAccess(ctx, s.checkoutHTTP(), c)
-	if err != nil {
-		return false
-	}
-	yes, _, err := torobPayEligibility(ctx, s.checkoutHTTP(), c, token, int64(amount))
-	return err == nil && yes
 }
 
 func torobPayRedirectURL(raw string) string {

@@ -35,7 +35,7 @@ func digipayCredentialsReady(fields map[string]string) bool {
 	return !strings.Contains(fields["client_id"], ":")
 }
 
-type DigipayConnectionCheck struct {
+type GatewayConnectionCheck struct {
 	Connected  bool   `json:"connected"`
 	Message    string `json:"message"`
 	HTTPStatus int    `json:"http_status,omitempty"`
@@ -43,35 +43,35 @@ type DigipayConnectionCheck struct {
 
 // TestDigipayConnection only authenticates, without creating any payment or order.
 // It is independent of the selected payment mode so that setup can be checked before activation.
-func (s *Service) TestDigipayConnection(ctx context.Context, actor identity.User) (DigipayConnectionCheck, error) {
+func (s *Service) TestDigipayConnection(ctx context.Context, actor identity.User) (GatewayConnectionCheck, error) {
 	w, err := s.repository.Snapshot(ctx)
 	if err != nil {
-		return DigipayConnectionCheck{}, err
+		return GatewayConnectionCheck{}, err
 	}
 	if err = integrationAdmin(w, actor); err != nil {
-		return DigipayConnectionCheck{}, err
+		return GatewayConnectionCheck{}, err
 	}
 	if !s.gatewayLocalCallback {
-		return DigipayConnectionCheck{}, ErrForbidden
+		return GatewayConnectionCheck{}, ErrForbidden
 	}
 	settings, ok := configuredGateway(w, digipayProvider)
 	if !ok {
-		return DigipayConnectionCheck{Message: "ابتدا اطلاعات اتصال دیجی‌پی را وارد و ذخیره کنید."}, nil
+		return GatewayConnectionCheck{Message: "ابتدا اطلاعات اتصال دیجی‌پی را وارد و ذخیره کنید."}, nil
 	}
 	credentials, err := s.readGatewayCredentials(settings)
 	if err != nil {
-		return DigipayConnectionCheck{}, err
+		return GatewayConnectionCheck{}, err
 	}
 	if !digipayCredentialsReady(credentials) {
-		return DigipayConnectionCheck{Message: "برای تست اتصال، شناسه و کلید کلاینت و نام کاربری و رمز API را وارد و ذخیره کنید."}, nil
+		return GatewayConnectionCheck{Message: "برای تست اتصال، شناسه و کلید کلاینت و نام کاربری و رمز API را وارد و ذخیره کنید."}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	_, call, err := digipayAccessToken(ctx, s.checkoutHTTP(), gatewayConnection{BaseURL: digipayOfficialBase, DigipayCredentials: credentials})
 	if err != nil {
-		return DigipayConnectionCheck{Message: call.CustomerMessage, HTTPStatus: call.HTTPStatus}, nil
+		return GatewayConnectionCheck{Message: call.CustomerMessage, HTTPStatus: call.HTTPStatus}, nil
 	}
-	return DigipayConnectionCheck{Connected: true, Message: "احراز هویت دیجی‌پی موفق بود. پرداختی ایجاد نشد.", HTTPStatus: call.HTTPStatus}, nil
+	return GatewayConnectionCheck{Connected: true, Message: "احراز هویت دیجی‌پی موفق بود. پرداختی ایجاد نشد.", HTTPStatus: call.HTTPStatus}, nil
 }
 
 func digipayRedirectURL(raw string) string {

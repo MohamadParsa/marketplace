@@ -17,7 +17,7 @@ type Gateway = {
   instructions: string; max_automatic_retries: number; allow_wallet_topup: boolean; allow_wallet_topup_withdrawal: boolean;
   values: Record<string, string>; configured_credentials: string[]; execution_ready: boolean;
 };
-type Directory = { providers: Provider[]; items: Gateway[]; can_write: boolean; credentials_writable: boolean; can_read_credentials: boolean; can_test_digipay: boolean };
+type Directory = { providers: Provider[]; items: Gateway[]; can_write: boolean; credentials_writable: boolean; can_read_credentials: boolean; can_test_digipay: boolean; can_test_torobpay: boolean };
 type Draft = Gateway & { credentials: Record<string, string>; clear_credentials: string[]; retryText: string };
 const base = import.meta.env.VITE_API_BASE_URL ?? "";
 const digits = (v: string) => v.replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632));
@@ -31,7 +31,7 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
   const [storedCredentials, setStoredCredentials] = useState<Record<string, string>>({});
   const [credentialLoading, setCredentialLoading] = useState(false);
   const [credentialError, setCredentialError] = useState("");
-  const [connectionCheck, setConnectionCheck] = useState<{ connected: boolean; message: string; http_status?: number } | null>(null);
+  const [connectionCheck, setConnectionCheck] = useState<{ provider: string; connected: boolean; message: string; http_status?: number } | null>(null);
   const generation = useRef(0), saving = useRef(false), pending = useRef<{ fingerprint: string; key: string } | null>(null);
   const load = useCallback(async () => {
     const current = ++generation.current; setLoading(true); setError("");
@@ -138,20 +138,20 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
     } catch (e) { if (current === generation.current) setError(e instanceof Error ? e.message : "ذخیره وضعیت انجام نشد."); }
     finally { saving.current = false; setBusy(false); }
   }
-  async function checkDigipayConnection() {
-    if (saving.current || !directory?.can_test_digipay) return;
+  async function checkGatewayConnection(provider: "digipay" | "torobpay") {
+    if (saving.current || !(provider === "digipay" ? directory?.can_test_digipay : directory?.can_test_torobpay)) return;
     saving.current = true; setBusy(true); setConnectionCheck(null);
     const current = generation.current;
     try {
-      const result = await fetch(base + "/backoffice/commerce/gateways/digipay/test-connection", {
+      const result = await fetch(base + "/backoffice/commerce/gateways/" + provider + "/test-connection", {
         method: "POST", cache: "no-store", headers: { Authorization: "Bearer " + token },
       });
       const data = await result.json();
       if (current !== generation.current) return;
-      if (!result.ok) throw Error(data.code === "gateway_key_unavailable" ? "اطلاعات اتصال با کلید فعلی سرور قابل خواندن نیست." : "تست اتصال دیجی‌پی از بک‌آفیس انجام نشد.");
-      setConnectionCheck(data);
+      if (!result.ok) throw Error(data.code === "gateway_key_unavailable" ? "اطلاعات اتصال با کلید فعلی سرور قابل خواندن نیست." : "تست اتصال درگاه از بک‌آفیس انجام نشد.");
+      setConnectionCheck({ ...data, provider });
     } catch (e) {
-      if (current === generation.current) setConnectionCheck({ connected: false, message: e instanceof Error ? e.message : "تست اتصال انجام نشد." });
+      if (current === generation.current) setConnectionCheck({ provider, connected: false, message: e instanceof Error ? e.message : "تست اتصال انجام نشد." });
     } finally { saving.current = false; setBusy(false); }
   }
   function connectionField(field: ProviderField) {
@@ -207,10 +207,12 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
             />}
           </div>
           {item.provider === "digipay" && directory.can_test_digipay && <Button variant="outlined" disabled={loading || busy}
-            onClick={() => void checkDigipayConnection()}>تست اتصال API</Button>}
+            onClick={() => void checkGatewayConnection("digipay")}>تست اتصال API</Button>}
+          {item.provider === "torobpay" && directory.can_test_torobpay && <Button variant="outlined" disabled={loading || busy}
+            onClick={() => void checkGatewayConnection("torobpay")}>تست اتصال ترب‌پی</Button>}
         </div>
       </div>
-      {item.provider === "digipay" && connectionCheck && <Alert severity={connectionCheck.connected ? "success" : "warning"}>
+      {connectionCheck?.provider === item.provider && <Alert severity={connectionCheck.connected ? "success" : "warning"}>
         {connectionCheck.message} {connectionCheck.http_status ? <bdi>HTTP {connectionCheck.http_status}</bdi> : null}
       </Alert>}
       {item.provider === "digipay" && <div className="gateway-setting-summary">

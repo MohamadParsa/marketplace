@@ -1,5 +1,5 @@
 import { catalogID, catalogReference } from "../../shared/catalog-links";
-import { CalendarMonthOutlined, LocalShippingOutlined } from "@mui/icons-material";
+import { CalendarMonthOutlined, CreditCardOutlined, LocalShippingOutlined } from "@mui/icons-material";
 import { WorkTopics } from "../../shared/workspace-layout";
 import { SectionHelp } from "../../shared/section-help";
 import { useState } from "react";
@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import { DataTable, PageHeader } from "../../shared/components";
 import { EditorTabs } from "../../shared/editor-tabs";
+import { StorePaymentsPanel, useSellerPaymentStores } from "./store-payments-panel";
 import { useWorkspace } from "../../shared/workspace";
 import { ApiError } from "../../shared/api";
 import {
@@ -46,8 +47,10 @@ export function SellerStoresPage() {
   const { authToken, surface } = useWorkspace();
   const [params, setParams] = useSearchParams();
   const [shippingBusy, setShippingBusy] = useState(false),
-    [preparationBusy, setPreparationBusy] = useState(false);
-  const busy = shippingBusy || preparationBusy;
+    [preparationBusy, setPreparationBusy] = useState(false),
+    [paymentsBusy, setPaymentsBusy] = useState(false);
+  const busy = shippingBusy || preparationBusy || paymentsBusy;
+  const payments = useSellerPaymentStores(authToken);
   const { query: shipping } = useStoreShippingDirectory();
   const preparation = useQuery<StorePreparation[]>({
     queryKey: ["store-preparation", surface, authToken],
@@ -65,9 +68,10 @@ export function SellerStoresPage() {
       return response.json();
     },
   });
+  const loading = shipping.isPending || preparation.isPending || payments.isPending;
   const stores = new Map<
     string,
-    { id: string; name: string; shipping: boolean; preparation: boolean }
+    { id: string; name: string; shipping: boolean; preparation: boolean; payments: boolean }
   >();
   for (const store of shipping.data?.stores ?? [])
     stores.set(store.id, {
@@ -75,6 +79,7 @@ export function SellerStoresPage() {
       name: store.name,
       shipping: true,
       preparation: false,
+      payments: false,
     });
   for (const store of preparation.data ?? [])
     stores.set(store.id, {
@@ -82,20 +87,22 @@ export function SellerStoresPage() {
       name: store.name,
       shipping: stores.get(store.id)?.shipping ?? false,
       preparation: true,
+      payments: false,
     });
+  for (const store of payments.data ?? []) {
+    stores.set(store.id, { id: store.id, name: store.name, shipping: stores.get(store.id)?.shipping ?? false,
+      preparation: stores.get(store.id)?.preparation ?? false, payments: true });
+  }
   const rows = [...stores.values()].sort((a, b) =>
     a.name.localeCompare(b.name, "fa"),
   );
   const storeParam = catalogID("s", params.get("store") ?? "");
   const selected = storeParam ? rows.find(store => store.id === storeParam) :
-    rows.length === 1 && !shipping.isPending && !preparation.isPending ? rows[0] : undefined;
+    rows.length === 1 && !loading ? rows[0] : undefined;
   const requestedTab = params.get("tab");
-  const tab =
-    selected?.shipping && requestedTab !== "preparation"
-      ? "shipping"
-      : selected?.preparation
-        ? "preparation"
-        : "shipping";
+  const tab = requestedTab === "payments" && selected?.payments ? "payments"
+    : requestedTab === "preparation" && selected?.preparation ? "preparation"
+      : selected?.shipping ? "shipping" : selected?.payments ? "payments" : "preparation";
   const changeTab = (tab: string) => {
     const next = new URLSearchParams(params);
     next.set("tab", tab);
@@ -109,6 +116,10 @@ export function SellerStoresPage() {
   };
   const panels = selected
     ? [
+        ...(selected.payments ? [{ id: "payments", label: "روش‌های پرداخت", content: (
+          <StorePaymentsPanel key={selected.id} token={authToken} storeID={selected.id} seller
+            enabled={tab === "payments"} onBusyChange={setPaymentsBusy} />
+        ) }] : []),
         ...(selected.shipping
           ? [
               {
@@ -149,9 +160,9 @@ export function SellerStoresPage() {
       <PageHeader
         title={selected ? "تنظیم فروشگاه" : "فروشگاه‌های من"}
         action={<>{selected && rows.length > 1 && <Button variant="outlined" disabled={busy} onClick={close}>بازگشت به فروشگاه‌ها</Button>}<SectionHelp section="shipping" label="راهنمای فروشگاه و ارسال" /></>}
-        description={selected ? selected.name + " · روش‌های ارسال، روزهای کاری و تعطیلی" : "فروشگاهی را که می‌خواهید تنظیم کنید انتخاب کنید."} areaNavigation={false}
+        description={selected ? selected.name + " · پرداخت، ارسال و تقویم کاری" : "فروشگاهی را که می‌خواهید تنظیم کنید انتخاب کنید."} areaNavigation={false}
       />
-      {(shipping.isPending || preparation.isPending) && (
+      {loading && (
         <LinearProgress aria-label="دریافت فروشگاه‌های من" />
       )}
       {shipping.error && (
@@ -168,20 +179,20 @@ export function SellerStoresPage() {
           </Button>
         </Alert>
       )}
-      {!shipping.isPending &&
-        !preparation.isPending &&
+      {payments.error && <Alert severity="error">دریافت دسترسی پرداخت انجام نشد. <Button onClick={() => void payments.refetch()}>تلاش دوباره</Button></Alert>}
+      {!loading &&
         !rows.length &&
         !shipping.error &&
-        !preparation.error && (
+        !preparation.error && !payments.error && (
           <Alert severity="info">
-            هنوز فروشگاهی با مجوز تنظیمات حمل یا تقویم در دسترس نیست.
+            هنوز فروشگاهی برای تنظیم پرداخت، حمل یا تقویم در دسترس نیست.
           </Alert>
         )}
       {!selected && <DataTable
         rows={rows}
         searchable={rows.length > 1}
         showExport={false}
-        refresh={async()=>{await Promise.all([shipping.refetch(),preparation.refetch()]);}}
+        refresh={async()=>{await Promise.all([shipping.refetch(), preparation.refetch(), payments.refetch()]);}}
         columns={[
           { title: "فروشگاه", render: (store) => <b>{store.name}</b> },
           {
@@ -190,6 +201,7 @@ export function SellerStoresPage() {
               [
                 store.shipping ? "روش‌های حمل" : "",
                 store.preparation ? "وقفه و تقویم" : "",
+                store.payments ? "روش‌های پرداخت" : "",
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -201,7 +213,7 @@ export function SellerStoresPage() {
                 onClick={() => {
                   setParams({
                     store: catalogReference("s", store.id),
-                    tab: store.shipping ? "shipping" : "preparation",
+                    tab: store.shipping ? "shipping" : store.payments ? "payments" : "preparation",
                   });
                 }}
               >
@@ -213,8 +225,7 @@ export function SellerStoresPage() {
       />}
       {params.has("store") &&
         !selected &&
-        !shipping.isPending &&
-        !preparation.isPending && (
+        !loading && (
           <Alert severity="warning">
             فروشگاه در دسترس نیست یا مجوز مشاهدهٔ آن را ندارید.
             <Button onClick={close}>بازگشت به فروشگاه‌های من</Button>
@@ -222,6 +233,7 @@ export function SellerStoresPage() {
         )}
 
       {selected && <WorkTopics label="تنظیم فروشگاه" items={[
+        ...(selected.payments ? [{ to: "/my-stores?" + new URLSearchParams({ store: catalogReference("s", selected.id), tab:"payments" }), label:"روش‌های پرداخت فروشگاه", description:"فعال یا غیرفعال کردن گزینه‌های مجاز", icon:<CreditCardOutlined/> }] : []),
         ...(selected.shipping ? [{ to: "/my-stores?" + new URLSearchParams({ store: catalogReference("s", selected.id), tab:"shipping" }), label:"روش‌های ارسال فروشگاه", description:"تنظیمات مؤثر در خرید و درخواست تغییر اختصاصی", icon:<LocalShippingOutlined/> }] : []),
         ...(selected.preparation ? [{ to: "/my-stores?" + new URLSearchParams({ store: catalogReference("s", selected.id), tab:"preparation" }), label:"روزهای کاری و تعطیلی", description:"زمان آماده‌سازی، وقفه و تقویم", icon:<CalendarMonthOutlined/> }] : []),
       ].filter(() => !busy)}/>}

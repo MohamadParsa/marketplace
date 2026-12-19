@@ -11,6 +11,7 @@ import { FilterPanel } from "../../shared/filter-panel";
 import { OptionSelect } from "../../shared/option-select";
 import { StoreEligibilityEditor } from "./store-eligibility-editor";
 import { StoreOrderAlerts } from "./store-order-alerts";
+import { StorePaymentsPanel } from "./store-payments-panel";
 import { StoreShippingPanel } from "../commerce/store-shipping-page";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -512,6 +513,7 @@ function StoreEditor({
     [profileBusy, setBusy] = useState(false),
     [shippingBusy, setShippingBusy] = useState(false),
     [alertsBusy, setAlertsBusy] = useState(false),
+    [paymentsBusy, setPaymentsBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [key, setKey] = useState(crypto.randomUUID()),
@@ -521,9 +523,10 @@ function StoreEditor({
     [policy, setPolicy] = useState(row?.content_policy ?? "review"),
     [tab, setTab] = useState(
       initialTab === "shipping" && shippingAllowed ? "shipping" :
-        initialTab === "order-alerts" && directory.can_members ? "order-alerts" : "details",
+        initialTab === "order-alerts" && directory.can_members ? "order-alerts" :
+          initialTab === "payments" ? "payments" : "details",
     );
-  const busy = profileBusy || shippingBusy || alertsBusy;
+  const busy = profileBusy || shippingBusy || alertsBusy || paymentsBusy;
   const fileInput = useRef<HTMLInputElement>(null);
   const province = directory.geography?.find(
       (p) => p.name === profile.province,
@@ -953,7 +956,7 @@ function StoreEditor({
     >
       <DialogTitle className="form-guide-title">
         <span>{current ? `ویرایش فروشگاه · ${current.name}` : "فروشگاه جدید"}</span>
-        <SectionHelp section={tab === "shipping" ? "store-shipping" : tab === "order-alerts" ? "store-order-alerts" : "stores"} label="راهنمای تنظیم فروشگاه" />
+        <SectionHelp section={tab === "shipping" ? "store-shipping" : tab === "order-alerts" ? "store-order-alerts" : tab === "payments" ? "admin-store-payments" : "stores"} label="راهنمای تنظیم فروشگاه" />
       </DialogTitle>
       <DialogContent className="store-editor">
         {error && <Alert severity="error">{error}</Alert>}
@@ -995,6 +998,12 @@ function StoreEditor({
                         },
                       ]
                     : []),
+                  {
+                    id: "payments",
+                    label: "روش‌های پرداخت",
+                    content: <StorePaymentsPanel key={current.id} token={token} storeID={current.id}
+                      enabled={tab === "payments"} onBusyChange={setPaymentsBusy} />,
+                  },
                   {
                     id: "eligibility",
                     label: "مجوزهای فروش",

@@ -660,17 +660,27 @@ func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (Prepare
 		}
 	}
 	balance, held := walletAmounts(c, a.ID)
-	methods := []PaymentMethodInput{}
-	for _, m := range checkoutPaymentMethods(w) {
-		if m.Active && m.Kind != "wallet" && (m.Kind != gatewayMethodKind || s.gatewayMethodAvailable(w, m)) {
-			methods = append(methods, methodInput(m))
-		}
-	}
-	shipping := []ShippingMethodInput{}
 	storeIDs := map[string]bool{}
 	for _, item := range cart.Items {
 		storeIDs[item.StoreID] = true
 	}
+	methods := []PaymentMethodInput{}
+	for _, m := range checkoutPaymentMethods(w) {
+		if !m.Active || m.Kind == "wallet" || m.Kind == gatewayMethodKind && !s.gatewayMethodAvailable(w, m) {
+			continue
+		}
+		allowed := true
+		for id := range storeIDs {
+			if !storePaymentAllowed(w, id, m) {
+				allowed = false
+				break
+			}
+		}
+		if allowed {
+			methods = append(methods, methodInput(m))
+		}
+	}
+	shipping := []ShippingMethodInput{}
 	orderedStores := make([]string, 0, len(storeIDs))
 	for id := range storeIDs {
 		orderedStores = append(orderedStores, id)
@@ -1088,9 +1098,6 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 		if q.Credit != nil && q.Credit.Requested == q.Total {
 			eligible = false
 		}
-		if m.GatewayProvider == torobPayProvider && (!eligible || !s.torobPayAvailableForAmount(ctx, w, priced.Total)) {
-			continue
-		}
 		reason := ""
 		if !eligible {
 			reason = "این روش برای همه اقلام سفارش مجاز نیست."
@@ -1102,6 +1109,9 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 			}
 			if !paymentAllowsShipping(m.ShippingMethodIDs, q.Shipments) {
 				reason = "این روش پرداخت برای یکی از روش‌های ارسال انتخاب‌شده در دسترس نیست."
+			}
+			if slices.ContainsFunc(q.Lines, func(line commerce.LineSnapshot) bool { return !storePaymentAllowed(w, line.StoreID, m) }) {
+				reason = "یکی از فروشگاه‌های این سبد از این روش پرداخت استفاده نمی‌کند."
 			}
 		}
 		v.Methods = append(v.Methods, MethodEligibility{PaymentMethodInput: methodInput(m), Eligible: eligible, Reason: reason, TotalToman: commerce.Toman(priced.Total), SalesMethod: priced.SalesMethod})
