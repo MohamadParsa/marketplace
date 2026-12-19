@@ -6,7 +6,7 @@
 
 اسکریپت قبلی در `6950154`، storefront را با `VITE_CATALOG_ONLY=true` و `catalog-preview` منتشر می‌کرد و به overlay محلی `0d28fe0` وابسته بود که در `main` نیست. برای بک‌آفیس هم `APP_ENV=test` در image می‌گذاشت. بنابراین انتشار آخرین main با آن فرمان، نسخه کامل محصول را منتشر نمی‌کرد؛ سلامت صفحه اصلی و health برای کشف اختلاف کافی نبود.
 
-اسکریپت جدید overlay ندارد؛ snapshot پاک گیت را با `git archive` می‌گیرد، دو رابط و `cmd/api` واقعی را می‌سازد و production را پیش‌فرض می‌کند. `/release.json` شامل کامیت، سطح و `mode=full` است. تنظیمات runtime لیارا بر image مقدم‌اند؛ preflight پیش از انتشار test/review و سطح اشتباه را رد می‌کند. این کنترل حضور/قالب است؛ اتصال DB، تحویل SMS یا کفایت داده کسب‌وکار را تأیید نمی‌کند.
+اسکریپت جدید overlay ندارد؛ snapshot پاک گیت را با `git archive` می‌گیرد، سه رابط و `cmd/api` واقعی را می‌سازد و production را پیش‌فرض می‌کند. `/release.json` شامل کامیت، سطح و `mode=full` است. تنظیمات runtime لیارا بر image مقدم‌اند؛ preflight پیش از انتشار test/review و سطح اشتباه را رد می‌کند. این کنترل حضور/قالب است؛ اتصال DB، تحویل SMS یا کفایت داده کسب‌وکار را تأیید نمی‌کند.
 
 ## مقصد و پیش‌نیازها
 
@@ -14,6 +14,7 @@
 | --- | --- | --- | --- |
 | سایت | `cherriva-store-review` | `https://www.cherriva.ir` | `WEB_SURFACE=storefront`، `WEB_ROOT=/app/storefront` |
 | بک‌آفیس و پنل فروشنده | `marketplace-bo-review` | `https://backoffice.cherriva.ir` | `WEB_SURFACE=backoffice`، `WEB_ROOT=/app/backoffice` |
+| پنل مالی | `marketplace-finance-review` (نام پیشنهادی) | `https://finance.cherriva.ir` (پیشنهاد دامنه) | `WEB_SURFACE=finance`، `WEB_ROOT=/app/finance` |
 
 نام تاریخی review در شناسه برنامه مجوز test روی دامنه فروش نیست. مقصدها از اسکریپت قبلی گرفته شده‌اند؛ تنظیمات فعلی secret، دیسک، replica و منشأ DB به دسترسی Console نیاز دارند و تأیید نشده‌اند.
 
@@ -38,7 +39,7 @@
 | `OPERATION_LOG_DIR` | پیش‌فرض image: `/var/lib/cherriva/operation-logs`، خصوصی و قابل نوشتن؛ دیسک خصوصی `operation-logs` در **هر دو app** پیش از انتشار ساخته شود |
 | منابع و replica | حافظهٔ نسخهٔ کامل در staging اندازه‌گیری شود. نشست‌ها در PostgreSQL مشترک پایدارند و کش محلی هر نمونه ظرفیت جداگانه دارد |
 
-دیسک لاگ برای هر سطح جدا و با دسترسی کاربر `app` باشد؛ mount ممکن است مالکیت پوشه image را بپوشاند. مسیر بیرون web-root باشد. سیاست۷روز فنی،۳۰روز رفتاری و سقف۵۰۰MB در [راهنمای لاگ](../../docs/delivery/logging-gateway-plan-2026-11-28/local-logging-guide.md) است. اتصال‌ها در [storefront.json](storefront.json) و [backoffice.json](backoffice.json) صریح‌اند؛ اتصال قبلی `catalog-import-cache:/catalog-cache` بک‌آفیس حفظ شده است. اگر Console دیسک دیگری دارد، پیش از انتشار mapping آن در فایل سطح مربوط بررسی/اضافه شود. اسکریپت دیسک ایجاد نمی‌کند؛ دیسک لاگ هر app یک‌بار با فضای کافی برای سقف۵۰۰MB و حاشیه rotation ساخته شود. داده سفارش/تصویر/رسید در PostgreSQL است؛ cache جای backup DB نیست.
+دیسک لاگ برای هر سطح جدا و با دسترسی کاربر `app` باشد؛ mount ممکن است مالکیت پوشه image را بپوشاند. مسیر بیرون web-root باشد. سیاست۷روز فنی،۳۰روز رفتاری و سقف۵۰۰MB در [راهنمای لاگ](../../docs/delivery/logging-gateway-plan-2026-11-28/local-logging-guide.md) است. اتصال‌ها در [storefront.json](storefront.json)، [backoffice.json](backoffice.json) و [finance.json](finance.json) صریح‌اند؛ اتصال قبلی `catalog-import-cache:/catalog-cache` بک‌آفیس حفظ شده است. اگر Console دیسک دیگری دارد، پیش از انتشار mapping آن در فایل سطح مربوط بررسی/اضافه شود. اسکریپت دیسک ایجاد نمی‌کند؛ دیسک لاگ هر app یک‌بار با فضای کافی برای سقف۵۰۰MB و حاشیه rotation ساخته شود. داده سفارش/تصویر/رسید و داده مالی در PostgreSQL است؛ cache جای backup DB نیست.
 
 طبق [مستندات Docker لیارا](https://docs.liara.ir/paas/docker/how-tos/use-disk/)، فایل‌سیستم Docker معمولاً قابل نوشتن اما موقت است؛ بدون mount، لاگ پس از restart پایدار نیست. پس از اولین انتشار، قابل‌نوشتن‌بودن مسیر با کاربر سرویس و حفظ لاگ پس از restart را در staging کنترل کنید. ساخت/مالکیت دیسک‌های واقعی در این بررسی انجام نشده است.
 
@@ -86,6 +87,9 @@
 # فقط ساخت image؛ بدون لیارا، migration یا تغییر داده
 bash deploy/liara/release.sh all --build-only
 
+# فقط پنل مالی، بدون انتشار storefront یا backoffice
+bash deploy/liara/release.sh finance --build-only
+
 # ورود در دستگاه مسئول انتشار؛ توکن داخل مخزن نباشد
 npx --yes --package @liara/cli@9.7.0 liara login
 
@@ -93,7 +97,7 @@ npx --yes --package @liara/cli@9.7.0 liara login
 bash deploy/liara/release.sh all
 ```
 
-مقصد پیش‌فرض storefront است؛ `storefront` و `backoffice` جدا هم قابل استفاده‌اند. هر دو سطح در `all` از یک SHA ساخته می‌شوند. env برنامه مستقیم به validator می‌رود؛ credential چاپ/ذخیره نمی‌شود. انتشار `all` اتمیک نیست: اگر دومی شکست خورد، SHA دو دامنه کنترل و سطح ناموفق جدا منتشر شود.
+مقصد پیش‌فرض storefront است؛ `storefront`، `backoffice` و `finance` جدا هم قابل استفاده‌اند. هر سه سطح در `all` از یک SHA ساخته می‌شوند. env برنامه مستقیم به validator می‌رود؛ credential چاپ/ذخیره نمی‌شود. انتشار `all` اتمیک نیست: اگر یکی شکست خورد، SHA دامنه‌ها کنترل و سطح ناموفق جدا منتشر شود. پنل مالی بدون انتشار دو رابط دیگر و هر رابط بدون انتشار پنل مالی قابل انتشار است.
 
 ساخت مستقیم سورس checkout (تغییرهای محلی را هم می‌بیند):
 
@@ -110,11 +114,12 @@ docker build --file deploy/liara/Dockerfile --build-arg WEB_SURFACE=storefront -
 ```sh
 node deploy/liara/verify-release.mjs https://www.cherriva.ir storefront <FULL_COMMIT_SHA>
 node deploy/liara/verify-release.mjs https://backoffice.cherriva.ir backoffice <FULL_COMMIT_SHA>
+node deploy/liara/verify-release.mjs https://finance.cherriva.ir finance <FULL_COMMIT_SHA>
 ```
 
 این کنترل جای ورود و خرید واقعی نیست. ابتدا در staging هم‌ارز production، ورود، پروفایل/علاقه‌مندی، سبد/خرید، کیف پول و مدیریت سفارش طبق سناریوهای مصوب آزمایش شوند؛ OTP آزمون و fixture در پاسخ عمومی نباشد. پایداری داده پس از restart، دسترسی فروشگاه و ماندگاری لاگ هم کنترل و شاهد release ثبت شود.
 
-CI ساخت دو سطح و smoke کانتینر ایزوله با `APP_ENV=test` را انجام می‌دهد؛ این override فقط داخل CI است. خطای build/smoke مانع انتشار است. برای بازیابی، release قبلی لیارا با تنظیمات متناظر برگردد؛ برگشت image جای rollback DB نیست و migration مالی کورکورانه down نشود.
+CI ساخت سه سطح و smoke کانتینر ایزوله با `APP_ENV=test` را انجام می‌دهد؛ این override فقط داخل CI است. خطای build/smoke مانع انتشار است. برای بازیابی، release قبلی لیارا با تنظیمات متناظر برگردد؛ برگشت image جای rollback DB نیست و migration مالی کورکورانه down نشود.
 
 سابقه نسخه بررسی۱۴نوامبر و حساب‌های ساختگی در [گزارش مرحله۱](../../docs/delivery/stage-1-progress.md) است و دستور production جاری نیست.
 

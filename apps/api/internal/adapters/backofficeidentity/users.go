@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+	"slices"
 	"strings"
 	"time"
 )
@@ -24,6 +25,12 @@ func (u *Users) FindByPhone(ctx context.Context, surface identity.Surface, phone
 		switch surface {
 		case identity.SurfaceBackoffice:
 			if authenticated, ok := state.BackofficeIdentity(account); ok && (!account.SellerOnly || len(authenticated.Permissions) > 0) {
+				return authenticated, nil
+			}
+		case identity.SurfaceFinance:
+			if authenticated, ok := state.BackofficeIdentity(account); ok &&
+				(authenticated.Role == identity.RoleSuperAdmin || authenticated.Role == identity.RoleFinance || slices.Contains(authenticated.Permissions, backoffice.FinanceRead) || slices.Contains(authenticated.Permissions, backoffice.FinanceRecord) || slices.Contains(authenticated.Permissions, backoffice.FinanceApprove)) {
+				authenticated.Surface = identity.SurfaceFinance
 				return authenticated, nil
 			}
 		case identity.SurfaceCustomer:

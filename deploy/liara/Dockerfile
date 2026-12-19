@@ -2,9 +2,12 @@ FROM node:22-alpine AS web
 WORKDIR /repo
 COPY apps/backoffice-web/package*.json apps/backoffice-web/
 COPY apps/storefront-web/package*.json apps/storefront-web/
+COPY apps/finance-web/package*.json apps/finance-web/
 RUN npm --prefix apps/backoffice-web ci --no-audit --no-fund && npm --prefix apps/storefront-web ci --no-audit --no-fund
+RUN npm --prefix apps/finance-web ci --no-audit --no-fund
 COPY apps/backoffice-web/ apps/backoffice-web/
 COPY apps/storefront-web/ apps/storefront-web/
+COPY apps/finance-web/ apps/finance-web/
 COPY packages/commerce-client/ packages/commerce-client/
 COPY packages/date-controls/ packages/date-controls/
 COPY packages/identity-client/ packages/identity-client/
@@ -12,6 +15,7 @@ COPY docs/user-guides/ docs/user-guides/
 # مقدارهای انتشار صریح‌اند و هیچ .env محلی در context وارد نمی‌شود.
 RUN VITE_BACKOFFICE_REVIEW_LABELS=false npm --prefix apps/backoffice-web run build && VITE_CATALOG_ONLY=false VITE_PDP_ADD_TO_CART=true npm --prefix apps/storefront-web run build
 RUN find apps/backoffice-web/build/assets apps/storefront-web/build/assets -type f \( -name '*.js' -o -name '*.css' \) -exec sh -c 'for f do gzip -9 -c "$f" > "$f.gz" || exit; done' sh {} +
+RUN npm --prefix apps/finance-web run build
 
 FROM golang:1.25-alpine AS api
 WORKDIR /api
@@ -25,7 +29,7 @@ FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata && addgroup -S app && adduser -S -G app app
 ARG WEB_SURFACE=backoffice
 ARG RELEASE_COMMIT=unknown
-RUN case "$WEB_SURFACE" in storefront|backoffice) ;; *) exit 1 ;; esac \
+RUN case "$WEB_SURFACE" in storefront|backoffice|finance) ;; *) exit 1 ;; esac \
     && mkdir -p /var/lib/cherriva/operation-logs && chown -R app:app /var/lib/cherriva
 COPY --from=api /server /usr/local/bin/server
 COPY --from=api /migrate /usr/local/bin/migrate
@@ -36,10 +40,11 @@ COPY --from=api /home-sections-import /usr/local/bin/home-sections-import
 COPY --from=api /geography-import /usr/local/bin/geography-import
 COPY --from=web /repo/apps/backoffice-web/build /app/backoffice
 COPY --from=web /repo/apps/storefront-web/build /app/storefront
+COPY --from=web /repo/apps/finance-web/build /app/finance
 COPY db/migrations/ /app/migrations/
 COPY data/iran-geography/iran-provinces-cities.json /app/data/iran-provinces-cities.json
 # فقط شناسه عمومی نسخه؛ هیچ تنظیم یا secret در manifest قرار نمی‌گیرد.
-RUN for surface in storefront backoffice; do \
+RUN for surface in storefront backoffice finance; do \
       printf '{"commit":"%s","surface":"%s","mode":"full"}\n' "$RELEASE_COMMIT" "$surface" > "/app/$surface/release.json"; \
     done
 USER app

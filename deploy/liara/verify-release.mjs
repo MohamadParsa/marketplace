@@ -2,8 +2,8 @@
 import { pathToFileURL } from 'node:url';
 
 export async function verifyRelease(origin, surface, commit) {
-  if (!['storefront', 'backoffice'].includes(surface) || !/^[a-f0-9]{40}$/.test(commit)) {
-    throw new Error('Expected storefront/backoffice and a full Git commit SHA');
+  if (!['storefront', 'backoffice', 'finance'].includes(surface) || !/^[a-f0-9]{40}$/.test(commit)) {
+    throw new Error('Expected storefront/backoffice/finance and a full Git commit SHA');
   }
   const base = new URL(origin);
   if ((base.protocol !== 'https:' && !(base.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(base.hostname))) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) {
@@ -42,9 +42,13 @@ export async function verifyRelease(origin, surface, commit) {
     for (const path of ['/storefront/account/me', '/storefront/account/wishlist', '/storefront/account/orders', '/storefront/checkout/shipping-options']) {
       await get(path, 401, 'application/json');
     }
-  } else {
+  } else if (surface === 'backoffice') {
     await get('/backoffice/account/profile', 401, 'application/json');
     await get('/backoffice/shipping/methods', 401, 'application/json');
+  } else {
+    await get('/finance/auth/session', 401, 'application/json');
+    await get('/finance/workspace', 401, 'application/json');
+    await get('/finance/commission-rates', 401, 'application/json');
   }
 }
 

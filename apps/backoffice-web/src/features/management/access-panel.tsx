@@ -35,6 +35,8 @@ const names: Record<string, string> = {
   "grid.export": "خروجی Excel گرید",
   "workspace.read": "مشاهده بک‌آفیس",
   "finance.read": "مشاهده مالی",
+  "finance.record": "ثبت مالی",
+  "finance.approve": "تأیید مالی",
   "commerce.sales.read": "مشاهده روش فروش",
   "commerce.sales.write": "تنظیم روش فروش",
   "offers.read": "مشاهده عرضه‌ها",

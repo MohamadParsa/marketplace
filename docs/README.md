@@ -58,6 +58,29 @@
 
 [برنامه۳۰درخواست جدید؛ وضعیت اجرا و شواهد انتخاب‌های مالک](delivery/next-phase/README.md)
 
+[برش پایهٔ پنل وب مالی — #253](delivery/finance-panel-foundation-2026-12-18.md)
+
+[قرارداد ورودی عملیات چریوا به مالی — #254](delivery/finance-operations-contract-2026-12-18.md)
+
+[دفتر وجوه و حساب‌های مالی — #255](delivery/finance-book-2026-12-18.md)
+
+[قرارداد نرخ درگاه و مطالبات برآوردی — #256](delivery/finance-receivables-2026-12-18.md)
+
+[ورود صورت‌حساب بانک و تسویهٔ ارائه‌دهنده — #257](delivery/finance-statements-2026-12-18.md)
+
+[تطبیق مطالبات و وصول بانکی — #258](delivery/finance-reconciliation-2026-12-18.md)
+
+[نرخ دسته و محاسبهٔ کمیسیون تجاری فروشندگان — #259](delivery/finance-commissions-2026-12-18.md)
+
+[انتساب و محاسبهٔ پورسانت نیروهای چریوا — #260](delivery/finance-internal-commissions-2026-12-18.md)
+
+[اسناد تسویهٔ فروشنده و پرداخت پورسانت — #261](delivery/finance-settlements-2026-12-18.md)
+
+[گزارش‌های مالی و ردیابی مبلغ تا منشأ — #262](delivery/finance-reports-2026-12-18.md)
+
+[آماده‌سازی انتشار مستقل پنل مالی — #263](delivery/finance-deployment-2026-12-18.md)
+
+
 [صف۱۰تسک تجربه فروشگاه؛ وضعیت و شواهد اجرای انتخاب‌های مالک](delivery/storefront-followups/ux-followups.md)
 
 [کش، URL و صف اصلاحات تجربه storefront](delivery/storefront-followups/README.md) · [گزارش و تصاویر #41](delivery/storefront-followups/issue-41-verification.md).

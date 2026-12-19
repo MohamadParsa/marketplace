@@ -8,6 +8,29 @@
 
 طبق [ADR-003](../decisions/adr-003-liara-deployment.md)، استقرار اولیه روی Liara انجام می‌شود. جزئیات PaaS Go/React، DBaaS PostgreSQL، شبکه خصوصی، CI/CD، دامنه و secretها در [راهنمای استقرار Liara](../delivery/liara-deployment.md) ثبت شده‌اند.
 
+قرارداد [API-FIN-FOUNDATION-001](contracts/finance-panel.md) مرز برش پنل وب مالی، نشست `SurfaceFinance` و عبور داده از use case/repository مشترک را ثبت می‌کند. schema نهایی دفتر مالی و topology مستقل در کارهای بعدی تصمیم‌گیری می‌شوند.
+
+قرارداد [API-FIN-OPERATIONS-001](contracts/finance-operations.md) ورودی نسخه‌دار عملیات چریوا به projection مالی، کنترل retry و ثبت استثنای مرجع ناقص را مشخص می‌کند.
+
+قرارداد [API-FIN-BOOK-001](contracts/finance-book.md) مرز حساب‌های بانکی، صندوق و شریک، پیش‌نویس و posting append-only را برای #255 مشخص می‌کند.
+
+قرارداد [API-FIN-RECEIVABLES-001](contracts/finance-receivables.md) نرخ versioned درگاه، محاسبهٔ سهم پرداخت و snapshot مطالبه را برای #256 مشخص می‌کند.
+
+قرارداد [API-FIN-STATEMENTS-001](contracts/finance-statements.md) ورودی batch و سطرهای صورت‌حساب و مرز بدون اثر مالی را برای #257 مشخص می‌کند.
+
+قرارداد [API-FIN-RECONCILIATION-001](contracts/finance-reconciliation.md) تطبیق مطالبات و وصول بانکی و تخصیص immutable را برای #258 مشخص می‌کند.
+
+قرارداد [API-FIN-COMMISSIONS-001](contracts/finance-commissions.md) نرخ دسته، snapshot کمیسیون پیش از markup و تعدیل ارجاع‌دار را برای #259 مشخص می‌کند. سیاست ارث‌بری، استحقاق، اثر refund و وصول هنوز باز است.
+
+قرارداد [API-FIN-INTERNAL-COMMISSIONS-001](contracts/finance-internal-commissions.md) انتساب تاریخ‌دار شخص/نقش و snapshot پورسانت داخلی را برای #260 مشخص می‌کند. ترکیب نماینده و ناظر، سقف نرخ و استحقاق هنوز باز است.
+
+قرارداد [API-FIN-SETTLEMENTS-001](contracts/finance-settlements.md) اسناد تسویهٔ فروشنده، وصول کمیسیون، پرداخت پورسانت و تخصیص جزئی به منشأ را برای #261 مشخص می‌کند. انتقال بانکی خودکار و سیاست تهاتر هنوز باز است.
+
+قرارداد [API-FIN-REPORTS-001](contracts/finance-reports.md) گزارش read-only و ردیابی هر مبلغ تا منشأ را برای #262 مشخص می‌کند و مبالغ سفارش، وصول، کمیسیون و بدهی را جدا نگه می‌دارد.
+
+قرارداد [API-FIN-DEPLOYMENT-001](contracts/finance-deployment.md) الگوی انتشار مستقل پنل مالی روی لیارا را برای #263 مشخص می‌کند؛ دامنه، app، DNS و اجرای production هنوز تأیید نشده‌اند.
+
+
 ## ساختار اجرایی API
 
 API به‌صورت modular monolith و با مرز hexagonal برای هر دامنه سازمان‌دهی می‌شود:
