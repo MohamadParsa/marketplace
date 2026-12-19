@@ -39,6 +39,7 @@ type RouterConfig struct {
 	Banners                    *BannerHandler
 	SellerOffers               *SellerOffersHandler
 	CustomerAccount            *CustomerAccountHandler
+	CORSAllowedOrigins         string
 	StrictTransport            bool
 }
 
@@ -392,7 +393,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	mux.HandleFunc("POST /seller/auth/password-recovery/reset", cfg.Auth.RecoverPassword(identity.SurfaceSeller))
 	mux.HandleFunc("POST /seller/auth/logout", cfg.Auth.Logout)
 	mux.HandleFunc("GET /seller/auth/session", cfg.Auth.Session(identity.SurfaceSeller))
-	return securityHeaders(mux, cfg.StrictTransport)
+	return securityHeaders(publicCORS(mux, cfg.CORSAllowedOrigins), cfg.StrictTransport)
 }
 func health(status string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
@@ -490,6 +491,39 @@ func securityHeaders(next http.Handler, strictTransport bool) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func publicCORS(next http.Handler, rawOrigins string) http.Handler {
+	allowed := parseCORSOrigins(rawOrigins)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !publicCORSPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		origin := r.Header.Get("Origin")
+		if !allowed[origin] {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == http.MethodOptions {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type")
+			w.Header().Set("Access-Control-Max-Age", "600")
+			w.Header().Add("Vary", "Origin")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Method == http.MethodGet {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func publicCORSPath(path string) bool {
+	return path == "/storefront/catalog" || path == "/storefront/catalog/compare"
 }
 
 type apiRateWindow struct {

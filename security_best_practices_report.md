@@ -173,7 +173,7 @@ workflow انتشار از `npm install --legacy-peer-deps` استفاده می�
 
 ### اصلاح A02
 
-`CORS_ALLOWED_ORIGINS` اکنون فقط originهای HTTPS بدون wildcard را می‌پذیرد و discovery ویترین origin درخواست را فقط در صورت وجود در allowlist بازمی‌گرداند. [vitrine.go](/Users/mohammad/marketplace_projects/marketplace/apps/api/internal/transport/http/vitrine.go:15) و [check-env.mjs](/Users/mohammad/marketplace_projects/marketplace/deploy/liara/check-env.mjs:20)
+`CORS_ALLOWED_ORIGINS` اکنون فقط originهای HTTPS بدون wildcard را می‌پذیرد. discovery ویترین و APIهای عمومی PLP فقط در صورت وجود origin درخواست در allowlist، header CORS برمی‌گردانند. [router.go](/Users/mohammad/marketplace_projects/marketplace/apps/api/internal/transport/http/router.go:500)، [vitrine.go](/Users/mohammad/marketplace_projects/marketplace/apps/api/internal/transport/http/vitrine.go:15) و [check-env.mjs](/Users/mohammad/marketplace_projects/marketplace/deploy/liara/check-env.mjs:20)
 
 `verify-release.mjs` پس از انتشار HSTS، redirect از HTTP به HTTPS، نبود CORS روی مسیر خصوصی و عدم بازتاب `X-Forwarded-Host` را کنترل می‌کند. این کنترل‌ها بدون دسترسی به دامنهٔ واقعی قابل تأیید نهایی نیستند.
 

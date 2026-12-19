@@ -22,14 +22,7 @@ func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Hand
 	if strings.TrimSpace(mainHosts) == "" {
 		return next
 	}
-	allowedOrigins := make(map[string]bool)
-	for _, raw := range corsOrigins {
-		for _, origin := range strings.Split(raw, ",") {
-			if origin = strings.TrimSpace(origin); origin != "" {
-				allowedOrigins[origin] = true
-			}
-		}
-	}
+	allowedOrigins := parseCORSOrigins(corsOrigins...)
 	main := map[string]bool{}
 	for _, raw := range strings.Split(mainHosts, ",") {
 		if host := backoffice.VitrineHost(raw); host != "" {
@@ -81,6 +74,18 @@ func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Hand
 		site.RequestHost = host
 		next.ServeHTTP(w, r.WithContext(backoffice.WithVitrine(r.Context(), site)))
 	})
+}
+
+func parseCORSOrigins(values ...string) map[string]bool {
+	allowed := make(map[string]bool)
+	for _, raw := range values {
+		for _, origin := range strings.Split(raw, ",") {
+			if origin = strings.TrimSpace(origin); origin != "" {
+				allowed[origin] = true
+			}
+		}
+	}
+	return allowed
 }
 
 func storefrontVitrine(w http.ResponseWriter, r *http.Request) {

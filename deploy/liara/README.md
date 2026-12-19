@@ -34,7 +34,7 @@
 | `PAYMENT_GATEWAY_ENCRYPTION_KEY` | کلید پایدار base64 از۳۲بایت تصادفی، برای credentialهای درگاه؛ در دو سطح یکسان و همراه backup محفوظ باشد؛ با هر deploy عوض نشود |
 | `PAYMENT_PUBLIC_BASE_URL` | مبدأ HTTPS ثبت‌شده برای پذیرنده در هر دو سطح؛ نمونهٔ مقصد فروشگاه در جدول بالا آمده است |
 | `STOREFRONT_PUBLIC_BASE_URL` | مبدأ HTTPS دامنهٔ canonical فروشگاه برای URLهای مطلق JSON-LD و آماده‌سازی کش خانه. در نبود آن `PAYMENT_PUBLIC_BASE_URL` استفاده می‌شود. |
-| `CORS_ALLOWED_ORIGINS` | فهرست originهای HTTPS مجاز با ویرگول، برای نمونه `https://backoffice.example.test`؛ wildcard مجاز نیست و فقط برای discovery ویترین استفاده می‌شود |
+| `CORS_ALLOWED_ORIGINS` | فهرست originهای HTTPS مجاز با ویرگول، برای نمونه `https://backoffice.example.test`؛ wildcard مجاز نیست. این فهرست برای discovery ویترین و APIهای عمومی PLP (`/storefront/catalog` و `/storefront/catalog/compare`) استفاده می‌شود |
 | `ZIBAL_PRODUCTION_MERCHANT_ID` | ورودی محرمانهٔ یک‌بارمصرف هنگام انتشار. روی اولین برنامه‌ای تنظیم می‌شود که با همین نسخه به PostgreSQL مشترک متصل خواهد شد. پس از تأیید ذخیرهٔ رمزنگاری‌شدهٔ مرچنت در دیتابیس، این متغیر قابل حذف است. توکن API حساب برای پرداخت IPG لازم نیست |
 | `MIGRATION_DATABASE_URL` | اختیاری، همان دیتابیس زنده با حساب دارای مجوز اعمال migration. اگر حساب سرویس مجوز schema ندارد، این اتصال خصوصی را پیش از انتشار فراهم کنید |
 | `OPERATION_LOG_DIR` | پیش‌فرض image: `/var/lib/cherriva/operation-logs`، خصوصی و قابل نوشتن؛ دیسک خصوصی `operation-logs` در **هر دو app** پیش از انتشار ساخته شود |
