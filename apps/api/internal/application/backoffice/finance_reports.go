@@ -2,6 +2,7 @@ package backoffice
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -10,6 +11,9 @@ import (
 )
 
 type FinanceReportQuery struct {
+	OrderID      string
+	Reference    string
+	Kind         string
 	From         *time.Time
 	To           *time.Time
 	StoreID      string
@@ -39,29 +43,34 @@ type FinanceReportTotal struct {
 }
 
 type FinanceTraceRow struct {
-	ID              string    `json:"id"`
-	Kind            string    `json:"kind"`
-	SourceType      string    `json:"source_type"`
-	SourceID        string    `json:"source_id"`
-	OrderID         string    `json:"order_id,omitempty"`
-	OrderNumber     string    `json:"order_number,omitempty"`
-	PurchaseID      string    `json:"purchase_id,omitempty"`
-	ItemID          string    `json:"item_id,omitempty"`
-	StoreID         string    `json:"store_id,omitempty"`
-	StoreName       string    `json:"store_name,omitempty"`
-	CategoryID      string    `json:"category_id,omitempty"`
-	PartyID         string    `json:"party_id,omitempty"`
-	FromAccountID   string    `json:"from_account_id,omitempty"`
-	ToAccountID     string    `json:"to_account_id,omitempty"`
-	GatewayID       string    `json:"gateway_id,omitempty"`
-	SubGatewayID    string    `json:"sub_gateway_id,omitempty"`
-	Currency        string    `json:"currency"`
-	Amount          int64     `json:"amount"`
-	GrossAmount     int64     `json:"gross_amount,omitempty"`
-	NetAmount       int64     `json:"net_amount,omitempty"`
-	Status          string    `json:"status"`
-	OccurredAt      time.Time `json:"occurred_at"`
-	RelatedSourceID string    `json:"related_source_id,omitempty"`
+	CommissionComponents []finance.CommissionComponent `json:"commission_components,omitempty"`
+	Reference            string                        `json:"reference,omitempty"`
+	Direction            string                        `json:"direction,omitempty"`
+	ExpectedAt           *time.Time                    `json:"expected_at,omitempty"`
+	Allocations          []FinanceReportAllocation     `json:"allocations,omitempty"`
+	ID                   string                        `json:"id"`
+	Kind                 string                        `json:"kind"`
+	SourceType           string                        `json:"source_type"`
+	SourceID             string                        `json:"source_id"`
+	OrderID              string                        `json:"order_id,omitempty"`
+	OrderNumber          string                        `json:"order_number,omitempty"`
+	PurchaseID           string                        `json:"purchase_id,omitempty"`
+	ItemID               string                        `json:"item_id,omitempty"`
+	StoreID              string                        `json:"store_id,omitempty"`
+	StoreName            string                        `json:"store_name,omitempty"`
+	CategoryID           string                        `json:"category_id,omitempty"`
+	PartyID              string                        `json:"party_id,omitempty"`
+	FromAccountID        string                        `json:"from_account_id,omitempty"`
+	ToAccountID          string                        `json:"to_account_id,omitempty"`
+	GatewayID            string                        `json:"gateway_id,omitempty"`
+	SubGatewayID         string                        `json:"sub_gateway_id,omitempty"`
+	Currency             string                        `json:"currency"`
+	Amount               int64                         `json:"amount"`
+	GrossAmount          int64                         `json:"gross_amount,omitempty"`
+	NetAmount            int64                         `json:"net_amount,omitempty"`
+	Status               string                        `json:"status"`
+	OccurredAt           time.Time                     `json:"occurred_at"`
+	RelatedSourceID      string                        `json:"related_source_id,omitempty"`
 }
 
 type FinanceReportBalance struct {
@@ -82,18 +91,30 @@ type FinanceReportSummary struct {
 	Settlements         []FinanceReportTotal `json:"settlements"`
 }
 
+type FinanceReportAllocation struct {
+	OrderID     string `json:"order_id"`
+	OrderNumber string `json:"order_number,omitempty"`
+	ItemID      string `json:"item_id,omitempty"`
+	Amount      int64  `json:"amount"`
+	Offset      int64  `json:"offset,omitempty"`
+}
+
 type FinanceReportView struct {
-	GeneratedAt  time.Time              `json:"generated_at"`
-	TimeZone     string                 `json:"time_zone"`
-	CurrencyUnit string                 `json:"currency_unit"`
-	Filters      FinanceReportFilter    `json:"filters"`
-	Summary      FinanceReportSummary   `json:"summary"`
-	Balances     []FinanceReportBalance `json:"balances"`
-	Trace        []FinanceTraceRow      `json:"trace"`
+	StoreBalances     []FinanceStoreTotals   `json:"store_balances"`
+	OrderBalances     []FinanceOrderBalance  `json:"order_balances"`
+	LatestImportAt    *time.Time             `json:"latest_import_at,omitempty"`
+	LatestStatementAt *time.Time             `json:"latest_statement_at,omitempty"`
+	GeneratedAt       time.Time              `json:"generated_at"`
+	TimeZone          string                 `json:"time_zone"`
+	CurrencyUnit      string                 `json:"currency_unit"`
+	Filters           FinanceReportFilter    `json:"filters"`
+	Summary           FinanceReportSummary   `json:"summary"`
+	Balances          []FinanceReportBalance `json:"balances"`
+	Trace             []FinanceTraceRow      `json:"trace"`
 }
 
 func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, query FinanceReportQuery) (FinanceReportView, error) {
-	state, err := s.repository.Snapshot(ctx)
+	state, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return FinanceReportView{}, err
 	}
@@ -146,13 +167,46 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 		orderNumbers[order.ID] = order.PurchaseNumber
 	}
 	add := func(row FinanceTraceRow, bucket string) {
+		row.StoreName = storeNames[row.StoreID]
+		row.OrderNumber = orderNumbers[row.OrderID]
+		for i := range row.Allocations {
+			row.Allocations[i].OrderNumber = orderNumbers[row.Allocations[i].OrderID]
+		}
 		if !financeReportRowMatches(row, query, allowedStores) {
 			return
 		}
-		row.StoreName = storeNames[row.StoreID]
-		row.OrderNumber = orderNumbers[row.OrderID]
 		view.Trace = append(view.Trace, row)
 		appendFinanceReportTotal(&view.Summary, bucket, row)
+	}
+	asOf := view.GeneratedAt.Add(time.Nanosecond)
+	if query.To != nil && query.To.Before(asOf) {
+		asOf = *query.To
+	}
+	orderIndex := newFinanceOrderIndex(state, asOf)
+	view.OrderBalances = []FinanceOrderBalance{}
+	for _, order := range state.Orders {
+		if allowedStores != nil && !allowedStores[order.StoreID] || query.OrderID != "" && order.ID != query.OrderID && order.PurchaseNumber != query.OrderID {
+			continue
+		}
+		purchase := orderIndex.purchases[order.PurchaseID]
+		if purchase.CreatedAt.IsZero() || !purchase.CreatedAt.Before(asOf) {
+			continue
+		}
+		for _, item := range order.Items {
+			view.OrderBalances = append(view.OrderBalances, buildFinanceOrderBalance(state, orderIndex, order, item, asOf))
+		}
+	}
+	view.StoreBalances = reportFinanceStoreBalances(state, view.OrderBalances, query.From, asOf)
+	if seller {
+		for _, row := range view.OrderBalances {
+			purchase := orderIndex.purchases[row.purchaseID]
+			if purchase.ConfirmedAt == nil || row.CustomerPaidForItem <= 0 {
+				continue
+			}
+			add(FinanceTraceRow{ID: "seller-item-payment:" + row.ItemID, Kind: "seller_item_payment", Direction: "customer_payment",
+				SourceID: purchase.ID, SourceType: "order_payment_snapshot", OrderID: row.OrderID, ItemID: row.ItemID, StoreID: row.StoreID,
+				Currency: "IRR", Amount: row.CustomerPaidForItem, OccurredAt: *purchase.ConfirmedAt, Status: "accepted"}, "operations")
+		}
 	}
 	for _, operation := range state.FinanceOperations {
 		// A gateway payment is purchase-wide until its store shares are allocated.
@@ -163,30 +217,36 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 		add(FinanceTraceRow{ID: "operation:" + operation.ID, Kind: operation.EventType, SourceType: "operation", SourceID: operation.ID, OrderID: operation.OrderID, PurchaseID: operation.PurchaseID, ItemID: operation.ItemID, StoreID: operation.StoreID, CategoryID: category, GatewayID: operation.GatewayID, SubGatewayID: operation.SubGatewayID, Currency: operation.Currency, Amount: operation.Amount, Status: operation.Status, OccurredAt: operation.OccurredAt}, "operations")
 	}
 	if !seller {
+		for _, batch := range state.FinanceStatementBatches {
+			if view.LatestImportAt == nil || batch.CreatedAt.After(*view.LatestImportAt) {
+				at := batch.CreatedAt
+				view.LatestImportAt = &at
+			}
+		}
 		for _, receivable := range state.FinanceReceivables {
 			operation := findFinanceOperation(state, receivable.OperationID)
 			storeID, category := "", ""
 			if operation != nil {
 				storeID, category = operation.StoreID, reportCategory(state, operation.StoreID, operation.ItemID)
 			}
-			add(FinanceTraceRow{ID: "receivable:" + receivable.ID, Kind: "receivable", SourceType: "gateway_receivable", SourceID: receivable.ID, OrderID: receivable.OrderID, PurchaseID: receivable.PurchaseID, StoreID: storeID, CategoryID: category, GatewayID: receivable.GatewayID, SubGatewayID: receivable.SubGatewayID, Currency: receivable.Currency, Amount: receivable.NetAmount, GrossAmount: receivable.GrossAmount, NetAmount: receivable.NetAmount, Status: receivable.Status, OccurredAt: receivable.EffectiveAt, RelatedSourceID: receivable.OperationID}, "receivables")
+			add(FinanceTraceRow{ID: "receivable:" + receivable.ID, Kind: "receivable", ExpectedAt: receivable.ExpectedAt, SourceType: "gateway_receivable", SourceID: receivable.ID, OrderID: receivable.OrderID, PurchaseID: receivable.PurchaseID, StoreID: storeID, CategoryID: category, GatewayID: receivable.GatewayID, SubGatewayID: receivable.SubGatewayID, Currency: receivable.Currency, Amount: receivable.NetAmount, GrossAmount: receivable.GrossAmount, NetAmount: receivable.NetAmount, Status: receivable.Status, OccurredAt: receivable.EffectiveAt, RelatedSourceID: receivable.OperationID}, "receivables")
 		}
 		for _, row := range state.FinanceStatementRows {
-			add(FinanceTraceRow{ID: "statement-row:" + row.ID, Kind: "statement", SourceType: "statement_row", SourceID: row.ID, GatewayID: row.GatewayID, SubGatewayID: row.SubGatewayID, Currency: row.Currency, Amount: row.Amount, Status: row.Status, OccurredAt: row.EffectiveAt, RelatedSourceID: row.BatchID}, "statements")
-		}
-		for _, allocation := range state.FinanceReconciliationAllocations {
-			gatewayID, subGatewayID, occurredAt := "", "", allocation.CreatedAt
-			if receivable := findFinanceReceivable(state, allocation.ReceivableID); receivable != nil {
-				gatewayID, subGatewayID, occurredAt = receivable.GatewayID, receivable.SubGatewayID, receivable.EffectiveAt
+			if view.LatestStatementAt == nil || row.EffectiveAt.After(*view.LatestStatementAt) {
+				at := row.EffectiveAt
+				view.LatestStatementAt = &at
 			}
-			add(FinanceTraceRow{ID: "reconciliation:" + allocation.ID, Kind: "reconciliation", SourceType: "reconciliation_allocation", SourceID: allocation.ID, GatewayID: gatewayID, SubGatewayID: subGatewayID, Currency: allocation.Currency, Amount: allocation.Amount, Status: "allocated", OccurredAt: occurredAt, RelatedSourceID: allocation.ReceivableID}, "reconciliation")
+			add(FinanceTraceRow{ID: "statement-row:" + row.ID, Kind: "statement", Direction: row.Direction, Reference: row.Reference, SourceType: "statement_row", SourceID: row.ID, GatewayID: row.GatewayID, SubGatewayID: row.SubGatewayID, Currency: row.Currency, Amount: row.Amount, Status: row.Status, OccurredAt: row.EffectiveAt, RelatedSourceID: row.BatchID}, "statements")
 		}
 		for _, entry := range state.FinanceBookEntries {
 			add(FinanceTraceRow{ID: "book-entry:" + entry.ID, Kind: "book_entry", SourceType: "book_entry", SourceID: entry.ID, PartyID: entry.PartyID, FromAccountID: entry.FromAccountID, ToAccountID: entry.ToAccountID, Currency: entry.Currency, Amount: entry.Amount, Status: entry.Status, OccurredAt: entry.EffectiveAt}, "book")
 		}
 	}
+	for _, row := range reportGatewayReceipts(state, seller) {
+		add(row, "reconciliation")
+	}
 	for _, calculation := range state.FinanceCommissionCalculations {
-		add(FinanceTraceRow{ID: "seller-commission:" + calculation.ID, Kind: "seller_commission", SourceType: "commission_calculation", SourceID: calculation.ID, OrderID: calculation.OrderID, PurchaseID: calculation.PurchaseID, ItemID: calculation.ItemID, StoreID: calculation.StoreID, CategoryID: calculation.CategoryID, Currency: calculation.Currency, Amount: calculation.CommissionAmount, GrossAmount: calculation.BaseAmount, NetAmount: calculation.CommissionAmount, Status: calculation.Status, OccurredAt: calculation.OccurredAt, RelatedSourceID: calculation.EventID}, "seller_commissions")
+		add(FinanceTraceRow{ID: "seller-commission:" + calculation.ID, Kind: "seller_commission", CommissionComponents: calculation.Components, SourceType: "commission_calculation", SourceID: calculation.ID, OrderID: calculation.OrderID, PurchaseID: calculation.PurchaseID, ItemID: calculation.ItemID, StoreID: calculation.StoreID, CategoryID: calculation.CategoryID, Currency: calculation.Currency, Amount: calculation.CommissionAmount, GrossAmount: calculation.BaseAmount, NetAmount: calculation.CommissionAmount, Status: calculation.Status, OccurredAt: calculation.OccurredAt, RelatedSourceID: calculation.EventID}, "seller_commissions")
 	}
 	if !seller {
 		for _, calculation := range state.FinanceInternalCommissionCalculations {
@@ -198,10 +258,20 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 			continue
 		}
 		storeID, category := settlementStoreCategory(state, document)
-		if storeID == "" && (document.Kind == finance.SettlementKindSellerPayout || document.Kind == finance.SettlementKindSellerCommission) {
+		if storeID == "" && sellerSettlementKind(document.Kind) {
 			storeID = document.PartyID
 		}
 		add(FinanceTraceRow{ID: "settlement:" + document.ID, Kind: document.Kind, SourceType: "settlement_document", SourceID: document.ID, StoreID: storeID, CategoryID: category, Currency: document.Currency, Amount: document.PaidAmount, GrossAmount: document.TotalAmount, NetAmount: document.RemainingAmount, Status: document.Status, OccurredAt: document.CreatedAt}, "settlements")
+	}
+	for _, refund := range orderIndex.commerce.OrderRefunds {
+		for i, adjustment := range refund.Adjustments {
+			if adjustment.OrderID == "" || adjustment.StoreID == "" {
+				continue
+			}
+			rowID := fmt.Sprintf("refund:%s:%d", refund.ID, i)
+			add(FinanceTraceRow{ID: rowID, Kind: "refund.created", Direction: "out", SourceType: "refund_adjustment", SourceID: refund.ID, OrderID: adjustment.OrderID, ItemID: adjustment.ItemID,
+				StoreID: adjustment.StoreID, Currency: "IRR", Amount: int64(adjustment.Net), OccurredAt: refund.At}, "operations")
+		}
 	}
 	for _, payment := range state.FinanceSettlementPayments {
 		storeID, category := "", ""
@@ -211,23 +281,44 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 		}
 		if document != nil {
 			storeID, category = settlementStoreCategory(state, *document)
-			if storeID == "" && (document.Kind == finance.SettlementKindSellerPayout || document.Kind == finance.SettlementKindSellerCommission) {
+			if storeID == "" && sellerSettlementKind(document.Kind) {
 				storeID = document.PartyID
 			}
 		}
-		add(FinanceTraceRow{ID: "settlement-payment:" + payment.ID, Kind: "settlement_payment", SourceType: "settlement_payment", SourceID: payment.ID, StoreID: storeID, CategoryID: category, Currency: payment.Currency, Amount: payment.Amount, Status: payment.Status, OccurredAt: payment.CreatedAt, RelatedSourceID: payment.SettlementID}, "settlements")
+		row := FinanceTraceRow{ID: "settlement-payment:" + payment.ID, Kind: "settlement_payment", SourceType: "settlement_payment", SourceID: payment.ID, StoreID: storeID, CategoryID: category,
+			Currency: payment.Currency, Amount: payment.Amount, Status: payment.Status, OccurredAt: settlementPaymentDate(payment), RelatedSourceID: payment.SettlementID, Reference: payment.ExternalReference}
+		if document != nil {
+			row.Direction = document.Kind
+			if payment.ExternalAmount == 0 && payment.OffsetAmount > 0 {
+				row.Direction = "offset"
+			}
+			row.Allocations = financePaymentReportAllocations(state, *document, payment)
+		}
+		add(row, "settlements")
 	}
 	return view, nil
 }
 
 func sellerSettlementKind(kind string) bool {
-	return kind == finance.SettlementKindSellerPayout || kind == finance.SettlementKindSellerCommission
+	return sellerBalanceSettlement(kind) || kind == finance.SettlementKindSellerCommission
 }
 
 func financeReportRowMatches(row FinanceTraceRow, query FinanceReportQuery, allowedStores map[string]bool) bool {
 	if allowedStores != nil && !allowedStores[row.StoreID] {
 		// Store-scoped roles only see rows linked to one of their stores.
 		return false
+	}
+	if query.Kind != "" && row.Kind != query.Kind || query.Reference != "" && !strings.Contains(strings.ToLower(row.Reference+" "+row.SourceID+" "+row.RelatedSourceID), strings.ToLower(query.Reference)) {
+		return false
+	}
+	if query.OrderID != "" && row.OrderID != query.OrderID && row.OrderNumber != query.OrderID {
+		found := false
+		for _, allocation := range row.Allocations {
+			found = found || allocation.OrderID == query.OrderID || allocation.OrderNumber == query.OrderID
+		}
+		if !found {
+			return false
+		}
 	}
 	if query.StoreID != "" && row.StoreID != query.StoreID || query.CategoryID != "" && row.CategoryID != query.CategoryID || query.GatewayID != "" && row.GatewayID != query.GatewayID || query.SubGatewayID != "" && row.SubGatewayID != query.SubGatewayID || query.Status != "" && row.Status != query.Status || query.Currency != "" && row.Currency != query.Currency {
 		return false
@@ -331,7 +422,7 @@ func settlementStoreCategory(state Workspace, document finance.SettlementDocumen
 				}
 			}
 		}
-		if line.SourceType == finance.SettlementSourceSellerItem {
+		if line.SourceType == finance.SettlementSourceSellerItem || line.SourceType == finance.SettlementSourceSellerRecovery {
 			for _, order := range state.Orders {
 				for _, item := range order.Items {
 					if item.ID == line.SourceID {

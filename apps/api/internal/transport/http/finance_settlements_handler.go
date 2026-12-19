@@ -8,7 +8,6 @@ import (
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
 type FinanceSettlementsHandler struct {
@@ -22,31 +21,57 @@ func NewFinanceSettlementsHandler(service *backoffice.Service, authService *auth
 
 func (h *FinanceSettlementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceFinance)
+	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), financeRequestSurface(r))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/finance/settlements":
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/directory":
+		directory, err := h.service.ReadFinanceDirectory(r.Context(), session.User)
+		if err != nil {
+			financeSettlementError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, directory)
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/seller-policies":
+		policies, err := h.service.ReadFinanceSellerPolicies(r.Context(), session.User)
+		if err != nil {
+			financeSettlementError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"policies": policies})
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/seller-policies":
+		var input backoffice.FinanceSellerPolicyInput
+		if !decodeFinanceSettlementBody(w, r, &input) {
+			return
+		}
+		policy, err := h.service.SetFinanceSellerPolicy(r.Context(), session.User, input)
+		if err != nil {
+			financeSettlementError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, policy)
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/settlements":
 		view, e := h.service.ReadFinanceSettlements(r.Context(), session.User)
 		if e != nil {
 			financeSettlementError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusOK, view)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/settlements":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/settlements":
 		var input backoffice.FinanceSettlementInput
 		if !decodeFinanceSettlementBody(w, r, &input) {
 			return
 		}
+		input.EnforceEligibility = r.URL.Path == "/backoffice/finance/settlements"
 		document, e := h.service.CreateFinanceSettlement(r.Context(), session.User, input)
 		if e != nil {
 			financeSettlementError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusCreated, document)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/settlements/"+r.PathValue("id")+"/approve":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/settlements/"+r.PathValue("id")+"/approve":
 		var input backoffice.FinanceSettlementApprovalInput
 		if !decodeFinanceSettlementBody(w, r, &input) {
 			return
@@ -58,7 +83,7 @@ func (h *FinanceSettlementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Req
 			return
 		}
 		writeJSON(w, http.StatusOK, document)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/settlements/"+r.PathValue("id")+"/payments":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/settlements/"+r.PathValue("id")+"/payments":
 		var input backoffice.FinanceSettlementPaymentInput
 		if !decodeFinanceSettlementBody(w, r, &input) {
 			return

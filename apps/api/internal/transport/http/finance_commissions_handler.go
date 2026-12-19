@@ -8,7 +8,7 @@ import (
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/finance"
 )
 
 type FinanceCommissionsHandler struct {
@@ -22,20 +22,49 @@ func NewFinanceCommissionsHandler(service *backoffice.Service, authService *auth
 
 func (h *FinanceCommissionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceFinance)
+	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), financeRequestSurface(r))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/finance/commission-rates":
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/commission-profiles":
+		view, err := h.service.ReadFinanceCommissionProfiles(r.Context(), session.User)
+		if err != nil {
+			financeCommissionError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/commission-items":
+		var input finance.CommissionItem
+		if !decodeFinanceCommissionBody(w, r, &input) {
+			return
+		}
+		item, err := h.service.SaveFinanceCommissionItem(r.Context(), session.User, input)
+		if err != nil {
+			financeCommissionError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, item)
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/commission-profiles":
+		var input backoffice.FinanceCommissionProfileInput
+		if !decodeFinanceCommissionBody(w, r, &input) {
+			return
+		}
+		profile, err := h.service.SaveFinanceCommissionProfile(r.Context(), session.User, input)
+		if err != nil {
+			financeCommissionError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, profile)
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/commission-rates":
 		rates, e := h.service.ReadCommissionRates(r.Context(), session.User)
 		if e != nil {
 			financeCommissionError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"rates": rates})
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/commission-rates":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/commission-rates":
 		var input backoffice.FinanceCommissionRateInput
 		if !decodeFinanceCommissionBody(w, r, &input) {
 			return
@@ -46,14 +75,14 @@ func (h *FinanceCommissionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Req
 			return
 		}
 		writeJSON(w, http.StatusCreated, rate)
-	case r.Method == http.MethodGet && r.URL.Path == "/finance/commissions":
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/commissions":
 		view, e := h.service.ReadFinanceCommissions(r.Context(), session.User)
 		if e != nil {
 			financeCommissionError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusOK, view)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/commissions/calculate":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/commissions/calculate":
 		var input backoffice.FinanceCommissionCalculationInput
 		if !decodeFinanceCommissionBody(w, r, &input) {
 			return
@@ -68,7 +97,7 @@ func (h *FinanceCommissionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Req
 			status = http.StatusOK
 		}
 		writeJSON(w, status, result)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/commissions/adjustments":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/commissions/adjustments":
 		var input backoffice.FinanceCommissionAdjustmentInput
 		if !decodeFinanceCommissionBody(w, r, &input) {
 			return

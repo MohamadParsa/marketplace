@@ -10,11 +10,12 @@ import (
 )
 
 type FinanceAllocationInput struct {
-	ReceivableID   string `json:"receivable_id"`
-	StatementRowID string `json:"statement_row_id"`
-	Amount         int64  `json:"amount"`
-	Reason         string `json:"reason"`
-	IdempotencyKey string `json:"idempotency_key"`
+	OrderShares    []finance.ReceiptOrderShare `json:"order_shares,omitempty"`
+	ReceivableID   string                      `json:"receivable_id"`
+	StatementRowID string                      `json:"statement_row_id"`
+	Amount         int64                       `json:"amount"`
+	Reason         string                      `json:"reason"`
+	IdempotencyKey string                      `json:"idempotency_key"`
 }
 
 type FinanceMatchSuggestion struct {
@@ -25,6 +26,7 @@ type FinanceMatchSuggestion struct {
 }
 
 type FinanceReconciliationItem struct {
+	Orders      []FinanceDirectoryOption           `json:"orders,omitempty"`
 	Receivable  finance.GatewayReceivable          `json:"receivable"`
 	Allocated   int64                              `json:"allocated"`
 	Remaining   int64                              `json:"remaining"`
@@ -77,7 +79,7 @@ func (s *Service) AllocateFinanceMatch(ctx context.Context, actor identity.User,
 		return finance.ReconciliationAllocation{}, ErrInvalid
 	}
 	var result finance.ReconciliationAllocation
-	err := s.repository.Update(ctx, func(state *Workspace) error {
+	err := s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceRecord) {
 			return ErrForbidden
@@ -86,7 +88,7 @@ func (s *Service) AllocateFinanceMatch(ctx context.Context, actor identity.User,
 			if existing.IdempotencyKey != input.IdempotencyKey {
 				continue
 			}
-			if existing.ReceivableID != input.ReceivableID || existing.StatementRowID != input.StatementRowID || existing.Amount != input.Amount {
+			if existing.ReceivableID != input.ReceivableID || existing.StatementRowID != input.StatementRowID || existing.Amount != input.Amount || len(input.OrderShares) > 0 && !slices.Equal(existing.OrderShares, input.OrderShares) {
 				return ErrConflict
 			}
 			result = existing
@@ -99,15 +101,19 @@ func (s *Service) AllocateFinanceMatch(ctx context.Context, actor identity.User,
 		}
 		receivable := state.FinanceReceivables[receivableIndex]
 		row := state.FinanceStatementRows[rowIndex]
-		if row.Status != "valid" || receivable.Status == finance.ReceivableException || row.Currency != receivable.Currency || input.Amount > row.Amount-allocatedForRow(*state, row.ID) || input.Amount > receivable.NetAmount-allocatedForReceivable(*state, receivable.ID) {
+		if row.Status != "valid" || row.Direction != finance.DirectionIn || receivable.Status == finance.ReceivableException || row.Currency != receivable.Currency || input.Amount > row.Amount-allocatedForRow(*state, row.ID) || input.Amount > receivable.NetAmount-allocatedForReceivable(*state, receivable.ID) {
 			return ErrConflict
+		}
+		shares, err := validateReceiptOrderShares(*state, receivable, input)
+		if err != nil {
+			return err
 		}
 		now := s.clock.Now()
 		id, e := s.identifiers.Token()
 		if e != nil {
 			return e
 		}
-		result = finance.ReconciliationAllocation{ID: id, ReceivableID: receivable.ID, StatementRowID: row.ID, Amount: input.Amount, Currency: row.Currency, Reason: input.Reason, IdempotencyKey: input.IdempotencyKey, CreatedAt: now, CreatedBy: actor.ID}
+		result = finance.ReconciliationAllocation{ID: id, OrderShares: shares, ReceivableID: receivable.ID, StatementRowID: row.ID, Amount: input.Amount, Currency: row.Currency, Reason: input.Reason, IdempotencyKey: input.IdempotencyKey, CreatedAt: now, CreatedBy: actor.ID}
 		state.FinanceReconciliationAllocations = append(state.FinanceReconciliationAllocations, result)
 		return nil
 	})
@@ -128,7 +134,7 @@ func buildReconciliationView(state Workspace) FinanceReconciliationView {
 		} else if remaining <= 0 {
 			status = finance.ReconciliationMatched
 		}
-		view.Receivables = append(view.Receivables, FinanceReconciliationItem{Receivable: receivable, Allocated: allocated, Remaining: maxZero(remaining), Status: status, Allocations: allocations})
+		view.Receivables = append(view.Receivables, FinanceReconciliationItem{Orders: receiptOrderOptions(state, receivable), Receivable: receivable, Allocated: allocated, Remaining: maxZero(remaining), Status: status, Allocations: allocations})
 	}
 	for _, row := range state.FinanceStatementRows {
 		allocations := allocationsForStatementRow(state, row.ID)

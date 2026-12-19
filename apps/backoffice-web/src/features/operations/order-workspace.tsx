@@ -268,6 +268,7 @@ export function OrderWorkspaceDetail(){
  const related = [
    ...(can("support.tickets.manage", "support") ? [{label:"تیکت‌های این سفارش",to:"/support-tickets?q=" + encodeURIComponent(p.number)}] : []),
    ...(query.data?.permissions["commerce.refunds.resolve"] ? [{label:"صف بازپرداخت و انتقال",to:"/wallet-operations"}] : []),
+   ...(can("finance.read", "finance") ? [{label:"گردش مالی این سفارش",to:"/finance-report?order=" + encodeURIComponent(p.number)}] : []),
    {label:"به‌روزرسانی وضعیت",run:()=>void refresh()},
  ];
  return <><PageHeader title={`سفارش ${fa(p.number)}`} areaNavigation={false}

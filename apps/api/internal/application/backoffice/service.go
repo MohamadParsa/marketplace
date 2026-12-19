@@ -227,6 +227,9 @@ func panelState(state Workspace, actor identity.User, overview bool) (Workspace,
 		state.FinanceBookEntries = nil
 		state.FinancePostings = nil
 		state.FinanceGatewayContracts = nil
+		state.FinanceSellerPolicies = nil
+		state.FinanceCommissionItems = nil
+		state.FinanceCommissionProfiles = nil
 		state.FinanceReceivables = nil
 		state.FinanceStatementBatches = nil
 		state.FinanceStatementRows = nil

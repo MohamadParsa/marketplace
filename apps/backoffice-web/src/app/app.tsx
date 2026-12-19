@@ -89,6 +89,7 @@ import { OrderWorkspaceList, OrderWorkspaceDetail } from "../features/operations
 import { SellerOrderRecord, ShipmentWorkspace, ShipmentWorkspaceDetail } from "../features/operations/shipment-workspace";
 import { FinancePage } from "../features/finance/finance-page";
 import { FinanceReportPage } from "../features/finance/finance-report-page";
+import { FinanceAdminPage } from "../features/finance/finance-admin-page";
 import { LoginPage } from "./login-page";
 import { readStaffSession, saveStaffSession } from "../shared/staff-session";
 import { initialStaffLoginSurface, saveStaffLoginSurface, type StaffLoginSurface } from "../shared/staff-login-surface";
@@ -229,6 +230,12 @@ const menu = [
         path: "/assignments",
         label: "تأمین جایگزین",
         icon: <SwapHorizOutlined />,
+      },
+      {
+        path: "/finance-tools",
+        label: "دفتر و تسویه",
+        icon: <AccountBalanceWalletOutlined />,
+        roles: ["super-admin", "finance"],
       },
       {
         path: "/finance-report",
@@ -698,6 +705,10 @@ function Workspace({
                 <Route
                   path="/orders/:id"
                   element={session.user.Surface === "seller" ? <SellerOrderRecord/> : <OrderWorkspaceDetail/>}
+                />
+                <Route
+                  path="/finance-tools"
+                  element={!seller && financeVisible ? <FinanceAdminPage /> : <Navigate to="/" replace />}
                 />
                 <Route
                   path="/finance-report"

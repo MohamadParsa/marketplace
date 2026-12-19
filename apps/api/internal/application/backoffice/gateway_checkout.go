@@ -691,6 +691,7 @@ func finishGatewayPayment(w *Workspace, a *commerce.PaymentAttempt, reference st
 	if err := appendWallet(c, lotID, userID, source, "gateway-credit", a.Amount, now); err != nil {
 		return err
 	}
+	recordVerifiedGatewayFinance(w, a, now)
 	if a.Purpose == walletGatewayTopup {
 		withdrawable := g.Connection.AllowWalletTopupWithdrawal
 		c.CreditLots[len(c.CreditLots)-1].Withdrawable = &withdrawable

@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/cherriva/marketplace/apps/api/internal/domain/finance"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
@@ -22,11 +23,12 @@ type FinanceSettlementLineInput struct {
 }
 
 type FinanceSettlementInput struct {
-	Kind           string                       `json:"kind"`
-	PartyID        string                       `json:"party_id"`
-	Currency       string                       `json:"currency"`
-	Lines          []FinanceSettlementLineInput `json:"lines"`
-	IdempotencyKey string                       `json:"idempotency_key"`
+	EnforceEligibility bool                         `json:"-"`
+	Kind               string                       `json:"kind"`
+	PartyID            string                       `json:"party_id"`
+	Currency           string                       `json:"currency"`
+	Lines              []FinanceSettlementLineInput `json:"lines"`
+	IdempotencyKey     string                       `json:"idempotency_key"`
 }
 
 type FinanceSettlementApprovalInput struct {
@@ -36,15 +38,17 @@ type FinanceSettlementApprovalInput struct {
 }
 
 type FinanceSettlementPaymentInput struct {
-	SettlementID      string `json:"settlement_id"`
-	Version           int    `json:"version"`
-	Mode              string `json:"mode"`
-	ExternalAmount    int64  `json:"external_amount"`
-	OffsetAmount      int64  `json:"offset_amount"`
-	ExternalReference string `json:"external_reference,omitempty"`
-	PolicyReference   string `json:"policy_reference,omitempty"`
-	OffsetApproved    bool   `json:"offset_approved"`
-	IdempotencyKey    string `json:"idempotency_key"`
+	EffectiveAt       *time.Time                  `json:"effective_at,omitempty"`
+	Allocations       []finance.PaymentAllocation `json:"allocations,omitempty"`
+	SettlementID      string                      `json:"settlement_id"`
+	Version           int                         `json:"version"`
+	Mode              string                      `json:"mode"`
+	ExternalAmount    int64                       `json:"external_amount"`
+	OffsetAmount      int64                       `json:"offset_amount"`
+	ExternalReference string                      `json:"external_reference,omitempty"`
+	PolicyReference   string                      `json:"policy_reference,omitempty"`
+	OffsetApproved    bool                        `json:"offset_approved"`
+	IdempotencyKey    string                      `json:"idempotency_key"`
 }
 
 type FinanceSettlementsView struct {
@@ -67,8 +71,8 @@ func (s *Service) CreateFinanceSettlement(ctx context.Context, actor identity.Us
 	if err != nil {
 		return finance.SettlementDocument{}, err
 	}
-	document := finance.SettlementDocument{ID: id, Kind: input.Kind, PartyID: input.PartyID, Currency: input.Currency, Status: finance.SettlementDraft, Lines: []finance.SettlementLine{}, IdempotencyKey: input.IdempotencyKey, Fingerprint: fingerprint, CreatedAt: s.clock.Now(), CreatedBy: actor.ID, Version: 1}
-	err = s.repository.Update(ctx, func(state *Workspace) error {
+	document := finance.SettlementDocument{ManagedEligibility: input.EnforceEligibility && sellerBalanceSettlement(input.Kind), ID: id, Kind: input.Kind, PartyID: input.PartyID, Currency: input.Currency, Status: finance.SettlementDraft, Lines: []finance.SettlementLine{}, IdempotencyKey: input.IdempotencyKey, Fingerprint: fingerprint, CreatedAt: s.clock.Now(), CreatedBy: actor.ID, Version: 1}
+	err = s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceRecord) {
 			return ErrForbidden
@@ -84,15 +88,39 @@ func (s *Service) CreateFinanceSettlement(ctx context.Context, actor identity.Us
 			return nil
 		}
 		var total int64
+		seenSources := map[string]bool{}
+		eligibility := map[string]FinanceOrderBalance{}
+		if input.EnforceEligibility && sellerBalanceSettlement(input.Kind) {
+			index := newFinanceOrderIndex(*state, document.CreatedAt.Add(time.Nanosecond))
+			for _, order := range state.Orders {
+				if order.StoreID == input.PartyID {
+					for _, item := range order.Items {
+						eligibility[item.ID] = buildFinanceOrderBalance(*state, index, order, item, document.CreatedAt)
+					}
+				}
+			}
+		}
 		for _, lineInput := range input.Lines {
 			lineInput.SourceType, lineInput.SourceID = strings.TrimSpace(lineInput.SourceType), strings.TrimSpace(lineInput.SourceID)
 			if lineInput.SourceAmount <= 0 || lineInput.Amount <= 0 || lineInput.Amount > lineInput.SourceAmount || lineInput.SourceID == "" || !validSettlementSourceType(lineInput.SourceType) {
 				return ErrInvalid
 			}
+			sourceKey := lineInput.SourceType + ":" + lineInput.SourceID
+			if seenSources[sourceKey] {
+				return ErrInvalid
+			}
+			seenSources[sourceKey] = true
 			if err := validateSettlementSource(state, input.Kind, input.PartyID, lineInput, input.Currency); err != nil {
 				return err
 			}
-			if allocatedSettlementSource(state, lineInput.SourceType, lineInput.SourceID)+lineInput.Amount > lineInput.SourceAmount {
+			if input.EnforceEligibility && sellerBalanceSettlement(input.Kind) {
+				row, ok := eligibility[lineInput.SourceID]
+				if !ok || input.Kind == finance.SettlementKindSellerPayout && (row.DueAt == nil || row.Entitlement != lineInput.SourceAmount || row.Available < lineInput.Amount) ||
+					input.Kind == finance.SettlementKindSellerRecovery && (row.RecoveryAvailable < lineInput.Amount || lineInput.SourceAmount != row.RecoveryAvailable+allocatedSettlementSource(state, lineInput.SourceType, lineInput.SourceID)) {
+					return ErrConflict
+				}
+			}
+			if allocatedSettlementSource(state, lineInput.SourceType, lineInput.SourceID) > lineInput.SourceAmount-lineInput.Amount {
 				return ErrConflict
 			}
 			if lineInput.Amount > math.MaxInt64-total {
@@ -130,7 +158,7 @@ func (s *Service) ApproveFinanceSettlement(ctx context.Context, actor identity.U
 		return finance.SettlementDocument{}, ErrInvalid
 	}
 	var result finance.SettlementDocument
-	err := s.repository.Update(ctx, func(state *Workspace) error {
+	err := s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceApprove) {
 			return ErrForbidden
@@ -148,6 +176,11 @@ func (s *Service) ApproveFinanceSettlement(ctx context.Context, actor identity.U
 			return ErrConflict
 		}
 		now := s.clock.Now()
+		if document.ManagedEligibility {
+			if err := recheckManagedSettlement(*state, *document, nil, now); err != nil {
+				return err
+			}
+		}
 		document.Status, document.ApprovedAt, document.ApprovedBy, document.Version = finance.SettlementApproved, &now, actor.ID, document.Version+1
 		result = *document
 		return nil
@@ -157,7 +190,7 @@ func (s *Service) ApproveFinanceSettlement(ctx context.Context, actor identity.U
 
 func (s *Service) RecordFinanceSettlementPayment(ctx context.Context, actor identity.User, input FinanceSettlementPaymentInput) (finance.SettlementPayment, finance.SettlementDocument, error) {
 	input.SettlementID, input.Mode, input.ExternalReference, input.PolicyReference, input.IdempotencyKey = strings.TrimSpace(input.SettlementID), strings.TrimSpace(input.Mode), strings.TrimSpace(input.ExternalReference), strings.TrimSpace(input.PolicyReference), strings.TrimSpace(input.IdempotencyKey)
-	if input.SettlementID == "" || input.Version <= 0 || !validSettlementPaymentMode(input.Mode) || input.ExternalAmount < 0 || input.OffsetAmount < 0 || input.ExternalAmount+input.OffsetAmount <= 0 || input.IdempotencyKey == "" || len(input.IdempotencyKey) > 128 || input.OffsetAmount > 0 && (!input.OffsetApproved || input.PolicyReference == "") || input.ExternalAmount > 0 && input.ExternalReference == "" {
+	if input.SettlementID == "" || input.Version <= 0 || !validSettlementPaymentMode(input.Mode) || input.ExternalAmount < 0 || input.OffsetAmount < 0 || input.ExternalAmount > math.MaxInt64-input.OffsetAmount || input.ExternalAmount+input.OffsetAmount <= 0 || input.IdempotencyKey == "" || len(input.IdempotencyKey) > 128 || input.OffsetAmount > 0 && (!input.OffsetApproved || input.PolicyReference == "") || input.ExternalAmount > 0 && input.ExternalReference == "" {
 		return finance.SettlementPayment{}, finance.SettlementDocument{}, ErrInvalid
 	}
 	if input.Mode == finance.SettlementPaymentExternal && input.OffsetAmount != 0 || input.Mode == finance.SettlementPaymentOffset && input.ExternalAmount != 0 {
@@ -171,7 +204,7 @@ func (s *Service) RecordFinanceSettlementPayment(ctx context.Context, actor iden
 	fingerprint := hex.EncodeToString(hash[:])
 	var payment finance.SettlementPayment
 	var document finance.SettlementDocument
-	err = s.repository.Update(ctx, func(state *Workspace) error {
+	err = s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceRecord) {
 			return ErrForbidden
@@ -190,6 +223,11 @@ func (s *Service) RecordFinanceSettlementPayment(ctx context.Context, actor iden
 			payment = existing
 			return nil
 		}
+		if input.ExternalReference != "" && slices.ContainsFunc(state.FinanceSettlementPayments, func(existing finance.SettlementPayment) bool {
+			return existing.ExternalReference == input.ExternalReference
+		}) {
+			return ErrConflict
+		}
 		index := slices.IndexFunc(state.FinanceSettlementDocuments, func(item finance.SettlementDocument) bool { return item.ID == input.SettlementID })
 		if index < 0 {
 			return ErrNotFound
@@ -207,7 +245,23 @@ func (s *Service) RecordFinanceSettlementPayment(ctx context.Context, actor iden
 			return e
 		}
 		now := s.clock.Now()
-		payment = finance.SettlementPayment{ID: id, SettlementID: input.SettlementID, Mode: input.Mode, Amount: amount, ExternalAmount: input.ExternalAmount, OffsetAmount: input.OffsetAmount, Currency: currentDocument.Currency, ExternalReference: input.ExternalReference, PolicyReference: input.PolicyReference, IdempotencyKey: input.IdempotencyKey, Fingerprint: fingerprint, Status: "recorded", CreatedAt: now, CreatedBy: actor.ID}
+		effectiveAt := now
+		if input.EffectiveAt != nil {
+			if input.EffectiveAt.IsZero() || input.EffectiveAt.After(now) {
+				return ErrInvalid
+			}
+			effectiveAt = *input.EffectiveAt
+		}
+		allocations, err := settlementPaymentAllocations(*currentDocument, state.FinanceSettlementPayments, input)
+		if err != nil {
+			return err
+		}
+		if currentDocument.ManagedEligibility {
+			if err := recheckManagedSettlement(*state, *currentDocument, allocations, now); err != nil {
+				return err
+			}
+		}
+		payment = finance.SettlementPayment{EffectiveAt: effectiveAt, Allocations: allocations, ID: id, SettlementID: input.SettlementID, Mode: input.Mode, Amount: amount, ExternalAmount: input.ExternalAmount, OffsetAmount: input.OffsetAmount, Currency: currentDocument.Currency, ExternalReference: input.ExternalReference, PolicyReference: input.PolicyReference, IdempotencyKey: input.IdempotencyKey, Fingerprint: fingerprint, Status: "recorded", CreatedAt: now, CreatedBy: actor.ID}
 		state.FinanceSettlementPayments = append(state.FinanceSettlementPayments, payment)
 		currentDocument.PaidAmount += amount
 		currentDocument.ExternalPaid += input.ExternalAmount
@@ -226,11 +280,15 @@ func (s *Service) RecordFinanceSettlementPayment(ctx context.Context, actor iden
 }
 
 func validSettlementKind(kind string) bool {
-	return kind == finance.SettlementKindSellerPayout || kind == finance.SettlementKindSellerCommission || kind == finance.SettlementKindInternalCommission
+	return sellerBalanceSettlement(kind) || kind == finance.SettlementKindSellerCommission || kind == finance.SettlementKindInternalCommission
+}
+
+func sellerBalanceSettlement(kind string) bool {
+	return kind == finance.SettlementKindSellerPayout || kind == finance.SettlementKindSellerRecovery
 }
 
 func validSettlementSourceType(sourceType string) bool {
-	return sourceType == finance.SettlementSourceSellerItem || sourceType == finance.SettlementSourceSellerCommission || sourceType == finance.SettlementSourceInternalCommission || sourceType == finance.SettlementSourceSellerAdjustment || sourceType == finance.SettlementSourceInternalAdjustment
+	return sourceType == finance.SettlementSourceSellerRecovery || sourceType == finance.SettlementSourceSellerItem || sourceType == finance.SettlementSourceSellerCommission || sourceType == finance.SettlementSourceInternalCommission || sourceType == finance.SettlementSourceSellerAdjustment || sourceType == finance.SettlementSourceInternalAdjustment
 }
 
 func validSettlementPaymentMode(mode string) bool {
@@ -239,7 +297,8 @@ func validSettlementPaymentMode(mode string) bool {
 
 func validateSettlementSource(state *Workspace, kind, partyID string, line FinanceSettlementLineInput, currency string) error {
 	switch {
-	case kind == finance.SettlementKindSellerPayout && line.SourceType == finance.SettlementSourceSellerItem:
+	case kind == finance.SettlementKindSellerPayout && line.SourceType == finance.SettlementSourceSellerItem,
+		kind == finance.SettlementKindSellerRecovery && line.SourceType == finance.SettlementSourceSellerRecovery:
 		if !slices.ContainsFunc(state.Orders, func(order orders.Order) bool {
 			return order.StoreID == partyID && slices.ContainsFunc(order.Items, func(item orders.Item) bool { return item.ID == line.SourceID })
 		}) {

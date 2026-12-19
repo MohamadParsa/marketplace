@@ -134,6 +134,9 @@ type Workspace struct {
 	FinanceInternalCommissionAssignments  []finance.InternalCommissionAssignment  `json:"finance_internal_commission_assignments,omitempty"`
 	FinanceInternalCommissionCalculations []finance.InternalCommissionCalculation `json:"finance_internal_commission_calculations,omitempty"`
 	FinanceInternalCommissionAdjustments  []finance.InternalCommissionAdjustment  `json:"finance_internal_commission_adjustments,omitempty"`
+	FinanceCommissionItems                []finance.CommissionItem                `json:"finance_commission_items,omitempty"`
+	FinanceCommissionProfiles             []finance.CommissionProfile             `json:"finance_commission_profiles,omitempty"`
+	FinanceSellerPolicies                 []finance.SellerPolicy                  `json:"finance_seller_policies,omitempty"`
 	FinanceSettlementDocuments            []finance.SettlementDocument            `json:"finance_settlement_documents,omitempty"`
 	FinanceSettlementPayments             []finance.SettlementPayment             `json:"finance_settlement_payments,omitempty"`
 

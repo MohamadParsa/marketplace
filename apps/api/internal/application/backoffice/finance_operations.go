@@ -155,7 +155,9 @@ func projectCommissionForOperation(state *Workspace, operation finance.Operation
 	}
 	hash := sha256.Sum256(encoded)
 	payloadHash := hex.EncodeToString(hash[:])
-	index := slices.IndexFunc(state.FinanceCommissionCalculations, func(item finance.CommissionCalculation) bool { return item.EventID == operation.EventID })
+	index := slices.IndexFunc(state.FinanceCommissionCalculations, func(item finance.CommissionCalculation) bool {
+		return item.EventID == operation.EventID || item.PurchaseID != "" && item.PurchaseID == operation.PurchaseID && item.ItemID == operation.ItemID
+	})
 	if index >= 0 {
 		if replay && state.FinanceCommissionCalculations[index].Status == finance.CommissionException && state.FinanceCommissionCalculations[index].PayloadHash == payloadHash {
 			state.FinanceCommissionCalculations[index] = buildCommissionCalculation(*state, payload, createdBy, state.FinanceCommissionCalculations[index].ID, payloadHash, now)
@@ -169,7 +171,9 @@ func projectInternalCommissionsForOperation(state *Workspace, operation finance.
 	if operation.EventType != finance.OperationOrderPlaced {
 		return
 	}
-	sellerIndex := slices.IndexFunc(state.FinanceCommissionCalculations, func(item finance.CommissionCalculation) bool { return item.EventID == operation.EventID })
+	sellerIndex := slices.IndexFunc(state.FinanceCommissionCalculations, func(item finance.CommissionCalculation) bool {
+		return item.EventID == operation.EventID || item.PurchaseID != "" && item.PurchaseID == operation.PurchaseID && item.ItemID == operation.ItemID
+	})
 	if sellerIndex < 0 {
 		return
 	}

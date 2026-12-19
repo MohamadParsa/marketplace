@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, MenuItem, TextField } from "@mui/material";
-import { Link } from "react-router-dom";
+import { Alert, Button, MenuItem, TextField } from "@mui/material";
+import { Link, useSearchParams } from "react-router-dom";
+import { PersianDateField } from "../../../../../packages/date-controls/persian-date-field";
+import { addISODays } from "../../../../../packages/date-controls/calendar";
+import { localStart } from "./finance-form";
 import { apiRequest } from "../../shared/api";
 import { DataTable, PageHeader, Status } from "../../shared/components";
 import { dateTime, labels, money, number } from "../../shared/format";
@@ -12,6 +15,11 @@ type FinanceRow = {
   kind: string;
   source_id: string;
   order_id?: string;
+  expected_at?: string;
+  direction?: string;
+  reference?: string;
+  allocations?: { order_id: string; order_number?: string; amount: number; offset?: number }[];
+  commission_components?: { item_id: string; name: string; base_amount: number; amount: number; rate_bps: number }[];
   order_number?: string;
   store_id?: string;
   store_name?: string;
@@ -23,7 +31,22 @@ type FinanceRow = {
   occurred_at: string;
 };
 
+type OrderBalance = {
+  id: string; order_id: string; order_number?: string; item_name: string; store_id: string; store_name?: string;
+  gross: number; seller_discount: number; marketplace_discount: number; returns: number; commission: number;
+  entitlement: number; paid: number; offset: number; remaining: number; overpaid: number; due_at?: string; status: string;
+};
+
+type StoreTotal = {
+  store_id: string; store_name?: string; opening_payable: number; opening_recoverable: number;
+  closing_payable: number; closing_recoverable: number; overdue: number; next_at?: string;
+};
+
 type FinanceReport = {
+  order_balances: OrderBalance[];
+  store_balances: StoreTotal[];
+  latest_statement_at?: string;
+  latest_import_at?: string;
   generated_at: string;
   trace: FinanceRow[];
 };
@@ -31,6 +54,7 @@ type FinanceReport = {
 const movementLabels: Record<string, string> = {
   "order.placed": "ثبت فروش",
   "order.cancelled": "لغو سفارش",
+  seller_item_payment: "پرداخت مشتری برای این قلم",
   "payment.succeeded": "پرداخت موفق مشتری",
   "payment.failed": "پرداخت ناموفق مشتری",
   "refund.created": "استرداد",
@@ -42,6 +66,7 @@ const movementLabels: Record<string, string> = {
   seller_commission: "کمیسیون فروشگاه",
   internal_commission: "پورسانت داخلی",
   seller_payout: "سند تسویهٔ فروشگاه",
+  seller_return_recovery: "وصول برگشتی از فروشگاه",
   seller_commission_collection: "سند وصول کمیسیون",
   internal_commission_payout: "سند پرداخت پورسانت",
   settlement_payment: "پرداخت سند تسویه",
@@ -57,6 +82,9 @@ const reportStatuses: Record<string, string> = {
   posted: "ثبت قطعی",
   valid: "معتبر",
   exception: "نیازمند بررسی",
+  scheduled: "موعددار", overdue: "معوق", overpaid: "بدهی ناشی از برگشت",
+  awaiting_payment: "منتظر پرداخت", awaiting_delivery: "منتظر تحویل", awaiting_gateway_receipt: "منتظر وصول درگاه",
+  missing_policy: "دوره تعریف نشده", missing_snapshot: "اطلاعات سفارش ناقص", invalid_policy: "نیازمند بررسی دوره",
 };
 
 function movementLabel(kind: string) {
@@ -73,39 +101,88 @@ function normalizeSearch(value: string) {
 export function FinanceReportPage() {
   const { surface, authToken } = useWorkspace();
   const seller = surface === "seller";
+  const [params, setParams] = useSearchParams();
+  const orderID = params.get("order") ?? "";
   const [period, setPeriod] = useState(30);
   const [search, setSearch] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [kind, setKind] = useState("");
+  const [store, setStore] = useState("");
+  const [gateway, setGateway] = useState("");
+  const [plan, setPlan] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const validRange = !from || !to || from <= to;
   const endpoint = seller ? "/seller/finance/reports" : "/backoffice/finance/reports";
   const query = useQuery({
-    queryKey: ["finance-report", surface, authToken, period],
+    queryKey: ["finance-report", surface, authToken, period, from, to, orderID],
+    enabled: validRange,
     queryFn: () => {
-      const from = new Date(Date.now() - period * 24 * 60 * 60 * 1000).toISOString();
-      return apiRequest<FinanceReport>(endpoint + "?" + new URLSearchParams({ from }), authToken);
+      const range = new URLSearchParams();
+      range.set("from", localStart(from) ?? new Date(Date.now() - period * 24 * 60 * 60 * 1000).toISOString());
+      if (to) range.set("to", localStart(addISODays(to, 1))!);
+      if (orderID) range.set("order_id", orderID);
+      return apiRequest<FinanceReport>(endpoint + "?" + range, authToken);
     },
     staleTime: 30_000,
   });
   const rows = useMemo(() => {
     const term = normalizeSearch(search);
     return (query.data?.trace ?? [])
-      .filter(row => !term || [
+      .filter(row => (!kind || row.kind === kind) && (!store || row.store_id === store) &&
+        (!gateway || row.gateway_id === gateway) && (!plan || row.sub_gateway_id === plan) &&
+        (!statusFilter || row.status === statusFilter) && (!term || [
         row.order_id, row.order_number, row.source_id, row.store_id, row.store_name,
-        row.gateway_id, row.sub_gateway_id,
+        row.gateway_id, row.sub_gateway_id, row.reference,
+        ...(row.allocations ?? []).flatMap(part => [part.order_id, part.order_number]),
         movementLabel(row.kind),
-      ].some(value => value && normalizeSearch(value).includes(term)))
+      ].some(value => value && normalizeSearch(value).includes(term))))
       .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
-  }, [query.data, search]);
+  }, [query.data, search, kind, store, gateway, plan, statusFilter]);
+  const allRows = query.data?.trace ?? [];
+  const orderBalances = (query.data?.order_balances ?? []).filter(row => !store || row.store_id === store);
+  const totals = (query.data?.store_balances ?? []).filter(row => !store || row.store_id === store);
+  const storeOptions = [...new Map([...(query.data?.order_balances ?? []), ...allRows].filter(row => row.store_id).map(row => [row.store_id, row.store_name ?? row.store_id])).entries()];
+  const unique = (key: "kind" | "gateway_id" | "sub_gateway_id" | "status") => [...new Set(allRows.map(row => row[key]).filter((item): item is string => !!item))];
+  const showStatus = (state: string) => <Status value={state} text={reportStatuses[state] ?? labels[state] ?? "نیازمند بررسی"} />;
   return <>
     <PageHeader
       title={seller ? "گردش مالی فروشگاه" : "گزارش مالی"}
       description={seller ? "فروش، کمیسیون و تسویه‌های ثبت‌شدهٔ فروشگاه‌های شما" : "گردش پرداخت، وصول، کمیسیون و تسویه با مرجع هر ردیف"}
     />
+    {!validRange && <Alert severity="warning">تاریخ شروع باید پیش از تاریخ پایان باشد.</Alert>}
     {query.isError && <Alert severity="error">{query.error.message}</Alert>}
+    {orderID && <Button onClick={() => setParams({})}>حذف فیلتر سفارش {orderID}</Button>}
+    {!!totals.length && <DataTable rows={totals.map(row => ({ ...row, id: row.store_id }))} searchable={false} showExport={false}
+      columns={[
+        { title: "فروشگاه", render: row => row.store_name ?? row.store_id },
+        { title: "طلب ابتدای بازه", render: row => money(row.opening_payable) },
+        { title: "طلب پایان بازه", render: row => money(row.closing_payable) },
+        { title: "بدهی پایان بازه", render: row => money(row.closing_recoverable) },
+        { title: "طلب معوق", render: row => money(row.overdue) },
+        { title: "سررسید بعدی", render: row => row.next_at ? dateTime(row.next_at) : "—" },
+      ]} />}
+    {!!orderBalances.length && <DataTable rows={orderBalances} showExport
+      intro={<h2>مانده و موعد هر قلم</h2>}
+      rowDetails={row => <dl>
+        <dt>فروش پیش از مارکاپ</dt><dd>{money(row.gross)}</dd><dt>تخفیف فروشنده</dt><dd>{money(row.seller_discount)}</dd>
+        <dt>تخفیف چریوا</dt><dd>{money(row.marketplace_discount)}</dd><dt>تعدیل برگشت</dt><dd>{money(row.returns)}</dd>
+        <dt>کمیسیون ثبت‌شده</dt><dd>{money(row.commission)}</dd><dt>واریز</dt><dd>{money(row.paid)}</dd>
+        <dt>تهاتر</dt><dd>{money(row.offset)}</dd><dt>بدهی بابت برگشت</dt><dd>{money(row.overpaid)}</dd>
+      </dl>}
+      columns={[
+        { title: "سفارش", render: row => <Button onClick={() => setParams({ order: row.order_id })}>{row.order_number ?? row.order_id}</Button>, exportValue: row => row.order_number ?? row.order_id },
+        { title: "قلم", render: row => row.item_name }, { title: "فروشگاه", render: row => row.store_name ?? row.store_id },
+        { title: "استحقاق", render: row => money(row.entitlement) }, { title: "تسویه‌شده", render: row => money(row.paid + row.offset) },
+        { title: "مانده", render: row => money(row.remaining) }, { title: "موعد", render: row => row.due_at ? dateTime(row.due_at) : "—" },
+        { title: "وضعیت", render: row => showStatus(row.status) },
+      ]} />}
     <DataTable
       rows={rows}
       filterKey={period + ":" + search}
       searchable={false}
-      showExport={false}
-      loading={query.isPending}
+      showExport
+      loading={query.isPending && validRange}
       empty={query.isError ? "دریافت گزارش انجام نشد." : "در این بازه ردیف مالی برای نمایش نیست."}
       refresh={() => query.refetch()}
       compactToolbar
@@ -113,11 +190,38 @@ export function FinanceReportPage() {
         <TextField select label="بازهٔ گزارش" value={period} onChange={event => setPeriod(Number(event.target.value))}>
           {[30, 90, 365].map(days => <MenuItem key={days} value={days}>{number(days)} روز اخیر</MenuItem>)}
         </TextField>
+        <PersianDateField label="از تاریخ" value={from} onChange={setFrom} />
+        <PersianDateField label="تا تاریخ" value={to} onChange={setTo} />
         <TextField label="سفارش، نوع یا مرجع" value={search} onChange={event => setSearch(event.target.value)} />
+        <TextField select label="فروشگاه" value={store} onChange={event => setStore(event.target.value)}>
+          <MenuItem value="">همه</MenuItem>{storeOptions.map(([id, name]) => <MenuItem key={id} value={id}>{name}</MenuItem>)}
+        </TextField>
+        <TextField select label="نوع گردش" value={kind} onChange={event => setKind(event.target.value)}>
+          <MenuItem value="">همه</MenuItem>{unique("kind").map(item => <MenuItem key={item} value={item}>{movementLabel(item)}</MenuItem>)}
+        </TextField>
+        <TextField select label="درگاه" value={gateway} onChange={event => { setGateway(event.target.value); setPlan(""); }}>
+          <MenuItem value="">همه</MenuItem>{unique("gateway_id").map(item => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+        </TextField>
+        <TextField select label="زیردرگاه" value={plan} onChange={event => setPlan(event.target.value)}>
+          <MenuItem value="">همه</MenuItem>{unique("sub_gateway_id").map(item => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+        </TextField>
+        <TextField select label="وضعیت" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+          <MenuItem value="">همه</MenuItem>{unique("status").map(item => <MenuItem key={item} value={item}>{reportStatuses[item] ?? labels[item] ?? item}</MenuItem>)}
+        </TextField>
       </div>}
-      intro={query.data && <p className="muted">زمان تهیهٔ گزارش {dateTime(query.data.generated_at)}</p>}
+      intro={query.data && <><h2>تاریخچهٔ پرداخت و واریز</h2><p className="muted">زمان تهیهٔ گزارش {dateTime(query.data.generated_at)}{query.data.latest_import_at && " · آخرین ورود صورت‌حساب " + dateTime(query.data.latest_import_at)}{query.data.latest_statement_at && " · تاریخ آخرین ردیف بانکی " + dateTime(query.data.latest_statement_at)}</p></>}
+      rowDetails={row => <>
+        {!!row.allocations?.length && <ul>{row.allocations.map((part, index) => <li key={part.order_id + ":" + index}>
+          <Button onClick={() => setParams({ order: part.order_id })}>{part.order_number ?? part.order_id}</Button> · {money(part.amount)}{part.offset ? " + تهاتر " + money(part.offset) : ""}
+        </li>)}</ul>}
+        {!!row.commission_components?.length && <ul>{row.commission_components.map(part => <li key={part.item_id}>{part.name} · {number(part.rate_bps / 100)}٪ · {money(part.amount)}</li>)}</ul>}
+        {!row.allocations?.length && !row.commission_components?.length && <p>مرجع ثبت {row.reference || row.source_id}</p>}
+      </>}
       columns={[
-        { title: "نوع", render: row => movementLabel(row.kind) },
+        { title: "نوع", render: row => row.kind === "settlement_payment" && row.direction
+          ? row.direction === "offset" ? "تهاتر" : row.direction === "seller_payout" ? "واریز چریوا به فروشگاه" :
+            row.direction === "seller_return_recovery" || row.direction === "seller_commission_collection" ? "دریافت از فروشگاه" : movementLabel(row.kind)
+          : movementLabel(row.kind) },
         { title: "تاریخ", render: row => dateTime(row.occurred_at) },
         { title: "سفارش", render: row => row.order_id
           ? <Link to={"/orders/" + encodeURIComponent(row.order_id)}><bdi>{row.order_number ?? row.order_id}</bdi></Link>
@@ -128,7 +232,9 @@ export function FinanceReportPage() {
         { title: "وضعیت", render: row => row.status
           ? <Status value={row.status} text={reportStatuses[row.status] ?? labels[row.status] ?? "نیازمند بررسی"} />
           : "—" },
-        { title: "مرجع", render: row => <bdi>{row.source_id}</bdi> },
+        { title: "موعد برآوردی", render: row => row.expected_at ? dateTime(row.expected_at) : "—" },
+        { title: "مرجع", render: row => <bdi>{row.reference || row.source_id}</bdi> },
+        { title: "تخصیص به سفارش", exportOnly: true, render: row => (row.allocations ?? []).map(part => (part.order_number || part.order_id) + " · " + money(part.amount) + (part.offset ? " + تهاتر " + money(part.offset) : "")).join("، ") },
       ]}
     />
   </>;

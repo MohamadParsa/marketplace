@@ -26,13 +26,19 @@ type GatewayContractInput struct {
 	OtherFixedDeduction int64      `json:"other_fixed_deduction"`
 	DueDays             *int       `json:"due_days,omitempty"`
 	DueDayBasis         string     `json:"due_day_basis,omitempty"`
+	WorkingWeekdays     []int      `json:"working_weekdays,omitempty"`
 	SettlementWeekdays  []int      `json:"settlement_weekdays,omitempty"`
+	SettlementMonthDays []int      `json:"settlement_month_days,omitempty"`
+	MonthCalendar       string     `json:"month_calendar,omitempty"`
+	MissingMonthDay     string     `json:"missing_month_day,omitempty"`
+	HolidayPolicy       string     `json:"holiday_policy,omitempty"`
 	TimeZone            string     `json:"time_zone,omitempty"`
 	CutoffHour          *int       `json:"cutoff_hour,omitempty"`
 	Holidays            []string   `json:"holidays,omitempty"`
 	FallbackEnabled     bool       `json:"fallback_enabled"`
 	ValidFrom           time.Time  `json:"valid_from"`
 	ValidTo             *time.Time `json:"valid_to,omitempty"`
+	ReplacesID          string     `json:"replaces_id,omitempty"`
 	IdempotencyKey      string     `json:"idempotency_key"`
 }
 
@@ -41,7 +47,7 @@ func (s *Service) CreateGatewayContract(ctx context.Context, actor identity.User
 	if input.GatewayID == "" || input.Name == "" || input.Currency == "" || input.ValidFrom.IsZero() || input.IdempotencyKey == "" || len(input.IdempotencyKey) > 128 || !textBound(input.GatewayID, 120) || !textBound(input.SubGatewayID, 120) || !textBound(input.Name, 240) || !textBound(input.Currency, 12) {
 		return finance.GatewayContract{}, ErrInvalid
 	}
-	if !validGatewayRate(input.GatewayFeeBPS, input.GatewayFixedFee) || !validGatewayRate(input.FinancingFeeBPS, input.FinancingFixedFee) || !validGatewayRate(input.OtherDeductionBPS, input.OtherFixedDeduction) || !validDueConfig(input) {
+	if !validGatewayRate(input.GatewayFeeBPS, input.GatewayFixedFee) || !validGatewayRate(input.FinancingFeeBPS, input.FinancingFixedFee) || !validGatewayRate(input.OtherDeductionBPS, input.OtherFixedDeduction) || !validDueConfig(input) || input.ValidTo != nil && !input.ValidTo.After(input.ValidFrom) {
 		return finance.GatewayContract{}, ErrInvalid
 	}
 	fingerprintBytes, err := json.Marshal(input)
@@ -54,13 +60,14 @@ func (s *Service) CreateGatewayContract(ctx context.Context, actor identity.User
 	if err != nil {
 		return finance.GatewayContract{}, err
 	}
-	contract := finance.GatewayContract{ID: id, IdempotencyKey: input.IdempotencyKey, Fingerprint: fingerprint, GatewayID: input.GatewayID, SubGatewayID: input.SubGatewayID, Name: input.Name, Currency: input.Currency, GatewayFeeBPS: input.GatewayFeeBPS, GatewayFixedFee: input.GatewayFixedFee, FinancingFeeBPS: input.FinancingFeeBPS, FinancingFixedFee: input.FinancingFixedFee, OtherDeductionBPS: input.OtherDeductionBPS, OtherFixedDeduction: input.OtherFixedDeduction, DueDays: input.DueDays, DueDayBasis: input.DueDayBasis, SettlementWeekdays: slices.Clone(input.SettlementWeekdays), TimeZone: input.TimeZone, CutoffHour: input.CutoffHour, Holidays: slices.Clone(input.Holidays), FallbackEnabled: input.FallbackEnabled, ValidFrom: input.ValidFrom, ValidTo: input.ValidTo, Version: 1, Active: true, CreatedAt: s.clock.Now(), CreatedBy: actor.ID}
-	err = s.repository.Update(ctx, func(state *Workspace) error {
+	contract := finance.GatewayContract{ID: id, IdempotencyKey: input.IdempotencyKey, Fingerprint: fingerprint, GatewayID: input.GatewayID, SubGatewayID: input.SubGatewayID, Name: input.Name, Currency: input.Currency, GatewayFeeBPS: input.GatewayFeeBPS, GatewayFixedFee: input.GatewayFixedFee, FinancingFeeBPS: input.FinancingFeeBPS, FinancingFixedFee: input.FinancingFixedFee, OtherDeductionBPS: input.OtherDeductionBPS, OtherFixedDeduction: input.OtherFixedDeduction, DueDays: input.DueDays, DueDayBasis: input.DueDayBasis, WorkingWeekdays: slices.Clone(input.WorkingWeekdays), SettlementWeekdays: slices.Clone(input.SettlementWeekdays), SettlementMonthDays: slices.Clone(input.SettlementMonthDays), MonthCalendar: input.MonthCalendar, MissingMonthDay: input.MissingMonthDay, HolidayPolicy: input.HolidayPolicy, TimeZone: input.TimeZone, CutoffHour: input.CutoffHour, Holidays: slices.Clone(input.Holidays), FallbackEnabled: input.FallbackEnabled, ValidFrom: input.ValidFrom, ValidTo: input.ValidTo, Version: 1, Active: true, CreatedAt: s.clock.Now(), CreatedBy: actor.ID}
+	err = s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceRecord) {
 			return ErrForbidden
 		}
-		for _, existing := range state.FinanceGatewayContracts {
+		replaceIndex := -1
+		for i, existing := range state.FinanceGatewayContracts {
 			if existing.IdempotencyKey == input.IdempotencyKey {
 				if existing.Fingerprint != fingerprint {
 					return ErrConflict
@@ -68,9 +75,26 @@ func (s *Service) CreateGatewayContract(ctx context.Context, actor identity.User
 				contract = existing
 				return nil
 			}
+			if input.ReplacesID != "" && existing.ID == input.ReplacesID {
+				if existing.GatewayID != contract.GatewayID || existing.SubGatewayID != contract.SubGatewayID || existing.Currency != contract.Currency ||
+					!contract.ValidFrom.After(existing.ValidFrom) || contract.ValidFrom.Before(contract.CreatedAt) ||
+					existing.ValidTo != nil && !contract.ValidFrom.Before(*existing.ValidTo) {
+					return ErrConflict
+				}
+				replaceIndex = i
+				contract.Version = existing.Version + 1
+				continue
+			}
 			if existing.GatewayID == contract.GatewayID && existing.SubGatewayID == contract.SubGatewayID && existing.Currency == contract.Currency && contractRangesOverlap(existing.ValidFrom, existing.ValidTo, contract.ValidFrom, contract.ValidTo) {
 				return ErrConflict
 			}
+		}
+		if input.ReplacesID != "" {
+			if replaceIndex < 0 {
+				return ErrNotFound
+			}
+			endsAt := contract.ValidFrom
+			state.FinanceGatewayContracts[replaceIndex].ValidTo = &endsAt
 		}
 		contract.ID = id
 		contract.CreatedBy = actor.ID
@@ -109,7 +133,7 @@ func (s *Service) ReprojectGatewayReceivable(ctx context.Context, actor identity
 		return finance.GatewayReceivable{}, ErrInvalid
 	}
 	var result finance.GatewayReceivable
-	err := s.repository.Update(ctx, func(state *Workspace) error {
+	err := s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceRecord) {
 			return ErrForbidden
@@ -207,7 +231,7 @@ func calculateRate(amount, bps, fixed int64) int64 {
 func validGatewayRate(bps, fixed int64) bool { return bps >= 0 && bps <= 10000 && fixed >= 0 }
 
 func validDueConfig(input GatewayContractInput) bool {
-	if input.DueDays != nil && *input.DueDays < 0 || input.DueDayBasis != "" && input.DueDayBasis != finance.DueCalendar && input.DueDayBasis != finance.DueWorking {
+	if input.DueDays != nil && (*input.DueDays < 0 || *input.DueDays > 366) || input.DueDayBasis != "" && input.DueDayBasis != finance.DueCalendar && input.DueDayBasis != finance.DueWorking {
 		return false
 	}
 	if input.CutoffHour != nil && (*input.CutoffHour < 0 || *input.CutoffHour > 23) {
@@ -218,8 +242,22 @@ func validDueConfig(input GatewayContractInput) bool {
 			return false
 		}
 	}
-	for _, weekday := range input.SettlementWeekdays {
-		if weekday < 0 || weekday > 6 {
+	if len(input.SettlementWeekdays) > 0 && len(input.SettlementMonthDays) > 0 ||
+		!validCalendarNumbers(input.WorkingWeekdays, 0, 6) ||
+		!validCalendarNumbers(input.SettlementWeekdays, 0, 6) ||
+		!validCalendarNumbers(input.SettlementMonthDays, 1, 31) ||
+		input.MonthCalendar != "" && input.MonthCalendar != "gregorian" && input.MonthCalendar != "persian" ||
+		input.MissingMonthDay != "" && input.MissingMonthDay != "skip" && input.MissingMonthDay != "last_day" ||
+		input.HolidayPolicy != "" && input.HolidayPolicy != "next_working_day" && input.HolidayPolicy != "skip" ||
+		len(input.Holidays) > 366 {
+		return false
+	}
+	if len(input.SettlementWeekdays) > 0 && input.HolidayPolicy != "next_working_day" {
+		working := input.WorkingWeekdays
+		if len(working) == 0 {
+			working = []int{1, 2, 3, 4, 5}
+		}
+		if !slices.ContainsFunc(input.SettlementWeekdays, func(day int) bool { return slices.Contains(working, day) }) {
 			return false
 		}
 	}
@@ -239,50 +277,5 @@ func contractRangesOverlap(fromA time.Time, toA *time.Time, fromB time.Time, toB
 }
 
 func expectedSettlementAt(contract finance.GatewayContract, occurred time.Time) (*time.Time, error) {
-	if contract.DueDays == nil && len(contract.SettlementWeekdays) == 0 {
-		return nil, nil
-	}
-	location := time.UTC
-	if contract.TimeZone != "" {
-		loaded, err := time.LoadLocation(contract.TimeZone)
-		if err != nil {
-			return nil, err
-		}
-		location = loaded
-	}
-	base := occurred.In(location)
-	if contract.CutoffHour != nil && base.Hour() >= *contract.CutoffHour {
-		base = base.AddDate(0, 0, 1)
-	}
-	days := 0
-	if contract.DueDays != nil {
-		days = *contract.DueDays
-	}
-	if contract.DueDayBasis == finance.DueWorking {
-		for days > 0 {
-			base = base.AddDate(0, 0, 1)
-			if isWorkingDay(base, contract.Holidays) {
-				days--
-			}
-		}
-	} else if days > 0 {
-		base = base.AddDate(0, 0, days)
-	}
-	if len(contract.SettlementWeekdays) > 0 {
-		for {
-			base = base.AddDate(0, 0, 1)
-			if slices.Contains(contract.SettlementWeekdays, int(base.Weekday())) && isWorkingDay(base, contract.Holidays) {
-				break
-			}
-		}
-	}
-	return &base, nil
-}
-
-func isWorkingDay(value time.Time, holidays []string) bool {
-	if value.Weekday() == time.Saturday || value.Weekday() == time.Sunday {
-		return false
-	}
-	date := value.Format("2006-01-02")
-	return !slices.Contains(holidays, date)
+	return scheduledFinanceDue(contract, occurred)
 }

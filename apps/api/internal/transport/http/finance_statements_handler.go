@@ -16,7 +16,6 @@ import (
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
 type FinanceStatementsHandler struct {
@@ -30,12 +29,12 @@ func NewFinanceStatementsHandler(service *backoffice.Service, authService *auth.
 
 func (h *FinanceStatementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceFinance)
+	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), financeRequestSurface(r))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	if r.Method == http.MethodGet && r.URL.Path == "/finance/statements" {
+	if r.Method == http.MethodGet && financeRequestPath(r) == "/finance/statements" {
 		view, e := h.service.ReadFinanceStatements(r.Context(), session.User)
 		if e != nil {
 			financeStatementError(w, e)
@@ -44,7 +43,7 @@ func (h *FinanceStatementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, http.StatusOK, view)
 		return
 	}
-	if r.Method != http.MethodPost || (r.URL.Path != "/finance/statements/preview" && r.URL.Path != "/finance/statements/import") {
+	if r.Method != http.MethodPost || (financeRequestPath(r) != "/finance/statements/preview" && financeRequestPath(r) != "/finance/statements/import") {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
@@ -53,7 +52,7 @@ func (h *FinanceStatementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "invalid_statement_input")
 		return
 	}
-	if r.URL.Path == "/finance/statements/preview" {
+	if financeRequestPath(r) == "/finance/statements/preview" {
 		preview, e := h.service.PreviewFinanceStatement(r.Context(), session.User, input)
 		if e != nil {
 			financeStatementError(w, e)

@@ -59,7 +59,7 @@ func (h *FinanceReportsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 
 func financeReportQuery(r *http.Request) (backoffice.FinanceReportQuery, error) {
 	values := r.URL.Query()
-	query := backoffice.FinanceReportQuery{StoreID: values.Get("store_id"), CategoryID: values.Get("category_id"), GatewayID: values.Get("gateway_id"), SubGatewayID: values.Get("sub_gateway_id"), Status: values.Get("status"), Currency: values.Get("currency")}
+	query := backoffice.FinanceReportQuery{OrderID: values.Get("order_id"), Reference: values.Get("reference"), Kind: values.Get("kind"), StoreID: values.Get("store_id"), CategoryID: values.Get("category_id"), GatewayID: values.Get("gateway_id"), SubGatewayID: values.Get("sub_gateway_id"), Status: values.Get("status"), Currency: values.Get("currency")}
 	for key, target := range map[string]**time.Time{"from": &query.From, "to": &query.To} {
 		value := values.Get(key)
 		if value == "" {

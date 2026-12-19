@@ -10,7 +10,7 @@ import { Link, NavLink } from "react-router-dom";
 export type NavigationItem = { path: string; label: string; icon: ReactNode };
 type Group = { heading: string; items: NavigationItem[] };
 
-const financePaths = ["/finance-report", "/finance", "/wallet-operations", "/pricing"] as const;
+const financePaths = ["/finance-report", "/finance-tools", "/finance", "/wallet-operations", "/pricing"] as const;
 
 const adminGroups = [
   ["عملیات روزانه", ["/", "/orders", "/shipments", "/support-tickets", "/support", "/assignments"]],

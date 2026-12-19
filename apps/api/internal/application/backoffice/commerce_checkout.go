@@ -932,6 +932,7 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 		if q.PaymentMethod.Kind != gatewayMethodKind || gatewayFunds(q) == 0 {
 			requestOrderPayment(c, p, q, now)
 		}
+		recordPurchaseFinancialBasis(w, *p, now)
 		recordPurchaseEvent(p, a, "order.accepted", now)
 		commerceAudit(w, id+":audit", a, "purchase.accept", p.ID, "", now)
 		if q.Total == 0 || q.ContractVersion == 2 && q.Credit != nil && q.Credit.Requested == q.Total {

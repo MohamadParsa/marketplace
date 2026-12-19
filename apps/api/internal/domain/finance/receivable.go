@@ -25,7 +25,12 @@ type GatewayContract struct {
 	OtherFixedDeduction int64      `json:"other_fixed_deduction"`
 	DueDays             *int       `json:"due_days,omitempty"`
 	DueDayBasis         string     `json:"due_day_basis,omitempty"`
+	WorkingWeekdays     []int      `json:"working_weekdays,omitempty"`
 	SettlementWeekdays  []int      `json:"settlement_weekdays,omitempty"`
+	SettlementMonthDays []int      `json:"settlement_month_days,omitempty"`
+	MonthCalendar       string     `json:"month_calendar,omitempty"`
+	MissingMonthDay     string     `json:"missing_month_day,omitempty"`
+	HolidayPolicy       string     `json:"holiday_policy,omitempty"`
 	TimeZone            string     `json:"time_zone,omitempty"`
 	CutoffHour          *int       `json:"cutoff_hour,omitempty"`
 	Holidays            []string   `json:"holidays,omitempty"`

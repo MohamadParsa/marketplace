@@ -5,10 +5,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
 type FinanceReceivablesHandler struct {
@@ -22,20 +22,20 @@ func NewFinanceReceivablesHandler(service *backoffice.Service, authService *auth
 
 func (h *FinanceReceivablesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceFinance)
+	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), financeRequestSurface(r))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/finance/gateway-contracts":
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/gateway-contracts":
 		contracts, e := h.service.ReadGatewayContracts(r.Context(), session.User)
 		if e != nil {
 			financeReceivableError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"contracts": contracts})
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/gateway-contracts":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/gateway-contracts":
 		var input backoffice.GatewayContractInput
 		if !decodeFinanceReceivableBody(w, r, &input) {
 			return
@@ -46,14 +46,28 @@ func (h *FinanceReceivablesHandler) ServeHTTP(w http.ResponseWriter, r *http.Req
 			return
 		}
 		writeJSON(w, http.StatusCreated, contract)
-	case r.Method == http.MethodGet && r.URL.Path == "/finance/receivables":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/gateway-contracts/preview":
+		var input struct {
+			backoffice.GatewayContractInput
+			ConfirmedAt time.Time `json:"confirmed_at"`
+		}
+		if !decodeFinanceReceivableBody(w, r, &input) {
+			return
+		}
+		expected, err := h.service.PreviewGatewayContract(r.Context(), session.User, input.GatewayContractInput, input.ConfirmedAt)
+		if err != nil {
+			financeReceivableError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"expected_at": expected})
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/receivables":
 		receivables, e := h.service.ReadGatewayReceivables(r.Context(), session.User)
 		if e != nil {
 			financeReceivableError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"receivables": receivables})
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/receivables/"+r.PathValue("id")+"/reproject":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/receivables/"+r.PathValue("id")+"/reproject":
 		receivable, e := h.service.ReprojectGatewayReceivable(r.Context(), session.User, r.PathValue("id"))
 		if e != nil {
 			financeReceivableError(w, e)

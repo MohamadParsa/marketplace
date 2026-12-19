@@ -8,7 +8,6 @@ import (
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
 type FinanceReconciliationHandler struct {
@@ -22,27 +21,27 @@ func NewFinanceReconciliationHandler(service *backoffice.Service, authService *a
 
 func (h *FinanceReconciliationHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceFinance)
+	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), financeRequestSurface(r))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/finance/reconciliation":
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/reconciliation":
 		view, e := h.service.ReadFinanceReconciliation(r.Context(), session.User)
 		if e != nil {
 			financeReconciliationError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusOK, view)
-	case r.Method == http.MethodGet && r.URL.Path == "/finance/reconciliation/suggestions":
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/reconciliation/suggestions":
 		suggestions, e := h.service.SuggestFinanceMatches(r.Context(), session.User)
 		if e != nil {
 			financeReconciliationError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"suggestions": suggestions})
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/reconciliation/allocate":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/reconciliation/allocate":
 		var input backoffice.FinanceAllocationInput
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
 		decoder.DisallowUnknownFields()

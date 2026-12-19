@@ -268,49 +268,56 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.Handle("POST /finance/operations", cfg.FinanceOperations)
 	}
 	if cfg.FinanceBook != nil {
-		mux.Handle("GET /finance/books", cfg.FinanceBook)
-		mux.Handle("POST /finance/books/accounts", cfg.FinanceBook)
-		mux.Handle("POST /finance/books/entries", cfg.FinanceBook)
-		mux.Handle("POST /finance/books/entries/{id}/post", cfg.FinanceBook)
-		mux.Handle("POST /finance/books/entries/{id}/reverse", cfg.FinanceBook)
-		mux.Handle("POST /finance/books/entries/{id}/adjust", cfg.FinanceBook)
+		registerFinanceRoute(mux, "GET /finance/books", cfg.FinanceBook)
+		registerFinanceRoute(mux, "POST /finance/books/accounts", cfg.FinanceBook)
+		registerFinanceRoute(mux, "POST /finance/books/entries", cfg.FinanceBook)
+		registerFinanceRoute(mux, "POST /finance/books/entries/{id}/post", cfg.FinanceBook)
+		registerFinanceRoute(mux, "POST /finance/books/entries/{id}/reverse", cfg.FinanceBook)
+		registerFinanceRoute(mux, "POST /finance/books/entries/{id}/adjust", cfg.FinanceBook)
 	}
 	if cfg.FinanceReceivables != nil {
-		mux.Handle("GET /finance/gateway-contracts", cfg.FinanceReceivables)
-		mux.Handle("POST /finance/gateway-contracts", cfg.FinanceReceivables)
-		mux.Handle("GET /finance/receivables", cfg.FinanceReceivables)
-		mux.Handle("POST /finance/receivables/{id}/reproject", cfg.FinanceReceivables)
+		registerFinanceRoute(mux, "GET /finance/gateway-contracts", cfg.FinanceReceivables)
+		registerFinanceRoute(mux, "POST /finance/gateway-contracts", cfg.FinanceReceivables)
+		registerFinanceRoute(mux, "POST /finance/gateway-contracts/preview", cfg.FinanceReceivables)
+		registerFinanceRoute(mux, "GET /finance/receivables", cfg.FinanceReceivables)
+		registerFinanceRoute(mux, "POST /finance/receivables/{id}/reproject", cfg.FinanceReceivables)
 	}
 	if cfg.FinanceStatements != nil {
-		mux.Handle("GET /finance/statements", cfg.FinanceStatements)
-		mux.Handle("POST /finance/statements/preview", cfg.FinanceStatements)
-		mux.Handle("POST /finance/statements/import", cfg.FinanceStatements)
+		registerFinanceRoute(mux, "GET /finance/statements", cfg.FinanceStatements)
+		registerFinanceRoute(mux, "POST /finance/statements/preview", cfg.FinanceStatements)
+		registerFinanceRoute(mux, "POST /finance/statements/import", cfg.FinanceStatements)
 	}
 	if cfg.FinanceReconciliation != nil {
-		mux.Handle("GET /finance/reconciliation", cfg.FinanceReconciliation)
-		mux.Handle("GET /finance/reconciliation/suggestions", cfg.FinanceReconciliation)
-		mux.Handle("POST /finance/reconciliation/allocate", cfg.FinanceReconciliation)
+		registerFinanceRoute(mux, "GET /finance/reconciliation", cfg.FinanceReconciliation)
+		registerFinanceRoute(mux, "GET /finance/reconciliation/suggestions", cfg.FinanceReconciliation)
+		registerFinanceRoute(mux, "POST /finance/reconciliation/allocate", cfg.FinanceReconciliation)
 	}
 	if cfg.FinanceCommissions != nil {
-		mux.Handle("GET /finance/commission-rates", cfg.FinanceCommissions)
-		mux.Handle("POST /finance/commission-rates", cfg.FinanceCommissions)
-		mux.Handle("GET /finance/commissions", cfg.FinanceCommissions)
-		mux.Handle("POST /finance/commissions/calculate", cfg.FinanceCommissions)
-		mux.Handle("POST /finance/commissions/adjustments", cfg.FinanceCommissions)
+		registerFinanceRoute(mux, "GET /finance/commission-profiles", cfg.FinanceCommissions)
+		registerFinanceRoute(mux, "POST /finance/commission-profiles", cfg.FinanceCommissions)
+		registerFinanceRoute(mux, "POST /finance/commission-items", cfg.FinanceCommissions)
+		registerFinanceRoute(mux, "GET /finance/commission-rates", cfg.FinanceCommissions)
+		registerFinanceRoute(mux, "POST /finance/commission-rates", cfg.FinanceCommissions)
+		registerFinanceRoute(mux, "GET /finance/commissions", cfg.FinanceCommissions)
+		registerFinanceRoute(mux, "POST /finance/commissions/calculate", cfg.FinanceCommissions)
+		registerFinanceRoute(mux, "POST /finance/commissions/adjustments", cfg.FinanceCommissions)
 	}
 	if cfg.FinanceInternalCommissions != nil {
-		mux.Handle("GET /finance/internal-commission-rates", cfg.FinanceInternalCommissions)
-		mux.Handle("POST /finance/internal-commission-rates", cfg.FinanceInternalCommissions)
-		mux.Handle("POST /finance/internal-commission-assignments", cfg.FinanceInternalCommissions)
-		mux.Handle("GET /finance/internal-commissions", cfg.FinanceInternalCommissions)
-		mux.Handle("POST /finance/internal-commissions/calculate", cfg.FinanceInternalCommissions)
-		mux.Handle("POST /finance/internal-commissions/adjustments", cfg.FinanceInternalCommissions)
+		registerFinanceRoute(mux, "GET /finance/internal-commission-rates", cfg.FinanceInternalCommissions)
+		registerFinanceRoute(mux, "POST /finance/internal-commission-rates", cfg.FinanceInternalCommissions)
+		registerFinanceRoute(mux, "POST /finance/internal-commission-assignments", cfg.FinanceInternalCommissions)
+		registerFinanceRoute(mux, "GET /finance/internal-commissions", cfg.FinanceInternalCommissions)
+		registerFinanceRoute(mux, "POST /finance/internal-commissions/calculate", cfg.FinanceInternalCommissions)
+		registerFinanceRoute(mux, "POST /finance/internal-commissions/adjustments", cfg.FinanceInternalCommissions)
 	}
 	if cfg.FinanceSettlements != nil {
-		mux.Handle("GET /finance/settlements", cfg.FinanceSettlements)
-		mux.Handle("POST /finance/settlements", cfg.FinanceSettlements)
-		mux.Handle("POST /finance/settlements/{id}/approve", cfg.FinanceSettlements)
-		mux.Handle("POST /finance/settlements/{id}/payments", cfg.FinanceSettlements)
+		registerFinanceRoute(mux, "GET /finance/directory", cfg.FinanceSettlements)
+		registerFinanceRoute(mux, "GET /finance/seller-policies", cfg.FinanceSettlements)
+		registerFinanceRoute(mux, "POST /finance/seller-policies", cfg.FinanceSettlements)
+		registerFinanceRoute(mux, "GET /finance/settlements", cfg.FinanceSettlements)
+		registerFinanceRoute(mux, "POST /finance/settlements", cfg.FinanceSettlements)
+		registerFinanceRoute(mux, "POST /finance/settlements/{id}/approve", cfg.FinanceSettlements)
+		registerFinanceRoute(mux, "POST /finance/settlements/{id}/payments", cfg.FinanceSettlements)
 	}
 	if cfg.FinanceReports != nil {
 		mux.Handle("GET /finance/reports", cfg.FinanceReports)

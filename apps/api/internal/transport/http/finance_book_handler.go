@@ -8,7 +8,6 @@ import (
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
 type FinanceBookHandler struct {
@@ -22,20 +21,20 @@ func NewFinanceBookHandler(service *backoffice.Service, authService *auth.Servic
 
 func (h *FinanceBookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceFinance)
+	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), financeRequestSurface(r))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/finance/books":
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/books":
 		view, e := h.service.ReadFinanceBook(r.Context(), session.User)
 		if e != nil {
 			financeBookError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusOK, view)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/books/accounts":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/books/accounts":
 		var input backoffice.FinanceAccountInput
 		if !decodeFinanceBookBody(w, r, &input) {
 			return
@@ -46,7 +45,7 @@ func (h *FinanceBookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusCreated, account)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/books/entries":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/books/entries":
 		var input backoffice.FinanceBookEntryInput
 		if !decodeFinanceBookBody(w, r, &input) {
 			return
@@ -57,7 +56,7 @@ func (h *FinanceBookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusCreated, entry)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/books/entries/"+r.PathValue("id")+"/post":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/books/entries/"+r.PathValue("id")+"/post":
 		var input backoffice.FinanceBookMutationInput
 		if !decodeFinanceBookBody(w, r, &input) {
 			return
@@ -69,7 +68,7 @@ func (h *FinanceBookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, entry)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/books/entries/"+r.PathValue("id")+"/reverse":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/books/entries/"+r.PathValue("id")+"/reverse":
 		var input backoffice.FinanceBookMutationInput
 		if !decodeFinanceBookBody(w, r, &input) {
 			return
@@ -81,7 +80,7 @@ func (h *FinanceBookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusCreated, entry)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/books/entries/"+r.PathValue("id")+"/adjust":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/books/entries/"+r.PathValue("id")+"/adjust":
 		var input backoffice.FinanceBookMutationInput
 		if !decodeFinanceBookBody(w, r, &input) {
 			return

@@ -8,7 +8,6 @@ import (
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
 type FinanceInternalCommissionsHandler struct {
@@ -22,20 +21,20 @@ func NewFinanceInternalCommissionsHandler(service *backoffice.Service, authServi
 
 func (h *FinanceInternalCommissionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceFinance)
+	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), financeRequestSurface(r))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/finance/internal-commission-rates":
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/internal-commission-rates":
 		rates, e := h.service.ReadInternalCommissionRates(r.Context(), session.User)
 		if e != nil {
 			financeInternalCommissionError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"rates": rates})
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/internal-commission-rates":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/internal-commission-rates":
 		var input backoffice.FinanceInternalCommissionRateInput
 		if !decodeFinanceInternalCommissionBody(w, r, &input) {
 			return
@@ -46,7 +45,7 @@ func (h *FinanceInternalCommissionsHandler) ServeHTTP(w http.ResponseWriter, r *
 			return
 		}
 		writeJSON(w, http.StatusCreated, rate)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/internal-commission-assignments":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/internal-commission-assignments":
 		var input backoffice.FinanceInternalCommissionAssignmentInput
 		if !decodeFinanceInternalCommissionBody(w, r, &input) {
 			return
@@ -57,14 +56,14 @@ func (h *FinanceInternalCommissionsHandler) ServeHTTP(w http.ResponseWriter, r *
 			return
 		}
 		writeJSON(w, http.StatusCreated, assignment)
-	case r.Method == http.MethodGet && r.URL.Path == "/finance/internal-commissions":
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/internal-commissions":
 		view, e := h.service.ReadFinanceInternalCommissions(r.Context(), session.User)
 		if e != nil {
 			financeInternalCommissionError(w, e)
 			return
 		}
 		writeJSON(w, http.StatusOK, view)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/internal-commissions/calculate":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/internal-commissions/calculate":
 		var input backoffice.FinanceInternalCommissionCalculationInput
 		if !decodeFinanceInternalCommissionBody(w, r, &input) {
 			return
@@ -79,7 +78,7 @@ func (h *FinanceInternalCommissionsHandler) ServeHTTP(w http.ResponseWriter, r *
 			status = http.StatusOK
 		}
 		writeJSON(w, status, result)
-	case r.Method == http.MethodPost && r.URL.Path == "/finance/internal-commissions/adjustments":
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/internal-commissions/adjustments":
 		var input backoffice.FinanceInternalCommissionAdjustmentInput
 		if !decodeFinanceInternalCommissionBody(w, r, &input) {
 			return

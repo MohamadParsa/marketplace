@@ -153,6 +153,7 @@ export function ShipmentWorkspaceDetail({ orderRecord = false }: {orderRecord?: 
       areaNavigation={false} action={<div className="work-row-actions">
         <Button component={Link} to="/" variant="outlined">کارهای امروز</Button>
         <Button component={Link} to="/orders" variant="outlined">فهرست سفارش‌ها</Button>
+        <Button component={Link} to={"/finance-report?order=" + encodeURIComponent(id)} variant="outlined">گردش مالی</Button>
         {can_print && <SellerOrderPrintButtons id={id}/>}
       </div>}/>
     <OrderOperationsPanel id={id} inOrderRecord onChanged={async () => { await query.refetch(); }}/>

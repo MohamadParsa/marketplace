@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -306,11 +307,29 @@ func buildCommissionCalculation(state Workspace, input FinanceCommissionCalculat
 	if !ok {
 		return setCommissionException("amount_overflow")
 	}
+	if foundLine {
+		commerceValue := commerceState(&state)
+		if purchase := findPurchase(commerceValue, order.PurchaseID); purchase != nil {
+			if quote := findQuote(commerceValue, purchase.QuoteID); quote != nil {
+				for unit := 0; unit < line.Quantity; unit++ {
+					discount, _, _ := refundDiscount(quote, fmt.Sprintf("item:%s:%03d", line.OfferID, unit))
+					base -= min(max(0, int64(discount)), calculation.SaleUnitAmount)
+				}
+			}
+		}
+	}
 	if calculation.SaleAmount > 0 && calculation.SaleAmount != base {
 		return setCommissionException("sale_amount_mismatch")
 	}
 	calculation.BaseAmount = base
 	calculation.SaleAmount = base
+	if profile := commissionProfileAt(state.FinanceCommissionProfiles, calculation.StoreID, calculation.OccurredAt); profile != nil {
+		calculation.ProfileID, calculation.ProfileVersion = profile.ID, profile.Version
+		components, subtotal := commissionComponents(*profile, calculation.CategoryID, base)
+		calculation.Components, calculation.CommissionAmount = components, subtotal
+		calculation.Status, calculation.ExceptionCode = finance.CommissionAccepted, ""
+		return calculation
+	}
 	rate := applicableCommissionRate(state.FinanceCommissionRates, calculation.CategoryID, calculation.OccurredAt)
 	if rate == nil {
 		return setCommissionException("missing_commission_rate")
