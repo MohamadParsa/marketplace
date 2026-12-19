@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -567,6 +568,7 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 			if a.Status != "cancelled" {
 				switch {
 				case errors.Is(verifyErr, errGatewayDeclined):
+					notifyOrderPaymentDeclined(w, a, now)
 					a.Status = "failed"
 				case errors.Is(verifyErr, errGatewayPending):
 					a.Status = "pending"
@@ -621,6 +623,24 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 		}
 	}
 	return result, err
+}
+
+func notifyOrderPaymentDeclined(w *Workspace, attempt *commerce.PaymentAttempt, now time.Time) {
+	if attempt.Purpose == walletGatewayTopup {
+		return
+	}
+	p := findPurchase(w.Commerce, attempt.PurchaseID)
+	if p == nil || p.Status == "confirmed" || p.Status == "cancelled" || isLocalPaymentTestPurchase(w.Commerce, p) {
+		return
+	}
+	id := hashToken(attempt.ID + ":payment-declined")
+	if slices.ContainsFunc(p.Events, func(e commerce.OrderEvent) bool { return e.ID == id }) {
+		return
+	}
+	recordPurchaseEvent(p, identity.User{}, "order.payment-declined", now)
+	event := &p.Events[len(p.Events)-1]
+	event.ID = id
+	enqueueCustomerOrderSMS(w, *p, *event, now)
 }
 
 func finishGatewayPayment(w *Workspace, a *commerce.PaymentAttempt, reference string, now time.Time) error {

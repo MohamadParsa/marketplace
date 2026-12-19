@@ -24,8 +24,17 @@ func TestMessageQueueAtomicProductionAndNoFundingNotification(t *testing.T) {
 	p := h.accept(t, h.buyer, h.quote(t, h.buyer, "card-transfer"))
 	h.approve(t, h.deposit(t, h.buyer, p.ID, "card-transfer", "150000", "MESSAGE-TEST"))
 	w, _ := h.repo.Snapshot(ctx)
-	if len(w.Commerce.Messages) != 0 {
-		t.Fatal("funding created paid message")
+	var accepted int
+	for _, message := range w.Commerce.Messages {
+		if message.Event == "order.paid" {
+			t.Fatal("funding created a paid message")
+		}
+		if message.Event == "order.accepted" && message.Channel == "sms" && message.RecipientUserID == h.buyer.ID {
+			accepted++
+		}
+	}
+	if accepted != 1 {
+		t.Fatalf("expected one customer registration SMS, got %d", accepted)
 	}
 	ps, _ := h.s.ReadPurchases(ctx, h.buyer, p.ID)
 	in := backoffice.PurchaseAdminInput{ID: p.ID, Version: ps[0].Version}

@@ -116,26 +116,7 @@ func enqueueCommerceMessages(w *Workspace, before map[string]bool, now time.Time
 				}
 			}
 			enqueueBaleEvent(w, p, event.ID, event.Action, storeID, now)
-			if event.Action != "order.paid" && event.Action != "fulfillment.ship" {
-				continue
-			}
-			label := "پرداخت سفارش تأیید شد"
-			if event.Action == "fulfillment.ship" {
-				label = "ارسال مرسوله ثبت شد"
-			}
-			text := fmt.Sprintf("چریوا؛ سفارش %d؛ %s. جزئیات در حساب کاربری شما.", p.Number, label)
-			if event.Action == "fulfillment.ship" {
-				for _, o := range w.Orders {
-					if o.ID == event.OrderID && o.DispatchIdentifier == "tracking" && len(o.DispatchIdentifiers) > 0 {
-						text += " رهگیری: " + strings.Join(o.DispatchIdentifiers, "، ")
-					}
-				}
-			}
-			for _, u := range w.Users {
-				if u.ID == p.UserID && u.Active && u.Phone != "" {
-					enqueueMessage(w, commerce.Message{ID: hashToken(event.ID + ":sms:" + u.ID), Event: event.Action, PurchaseNumber: p.Number, Channel: "sms", Recipient: u.Phone, RecipientUserID: u.ID, Text: text, CreatedAt: now})
-				}
-			}
+			enqueueCustomerOrderSMS(w, p, event, now)
 			if event.Action == "order.paid" {
 				for _, o := range w.Orders {
 					if o.PurchaseID != p.ID {
@@ -153,6 +134,60 @@ func enqueueCommerceMessages(w *Workspace, before map[string]bool, now time.Time
 					}
 				}
 			}
+		}
+	}
+}
+
+var customerOrderSMS = map[string]string{
+	"order.accepted":                "سفارش ثبت شد",
+	"order.paid":                    "پرداخت سفارش تأیید شد",
+	"order.payment-declined":        "پرداخت تأیید نشد. وضعیت و امکان پرداخت دوباره در حساب کاربری شماست",
+	"order.cancelled":               "سفارش لغو شد",
+	"order.reconfirmation-required": "شرایط جدید سفارش نیاز به تأیید شما دارد",
+	"reservation.expired":           "مهلت رزرو سفارش پایان یافت",
+	"deposit.approved":              "رسید واریز تأیید شد",
+	"deposit.rejected":              "رسید واریز تأیید نشد",
+	"fulfillment.start":             "پردازش مرسوله آغاز شد",
+	"fulfillment.supply":            "اقلام مرسوله تأمین شدند",
+	"fulfillment.pack":              "مرسوله در حال بسته‌بندی است",
+	"fulfillment.ship":              "مرسوله ارسال شد",
+	"fulfillment.deliver":           "تحویل مرسوله ثبت شد",
+	"fulfillment.items-cancelled":   "لغو اقلام سفارش ثبت شد",
+	"supply.exception":              "تأمین اقلام سفارش نیاز به پیگیری دارد",
+	"request.created":               "درخواست مربوط به سفارش ثبت شد",
+	"request.approve":               "درخواست سفارش تأیید شد",
+	"request.reject":                "درخواست سفارش تأیید نشد",
+	"request.receive":               "دریافت کالای برگشتی ثبت شد",
+	"request.inspect":               "نتیجهٔ بررسی کالای برگشتی ثبت شد",
+	"return.receive":                "دریافت کالای برگشتی ثبت شد",
+	"return.inspect":                "نتیجهٔ بررسی کالای برگشتی ثبت شد",
+	"return.replace":                "سفارش جایگزین ثبت شد",
+	"return.seller-replace":         "ارسال کالای جایگزین ثبت شد",
+	"return.seller-refund":          "فروشنده بازپرداخت را ثبت کرد",
+	"refund.wallet":                 "بازپرداخت به کیف پول ثبت شد",
+	"refund.bank":                   "درخواست بازپرداخت بانکی ثبت شد",
+	"refund.bank-completed":         "بازپرداخت بانکی ثبت شد",
+	"refund.bank-rejected":          "درخواست بازپرداخت بانکی تأیید نشد",
+}
+
+func enqueueCustomerOrderSMS(w *Workspace, p commerce.Purchase, event commerce.OrderEvent, now time.Time) {
+	label := customerOrderSMS[event.Action]
+	if label == "" || event.ID == "" || isLocalPaymentTestPurchase(w.Commerce, &p) {
+		return
+	}
+	text := fmt.Sprintf("چریوا؛ سفارش %d؛ %s. جزئیات در حساب کاربری شما.", p.Number, label)
+	if event.Action == "fulfillment.ship" {
+		for _, o := range w.Orders {
+			if o.ID == event.OrderID && o.DispatchIdentifier == "tracking" && len(o.DispatchIdentifiers) > 0 {
+				text += " رهگیری: " + strings.Join(o.DispatchIdentifiers, "، ")
+				break
+			}
+		}
+	}
+	for _, u := range w.Users {
+		if u.ID == p.UserID && u.Active && u.Phone != "" {
+			enqueueMessage(w, commerce.Message{ID: hashToken(event.ID + ":sms:" + u.ID), Event: event.Action, PurchaseNumber: p.Number, Channel: "sms", Recipient: u.Phone, RecipientUserID: u.ID, Text: text, CreatedAt: now})
+			return
 		}
 	}
 }
