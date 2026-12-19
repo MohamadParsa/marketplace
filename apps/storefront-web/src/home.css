@@ -589,6 +589,17 @@ body {
   justify-self: end;
   text-align: center;
 }
+.lh-footer-trust-badges {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+.lh-footer-trust-badges #zibal img {
+  display: block;
+  height: 120px !important;
+  width: auto;
+}
 .lh-footer-trust-seal {
   display: flex;
   justify-content: center;

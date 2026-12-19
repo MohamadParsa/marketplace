@@ -3,6 +3,7 @@ import { setPageCanonical } from "./page-canonical";
 import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
 import { usePublicBusiness, businessPages, SocialIcon, SupportPhoneLink } from "./business-content";
 import { EnamadSeal } from "./enamad-seal";
+import { ZibalSeal } from "./zibal-seal";
 import { HeartIcon, useWishlist } from "./wishlist";
 import { CatalogImage } from "./catalog-image";
 import { CardFeatures, type CardFeature } from "./card-features";
@@ -803,7 +804,10 @@ export function SiteFooter({ categories }: { categories: HeaderCategory[] }) {
         </div>
         {site.kind === "main" && (
           <div className="lh-footer-trust">
-            <EnamadSeal />
+            <div className="lh-footer-trust-badges">
+              <EnamadSeal />
+              <ZibalSeal />
+            </div>
             <SupportPhoneLink phone={business?.support_phone} />
           </div>
         )}

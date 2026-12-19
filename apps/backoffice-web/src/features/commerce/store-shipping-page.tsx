@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   Alert,
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogActions,
@@ -58,6 +59,7 @@ export type StoreShippingDirectory = {
   geography: Province[];
 };
 type Target = { id: string; version: number };
+type MethodChange = { method_id: string; base_version: number; enabled: boolean };
 type Command = {
   packaging_fee_toman?: string;
   action: string;
@@ -67,6 +69,7 @@ type Command = {
   stores: Target[];
   reason: string;
   method?: Method;
+  method_changes?: MethodChange[];
 };
 const statuses: Record<string, string> = {
   public: "استفاده از عمومی",
@@ -212,7 +215,10 @@ export function StoreShippingPanel({
     scopeLabel: string;
   }>();
   const [capacity, setCapacity] = useState<Binding>();
-  const busy = !!editing || !!decision || !!capacity;
+  const [selection, setSelection] = useState<{ target: Target; key: string; changes: MethodChange[] }>();
+  const [savingSelection, setSavingSelection] = useState(false);
+  const [selectionError, setSelectionError] = useState("");
+  const busy = !!editing || !!decision || !!capacity || savingSelection;
   useEffect(() => {
     onBusyChange?.(busy);
     return () => onBusyChange?.(false);
@@ -227,6 +233,9 @@ export function StoreShippingPanel({
   const store =
     directory?.stores.find((s) => s.id === (storeID ?? selected)) ??
     (bulk ? directory?.stores[0] : undefined);
+  const singleStore = !bulk && !methodID;
+  const edits = singleStore && selection?.target.id === store?.id ? selection : undefined;
+  const dirty = Boolean(edits?.changes.length);
   const scopeLabel = bulk
     ? "همهٔ " + directory!.stores.length.toLocaleString("fa-IR") + " فروشگاه"
     : (store?.name ?? "");
@@ -256,6 +265,36 @@ export function StoreShippingPanel({
   async function refresh(next: StoreShippingDirectory) {
     client.setQueryData(queryKey, next);
     await client.invalidateQueries({ queryKey: ["checkout-prepare"] });
+  }
+  function changeEnabled(row: Binding, enabled: boolean) {
+    if (!store?.can_write) return;
+    const changes = (edits?.changes ?? []).filter(change => change.method_id !== row.base.id);
+    if (enabled !== row.enabled) changes.push({ method_id: row.base.id, base_version: row.base.version, enabled });
+    setSelection(changes.length ? {
+      target: edits?.target ?? { id: store.id, version: store.version },
+      changes,
+      key: crypto.randomUUID(),
+    } : undefined);
+    setSelectionError("");
+    setNotice("");
+  }
+  async function saveSelection() {
+    if (!edits || busy) return;
+    setSavingSelection(true);
+    setSelectionError("");
+    try {
+      const next = await request({ action: "set-enabled", method_id: "", base_version: 0,
+        all: false, stores: [edits.target], reason: "", method_changes: edits.changes }, edits.key);
+      await refresh(next);
+      setSelection(undefined);
+      setNotice("روش‌های ارسال فروشگاه ذخیره شدند.");
+    } catch (error) {
+      setSelectionError(error instanceof MethodError && error.status === 409
+        ? "روش‌های ارسال تغییر کرده‌اند. تغییرات ثبت‌نشده را کنار بگذارید، فهرست را به‌روز کنید و دوباره انتخاب کنید."
+        : "روش‌های ارسال ذخیره نشدند. انتخاب‌های شما برای تلاش دوباره باقی مانده‌اند.");
+    } finally {
+      setSavingSelection(false);
+    }
   }
   return (
     <section
@@ -291,8 +330,8 @@ export function StoreShippingPanel({
           <div className="shipping-picker-head">
             <h2>{bulk ? "همهٔ فروشگاه‌ها" : store?.name || "فروشگاه موردنظر را پیدا کنید"}</h2>
             <div className="work-row-actions">
-              {store && !bulk && <Button variant="outlined" size="small" disabled={busy} onClick={() => {setSelected("");setNotice("");}}>تغییر فروشگاه</Button>}
-              {allAllowed && <Button variant="outlined" size="small" aria-pressed={bulk} disabled={busy}
+              {store && !bulk && <Button variant="outlined" size="small" disabled={busy || dirty} onClick={() => {setSelected("");setNotice("");}}>تغییر فروشگاه</Button>}
+              {allAllowed && <Button variant="outlined" size="small" aria-pressed={bulk} disabled={busy || dirty}
                 onClick={() => {setAll(!bulk);setNotice("");}}>{bulk ? "انتخاب یک فروشگاه" : "تنظیم مشترک همهٔ فروشگاه‌ها"}</Button>}
             </div>
           </div>
@@ -326,13 +365,20 @@ export function StoreShippingPanel({
           </Alert>}
 
           {!methodID && !bulk && <PackagingFeeEditor key={store.id + ":" + (store.packaging_fee_toman ?? "")}
-            store={store} defaultFee={directory?.packaging_fee_toman ?? "0"} disabled={busy}
+            store={store} defaultFee={directory?.packaging_fee_toman ?? "0"} disabled={busy || dirty}
             save={async amount => {
               const next = await request({ action: "packaging-fee", method_id: "", base_version: 0,
                 all: false, stores: [{ id: store.id, version: store.version }], reason: "", packaging_fee_toman: amount });
               await refresh(next);
               setNotice("هزینه بسته‌بندی و عملیات ذخیره شد.");
             }} />}
+          {singleStore && store.can_write && <div className="work-row-actions">
+            <Button size="small" variant="contained" disabled={busy || !dirty} onClick={() => void saveSelection()}>
+              {savingSelection ? "در حال ذخیره…" : "ذخیرهٔ روش‌های ارسال"}
+            </Button>
+            {dirty && <Button size="small" disabled={busy} onClick={() => {setSelection(undefined);setSelectionError("");}}>لغو تغییرات</Button>}
+          </div>}
+          {selectionError && <Alert severity="error">{selectionError}</Alert>}
           <DataTable
             key={store.id + ":" + status + ":" + methodSearch + ":" + bulk}
             intro={surface === "seller" && <div className="dashboard-queue-heading"><div>
@@ -340,6 +386,7 @@ export function StoreShippingPanel({
               <p>کرایه و زمان فعلی را ببینید و درخواست تغییر هر روش را از همان ردیف پیگیری کنید.</p>
             </div></div>}
             searchable={false}
+            showExport={!singleStore}
             compactToolbar
             countLabel="روش"
             empty="روش ارسالی در این محدوده پیدا نشد."
@@ -359,13 +406,21 @@ export function StoreShippingPanel({
               .filter(
                 (row) =>
                   (!methodID || row.base.id === methodID) &&
+                  (!singleStore || row.base.active) &&
                   (bulk || !status || stateOf(row) === status) &&
                   row.base.name.includes(methodSearch),
               )
               .map((row) => ({ ...row, id: row.base.id }))}
 
             columns={[
-              { title: "روش", render: row => <><b>{row.base.name}</b>{!row.base.active && <small>روش سراسری غیرفعال است</small>}</> },
+              { title: "روش", render: row => <>
+                {singleStore && <Checkbox size="small"
+                  inputProps={{ "aria-label": `فعال بودن ${row.base.name} برای ${store.name}` }}
+                  checked={edits?.changes.find(change => change.method_id === row.base.id)?.enabled ?? row.enabled}
+                  disabled={busy || !store.can_write || (!!row.base.store_ids?.length && !row.base.store_ids.includes(store.id))}
+                  onChange={event => changeEnabled(row, event.target.checked)} />}
+                <b>{row.base.name}</b>{!row.base.active && <small>روش سراسری غیرفعال است</small>}
+              </> },
               {
                 title: "شرایط جاری",
                 render: row => {
@@ -391,7 +446,7 @@ export function StoreShippingPanel({
                 title: "عملیات",
                 render: row => {
                   const writable = bulk || store.can_write;
-                  const changeDisabled = busy || !row.base.active;
+                  const changeDisabled = busy || dirty || !row.base.active;
                   const submitReady = bulk
                     ? directory!.stores.every(s => {
                         const method = s.methods.find(item => item.base.id === row.base.id);
@@ -404,15 +459,15 @@ export function StoreShippingPanel({
                     {review ?
                       <Button size="small" variant="outlined" disabled={changeDisabled || row.base_changed} onClick={() => action(row,"approve")}>بررسی و تأیید</Button> :
                       submitReady && writable ?
-                      <Button size="small" variant="contained" disabled={busy || (!bulk && row.base_changed)} onClick={() => action(row,"submit")}>ارسال برای بررسی</Button> :
+                      <Button size="small" variant="contained" disabled={changeDisabled || (!bulk && row.base_changed)} onClick={() => action(row,"submit")}>ارسال برای بررسی</Button> :
                       !bulk && (row.draft || row.live) ?
                       <Button size="small" variant="outlined" disabled={busy} onClick={() => action(row,"view")}>مشاهدهٔ درخواست</Button> :
                       writable && row.base.active ?
-                      <Button size="small" variant="outlined" disabled={busy} onClick={edit}>اصلاح تنظیمات</Button> : null}
+                      <Button size="small" variant="outlined" disabled={changeDisabled} onClick={edit}>اصلاح تنظیمات</Button> : null}
                     <WorkMenu label={"سایر عملیات " + row.base.name} items={[
                       ...(writable ? [
                         { label:"استفاده از تنظیمات عمومی", disabled:changeDisabled || (!bulk && row.enabled && row.mode === "public" && !row.draft), run:() => action(row,"public") },
-                        { label:row.enabled ? "غیرفعال‌کردن" : "فعال‌سازی روش مؤثر", disabled:changeDisabled, run:() => action(row,row.enabled ? "disable" : "enable") },
+                        ...(!singleStore ? [{ label:row.enabled ? "غیرفعال‌کردن" : "فعال‌سازی روش مؤثر", disabled:changeDisabled, run:() => action(row,row.enabled ? "disable" : "enable") }] : []),
                         { label:"اصلاح تنظیمات", disabled:changeDisabled, run:edit },
                       ] : []),
                       ...(!bulk && (row.draft || row.live) && (review || submitReady) ? [{ label:"مشاهدهٔ درخواست", disabled:busy, run:() => action(row,"view") }] : []),

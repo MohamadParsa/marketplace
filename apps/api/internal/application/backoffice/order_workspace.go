@@ -59,10 +59,11 @@ type OrderWorkspaceItem struct {
 }
 
 type OrderWorkspaceDetail struct {
-	Items       []OrderWorkspaceItem `json:"items,omitempty"`
-	Purchase    *AdminPurchaseView   `json:"purchase,omitempty"`
-	Permissions map[string]bool      `json:"permissions"`
-	Legacy      bool                 `json:"legacy"`
+	Items              []OrderWorkspaceItem `json:"items,omitempty"`
+	Purchase           *AdminPurchaseView   `json:"purchase,omitempty"`
+	Permissions        map[string]bool      `json:"permissions"`
+	Legacy             bool                 `json:"legacy"`
+	CancellationAction string               `json:"cancellation_action,omitempty"`
 }
 
 func orderWorkspaceActor(w Workspace, a identity.User) (identity.User, error) {
@@ -388,5 +389,17 @@ func (s *Service) readOrderWorkspace(ctx context.Context, a identity.User, id st
 	view := workspacePurchase(&w, a, *p)
 	view.Events = []OrderEventView{}
 	result.Purchase = &view
+	if p.Status != "cancelled" && allowsAction(a, CommerceOrdersConfirm) {
+		switch {
+		case p.ConfirmedAt == nil:
+			result.CancellationAction = "cancel"
+		case adminCancellationNeedsCase(w, *p):
+			if p.Replacement == nil && allowsAction(a, OrdersRequestsWrite) {
+				result.CancellationAction = "request"
+			}
+		case allowsAction(a, CommerceRefundsResolve):
+			result.CancellationAction = "cancel"
+		}
+	}
 	return result, nil
 }

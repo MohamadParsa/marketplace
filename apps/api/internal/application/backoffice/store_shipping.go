@@ -20,15 +20,21 @@ type StoreShippingTarget struct {
 	ID      string `json:"id"`
 	Version int    `json:"version"`
 }
+type StoreShippingMethodChange struct {
+	MethodID    string `json:"method_id"`
+	BaseVersion int    `json:"base_version"`
+	Enabled     *bool  `json:"enabled"`
+}
 type StoreShippingCommand struct {
-	PackagingFeeToman *string               `json:"packaging_fee_toman,omitempty"`
-	Action            string                `json:"action"`
-	MethodID          string                `json:"method_id"`
-	BaseVersion       int                   `json:"base_version"`
-	All               bool                  `json:"all"`
-	Stores            []StoreShippingTarget `json:"stores"`
-	Method            *ShippingMethodInput  `json:"method,omitempty"`
-	Reason            string                `json:"reason"`
+	PackagingFeeToman *string                     `json:"packaging_fee_toman,omitempty"`
+	Action            string                      `json:"action"`
+	MethodID          string                      `json:"method_id"`
+	BaseVersion       int                         `json:"base_version"`
+	All               bool                        `json:"all"`
+	Stores            []StoreShippingTarget       `json:"stores"`
+	Method            *ShippingMethodInput        `json:"method,omitempty"`
+	Reason            string                      `json:"reason"`
+	MethodChanges     []StoreShippingMethodChange `json:"method_changes,omitempty"`
 }
 type StoreShippingRevisionView struct {
 	Number int                 `json:"number"`
@@ -233,10 +239,23 @@ func (s *Service) SaveStoreShipping(ctx context.Context, a identity.User, in Sto
 	if strings.TrimSpace(key) == "" || len(key) > 128 || len(in.Stores) == 0 || len(in.Stores) > 10000 || in.BaseVersion < 0 {
 		return StoreShippingDirectory{}, ErrInvalid
 	}
+	if in.Action == "set-enabled" {
+		if in.All || len(in.Stores) != 1 || in.MethodID != "" || in.BaseVersion != 0 || len(in.MethodChanges) == 0 || len(in.MethodChanges) > 1000 {
+			return StoreShippingDirectory{}, ErrInvalid
+		}
+		slices.SortFunc(in.MethodChanges, func(a, b StoreShippingMethodChange) int { return strings.Compare(a.MethodID, b.MethodID) })
+		for i, change := range in.MethodChanges {
+			if change.MethodID == "" || change.Enabled == nil || change.BaseVersion < 0 || i > 0 && in.MethodChanges[i-1].MethodID == change.MethodID {
+				return StoreShippingDirectory{}, ErrInvalid
+			}
+		}
+	} else if len(in.MethodChanges) != 0 {
+		return StoreShippingDirectory{}, ErrInvalid
+	}
 	if in.Action == "packaging-fee" {
 		return s.saveStorePackagingFee(ctx, a, in, key)
 	}
-	if in.PackagingFeeToman != nil || !slices.Contains([]string{"public", "enable", "disable", "draft", "submit", "approve", "reject"}, in.Action) {
+	if in.PackagingFeeToman != nil || !slices.Contains([]string{"public", "enable", "disable", "set-enabled", "draft", "submit", "approve", "reject"}, in.Action) {
 		return StoreShippingDirectory{}, ErrInvalid
 	}
 	if (in.Action == "draft") != (in.Method != nil) {
@@ -283,6 +302,15 @@ func (s *Service) SaveStoreShipping(ctx context.Context, a identity.User, in Sto
 		}
 		if in.All && len(in.Stores) != len(w.Stores) {
 			return ErrConflict
+		}
+		if in.Action == "set-enabled" {
+			target := in.Stores[0]
+			changed, err := updateStoreShippingSelection(w, target, in.MethodChanges)
+			if err != nil || !changed {
+				return err
+			}
+			w.Audit = append(w.Audit, Audit{ID: key, Actor: actor.ID, Action: "stores.shipping." + in.Action, Target: target.ID, Fingerprint: fingerprint, At: s.clock.Now()})
+			return nil
 		}
 		var base commerce.ShippingMethod
 		found := false
@@ -390,4 +418,44 @@ func (s *Service) SaveStoreShipping(ctx context.Context, a identity.User, in Sto
 		return StoreShippingDirectory{}, err
 	}
 	return s.ReadStoreShipping(ctx, a)
+}
+
+func updateStoreShippingSelection(w *Workspace, target StoreShippingTarget, changes []StoreShippingMethodChange) (bool, error) {
+	policy := storeShippingPolicy(*w, target.ID)
+	if policy.Version != target.Version {
+		return false, ErrConflict
+	}
+	methods := make(map[string]commerce.ShippingMethod)
+	for _, method := range preparationSettings(*w).Shipping {
+		methods[method.ID] = method
+	}
+	changed := false
+	// Copy the bindings so a validation error leaves the existing policy intact.
+	policy.Bindings = slices.Clone(policy.Bindings)
+	for _, change := range changes {
+		method, found := methods[change.MethodID]
+		if !found || !method.Active || method.Version != change.BaseVersion {
+			return false, ErrConflict
+		}
+		if *change.Enabled && len(method.StoreIDs) > 0 && !slices.Contains(method.StoreIDs, target.ID) {
+			return false, ErrForbidden
+		}
+		binding := storeShippingBinding(policy, change.MethodID)
+		if binding.Enabled == *change.Enabled {
+			continue
+		}
+		binding.Enabled = *change.Enabled
+		index := slices.IndexFunc(policy.Bindings, func(b commerce.StoreShippingBinding) bool { return b.MethodID == binding.MethodID })
+		if index < 0 {
+			policy.Bindings = append(policy.Bindings, binding)
+		} else {
+			policy.Bindings[index] = binding
+		}
+		changed = true
+	}
+	if changed {
+		policy.Version++
+		putStoreShippingPolicy(w, policy)
+	}
+	return changed, nil
 }

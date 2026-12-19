@@ -1,3 +1,4 @@
+import { catalogReference, productLink } from "../../shared/catalog-links";
 import { WorkNavigation } from "../../shared/workspace-layout";
 import { WarrantyCaption } from "./warranty-settings";
 import { GuidedFormTitle } from "../../shared/section-help";
@@ -114,7 +115,7 @@ export function SellerCatalogPage() {
           { title: "وضعیت", render: ({offer}) => pendingOffers.has(offer.id) ? <Status value="pending" text="تغییر در انتظار بررسی"/> :
             offer.stock <= offer.reserved ? <Status value="on-hold" text="بدون موجودی آزاد"/> : <Status value="success" text="دارای موجودی"/> },
           { title: "عملیات", render: ({product,offer}) => <Button component={Link} variant="outlined" size="small"
-              to={"/products/" + encodeURIComponent(product.id) + "?offer=" + encodeURIComponent(offer.id)}>قیمت و تعداد</Button> },
+              to={productLink(product) + "?offer=" + encodeURIComponent(catalogReference("o", offer.id))}>قیمت و تعداد</Button> },
         ]}/>}
       {tab === "catalog" && <DataTable intro={navigation}
         actions={
@@ -141,7 +142,7 @@ export function SellerCatalogPage() {
         rows={rows}
         searchable={false}
         empty="محصولی با این فیلترها در کاتالوگ مجاز پیدا نشد."
-        mobileRow={p=><><h3>{p.name}</h3><small>{p.public_code}</small><Button variant="outlined" onClick={()=>setTarget({id:p.id,tab:1})}>تعریف قیمت و موجودی</Button><Button component={Link} to={`/products/${p.id}`}>جزئیات محصول</Button></>}
+        mobileRow={p=><><h3>{p.name}</h3><small>{p.public_code}</small><Button variant="outlined" onClick={()=>setTarget({id:p.id,tab:1})}>تعریف قیمت و موجودی</Button><Button component={Link} to={productLink(p)}>جزئیات محصول</Button></>}
         columns={[
           {
             title: "محصول",
@@ -163,10 +164,10 @@ export function SellerCatalogPage() {
             render: (p) => {
               const direct = offersByProduct.get(p.id)?.length === 1 ? offersByProduct.get(p.id)?.[0] : undefined;
               return <>
-                {direct ? <Button component={Link} to={"/products/"+encodeURIComponent(p.id)+"?offer="+encodeURIComponent(direct.id)} variant="outlined">تغییر قیمت و موجودی</Button> : <Button variant="outlined" onClick={() => setTarget({ id: p.id, tab: 1 })}>
+                {direct ? <Button component={Link} to={productLink(p) + "?offer=" + encodeURIComponent(catalogReference("o", direct.id))} variant="outlined">تغییر قیمت و موجودی</Button> : <Button variant="outlined" onClick={() => setTarget({ id: p.id, tab: 1 })}>
                   {tab==="catalog"?"تعریف قیمت و موجودی":"ویرایش قیمت و موجودی"}
                 </Button>}
-                <Button component={Link} to={`/products/${p.id}`}>
+                <Button component={Link} to={productLink(p)}>
                   جزئیات محصول
                 </Button>
                 <Button onClick={() => setTarget({ id: p.id, tab: 0 })}>
@@ -186,7 +187,7 @@ export function SellerCatalogPage() {
           {title:"قیمت پیشنهادی",render:row => money(row.price)},
           {title:"وضعیت",render:row => <Status value={row.state} text={({pending:"در انتظار بررسی",applied:"اعمال شد",approved:"تأیید شد",rejected:"رد شد",superseded:"جایگزین شده"} as Record<string,string>)[row.state]}/>},
           {title:"نتیجه یا دلیل",render:row => row.reason || "—"},
-          {title:"عملیات",render:row => <Button component={Link} to={"/products/"+encodeURIComponent(row.product_id)+"?tab=requests"} variant="outlined">پروندهٔ کالا</Button>},
+          {title:"عملیات",render:row => <Button component={Link} to={productLink({ id: row.product_id }) + "?tab=requests"} variant="outlined">پروندهٔ کالا</Button>},
         ]}/>
       </section>}
       {tab==="requests" && <section className="panel">
@@ -232,7 +233,7 @@ export function SellerCatalogPage() {
                   {p.linked_product_id && (
                     <Button
                       component={Link}
-                      to={`/products/${p.linked_product_id}`}
+                      to={productLink({ id: p.linked_product_id })}
                     >
                       محصول مرجع موجود
                     </Button>
@@ -244,7 +245,7 @@ export function SellerCatalogPage() {
               title: "عملیات",
               render: (p) => (
                 <>
-                  <Button component={Link} to={`/products/${p.id}`}>
+                  <Button component={Link} to={productLink(p)}>
                     جزئیات و تنوع‌ها
                   </Button>
                   {p.status !== "published" && !p.linked_product_id && (

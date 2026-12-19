@@ -1,3 +1,4 @@
+import { productLink } from "../../shared/catalog-links";
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -224,7 +225,7 @@ export function QuestionEditor({
       sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}
     >
       <header className="moderation-card-heading">
-        {productName ? <a href={"/products/" + encodeURIComponent(productId)}><strong>{productName}</strong></a> : <strong>پرسش مشتری</strong>}
+        {productName ? <a href={productLink({ id: productId })}><strong>{productName}</strong></a> : <strong>پرسش مشتری</strong>}
         <Chip size="small" label={question.removed_at ? "حذف‌شده" : labels[question.status]} />
       </header>
       <p

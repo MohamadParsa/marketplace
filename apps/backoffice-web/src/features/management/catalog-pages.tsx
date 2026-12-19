@@ -1,3 +1,4 @@
+import { catalogID, catalogReference } from "../../shared/catalog-links";
 import { CategoryOutlined, FactCheckOutlined, SellOutlined } from "@mui/icons-material";
 import { WorkQueue, WorkQueueRow } from "../../shared/workspace-layout";
 import { GuidedFormTitle } from "../../shared/section-help";
@@ -166,7 +167,7 @@ export function CatalogPage({
           ? "brand"
           : "product";
     const create = params.get("create") === kind;
-    const id = params.get(kind);
+    const id = catalogID(kind === "category" ? "c" : kind === "brand" ? "b" : "p", params.get(kind) ?? "");
     const marker = create ? `new-${kind}` : id;
     if (!marker) {
       opened.current = "";
@@ -609,7 +610,7 @@ export function CatalogPage({
                         <Link
                           to={
                             "/categories?category=" +
-                            encodeURIComponent(editing.input.category_id)
+                            encodeURIComponent(catalogReference("c", editing.input.category_id))
                           }
                         >
                           مشاهده تنظیم دسته و خصوصیات

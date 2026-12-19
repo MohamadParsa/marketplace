@@ -1,3 +1,4 @@
+import { catalogID, catalogReference, productLink } from "../../shared/catalog-links";
 import { GuidedFormTitle } from "../../shared/section-help";
 import { SectionHelp } from "../../shared/section-help";
 import { Inventory2Outlined, PriceChangeOutlined } from "@mui/icons-material";
@@ -18,7 +19,7 @@ import { GoldOfferFields, isGoldProduct, useGoldOffer } from "../commerce/gold-p
 import type { GoldOfferSpec } from "../../shared/types";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -100,6 +101,7 @@ export function ProductDetailsPage() {
 function ProductPanel({ id, initialTab, standalone = false }: { id: string; initialTab: number; standalone?: boolean }) {
   const { loadProduct, surface, can, role, state } = useWorkspace();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const [mediaOpen, setMediaOpen] = useState(false);
   const [policy,setPolicy]=useState<PolicyTarget>();
   const [localTab, setLocalTab] = useState(initialTab);
@@ -107,7 +109,7 @@ function ProductPanel({ id, initialTab, standalone = false }: { id: string; init
   const [identitySaved, setIdentitySaved] = useState(false);
   const admin = surface === "backoffice";
   const tabs = productTabs.filter(tab => admin || !tab.admin);
-  const initialOffer = standalone ? params.get("offer") : null;
+  const initialOffer = standalone ? catalogID("o", params.get("offer") ?? "") : "";
   const tab = standalone ? initialOffer ? 1 : (tabs.find(item => item.slug === params.get("tab"))?.value ?? (admin ? 5 : 0)) : localTab;
   function setTab(value: number) {
     if (!standalone) { setLocalTab(value); return; }
@@ -149,10 +151,14 @@ function ProductPanel({ id, initialTab, standalone = false }: { id: string; init
       </Alert>
     );
   const w = query.data;
+  const destination = productLink(w.product);
+  if (standalone && location.pathname !== destination) {
+    return <Navigate replace to={{ pathname: destination, search: location.search, hash: location.hash }} />;
+  }
   const classification = w.product.model === "shared" ? "کالای مشترک" : "کالای مستقل";
   const publication = w.product.status === "published" ? "منتشرشده" : w.product.status === "pending" ? "در انتظار بررسی" : w.product.status === "rejected" ? "ردشده" : "پیش‌نویس";
   const openTab = (name: string) => "?tab=" + name;
-  const editorLink = "/products?product=" + encodeURIComponent(id);
+  const editorLink = "/products?product=" + encodeURIComponent(catalogReference("p", w.product.id));
   return (
     <>
     {standalone && <PageHeader title={w.product.name} areaNavigation={false}
@@ -166,7 +172,7 @@ function ProductPanel({ id, initialTab, standalone = false }: { id: string; init
     <div className={"product-workspace" + (standalone ? " work-queue product-record" : "")} data-testid={`product-workspace-${id}`}>
       {policy&&<CancellationPolicyDialog target={policy} close={()=>setPolicy(undefined)} onSaved={()=>query.refetch()}/>}
       {mediaOpen && (
-        <ProductMediaDialog id={id} close={() => setMediaOpen(false)} />
+        <ProductMediaDialog id={w.product.id} close={() => setMediaOpen(false)} />
       )}
       {!standalone && <div className="product-workspace-heading">
         <div>
@@ -200,7 +206,7 @@ function ProductPanel({ id, initialTab, standalone = false }: { id: string; init
         {standalone
           ? <ProductIdentityEditor key={w.product.version} product={w.product} saving={savingIdentity} setSaving={setSavingIdentity}
               onEdit={() => setIdentitySaved(false)} onSaved={async () => { await query.refetch(); setIdentitySaved(true); }}/>
-          : <Button component={Link} variant="outlined" to={"/products/" + encodeURIComponent(id)}>باز کردن اطلاعات پایه</Button>}
+          : <Button component={Link} variant="outlined" to={destination}>باز کردن اطلاعات پایه</Button>}
       </section>}
       {tab === 7 && admin && <section className="product-workspace-section">
         <div className="product-workspace-toolbar"><h2>تاریخچهٔ همین کالا</h2></div>
@@ -218,7 +224,7 @@ function ProductPanel({ id, initialTab, standalone = false }: { id: string; init
         <div className="product-workspace-toolbar">
           <h2>نمایش کالا در سایت</h2>
           <Button variant="outlined" disabled={!can("catalog.product.update", "management")} component={Link}
-            to={"/products?product="+encodeURIComponent(id)+"&edit=content"}>ویرایش محتوا و سئو</Button>
+            to={editorLink + "&edit=content"}>ویرایش محتوا و سئو</Button>
         </div>
         <dl className="work-record-facts">
           <div><dt>وضعیت انتشار</dt><dd>{w.product.status === "published" ? "منتشرشده" : w.product.status === "pending" ? "در انتظار بررسی" : w.product.status === "rejected" ? "ردشده" : "پیش‌نویس"}</dd></div>

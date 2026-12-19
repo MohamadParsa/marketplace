@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, Stack, TextField } from "@mui/material";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField } from "@mui/material";
 import { ScheduleOutlined, NorthWestOutlined, PaymentsOutlined } from "@mui/icons-material";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apiRequest } from "../../shared/api";
@@ -23,7 +23,7 @@ import { OrderPrintButton } from "./order-print-button";
 
 interface Row {vitrine?:VitrineOrderOrigin;id:string;number:string;customer:string;stores:string[];total_toman:string;order_status:string;payment_status:string;fulfillment_status:string;groups:number;created_at?:string;legacy:boolean;can_print_invoice?:boolean}
 interface Page {items:Row[];stores:{id:string;name:string}[];vitrines:{id:string;name:string}[];total:number;page:number;size:number;queues?:{awaiting_supply:number;ready_to_ship:number;awaiting_payment:number}}
-interface Detail {purchase?:Purchase & {customer_name?:string;customer_phone?:string};legacy:boolean;permissions:Record<string,boolean>}
+interface Detail {purchase?:Purchase & {customer_name?:string;customer_phone?:string};legacy:boolean;permissions:Record<string,boolean>;cancellation_action?:"cancel"|"request"}
 function OrderOrigin({ vitrine }: { vitrine?: VitrineOrderOrigin }) {
   return <span><b>{vitrine?.name || "چریوا"}</b>{vitrine?.host&&<><br /><small dir="ltr">{vitrine.host}</small></>}</span>;
 }
@@ -214,6 +214,8 @@ export function OrderWorkspaceList() {
 export function OrderWorkspaceDetail(){
  const {id=""}=useParams();const {authToken,can}=useWorkspace();const cache=useQueryClient();const [params,setParams]=useSearchParams();
  const [busy,setBusy]=useState(false),[error,setError]=useState("");const running=useRef(false),pending=useRef<{signature:string;key:string}>();
+ const [cancellation,setCancellation]=useState<{ reason:string; version:number; action:"cancel"|"request" }>();
+ const [notice,setNotice]=useState("");
  const query=useQuery({queryKey:["order-workspace-detail",authToken,id],queryFn:()=>apiRequest<Detail>(`/backoffice/order-workspace/${encodeURIComponent(id)}`,authToken)});
  const p=query.data?.purchase;
  async function refresh() {
@@ -223,13 +225,37 @@ export function OrderWorkspaceDetail(){
      cache.invalidateQueries({queryKey:["workspace"]}),
    ]);
  }
- async function submit(cancel:boolean,reason:string){if(!p||running.current)return;const input={id:p.id,version:p.version,reason};const signature=JSON.stringify({cancel,...input});if(pending.current?.signature!==signature)pending.current={signature,key:crypto.randomUUID()};running.current=true;setBusy(true);setError("");try{await apiRequest(`/backoffice/commerce/orders/${cancel?"cancel":"confirm"}`,authToken,input,pending.current.key);pending.current=undefined;await refresh();}catch(e){setError(e instanceof Error?e.message:"عملیات انجام نشد.");}finally{running.current=false;setBusy(false);}}
+ async function submit(cancel:boolean,reason:string){
+   if(!p||running.current)return;
+   const input={id:p.id,version:cancel ? cancellation?.version ?? p.version : p.version,reason,
+     ...(cancel ? {action:"cancel-or-request"} : {})};
+   const signature=JSON.stringify({cancel,...input});
+   if(pending.current?.signature!==signature)pending.current={signature,key:crypto.randomUUID()};
+   running.current=true;
+   setBusy(true);
+   setError("");
+   setNotice("");
+   try {
+     const result=await apiRequest<Purchase>(`/backoffice/commerce/orders/${cancel?"cancel":"confirm"}`,authToken,input,pending.current.key);
+     pending.current=undefined;
+     if(cancel){
+       setCancellation(undefined);
+       if(result.status==="cancelled")setNotice("سفارش لغو شد.");
+       else {
+         setNotice("درخواست لغو یا مرجوعی ثبت شد. از همین بخش آن را پیگیری کنید.");
+         setParams(current=>{const next=new URLSearchParams(current);next.set("tab","requests");return next;});
+       }
+     }
+     await refresh();
+   }catch(e){setError(e instanceof Error?e.message:"عملیات انجام نشد.");}finally{running.current=false;setBusy(false);}
+ }
  if(query.isPending)return <p role="status">دریافت جزئیات سفارش…</p>;
  if(query.error)return <Alert severity="error" action={<Button onClick={()=>void query.refetch()}>تلاش مجدد</Button>}>{query.error.message}</Alert>;
  if(query.data?.legacy)return <><Alert severity="info">سابقهٔ قدیمی؛ این رکورد خرید جدید یا تلاش پرداخت ساختگی ندارد.</Alert><OperationsPage section="orders"/></>;
  if(!p)return <Alert severity="warning">سفارش پیدا نشد.</Alert>;
  const chosen=params.get("tab")??(id!==p.id&&id!==p.number?"operations":"summary");
  const canReadProcurement=!!query.data?.permissions["procurement.read"];
+ const cancellationAction=query.data?.cancellation_action;
  const tab=["summary","payment","operations","requests","history",...(canReadProcurement?["procurement"]:[])].includes(chosen)?chosen:"summary";
  const related = [
    ...(can("support.tickets.manage", "support") ? [{label:"تیکت‌های این سفارش",to:"/support-tickets?q=" + encodeURIComponent(p.number)}] : []),
@@ -241,8 +267,33 @@ export function OrderWorkspaceDetail(){
    action={<div className="work-row-actions">
      <Button variant="outlined" component={Link} to="/orders">بازگشت به سفارش‌ها</Button>
      {p.can_print_invoice && <OrderPrintButton path={`/backoffice/order-workspace/${encodeURIComponent(p.id)}/invoice`} label="چاپ فاکتور"/>}
+     {cancellationAction && <Button variant="outlined" color="error" disabled={busy}
+       onClick={()=>{setError("");setCancellation({reason:"",version:p.version,action:cancellationAction});}}>لغو سفارش</Button>}
      <WorkMenu label="پیگیری سفارش" items={related}/>
-   </div>}/>{error&&<Alert severity="error">{error}</Alert>}
+   </div>}/>{error&&!cancellation&&<Alert severity="error">{error}</Alert>}
+ {notice&&<Alert severity="success">{notice}</Alert>}
+ {p.status==="cancelled"&&p.reason&&<Alert severity="info">دلیل لغو سفارش: {p.reason}</Alert>}
+ {cancellation&&<Dialog open fullWidth maxWidth="sm" onClose={()=>{if(!busy)setCancellation(undefined);}}>
+   <form onSubmit={event=>{event.preventDefault();if(cancellation.reason.trim())void submit(true,cancellation.reason.trim());}}>
+     <DialogTitle>لغو سفارش {fa(p.number)}</DialogTitle>
+     <DialogContent>
+       <Stack spacing={2} sx={{pt:1}}>
+         {cancellation.action==="request" ? <Alert severity="info">این سفارش به رسیدگی موردی نیاز دارد. برای اقلام ارسال‌شده پروندهٔ مرجوعی باز می‌شود و بازپرداخت پس از رسیدگی انجام می‌شود.</Alert> :
+          p.confirmed_at ? <Alert severity="warning">سفارش لغو و موجودی آزاد می‌شود. در صورت دریافت وجه، بازپرداخت در کیف پول مشتری ثبت می‌شود.</Alert> :
+          <Alert severity="warning">سفارش و رزروهای آن لغو می‌شوند و امکان ادامهٔ پرداخت بسته می‌شود.</Alert>}
+         <TextField autoFocus required multiline minRows={3} label="دلیل لغو سفارش" value={cancellation.reason}
+           disabled={busy} inputProps={{maxLength:1000}} onChange={event=>setCancellation({...cancellation,reason:event.target.value})}/>
+         {error&&<Alert severity="error">{error}</Alert>}
+       </Stack>
+     </DialogContent>
+     <DialogActions>
+       <Button disabled={busy} onClick={()=>setCancellation(undefined)}>بازگشت</Button>
+       <Button type="submit" variant="contained" color="error" disabled={busy||!cancellation.reason.trim()}>
+         {busy ? "در حال ثبت…" : cancellation.action==="request" ? "ثبت درخواست" : "تأیید لغو"}
+       </Button>
+     </DialogActions>
+   </form>
+ </Dialog>}
  {p.replacement_for&&<Alert severity="info" sx={{mb:2}}>جایگزین سفارش <Link to={"/orders/"+encodeURIComponent(p.replacement_for)}>{fa(p.replacement_for)}</Link> · بدون دریافت وجه از مشتری</Alert>}
  <div className="work-record-overview">
    <dl className="work-record-facts">
@@ -256,7 +307,7 @@ export function OrderWorkspaceDetail(){
   {id:"summary",label:"خلاصه و اقلام",content:<OrderSummary purchase={p}/>},
   {id:"payment",label:"پرداخت‌ها",content:<PurchaseReview mode="payment" purchase={p} token={authToken} canReadDeposits={!!query.data?.permissions["commerce.deposits.read"]} allowed={!!query.data?.permissions["commerce.orders.confirm"]} busy={busy} submit={(cancel,reason)=>void submit(cancel,reason)}/>},
   {id:"operations",label:"عملیات و مرسوله‌ها",content:<Stack spacing={2}>{p.order_ids.map(order=><OrderOperationsPanel key={order} id={order} onChanged={refresh}/>)}</Stack>},
-  {id:"requests",label:"درخواست‌ها و استرداد",content:<><PurchaseRequests id={p.id} onChanged={refresh}/>{query.data?.permissions["commerce.refunds.resolve"]&&<Button component={Link} to="/wallet-operations">رسیدگی انتقال‌های بانکی در صف مالی</Button>}</>},
+  {id:"requests",label:"درخواست‌ها و استرداد",content:<><PurchaseRequests key={p.id+":"+p.version} id={p.id} onChanged={refresh}/>{query.data?.permissions["commerce.refunds.resolve"]&&<Button component={Link} to="/wallet-operations">رسیدگی انتقال‌های بانکی در صف مالی</Button>}</>},
   {id:"history",label:"تاریخچه",content:<PurchaseHistory id={p.id} version={p.version}/>},
   ...(canReadProcurement?[{id:"procurement",label:"قیمت خرید و بهای تأمین",content:<OrderProcurement purchase={p.id}/>}]:[]),
  ]}/></>;

@@ -1,3 +1,4 @@
+import { canonicalCatalogLocation } from "../shared/catalog-links";
 import { PageGuide } from "../shared/section-help";
 import { WorkAreaContext } from "../shared/workspace-layout";
 import { navigationPath, panelNavigation, workAreaFor, PanelFind, PanelMobileNav, PanelRail, usePanelPins } from "./panel-navigation";
@@ -820,12 +821,20 @@ function SessionApp() {
     />
   );
 }
+function StaffRoutes() {
+  const { pathname, search, hash } = useLocation();
+  const canonical = canonicalCatalogLocation(pathname, search, hash);
+  return canonical === pathname + search + hash
+    ? <SessionApp />
+    : <Navigate replace to={canonical} />;
+}
+
 export function App() {
   return (
     <ThemeProvider theme={theme}>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          <SessionApp />
+          <StaffRoutes />
         </BrowserRouter>
       </QueryClientProvider>
     </ThemeProvider>

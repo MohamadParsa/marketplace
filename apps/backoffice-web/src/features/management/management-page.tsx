@@ -1,3 +1,4 @@
+import { catalogID, catalogReference, productLink } from "../../shared/catalog-links";
 import { Inventory2Outlined, PercentOutlined, PriceChangeOutlined, SellOutlined } from "@mui/icons-material";
 import { WorkQueue, WorkQueueRow, WorkTopics } from "../../shared/workspace-layout";
 import { CreateButton } from "../../shared/create-button";
@@ -66,7 +67,7 @@ export function ManagementPage({
   const [walletUpdates, setWalletUpdates] = useState<
     Record<string, WalletCreditResult>
   >({});
-  const categoryParam = params.get("category") ?? "";
+  const categoryParam = catalogID("c", params.get("category") ?? "");
   const productQuery = params.get("q") ?? "";
   useEffect(
     () =>
@@ -373,7 +374,7 @@ export function ManagementPage({
                   <>
                     <Button
                       component={Link}
-                      to={`/categories?category=${encodeURIComponent(c.id)}`}
+                      to={`/categories?category=${encodeURIComponent(catalogReference("c", c.id))}`}
                       disabled={c.archived || !editable}
                     >
                       ویرایش
@@ -456,12 +457,12 @@ export function ManagementPage({
               <div className="work-product-title"><ProductThumbnail imageID={product.image_id || product.gallery_ids?.[0]} name={product.name}/>
                 <span><b>{product.name}</b><small>{product.public_code}</small></span></div>
               <div className="mobile-row-statuses"><Status value={product.status}/>{product.active===false && <Status value="inactive" text="غیرفعال"/>}</div>
-              <Button component={Link} to={"/products/"+encodeURIComponent(product.id)} variant="outlined">پروندهٔ کالا</Button>
+              <Button component={Link} to={productLink(product)} variant="outlined">پروندهٔ کالا</Button>
             </>}
             columns={[
               {title:"کالا",render:product => <div className="work-product-title">
                 <ProductThumbnail imageID={product.image_id || product.gallery_ids?.[0]} name={product.name}/>
-                <span><Link to={"/products/"+encodeURIComponent(product.id)}><b>{product.name}</b></Link>
+                <span><Link to={productLink(product)}><b>{product.name}</b></Link>
                   <small dir="auto">{product.public_code || "کد در حال تخصیص"}</small></span></div>},
               {title:"دسته / برند",render:product => <>{categoryNames.get(product.category_id) ?? "—"}
                 <small>{brandNames.get(product.brand_id ?? "") ?? "بدون برند"}</small></>},
@@ -470,7 +471,7 @@ export function ManagementPage({
                 {product.active===false && <small>فروش غیرفعال</small>}
                 {product.content_revision?.state==="pending" && <small>ویرایش در انتظار بررسی</small>}</>},
               {title:"عملیات",render:product => {
-                const destination = "/products/"+encodeURIComponent(product.id);
+                const destination = productLink(product);
                 const review = product.content_revision?.state==="pending";
                 const needsReview = review || product.status === "pending";
                 return <>

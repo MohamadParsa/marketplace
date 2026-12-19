@@ -1,3 +1,4 @@
+import { catalogID, catalogReference } from "../../shared/catalog-links";
 import { SettingsOutlined, EventAvailableOutlined, PeopleAltOutlined } from "@mui/icons-material";
 import { WorkTopics } from "../../shared/workspace-layout";
 import { SectionHelp } from "../../shared/section-help";
@@ -154,7 +155,7 @@ export function StoresPage() {
   const { authToken, can } = useWorkspace(),
     cache = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const linkedStore = params.get("store");
+  const linkedStore = catalogID("s", params.get("store") ?? "");
   const linkedOpened = useRef("");
   const [draft, setDraft] = useState(defaults),
     [filter, setFilter] = useState(defaults),
@@ -433,7 +434,7 @@ export function StoresPage() {
                           component={Link}
                           to={
                             "/stores?store=" +
-                            encodeURIComponent(s.id) +
+                            encodeURIComponent(catalogReference("s", s.id)) +
                             "&tab=shipping"
                           }
                           aria-label={"روش‌های حمل " + s.name}
@@ -446,7 +447,7 @@ export function StoresPage() {
                           component={Link}
                           to={
                             "/store-preparation?store=" +
-                            encodeURIComponent(s.id)
+                            encodeURIComponent(catalogReference("s", s.id))
                           }
                           aria-label={"وقفه و تقویم " + s.name}
                         >
@@ -659,7 +660,7 @@ function StoreEditor({
             <p>این اطلاعات با ویرایش پروفایل بازنویسی نمی‌شوند.</p>
             <Button
               component={Link}
-              to={"/store-preparation?store=" + encodeURIComponent(current.id)}
+              to={"/store-preparation?store=" + encodeURIComponent(catalogReference("s", current.id))}
             >
               تنظیم وقفه و تقویم فروشگاه
             </Button>
@@ -904,7 +905,7 @@ function StoreEditor({
     <>
       <section className="store-detail-box">
         <h3>کاربران متصل به فروشگاه</h3>
-        {directory.can_users && directory.can_members && <Button component={Link} to={"/users?new-for-store=" + encodeURIComponent(current.id)}>ایجاد نماینده برای این فروشگاه</Button>}
+        {directory.can_users && directory.can_members && <Button component={Link} to={"/users?new-for-store=" + encodeURIComponent(catalogReference("s", current.id))}>ایجاد نماینده برای این فروشگاه</Button>}
         {directory.can_members ? (
           <>
             {current.members?.length ? (

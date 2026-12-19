@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
@@ -161,13 +162,26 @@ func (s *Service) ReadProductWorkspace(ctx context.Context, actor identity.User,
 	if err != nil {
 		return ProductWorkspace{}, err
 	}
+	id, err = ResolvePublicReference("p", id)
+	if err != nil {
+		return ProductWorkspace{}, err
+	}
 	p, err := findProduct(&state, id)
+	if err == ErrNotFound && strings.HasPrefix(id, "chr-") {
+		for i := range state.Products {
+			if state.Products[i].PublicCode == id {
+				p, err = &state.Products[i], nil
+				break
+			}
+		}
+	}
 	if err != nil {
 		return ProductWorkspace{}, err
 	}
 	if !visibleProduct(state, actor, *p) {
 		return ProductWorkspace{}, ErrForbidden
 	}
+	id = p.ID
 	result := ProductWorkspace{Product: *p, Axes: productAxes(state, *p), Variants: []catalog.Variant{}, Offers: []OfferView{}, Stores: []store.Store{}, Permissions: ProductPermissions{EditContent: actor.Surface == identity.SurfaceSeller && sellerCanEditContent(state, actor, *p), ReviewContent: actor.Surface != identity.SurfaceSeller && allowsAction(actor, "product.content.review"), CreateVariant: actor.Surface != identity.SurfaceSeller && allowsAction(actor, "variant.create"), CreateOfferStores: []string{}, PriceStores: []string{}, StockStores: []string{}}}
 	result.SellerOfferControls = offerControls(state)
 	result.OfferRevisions = visibleOfferRevisions(state, actor, id)

@@ -1,3 +1,4 @@
+import { catalogID, catalogReference } from "../../shared/catalog-links";
 import { CalendarMonthOutlined, LocalShippingOutlined } from "@mui/icons-material";
 import { WorkTopics } from "../../shared/workspace-layout";
 import { SectionHelp } from "../../shared/section-help";
@@ -85,7 +86,7 @@ export function SellerStoresPage() {
   const rows = [...stores.values()].sort((a, b) =>
     a.name.localeCompare(b.name, "fa"),
   );
-  const storeParam = params.get("store");
+  const storeParam = catalogID("s", params.get("store") ?? "");
   const selected = storeParam ? rows.find(store => store.id === storeParam) :
     rows.length === 1 && !shipping.isPending && !preparation.isPending ? rows[0] : undefined;
   const requestedTab = params.get("tab");
@@ -199,7 +200,7 @@ export function SellerStoresPage() {
               <Button
                 onClick={() => {
                   setParams({
-                    store: store.id,
+                    store: catalogReference("s", store.id),
                     tab: store.shipping ? "shipping" : "preparation",
                   });
                 }}
@@ -221,8 +222,8 @@ export function SellerStoresPage() {
         )}
 
       {selected && <WorkTopics label="تنظیم فروشگاه" items={[
-        ...(selected.shipping ? [{ to: "/my-stores?" + new URLSearchParams({ store: selected.id, tab:"shipping" }), label:"روش‌های ارسال فروشگاه", description:"تنظیمات مؤثر در خرید و درخواست تغییر اختصاصی", icon:<LocalShippingOutlined/> }] : []),
-        ...(selected.preparation ? [{ to: "/my-stores?" + new URLSearchParams({ store: selected.id, tab:"preparation" }), label:"روزهای کاری و تعطیلی", description:"زمان آماده‌سازی، وقفه و تقویم", icon:<CalendarMonthOutlined/> }] : []),
+        ...(selected.shipping ? [{ to: "/my-stores?" + new URLSearchParams({ store: catalogReference("s", selected.id), tab:"shipping" }), label:"روش‌های ارسال فروشگاه", description:"تنظیمات مؤثر در خرید و درخواست تغییر اختصاصی", icon:<LocalShippingOutlined/> }] : []),
+        ...(selected.preparation ? [{ to: "/my-stores?" + new URLSearchParams({ store: catalogReference("s", selected.id), tab:"preparation" }), label:"روزهای کاری و تعطیلی", description:"زمان آماده‌سازی، وقفه و تقویم", icon:<CalendarMonthOutlined/> }] : []),
       ].filter(() => !busy)}/>}
       {selected && <div className={tab === "preparation" ? "work-split" : "work-stack"}>
         <EditorTabs contained label="بخش‌های فروشگاه من" value={tab} onChange={changeTab} disabled={busy} panels={panels}/>

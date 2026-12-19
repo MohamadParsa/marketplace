@@ -1,3 +1,4 @@
+import { productLink } from "../../shared/catalog-links";
 import { PageHeader } from "../../shared/components";
 import { ModerationFilters, emptyModerationFilters } from "./moderation-filters";
 import { Link } from "react-router-dom";
@@ -168,7 +169,7 @@ function ReviewDecisionCard({
   return (
     <Paper component="article" variant="outlined" sx={{ p: 2 }}>
       <Typography component="h2" fontWeight={700}>
-        <Link to={"/products/" + encodeURIComponent(review.product_id)}>{review.product_name || review.product_id}</Link>
+        <Link to={productLink({ id: review.product_id })}>{review.product_name || review.product_id}</Link>
       </Typography>
       <Typography color="text.secondary">
         {review.anonymous
