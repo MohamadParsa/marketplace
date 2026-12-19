@@ -125,6 +125,7 @@ type GatewaySettingsDirectory struct {
 	CanWrite            bool                  `json:"can_write"`
 	CanReadCredentials  bool                  `json:"can_read_credentials"`
 	CanTestDigipay      bool                  `json:"can_test_digipay"`
+	CanTestTorobPay     bool                  `json:"can_test_torobpay"`
 	CredentialsWritable bool                  `json:"credentials_writable"`
 }
 
@@ -163,7 +164,7 @@ func (s *Service) ReadGatewaySettings(ctx context.Context, a identity.User) (Gat
 		return GatewaySettingsDirectory{}, err
 	}
 	canWrite := requireCommerceAdmin(w, a, CommercePaymentWrite) == nil
-	out := GatewaySettingsDirectory{Providers: GatewayProviders(), Items: []GatewaySettingsView{}, CanWrite: canWrite, CanReadCredentials: integrationAdmin(w, a) == nil, CanTestDigipay: s.gatewayLocalCallback && integrationAdmin(w, a) == nil, CredentialsWritable: canWrite && s.gatewayCipher != nil}
+	out := GatewaySettingsDirectory{Providers: GatewayProviders(), Items: []GatewaySettingsView{}, CanWrite: canWrite, CanReadCredentials: integrationAdmin(w, a) == nil, CanTestDigipay: s.gatewayLocalCallback && integrationAdmin(w, a) == nil, CanTestTorobPay: integrationAdmin(w, a) == nil, CredentialsWritable: canWrite && s.gatewayCipher != nil}
 	for _, g := range commerceState(&w).GatewaySettings {
 		item := gatewaySettingsView(g)
 		item.ExecutionReady = s.gatewayAvailable(w, g.Provider)

@@ -26,6 +26,16 @@ func (h *CommerceHandler) TestDigipayConnection(w http.ResponseWriter, r *http.R
 	commerceResult(w, r, view, err)
 }
 
+func (h *CommerceHandler) TestTorobPayConnection(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.actor(w, r, identity.SurfaceBackoffice)
+	if !ok {
+		return
+	}
+	view, err := h.service.TestTorobPayConnection(r.Context(), a)
+	commerceResult(w, r, view, err)
+}
+
 func (h *CommerceHandler) GatewaySettings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	a, ok := h.actor(w, r, identity.SurfaceBackoffice)

@@ -50,7 +50,8 @@ func (r *Repository) StaffWorkspace(ctx context.Context, view backoffice.StaffWo
 						'store_order_alerts', f.value #> '{integrations,store_order_alerts}'))
 				ELSE jsonb_build_object(
 					'settings', f.value->'settings', 'sales', f.value->'sales',
-					'gateway_settings', f.value->'gateway_settings', 'store_shipping', f.value->'store_shipping') END
+					'gateway_settings', f.value->'gateway_settings', 'store_shipping', f.value->'store_shipping',
+					'store_payments', f.value->'store_payments') END
 				ELSE f.value END), '{}'::jsonb)
 			FROM `+source+`
 			WHERE w.singleton AND f.key=ANY($1::text[]) AND f.value IS NOT NULL

@@ -110,3 +110,20 @@ func TestTorobPayProviderAuthenticatesChecksEligibilityAndSettlesMatchingPayment
 		t.Fatal("unexpected redirect host accepted")
 	}
 }
+
+func TestTorobPayConnectionReportsMerchantNotFound(t *testing.T) {
+	for _, code := range []string{`1017`, `"1017"`} {
+		client := &http.Client{Transport: torobPayTransport(func(req *http.Request) (*http.Response, error) {
+			if req.Method != http.MethodPost || req.URL.Path != "/api/online/v1/oauth/token" {
+				t.Fatal("connection test must stop after authentication")
+			}
+			return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(
+				`{"successful":false,"errorData":{"errorCode":` + code + `,"message":"invalid merchant"}}`,
+			))}, nil
+		})}
+		_, call, err := torobPayLogin(context.Background(), client, gatewayConnection{BaseURL: torobPayBaseURL})
+		if err == nil || !strings.Contains(call.CustomerMessage, "1017") || !strings.Contains(call.CustomerMessage, "پذیرنده") {
+			t.Fatalf("missing provider code or message: %s (%v)", call.CustomerMessage, err)
+		}
+	}
+}

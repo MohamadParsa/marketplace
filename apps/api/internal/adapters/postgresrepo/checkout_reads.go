@@ -62,6 +62,7 @@ SELECT jsonb_build_object(
 	'settings', c->'settings',
 	'sales', c->'sales',
 	'gateway_settings', c->'gateway_settings',
+	'store_payments', (SELECT jsonb_object_agg(id, c->'store_payments'->id) FROM unnest($3::text[]) id WHERE c->'store_payments' ? id),
 	'addresses', (SELECT jsonb_agg(a) FROM jsonb_array_elements(coalesce(nullif(c->'addresses','null'),'[]')) a
 		WHERE a->>'user_id'=$1 AND ($2='' OR a->>'id'=$2)),
 	'entries', (SELECT jsonb_agg(e) FROM jsonb_array_elements(coalesce(nullif(c->'entries','null'),'[]')) e

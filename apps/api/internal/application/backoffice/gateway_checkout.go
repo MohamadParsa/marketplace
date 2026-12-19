@@ -108,8 +108,12 @@ func (s *Service) PendingGatewayPayments(ctx context.Context, actor identity.Use
 		if !paymentAllowsShipping(g.ShippingMethodIDs, q.Shipments) {
 			continue
 		}
+		a := currentGatewayAttempt(c, q.ID)
+		if !storesAllowQuotePayment(w, *q) && (a == nil || a.Gateway.ResponseToken == "") {
+			continue
+		}
 		row := PendingGatewayPayment{PurchaseID: p.ID, OrderNumber: strconv.FormatInt(p.Number, 10), GatewayName: q.PaymentMethod.Name, AmountToman: commerce.Toman(gatewayFunds(q)), ExpiresAt: q.ReservedUntil}
-		if a := currentGatewayAttempt(c, q.ID); a != nil {
+		if a != nil {
 			row.AttemptID = a.ID
 		}
 		out = append(out, row)
@@ -229,7 +233,7 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 			return nil, ErrConflict
 		}
 		g, _ := configuredGateway(*w, q.PaymentMethod.GatewayProvider)
-		if !paymentAllowsShipping(g.ShippingMethodIDs, q.Shipments) ||
+		if !storesAllowQuotePayment(*w, *q) || !paymentAllowsShipping(g.ShippingMethodIDs, q.Shipments) ||
 			(q.PaymentMethod.GatewayProvider == digipayProvider && !salesPaymentStillAllowed(*w, *q)) {
 			return nil, ErrInvalidMethod
 		}
@@ -347,6 +351,12 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 			return nil
 		}
 		if g.StartedAt == nil && !g.RequestFinished {
+			if p != nil {
+				q := findQuote(c, a.QuoteID)
+				if q == nil || !storesAllowQuotePayment(*w, *q) {
+					return ErrInvalidMethod
+				}
+			}
 			now := s.clock.Now()
 			g.StartedAt = &now
 			copy := *g

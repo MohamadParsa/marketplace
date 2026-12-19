@@ -63,6 +63,11 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /backoffice/integrations", h.IntegrationSettings)
 		if !cfg.StorefrontSurface {
 			mux.HandleFunc("POST /backoffice/integrations/bale-groups", h.ChangeBaleGroup)
+			mux.HandleFunc("GET /backoffice/stores/{id}/payment-methods", h.StorePayments)
+			mux.HandleFunc("POST /backoffice/stores/{id}/payment-methods", h.StorePayments)
+			mux.HandleFunc("GET /seller/stores/payment-methods", h.StorePayments)
+			mux.HandleFunc("GET /seller/stores/{id}/payment-methods", h.StorePayments)
+			mux.HandleFunc("POST /seller/stores/{id}/payment-methods", h.StorePayments)
 			mux.HandleFunc("GET /backoffice/stores/{id}/order-alerts", h.StoreOrderAlerts)
 			mux.HandleFunc("POST /backoffice/stores/{id}/order-alerts", h.StoreOrderAlerts)
 			mux.HandleFunc("GET /backoffice/integrations/sms", h.SMSSettings)
@@ -79,6 +84,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /backoffice/commerce/gateways", h.GatewaySettings)
 		mux.HandleFunc("GET /backoffice/commerce/gateways/{provider}/credentials", h.GatewayCredentials)
 		mux.HandleFunc("POST /backoffice/commerce/gateways/digipay/test-connection", h.TestDigipayConnection)
+		mux.HandleFunc("POST /backoffice/commerce/gateways/torobpay/test-connection", h.TestTorobPayConnection)
 		mux.HandleFunc("POST /backoffice/commerce/gateways", h.GatewaySettings)
 		for _, route := range []string{"GET /backoffice/categories/{id}/axis-conversion", "POST /backoffice/axis-conversions/preview", "POST /backoffice/axis-conversions/prepare", "POST /backoffice/axis-conversions/apply"} {
 			mux.HandleFunc(route, h.AxisConversion)

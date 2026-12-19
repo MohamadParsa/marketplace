@@ -137,6 +137,9 @@ func (r *Repository) UpdateOrderGateway(ctx context.Context, purchaseID, userID 
 		SELECT jsonb_build_object('commerce', jsonb_strip_nulls(jsonb_build_object(
 			'purchase_policy', commerce->'purchase_policy',
 			'gateway_settings', commerce->'gateway_settings',
+			'store_payments', (SELECT jsonb_object_agg(id, commerce->'store_payments'->id) FROM (
+				SELECT DISTINCT line->>'store_id' AS id FROM jsonb_array_elements(coalesce(nullif(q->'lines','null'), '[]')) line
+			) ids WHERE commerce->'store_payments' ? id),
 			'purchases', CASE WHEN p IS NOT NULL THEN jsonb_build_array(p) END,
 			'quotes', CASE WHEN q IS NOT NULL THEN jsonb_build_array(q) END
 		))) FROM settings

@@ -43,6 +43,8 @@ type State struct {
 	Entries              []WalletEntry         `json:"entries"`
 	Refunds              []RefundRequest       `json:"refunds"`
 	Operations           []Operation           `json:"operations"`
+
+	StorePayments map[string]StorePaymentPolicy `json:"store_payments,omitempty"`
 }
 type City struct {
 	ID     string `json:"id"`
