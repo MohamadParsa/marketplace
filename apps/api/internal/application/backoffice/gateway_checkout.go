@@ -73,6 +73,26 @@ func gatewayAttempt(c *commerce.State, id string) *commerce.PaymentAttempt {
 	return nil
 }
 
+func gatewaySettlementExists(c *commerce.State, attempt *commerce.PaymentAttempt) bool {
+	if attempt == nil || attempt.Purpose == walletGatewayTopup {
+		return false
+	}
+	for _, other := range c.PaymentAttempts {
+		if other.ID == attempt.ID ||
+			other.PurchaseID != attempt.PurchaseID ||
+			other.QuoteID != attempt.QuoteID ||
+			other.Purpose == walletGatewayTopup ||
+			other.Gateway == nil ||
+			other.Gateway.VerifiedAt == nil {
+			continue
+		}
+		if other.Status == "paid" || other.Status == "paid-credit" || other.Status == "paid-external-review" {
+			return true
+		}
+	}
+	return false
+}
+
 func gatewayPendingQuote(c *commerce.State, p *commerce.Purchase, now time.Time) *commerce.Quote {
 	if p == nil || p.Status != "awaiting-confirmation" {
 		return nil
@@ -686,6 +706,11 @@ func finishGatewayPayment(w *Workspace, a *commerce.PaymentAttempt, reference st
 	g.Reference = reference
 	g.VerifiedAt = &now
 	a.FailureCode = ""
+	if gatewaySettlementExists(c, a) {
+		a.Status = "paid-external-review"
+		a.FailureCode = "duplicate_gateway_payment"
+		return nil
+	}
 	source := "gateway:" + g.Provider + ":" + g.Connection.Values["environment"] + ":" + g.ResponseToken
 	lotID := a.ID + ":credit"
 	if err := appendWallet(c, lotID, userID, source, "gateway-credit", a.Amount, now); err != nil {

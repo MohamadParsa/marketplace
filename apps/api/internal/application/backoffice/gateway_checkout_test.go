@@ -256,6 +256,62 @@ func TestGatewayLateVerifiedPaymentCreditsWalletOnce(t *testing.T) {
 	}
 }
 
+func TestGatewayDuplicateSuccessfulRetryDoesNotCreditTwice(t *testing.T) {
+	for _, provider := range []string{"zibal", "zarinpal"} {
+		t.Run(provider, func(t *testing.T) {
+			h, f, p := placeGatewayFixture(t, provider)
+			ctx := context.Background()
+			f.failRequest = true
+			initial, err := h.s.StartGatewayPayment(ctx, h.buyer, p.ID, backoffice.GatewayStartInput{}, h.key())
+			if err != nil {
+				t.Fatal(err)
+			}
+			first, err := h.s.StartGatewayPayment(ctx, h.buyer, p.ID, backoffice.GatewayStartInput{AttemptID: initial.AttemptID}, h.key())
+			if err != nil {
+				t.Fatal(err)
+			}
+			second, err := h.s.StartGatewayPayment(ctx, h.buyer, p.ID, backoffice.GatewayStartInput{AttemptID: first.AttemptID}, h.key())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(f.sessions) != 2 {
+				t.Fatalf("expected two provider sessions, got %d", len(f.sessions))
+			}
+			for _, session := range f.sessions {
+				session.paid = true
+			}
+			if _, err = h.s.CompleteGatewayPayment(ctx, provider, first.AttemptID, f.sessions[0].token); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = h.s.CompleteGatewayPayment(ctx, provider, second.AttemptID, f.sessions[1].token); err != nil {
+				t.Fatal(err)
+			}
+			state, err := h.repo.Snapshot(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			credits := 0
+			for _, entry := range state.Commerce.Entries {
+				if entry.Kind == "gateway-credit" {
+					credits++
+				}
+			}
+			if credits != 1 || len(state.Commerce.Entries) != 2 || state.Commerce.Purchases[0].Status != "confirmed" {
+				t.Fatalf("duplicate successful callback changed the ledger: credits=%d entries=%d purchase=%s", credits, len(state.Commerce.Entries), state.Commerce.Purchases[0].Status)
+			}
+			var duplicate *commerce.PaymentAttempt
+			for i := range state.Commerce.PaymentAttempts {
+				if state.Commerce.PaymentAttempts[i].ID == second.AttemptID {
+					duplicate = &state.Commerce.PaymentAttempts[i]
+				}
+			}
+			if duplicate == nil || duplicate.Status != "paid-external-review" || duplicate.FailureCode != "duplicate_gateway_payment" {
+				t.Fatalf("duplicate attempt was not held for review: %+v", duplicate)
+			}
+		})
+	}
+}
+
 func TestVerifiedGatewayFundsSurviveSalesSuspension(t *testing.T) {
 	h, f, p := placeGatewayFixture(t, "zibal")
 	ctx := context.Background()
