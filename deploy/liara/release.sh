@@ -44,7 +44,17 @@ cleanup() {
 trap cleanup EXIT
 source_dir="$release_dir/source"
 mkdir "$source_dir"
-git -C "$repo" archive "$main" | tar -x -C "$source_dir"
+# Keep the Liara upload context limited to files required by the shared Docker
+# image. The repository also contains large review artifacts that are not part
+# of a production build and can exceed Liara's source-size limit.
+git -C "$repo" archive "$main" \
+  .dockerignore \
+  apps/api apps/backoffice-web apps/finance-web apps/storefront-web \
+  packages/commerce-client packages/date-controls packages/identity-client \
+  docs/user-guides db/migrations data/iran-geography \
+  deploy/liara/Dockerfile deploy/liara/check-env.mjs deploy/liara/verify-release.mjs \
+  deploy/liara/storefront.json deploy/liara/backoffice.json deploy/liara/finance.json \
+  | tar -x -C "$source_dir"
 printf 'Source: %s (origin/main); full application, production defaults.\n' "$main"
 
 if ! $build_only; then
