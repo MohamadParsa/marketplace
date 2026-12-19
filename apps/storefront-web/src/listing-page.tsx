@@ -499,7 +499,7 @@ export function ListingPage({ url }: { url: string }) {
                   </div>
                   {!data && loading ? (
                     <div className="plp-grid" aria-hidden="true">
-                      {Array.from({ length: 8 }, (_, i) => (
+                      {Array.from({ length: 12 }, (_, i) => (
                         <CardSkeleton key={i} />
                       ))}
                     </div>

@@ -9,6 +9,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
@@ -52,6 +53,7 @@ type OrderWorkspacePage struct {
 }
 type OrderWorkspaceItem struct {
 	Name      string `json:"name"`
+	ImageURL  string `json:"image_url,omitempty"`
 	Variant   string `json:"variant"`
 	Store     string `json:"store"`
 	Quantity  int    `json:"quantity"`
@@ -314,6 +316,18 @@ func (s *Service) ReadOrderWorkspace(ctx context.Context, a identity.User, id st
 	return s.readOrderWorkspace(ctx, a, id, false)
 }
 
+func orderWorkspaceCatalogPhoto(w Workspace, product *catalog.Product) string {
+	if image := productPhotoURL(w, product.ImageID); image != "" {
+		return image
+	}
+	for _, id := range product.GalleryIDs {
+		if image := productPhotoURL(w, id); image != "" {
+			return image
+		}
+	}
+	return ""
+}
+
 func (s *Service) ReadOrderWorkspaceItems(ctx context.Context, a identity.User, id string) ([]OrderWorkspaceItem, error) {
 	result, err := s.readOrderWorkspace(ctx, a, id, true)
 	return result.Items, err
@@ -356,13 +370,15 @@ func (s *Service) readOrderWorkspace(ctx context.Context, a identity.User, id st
 						}
 					}
 					for _, item := range o.Items {
-						title := item.Name
-						if title == "" {
-							if product, e := findProduct(&w, item.ProductID); e == nil {
-								title = product.Name
+						row := OrderWorkspaceItem{Name: item.Name, Variant: item.VariantLabel, Store: name,
+							Quantity: item.Quantity, UnitToman: commerce.Toman(commerce.Amount(item.UnitPrice))}
+						if product, err := findProduct(&w, item.ProductID); err == nil {
+							if row.Name == "" {
+								row.Name = product.Name
 							}
+							row.ImageURL = orderWorkspaceCatalogPhoto(w, product)
 						}
-						result.Items = append(result.Items, OrderWorkspaceItem{title, item.VariantLabel, name, item.Quantity, commerce.Toman(commerce.Amount(item.UnitPrice))})
+						result.Items = append(result.Items, row)
 					}
 				}
 				return result, nil
@@ -381,7 +397,13 @@ func (s *Service) readOrderWorkspace(ctx context.Context, a identity.User, id st
 				names[shipment.StoreID] = shipment.StoreName
 			}
 			for _, item := range q.Lines {
-				result.Items = append(result.Items, OrderWorkspaceItem{item.Name, item.VariantLabel, names[item.StoreID], item.Quantity, commerce.Toman(item.UnitPrice)})
+				image := item.ImageURL
+				if image == "" {
+					if product, err := findProduct(&w, item.ProductID); err == nil {
+						image = orderWorkspaceCatalogPhoto(w, product)
+					}
+				}
+				result.Items = append(result.Items, OrderWorkspaceItem{Name: item.Name, Variant: item.VariantLabel, Store: names[item.StoreID], Quantity: item.Quantity, UnitToman: commerce.Toman(item.UnitPrice), ImageURL: image})
 			}
 		}
 		return result, nil

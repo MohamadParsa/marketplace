@@ -100,7 +100,7 @@ type ListingResult struct {
 }
 
 func ParseListingQuery(v url.Values) (ListingQuery, error) {
-	q := ListingQuery{Sort: "default", Page: 1, PageSize: 20, Attributes: map[string][]string{}, NamedAttributes: map[string][]string{}}
+	q := ListingQuery{Sort: "default", Page: 1, PageSize: 24, Attributes: map[string][]string{}, NamedAttributes: map[string][]string{}}
 	for key, values := range v {
 		if strings.HasPrefix(key, "attr.") {
 			id := strings.TrimPrefix(key, "attr.")

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Chip, FormControlLabel, LinearProgress, Switch } from "@mui/material";
+import { Alert, Button, Checkbox, LinearProgress, Switch } from "@mui/material";
+import { CreditCardOutlined, PaymentsOutlined } from "@mui/icons-material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "../../shared/api";
 import { SectionHelp } from "../../shared/section-help";
@@ -106,18 +107,32 @@ export function StorePaymentsPanel({ token, storeID, seller = false, enabled, on
       {!view.choices.length && <Alert severity="info">
         {seller ? "هنوز روشی برای این فروشگاه مجاز نشده است." : "هنوز روش پرداختی در سیستم تعریف نشده است."}
       </Alert>}
-      <div className="compact-editor-grid">
-        {view.choices.map(item => <div key={item.id} className="compact-editor-box">
-          <div className="work-row-actions">
-            <FormControlLabel label={item.name} control={seller
-              ? <Switch checked={!ids.includes(item.id)} disabled={!view.can_write || busy} onChange={() => toggle(item.id)} />
-              : <Checkbox checked={!selectedOnly || ids.includes(item.id)} disabled={!view.can_write || busy || !selectedOnly} onChange={() => toggle(item.id)} />} />
-            {item.gateway && <Chip size="small" label="درگاه" />}
-            {!item.active && <Chip size="small" label="غیرفعال در سایت" />}
-            {!seller && item.granted && !item.enabled && <Chip size="small" label="خاموش توسط فروشگاه" />}
-          </div>
-        </div>)}
-      </div>
+      <ul className="store-payment-options">
+        {view.choices.map(item => {
+          const checked = seller ? !ids.includes(item.id) : !selectedOnly || ids.includes(item.id);
+          const restricted = !seller && !checked;
+          const switchedOff = seller ? !checked : item.granted && !item.enabled;
+          return <li key={item.id} className="store-payment-option">
+            <span className="store-payment-icon" aria-hidden="true">
+              {item.gateway ? <CreditCardOutlined fontSize="small" /> : <PaymentsOutlined fontSize="small" />}
+            </span>
+            <div className="store-payment-copy">
+              <strong>{item.name}</strong>
+              <small>{item.gateway ? "درگاه آنلاین" : "روش پرداخت"}{!item.active && " · غیرفعال در سایت"}</small>
+              <span className="store-payment-status" data-muted={restricted || switchedOff}>
+                {seller ? checked ? "روشن برای فروشگاه" : "خاموش برای فروشگاه"
+                  : restricted ? "بدون مجوز برای فروشگاه"
+                    : switchedOff ? "مجاز · خاموش توسط فروشگاه" : "مجاز برای فروشگاه"}
+              </span>
+            </div>
+            {seller
+              ? <Switch size="small" checked={checked} disabled={!view.can_write || busy}
+                  inputProps={{ "aria-label": "فعال‌بودن " + item.name + " برای فروشگاه" }} onChange={() => toggle(item.id)} />
+              : <Checkbox size="small" checked={checked} disabled={!view.can_write || busy || !selectedOnly}
+                  inputProps={{ "aria-label": "مجوز استفاده از " + item.name }} onChange={() => toggle(item.id)} />}
+          </li>;
+        })}
+      </ul>
       {view.can_write && <div className="work-row-actions">
         <Button variant="contained" disabled={!changed || busy} onClick={() => void save()}>{busy ? "در حال ذخیره…" : "ذخیرهٔ روش‌های پرداخت"}</Button>
       </div>}

@@ -139,6 +139,9 @@ func TestListingFiltersVariantsCashSortAndUnavailable(t *testing.T) {
 			}
 		})
 	}
+	if data.PageSize != 24 {
+		t.Fatalf("default PLP page should fill rows of two, three or four cards: %d", data.PageSize)
+	}
 	desc, _ := listingRequest(t, h, "?sort=price-desc&page_size=2", 200)
 	asc, _ := listingRequest(t, h, "?sort=price-asc&page_size=2", 200)
 	if *desc.Products[0].Price < *desc.Products[1].Price || asc.Products[0].ID != backoffice.PublicReference("p", "charger") {

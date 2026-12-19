@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/orders"
 	"strings"
 	"testing"
@@ -37,8 +38,14 @@ func TestOrderWorkspaceServerFiltersBoundedRowsAliasesAndPrivacy(t *testing.T) {
 	if _, err := h.s.QueryOrderWorkspace(ctx, h.ops, exact); err != backoffice.ErrInvalid {
 		t.Fatal(err)
 	}
+	if err := h.repo.Update(ctx, func(w *backoffice.Workspace) error {
+		w.Commerce.Quotes[0].Lines[0].ImageURL = "/catalog/icons/snapshot-photo"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	items, err := h.s.ReadOrderWorkspaceItems(ctx, h.ops, p.Number)
-	if err != nil || len(items) != 2 || items[0].Quantity < 1 {
+	if err != nil || len(items) != 2 || items[0].Quantity < 1 || items[0].ImageURL != "/catalog/icons/snapshot-photo" {
 		t.Fatal(items, err)
 	}
 	if _, err := h.s.ReadOrderWorkspaceItems(ctx, h.buyer, p.ID); err != backoffice.ErrForbidden {
@@ -68,7 +75,9 @@ func TestOrderWorkspaceServerFiltersBoundedRowsAliasesAndPrivacy(t *testing.T) {
 		t.Fatal(e)
 	}
 	if e = h.repo.Update(ctx, func(w *backoffice.Workspace) error {
-		w.Orders = append(w.Orders, orders.Order{ID: "legacy-preserved", StoreID: "store1", Status: "delivered", Payment: "paid", Items: []orders.Item{{ID: "old-item", Quantity: 1, UnitPrice: 1000}}})
+		w.Products[0].ImageID = "legacy-photo"
+		w.IconMedia = append(w.IconMedia, catalog.IconMedia{ID: "legacy-photo", Stored: true})
+		w.Orders = append(w.Orders, orders.Order{ID: "legacy-preserved", StoreID: "store1", Status: "delivered", Payment: "paid", Items: []orders.Item{{ID: "old-item", ProductID: w.Products[0].ID, Quantity: 1, UnitPrice: 1000}}})
 		return nil
 	}); e != nil {
 		t.Fatal(e)
@@ -78,7 +87,7 @@ func TestOrderWorkspaceServerFiltersBoundedRowsAliasesAndPrivacy(t *testing.T) {
 		t.Fatal("legacy fabricated", detail, e)
 	}
 	oldItems, err := h.s.ReadOrderWorkspaceItems(ctx, h.admin, "legacy-preserved")
-	if err != nil || len(oldItems) != 1 || oldItems[0].UnitToman != "100" {
+	if err != nil || len(oldItems) != 1 || oldItems[0].UnitToman != "100" || oldItems[0].ImageURL != "/catalog/icons/legacy-photo" {
 		t.Fatal(oldItems, err)
 	}
 	page, e = h.s.QueryOrderWorkspace(ctx, h.admin, backoffice.OrderWorkspaceQuery{Size: 1, Page: 1})

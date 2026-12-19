@@ -371,8 +371,8 @@ function Workspace({
               {session.user.Surface==="seller"?"کاربر فروشگاه":({"super-admin":"ادمین",operations:"عملیات",support:"پشتیبانی",finance:"مالی",viewer:"مشاهده‌گر"} as Record<string,string>)[role]||"نقش سفارشی بک‌آفیس"}
             </small>
           </div>
-          <button aria-label="خروج از حساب" onClick={logout}>
-            <LogoutOutlined />
+          <button type="button" className="sidebar-logout" aria-label="خروج از حساب" title="خروج از حساب" onClick={logout}>
+            <LogoutOutlined aria-hidden="true" />
           </button>
         </div>
       </aside>

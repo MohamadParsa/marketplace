@@ -17,7 +17,8 @@ import { PurchaseRequests, PurchaseHistory } from "./order-requests-panel";
 import { PurchaseReview } from "../commerce/commerce-page";
 import { OperationsPage } from "./operations-page";
 import { SupplyOverduePanel } from "./supply-overdue-panel";
-import { OrderSummary } from "./order-summary";
+import { OrderProductImage, OrderSummary } from "./order-summary";
+import { snapshotImageURL } from "../../../../../packages/commerce-client/presentation";
 import { OrderProcurement } from "./procurement";
 import { OrderPrintButton } from "./order-print-button";
 
@@ -45,7 +46,7 @@ function OrderMobileRow({row}: {row: Row}) {
   </>;
 }
 
-type WorkspaceLine = { name: string; variant: string; store: string; quantity: number; unit_toman: string };
+type WorkspaceLine = { name: string; image_url?: string; variant: string; store: string; quantity: number; unit_toman: string };
 
 function OrderGridItems({ row }: { row: Row }) {
   const { authToken } = useWorkspace();
@@ -58,12 +59,19 @@ function OrderGridItems({ row }: { row: Row }) {
   if (lines.error) return <Alert severity="error" action={<Button onClick={() => void lines.refetch()}>تلاش مجدد</Button>}>{lines.error.message}</Alert>;
   if (!lines.data?.length) return <p>قلمی برای این سفارش ثبت نشده است.</p>;
   return <section aria-label={"اقلام سفارش " + fa(row.number)} className="order-items-inline">
-    {lines.data.map((item, index) => <article key={index}>
-      <strong>{item.name || "کالای ثبت‌شده"}</strong>
-      {item.variant && <small>{item.variant}</small>}
-      {item.store && <small>{item.store}</small>}
-      <span>{item.quantity.toLocaleString("fa-IR")} عدد · هر واحد {money(item.unit_toman)}</span>
-    </article>)}
+    {lines.data.map((item, index) => {
+      const image = snapshotImageURL(item.image_url, import.meta.env.VITE_API_BASE_URL ?? "");
+      const name = item.name || "کالای ثبت‌شده";
+      return <article key={index}>
+        <OrderProductImage key={image} src={image} name={name} className="order-items-thumbnail" />
+        <div className="order-items-copy">
+          <strong>{name}</strong>
+          {item.variant && <small>{item.variant}</small>}
+          {item.store && <small>{item.store}</small>}
+          <span>{item.quantity.toLocaleString("fa-IR")} عدد · هر واحد {money(item.unit_toman)}</span>
+        </div>
+      </article>;
+    })}
   </section>;
 }
 const blankOrderFilters = { q:"", number:"", mobile:"", store:"", vitrine:"", from:"", to:"", order:"", payment:"", fulfillment:"" };
