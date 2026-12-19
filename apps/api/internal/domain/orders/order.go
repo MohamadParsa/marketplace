@@ -22,6 +22,7 @@ type Item struct {
 	Status              string                        `json:"status"`
 }
 type Order struct {
+	PackagingFee        int64                         `json:"packaging_fee,omitempty"`
 	DispatchIdentifier  string                        `json:"dispatch_identifier,omitempty"`
 	DispatchIdentifiers []string                      `json:"dispatch_identifiers,omitempty"`
 	ProcessingStartedAt *time.Time                    `json:"processing_started_at,omitempty"`

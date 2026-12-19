@@ -39,9 +39,9 @@ export function checkoutReviewKey(q: Quote) {
   return JSON.stringify([
     q.address, q.payment_method?.id, q.sales_method?.id, q.sales_method?.name,
     q.subtotal_toman, q.total_toman, payable(q), checkoutSavings(q),
-    q.coupon_code, q.discount_toman, q.wallet_selected_toman, q.shipping_toman,
+    q.coupon_code, q.discount_toman, q.wallet_selected_toman, q.shipping_toman, q.packaging_toman,
     q.lines.map(l=>[l.offer_id,l.quantity,l.unit_price_toman,l.total_toman]),
-    q.shipments.map(s=>[s.store_id,s.method_id,s.method_name,s.collection_mode,s.fee_toman,
+    q.shipments.map(s=>[s.store_id,s.method_id,s.method_name,s.collection_mode,s.fee_toman,s.packaging_fee_toman,
       s.delivery_from,s.delivery_to,s.delivery?.capacity_day,s.delivery?.slot?.window_id,
       s.delivery?.slot?.start_at,s.delivery?.slot?.end_at]),
   ]);
@@ -101,6 +101,9 @@ export function CheckoutSummary({quote}: {quote: Quote}) {
         <div className="buy-total">
           <dt>جمع ارسال</dt><dd>{money(quote.shipping_toman)}</dd>
         </div>
+        {Number(quote.packaging_toman) > 0 && <div className="buy-total">
+          <dt>هزینه بسته‌بندی و عملیات</dt><dd>{money(quote.packaging_toman ?? "0")}</dd>
+        </div>}
         {Number(discount) > 0 && <div className="buy-total">
           <dt>کد تخفیف {quote.coupon_code && <bdi>{quote.coupon_code}</bdi>}</dt>
           <dd>− {money(discount)}</dd>

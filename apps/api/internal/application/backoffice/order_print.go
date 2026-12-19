@@ -29,14 +29,14 @@ type PrintShipment struct {
 }
 
 type OrderPrint struct {
-	Number, ShipmentNumber, PaymentMethod string
-	Date                                  time.Time
-	Platform, Buyer, Recipient            PrintParty
-	Sellers                               []PrintParty
-	Shipments                             []PrintShipment
-	Lines                                 []PrintInvoiceLine
-	Subtotal, Shipping, Coupon, Total     commerce.Amount
-	SellerCopy                            bool
+	Number, ShipmentNumber, PaymentMethod        string
+	Date                                         time.Time
+	Platform, Buyer, Recipient                   PrintParty
+	Sellers                                      []PrintParty
+	Shipments                                    []PrintShipment
+	Lines                                        []PrintInvoiceLine
+	Subtotal, Shipping, Packaging, Coupon, Total commerce.Amount
+	SellerCopy                                   bool
 }
 
 func purchaseCanPrint(p *commerce.Purchase) bool {
@@ -172,6 +172,7 @@ func buildOrderPrint(w *Workspace, purchase *commerce.Purchase, q *commerce.Quot
 			v.Sellers = append(v.Sellers, seller)
 			sellerByID[ship.StoreID] = seller.Name
 		}
+		v.Packaging += ship.PackagingFee
 		method := ship.Method
 		v.Shipments = append(v.Shipments, PrintShipment{Seller: seller.Name, Method: method.Name, Collect: method.CollectionMode == "collect", Fee: method.Fee})
 		if method.CollectionMode != "collect" {
@@ -228,9 +229,9 @@ func buildOrderPrint(w *Workspace, purchase *commerce.Purchase, q *commerce.Quot
 			}
 		}
 	}
-	v.Total = v.Subtotal + v.Shipping - v.Coupon
+	v.Total = v.Subtotal + v.Shipping + v.Packaging - v.Coupon
 	if shipment == nil {
-		v.Subtotal, v.Shipping, v.Total = q.Subtotal, q.ShippingTotal, q.Total
+		v.Subtotal, v.Shipping, v.Packaging, v.Total = q.Subtotal, q.ShippingTotal, q.PackagingTotal, q.Total
 	}
 	return v
 }

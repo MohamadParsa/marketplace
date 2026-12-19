@@ -940,6 +940,7 @@ export function PurchaseReview({
               <dt>هزینه ارسال</dt>
               <dd>{money(p.quote.shipping_toman)}</dd>
             </div>
+            {Number(p.quote.packaging_toman) > 0 && <div><dt>هزینه بسته‌بندی و عملیات</dt><dd>{money(p.quote.packaging_toman!)}</dd></div>}
             {p.quote.contract_version === 2 && (
               <>
                 <div>
@@ -1285,6 +1286,7 @@ function SettingsForm({
   const [methods, setMethods] = useState(s.methods),
     [destination, setDestination] = useState(s.destination),
     [shipping] = useState(s.shipping),
+    [packagingFee, setPackagingFee] = useState(s.packaging_fee_toman ?? "0"),
     [days, setDays] = useState(s.closed_weekdays ?? []),
     [timing, setTiming] = useState(s.shipping_timing),
     [holidays, setHolidays] = useState((s.holidays ?? []).join("\n")),
@@ -1526,6 +1528,17 @@ function SettingsForm({
                   {to:"/shipping",label:"روش‌های حمل",description:"کرایه، پوشش مقصد و تنظیم هر روش",icon:<LocalShippingOutlined/>},
                   {to:"/store-preparation",label:"تقویم فروشگاه‌ها",description:"وقفهٔ آماده‌سازی و تعطیلی هر فروشگاه",icon:<ScheduleOutlined/>},
                 ]}/>
+                <section className="work-content-body compact-editor-stack compact-editor-box" aria-label="هزینه بسته‌بندی و عملیات">
+                  <h2>هزینه بسته‌بندی و عملیات</h2>
+                  <Field label="هزینه پیش‌فرض هر فروشگاه (تومان)" value={packagingFee} onChange={setPackagingFee} />
+                  <p>این مبلغ یک بار برای هر فروشگاه در سفارش حساب می‌شود. در تنظیمات ارسال هر فروشگاه می‌توانید مبلغ جداگانه بگذارید.</p>
+                  <div className="work-row-actions">
+                    <Button variant="contained" disabled={busy || !can("shipping.write") || !packagingFee.trim()}
+                      onClick={() => void save({ version: s.version, packaging_fee_toman: packagingFee })}>
+                      ذخیره هزینه پیش‌فرض
+                    </Button>
+                  </div>
+                </section>
                 <EditorTabs contained label="تنظیمات زمان‌بندی و تقویم" value={schedule} onChange={changeSchedule} disabled={busy}
                   panels={[
                   {id:"timing",label:"زمان‌بندی سفارش",content:

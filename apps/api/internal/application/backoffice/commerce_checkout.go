@@ -53,6 +53,7 @@ type QuoteLineView struct {
 	TotalToman              string                        `json:"total_toman"`
 }
 type ShipmentView struct {
+	PackagingFeeToman string                 `json:"packaging_fee_toman"`
 	Delivery          *shipping.DeliveryPlan `json:"delivery,omitempty"`
 	CollectionMode    string                 `json:"collection_mode"`
 	LeadDayBasis      shipping.DayBasis      `json:"lead_day_basis"`
@@ -70,6 +71,7 @@ type ShipmentView struct {
 	DeliveryTo        string                 `json:"delivery_to"`
 }
 type QuoteView struct {
+	PackagingToman           string                `json:"packaging_toman"`
 	CartID                   string                `json:"cart_id,omitempty"`
 	CartVersion              int                   `json:"cart_version,omitempty"`
 	CouponScopeNote          string                `json:"coupon_scope_note,omitempty"`
@@ -163,7 +165,7 @@ type PrepareView struct {
 }
 
 func quoteView(q commerce.Quote) QuoteView {
-	v := QuoteView{SalesMethod: q.SalesMethod, MarkupToman: commerce.Toman(q.MarkupTotal), CashSubtotalToman: commerce.Toman(q.CashSubtotal), Destination: q.Destination, ID: q.ID, Status: q.Status, Address: q.Address, Lines: []QuoteLineView{}, Shipments: []ShipmentView{}, PaymentMethod: methodInput(q.PaymentMethod), SubtotalToman: commerce.Toman(q.Subtotal), ShippingToman: commerce.Toman(q.ShippingTotal), TotalToman: commerce.Toman(q.Total), ExpiresAt: q.ExpiresAt, ReservedUntil: q.ReservedUntil, Currency: "toman"}
+	v := QuoteView{PackagingToman: commerce.Toman(q.PackagingTotal), SalesMethod: q.SalesMethod, MarkupToman: commerce.Toman(q.MarkupTotal), CashSubtotalToman: commerce.Toman(q.CashSubtotal), Destination: q.Destination, ID: q.ID, Status: q.Status, Address: q.Address, Lines: []QuoteLineView{}, Shipments: []ShipmentView{}, PaymentMethod: methodInput(q.PaymentMethod), SubtotalToman: commerce.Toman(q.Subtotal), ShippingToman: commerce.Toman(q.ShippingTotal), TotalToman: commerce.Toman(q.Total), ExpiresAt: q.ExpiresAt, ReservedUntil: q.ReservedUntil, Currency: "toman"}
 	v.CartID, v.CartVersion = q.CartID, q.CartVersion
 	if q.ContractVersion == 2 {
 		v.TermsDigest = hashToken(qComparable(q))
@@ -255,7 +257,7 @@ func quoteView(q commerce.Quote) QuoteView {
 		v.Lines = append(v.Lines, lineView)
 	}
 	for _, s := range q.Shipments {
-		view := ShipmentView{LeadDayBasis: shipping.WorkingDays, TransportDayBasis: shipping.WorkingDays, StoreID: s.StoreID, StoreName: s.StoreName, MethodID: s.Method.ID, MethodName: s.Method.Name, FeeToman: commerce.Toman(s.Method.Fee), LeadDays: s.LeadDays, MinDays: s.Method.MinDays, MaxDays: s.Method.MaxDays, DeliveryFrom: s.DeliveryFrom, DeliveryTo: s.DeliveryTo}
+		view := ShipmentView{PackagingFeeToman: commerce.Toman(s.PackagingFee), LeadDayBasis: shipping.WorkingDays, TransportDayBasis: shipping.WorkingDays, StoreID: s.StoreID, StoreName: s.StoreName, MethodID: s.Method.ID, MethodName: s.Method.Name, FeeToman: commerce.Toman(s.Method.Fee), LeadDays: s.LeadDays, MinDays: s.Method.MinDays, MaxDays: s.Method.MaxDays, DeliveryFrom: s.DeliveryFrom, DeliveryTo: s.DeliveryTo}
 		if s.Preparation != nil {
 			view.LeadDayBasis = s.Preparation.Policy.DayBasis
 			view.TransportDayBasis = s.Preparation.TransportBasis
@@ -512,7 +514,12 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 						return q, err
 					}
 					from, to = plan.DeliveryFrom, plan.DeliveryTo
-					q.Shipments = append(q.Shipments, commerce.ShipmentSnapshot{Delivery: &plan, Preparation: &preparation, StoreID: st.ID, StoreName: storeDisplayName(st, quoteDisplayMethod(q)), Method: method, LeadDays: st.LeadDays, DeliveryFrom: from, DeliveryTo: to})
+					packagingFee := storePackagingFee(w, st.ID)
+					q.PackagingTotal, err = commerce.Add(q.PackagingTotal, packagingFee)
+					if err != nil {
+						return q, ErrInvalid
+					}
+					q.Shipments = append(q.Shipments, commerce.ShipmentSnapshot{PackagingFee: packagingFee, Delivery: &plan, Preparation: &preparation, StoreID: st.ID, StoreName: storeDisplayName(st, quoteDisplayMethod(q)), Method: method, LeadDays: st.LeadDays, DeliveryFrom: from, DeliveryTo: to})
 					var e error
 					q.ShippingTotal, e = commerce.Add(q.ShippingTotal, method.Fee)
 					if e != nil {
@@ -529,6 +536,10 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 	}
 	var e error
 	q.Total, e = commerce.Add(q.Subtotal, q.ShippingTotal)
+	if e != nil {
+		return q, ErrInvalid
+	}
+	q.Total, e = commerce.Add(q.Total, q.PackagingTotal)
 	if e != nil {
 		return q, ErrInvalid
 	}
@@ -749,7 +760,7 @@ func syncPurchaseOrders(w *Workspace, p *commerce.Purchase, q commerce.Quote, no
 	p.OrderIDs = []string{}
 	for _, ship := range q.Shipments {
 		id := p.ID + ":" + ship.StoreID
-		order := orders.Order{DispatchIdentifier: ship.Method.DispatchIdentifier, Delivery: ship.Delivery, Preparation: ship.Preparation, StoreDisplayName: ship.StoreName, PurchaseNumber: strconv.FormatInt(p.Number, 10), ID: id, CheckoutID: p.ID, PurchaseID: p.ID, StoreID: ship.StoreID, City: q.Address.City, Status: "awaiting-payment", Payment: "unpaid", CreatedAt: now.Format(time.RFC3339), Version: 1, Packages: []string{}, ShippingFee: int64(ship.Method.Fee), ShippingMethod: ship.Method.Name, DeliveryFrom: ship.DeliveryFrom, DeliveryTo: ship.DeliveryTo, Items: []orders.Item{}}
+		order := orders.Order{DispatchIdentifier: ship.Method.DispatchIdentifier, Delivery: ship.Delivery, Preparation: ship.Preparation, StoreDisplayName: ship.StoreName, PurchaseNumber: strconv.FormatInt(p.Number, 10), ID: id, CheckoutID: p.ID, PurchaseID: p.ID, StoreID: ship.StoreID, City: q.Address.City, Status: "awaiting-payment", Payment: "unpaid", CreatedAt: now.Format(time.RFC3339), Version: 1, Packages: []string{}, ShippingFee: int64(ship.Method.Fee), PackagingFee: int64(ship.PackagingFee), ShippingMethod: ship.Method.Name, DeliveryFrom: ship.DeliveryFrom, DeliveryTo: ship.DeliveryTo, Items: []orders.Item{}}
 		methodSnapshot := ship.Method
 		order.ShippingTerms = &methodSnapshot
 		for i, l := range q.Lines {

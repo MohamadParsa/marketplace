@@ -35,10 +35,11 @@ type ShippingMethodAvailability struct {
 	Days           []ShippingDayAvailability `json:"days"`
 }
 type StoreShippingChoices struct {
-	StoreID   string                       `json:"store_id"`
-	StoreName string                       `json:"store_name"`
-	Methods   []ShippingMethodAvailability `json:"methods"`
-	Reason    string                       `json:"reason,omitempty"`
+	PackagingFeeToman string                       `json:"packaging_fee_toman"`
+	StoreID           string                       `json:"store_id"`
+	StoreName         string                       `json:"store_name"`
+	Methods           []ShippingMethodAvailability `json:"methods"`
+	Reason            string                       `json:"reason,omitempty"`
 }
 
 func activeShippingReservation(r commerce.ShippingReservation, now time.Time) bool {
@@ -405,7 +406,7 @@ func (s *Service) ReadShippingChoices(ctx context.Context, a identity.User, addr
 		if !slices.ContainsFunc(lines, func(l commerce.LineSnapshot) bool { return l.StoreID == st.ID }) {
 			continue
 		}
-		row := StoreShippingChoices{StoreID: st.ID, StoreName: st.Name, Methods: []ShippingMethodAvailability{}}
+		row := StoreShippingChoices{PackagingFeeToman: commerce.Toman(storePackagingFee(w, st.ID)), StoreID: st.ID, StoreName: st.Name, Methods: []ShippingMethodAvailability{}}
 		if st.Active {
 			for _, base := range c.Settings.Shipping {
 				method, allowed := EffectiveStoreShipping(w, st.ID, base)

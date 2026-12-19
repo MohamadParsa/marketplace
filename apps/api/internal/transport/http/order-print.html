@@ -72,6 +72,7 @@ small { display: block; color: #564851 }
 <p><span>جمع کالاها</span><strong>{{money .Subtotal}} تومان</strong></p>
 {{if .Coupon}}<p><span>تخفیف سفارش</span><strong>{{money .Coupon}} تومان</strong></p>{{end}}
 <p><span>جمع ارسال پیش‌پرداخت</span><strong>{{money .Shipping}} تومان</strong></p>
+{{if .Packaging}}<p><span>هزینه بسته‌بندی و عملیات</span><strong>{{money .Packaging}} تومان</strong></p>{{end}}
 <p class="final"><span>{{if .SellerCopy}}جمع فاکتور این فروشگاه{{else}}جمع فاکتور{{end}}</span><strong>{{money .Total}} تومان</strong></p>
 </section>
 </main>

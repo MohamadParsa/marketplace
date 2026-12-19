@@ -23,6 +23,7 @@ type OrderRefundInput struct {
 	Reason              string `json:"reason"`
 }
 type OrderRefundSummary struct {
+	PackagingToman    string      `json:"packaging_toman"`
 	ID                string      `json:"id"`
 	ExternalReference string      `json:"external_reference,omitempty"`
 	Method            string      `json:"method"`
@@ -43,7 +44,7 @@ func findCaseRefund(c *commerce.State, id string) *commerce.OrderRefund {
 	return nil
 }
 func caseRefundSummary(c *commerce.State, f commerce.OrderRefund, financial bool) OrderRefundSummary {
-	v := OrderRefundSummary{ID: f.ID, Method: f.Method, AmountToman: commerce.Toman(f.Amount), ShippingToman: commerce.Toman(f.Shipping), Status: "wallet-returned", At: f.At}
+	v := OrderRefundSummary{PackagingToman: commerce.Toman(f.Packaging), ID: f.ID, Method: f.Method, AmountToman: commerce.Toman(f.Amount), ShippingToman: commerce.Toman(f.Shipping), Status: "wallet-returned", At: f.At}
 	if f.Method == "seller-bank" {
 		v.Status = "bank-completed"
 		v.ExternalReference = f.ExternalReference
@@ -168,6 +169,17 @@ func refundPlanForItems(w *Workspace, p *commerce.Purchase, r *commerce.OrderReq
 	if r.Kind == "cancel" && allCancelled && !shippingUsed {
 		f.ShippingIncluded = true
 		for _, ship := range q.Shipments {
+			var order string
+			for _, id := range p.OrderIDs {
+				o, _, _ := liveOrder(w, id)
+				if o != nil && o.StoreID == ship.StoreID {
+					order = o.ID
+				}
+			}
+			if ship.PackagingFee > 0 {
+				f.Packaging += ship.PackagingFee
+				f.Adjustments = append(f.Adjustments, commerce.RefundAdjustment{Kind: "packaging", OrderID: order, StoreID: ship.StoreID, Gross: ship.PackagingFee, Net: ship.PackagingFee})
+			}
 			if ship.Method.CollectionMode == "collect" {
 				continue
 			}
@@ -176,17 +188,10 @@ func refundPlanForItems(w *Workspace, p *commerce.Purchase, r *commerce.OrderReq
 			if net < 0 {
 				return f, ErrConflict
 			}
-			var order string
-			for _, id := range p.OrderIDs {
-				o, _, _ := liveOrder(w, id)
-				if o != nil && o.StoreID == ship.StoreID {
-					order = o.ID
-				}
-			}
 			f.Shipping += net
 			f.Adjustments = append(f.Adjustments, commerce.RefundAdjustment{OrderID: order, StoreID: ship.StoreID, Gross: ship.Method.Fee, DiscountPlatform: platform, DiscountSeller: seller, Net: net})
 		}
-		f.Amount += f.Shipping
+		f.Amount += f.Shipping + f.Packaging
 	}
 	var returned commerce.Amount
 	for _, other := range c.OrderRefunds {

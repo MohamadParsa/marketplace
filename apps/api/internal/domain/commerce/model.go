@@ -56,6 +56,7 @@ type Province struct {
 	Cities []City `json:"cities"`
 }
 type Settings struct {
+	PackagingFee       Amount                 `json:"packaging_fee,omitempty"`
 	ShippingTiming     *shipping.TimingPolicy `json:"shipping_timing,omitempty"`
 	Geography          []Province             `json:"geography"`
 	DestinationHistory []Destination          `json:"destination_history,omitempty"`
@@ -195,6 +196,7 @@ type LineSnapshot struct {
 	OfferVersion        int                           `json:"offer_version"`
 }
 type ShipmentSnapshot struct {
+	PackagingFee Amount                        `json:"packaging_fee,omitempty"`
 	Delivery     *shipping.DeliveryPlan        `json:"delivery,omitempty"`
 	Preparation  *shipping.PreparationSnapshot `json:"preparation,omitempty"`
 	StoreID      string                        `json:"store_id"`
@@ -205,6 +207,7 @@ type ShipmentSnapshot struct {
 	DeliveryTo   string                        `json:"delivery_to"`
 }
 type Quote struct {
+	PackagingTotal     Amount             `json:"packaging_total,omitempty"`
 	VitrineID          string             `json:"vitrine_id,omitempty"`
 	SalesMethod        *SalesMethod       `json:"sales_method,omitempty"`
 	MarkupTotal        Amount             `json:"markup_total,omitempty"`

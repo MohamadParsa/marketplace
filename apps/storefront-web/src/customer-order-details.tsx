@@ -21,6 +21,7 @@ export function CustomerOrderFinance({purchase:p}:{purchase:Purchase}) {
   <div><dt>جمع کالاها</dt><dd>{money(p.quote.subtotal_toman)}</dd></div>
   {Number(saving)>0&&<div><dt title="این تخفیف قبلاً در قیمت کالاها منظور شده است">سود شما از خرید</dt><dd>{money(saving)}</dd></div>}
   <div><dt>هزینه ارسال</dt><dd>{money(p.quote.shipping_toman)}</dd></div>
+  {Number(p.quote.packaging_toman) > 0 && <div><dt>هزینه بسته‌بندی و عملیات</dt><dd>{money(p.quote.packaging_toman ?? "0")}</dd></div>}
   <div><dt>کد تخفیف {p.quote.coupon_code&&<bdi>{p.quote.coupon_code}</bdi>}</dt><dd>{money(p.quote.discount_toman??"0")}</dd></div>
   <div><dt>مبلغ قابل پرداخت سفارش</dt><dd>{money(p.quote.total_toman)}</dd></div>
   {online&&<div><dt>{p.confirmed_at?"پرداخت اینترنتی":"مبلغ درگاه"}</dt><dd>{money(p.quote.funding_toman??"0")}</dd></div>}

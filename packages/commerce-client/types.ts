@@ -109,6 +109,7 @@ export interface DeliveryPlan {
 }
 export interface DeliverySelection { date:string; window_id:string }
 export interface ShippingAvailability {
+  packaging_fee_toman?: string;
   store_id:string;
   store_name:string;
   reason?:string;
@@ -150,6 +151,7 @@ export interface Config {
   server_date: string;
 }
 export interface Settings {
+  packaging_fee_toman?: string;
   shipping_timing: { ready_time: string; cutoff_time: string; min_slot_lead_minutes: number; allow_same_day_slots: boolean };
   geography: Province[];
   version: number;
@@ -180,6 +182,7 @@ export interface QuoteLine {
   total_toman: string;
 }
 export interface Shipment {
+  packaging_fee_toman?: string;
   delivery?: DeliveryPlan;
   collection_mode?: "prepaid" | "collect";
   transport_day_basis?: "working" | "calendar";
@@ -197,6 +200,7 @@ export interface Shipment {
   delivery_to: string;
 }
 export interface Quote {
+  packaging_toman?: string;
   cart_id?: string;
   cart_version?: number;
   reference_subtotal_toman?: string;
