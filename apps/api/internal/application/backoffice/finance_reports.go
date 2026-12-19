@@ -1,0 +1,318 @@
+package backoffice
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/cherriva/marketplace/apps/api/internal/domain/finance"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+)
+
+type FinanceReportQuery struct {
+	From         *time.Time
+	To           *time.Time
+	StoreID      string
+	CategoryID   string
+	GatewayID    string
+	SubGatewayID string
+	Status       string
+	Currency     string
+}
+
+type FinanceReportFilter struct {
+	From         *time.Time `json:"from,omitempty"`
+	To           *time.Time `json:"to,omitempty"`
+	StoreID      string     `json:"store_id,omitempty"`
+	CategoryID   string     `json:"category_id,omitempty"`
+	GatewayID    string     `json:"gateway_id,omitempty"`
+	SubGatewayID string     `json:"sub_gateway_id,omitempty"`
+	Status       string     `json:"status,omitempty"`
+	Currency     string     `json:"currency,omitempty"`
+}
+
+type FinanceReportTotal struct {
+	Currency string   `json:"currency"`
+	Amount   int64    `json:"amount"`
+	Count    int      `json:"count"`
+	TraceIDs []string `json:"trace_ids"`
+}
+
+type FinanceTraceRow struct {
+	ID              string    `json:"id"`
+	Kind            string    `json:"kind"`
+	SourceType      string    `json:"source_type"`
+	SourceID        string    `json:"source_id"`
+	OrderID         string    `json:"order_id,omitempty"`
+	PurchaseID      string    `json:"purchase_id,omitempty"`
+	ItemID          string    `json:"item_id,omitempty"`
+	StoreID         string    `json:"store_id,omitempty"`
+	CategoryID      string    `json:"category_id,omitempty"`
+	PartyID         string    `json:"party_id,omitempty"`
+	FromAccountID   string    `json:"from_account_id,omitempty"`
+	ToAccountID     string    `json:"to_account_id,omitempty"`
+	GatewayID       string    `json:"gateway_id,omitempty"`
+	SubGatewayID    string    `json:"sub_gateway_id,omitempty"`
+	Currency        string    `json:"currency"`
+	Amount          int64     `json:"amount"`
+	GrossAmount     int64     `json:"gross_amount,omitempty"`
+	NetAmount       int64     `json:"net_amount,omitempty"`
+	Status          string    `json:"status"`
+	OccurredAt      time.Time `json:"occurred_at"`
+	RelatedSourceID string    `json:"related_source_id,omitempty"`
+}
+
+type FinanceReportBalance struct {
+	AccountID string `json:"account_id"`
+	PartyID   string `json:"party_id,omitempty"`
+	Currency  string `json:"currency"`
+	Balance   int64  `json:"balance"`
+}
+
+type FinanceReportSummary struct {
+	Operations          []FinanceReportTotal `json:"operations"`
+	Receivables         []FinanceReportTotal `json:"receivables"`
+	Reconciliation      []FinanceReportTotal `json:"reconciliation"`
+	Statements          []FinanceReportTotal `json:"statements"`
+	Book                []FinanceReportTotal `json:"book"`
+	SellerCommissions   []FinanceReportTotal `json:"seller_commissions"`
+	InternalCommissions []FinanceReportTotal `json:"internal_commissions"`
+	Settlements         []FinanceReportTotal `json:"settlements"`
+}
+
+type FinanceReportView struct {
+	GeneratedAt  time.Time              `json:"generated_at"`
+	TimeZone     string                 `json:"time_zone"`
+	CurrencyUnit string                 `json:"currency_unit"`
+	Filters      FinanceReportFilter    `json:"filters"`
+	Summary      FinanceReportSummary   `json:"summary"`
+	Balances     []FinanceReportBalance `json:"balances"`
+	Trace        []FinanceTraceRow      `json:"trace"`
+}
+
+func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, query FinanceReportQuery) (FinanceReportView, error) {
+	state, err := s.repository.Snapshot(ctx)
+	if err != nil {
+		return FinanceReportView{}, err
+	}
+	allowedStores := map[string]bool{}
+	if actor.Surface == identity.SurfaceSeller {
+		current, e := catalogActor(state, actor)
+		if e != nil {
+			return FinanceReportView{}, ErrForbidden
+		}
+		_ = current
+		for _, storeID := range identity.MemberStoreIDs(state.StoreMemberships, actor.ID) {
+			allowedStores[storeID] = true
+		}
+		if query.StoreID != "" && !allowedStores[query.StoreID] {
+			return FinanceReportView{}, ErrForbidden
+		}
+	} else {
+		current, e := currentActor(state, actor)
+		if e != nil || !allowsAction(current, FinanceRead) {
+			return FinanceReportView{}, ErrForbidden
+		}
+	}
+	if query.StoreID != "" {
+		allowedStores = map[string]bool{query.StoreID: true}
+	}
+	view := FinanceReportView{GeneratedAt: s.clock.Now(), TimeZone: "UTC", CurrencyUnit: "source currency", Filters: FinanceReportFilter{From: query.From, To: query.To, StoreID: query.StoreID, CategoryID: query.CategoryID, GatewayID: query.GatewayID, SubGatewayID: query.SubGatewayID, Status: query.Status, Currency: query.Currency}, Balances: []FinanceReportBalance{}, Trace: []FinanceTraceRow{}}
+	balanceByAccount := map[string]int64{}
+	for _, posting := range state.FinancePostings {
+		if posting.Side == finance.PostingTo {
+			balanceByAccount[posting.AccountID] += posting.Amount
+		} else {
+			balanceByAccount[posting.AccountID] -= posting.Amount
+		}
+	}
+	if actor.Surface != identity.SurfaceSeller {
+		for _, account := range state.FinanceAccounts {
+			if query.Currency != "" && account.Currency != query.Currency {
+				continue
+			}
+			view.Balances = append(view.Balances, FinanceReportBalance{AccountID: account.ID, PartyID: account.PartyID, Currency: account.Currency, Balance: balanceByAccount[account.ID]})
+		}
+	}
+	add := func(row FinanceTraceRow, bucket string) {
+		if !financeReportRowMatches(row, query, allowedStores) {
+			return
+		}
+		view.Trace = append(view.Trace, row)
+		appendFinanceReportTotal(&view.Summary, bucket, row)
+	}
+	for _, operation := range state.FinanceOperations {
+		category := reportCategory(state, operation.StoreID, operation.ItemID)
+		add(FinanceTraceRow{ID: "operation:" + operation.ID, Kind: operation.EventType, SourceType: "operation", SourceID: operation.ID, OrderID: operation.OrderID, PurchaseID: operation.PurchaseID, ItemID: operation.ItemID, StoreID: operation.StoreID, CategoryID: category, GatewayID: operation.GatewayID, SubGatewayID: operation.SubGatewayID, Currency: operation.Currency, Amount: operation.Amount, Status: operation.Status, OccurredAt: operation.OccurredAt}, "operations")
+	}
+	for _, receivable := range state.FinanceReceivables {
+		operation := findFinanceOperation(state, receivable.OperationID)
+		storeID, category := "", ""
+		if operation != nil {
+			storeID, category = operation.StoreID, reportCategory(state, operation.StoreID, operation.ItemID)
+		}
+		add(FinanceTraceRow{ID: "receivable:" + receivable.ID, Kind: "receivable", SourceType: "gateway_receivable", SourceID: receivable.ID, OrderID: receivable.OrderID, PurchaseID: receivable.PurchaseID, StoreID: storeID, CategoryID: category, GatewayID: receivable.GatewayID, SubGatewayID: receivable.SubGatewayID, Currency: receivable.Currency, Amount: receivable.NetAmount, GrossAmount: receivable.GrossAmount, NetAmount: receivable.NetAmount, Status: receivable.Status, OccurredAt: receivable.EffectiveAt, RelatedSourceID: receivable.OperationID}, "receivables")
+	}
+	for _, row := range state.FinanceStatementRows {
+		add(FinanceTraceRow{ID: "statement-row:" + row.ID, Kind: "statement", SourceType: "statement_row", SourceID: row.ID, GatewayID: row.GatewayID, SubGatewayID: row.SubGatewayID, Currency: row.Currency, Amount: row.Amount, Status: row.Status, OccurredAt: row.EffectiveAt, RelatedSourceID: row.BatchID}, "statements")
+	}
+	for _, allocation := range state.FinanceReconciliationAllocations {
+		gatewayID, subGatewayID, occurredAt := "", "", allocation.CreatedAt
+		if receivable := findFinanceReceivable(state, allocation.ReceivableID); receivable != nil {
+			gatewayID, subGatewayID, occurredAt = receivable.GatewayID, receivable.SubGatewayID, receivable.EffectiveAt
+		}
+		add(FinanceTraceRow{ID: "reconciliation:" + allocation.ID, Kind: "reconciliation", SourceType: "reconciliation_allocation", SourceID: allocation.ID, GatewayID: gatewayID, SubGatewayID: subGatewayID, Currency: allocation.Currency, Amount: allocation.Amount, Status: "allocated", OccurredAt: occurredAt, RelatedSourceID: allocation.ReceivableID}, "reconciliation")
+	}
+	for _, entry := range state.FinanceBookEntries {
+		add(FinanceTraceRow{ID: "book-entry:" + entry.ID, Kind: "book_entry", SourceType: "book_entry", SourceID: entry.ID, PartyID: entry.PartyID, FromAccountID: entry.FromAccountID, ToAccountID: entry.ToAccountID, Currency: entry.Currency, Amount: entry.Amount, Status: entry.Status, OccurredAt: entry.EffectiveAt}, "book")
+	}
+	for _, calculation := range state.FinanceCommissionCalculations {
+		add(FinanceTraceRow{ID: "seller-commission:" + calculation.ID, Kind: "seller_commission", SourceType: "commission_calculation", SourceID: calculation.ID, OrderID: calculation.OrderID, PurchaseID: calculation.PurchaseID, ItemID: calculation.ItemID, StoreID: calculation.StoreID, CategoryID: calculation.CategoryID, Currency: calculation.Currency, Amount: calculation.CommissionAmount, GrossAmount: calculation.BaseAmount, NetAmount: calculation.CommissionAmount, Status: calculation.Status, OccurredAt: calculation.OccurredAt, RelatedSourceID: calculation.EventID}, "seller_commissions")
+	}
+	for _, calculation := range state.FinanceInternalCommissionCalculations {
+		add(FinanceTraceRow{ID: "internal-commission:" + calculation.ID, Kind: "internal_commission", SourceType: "internal_commission_calculation", SourceID: calculation.ID, OrderID: calculation.OrderID, PurchaseID: calculation.PurchaseID, ItemID: calculation.ItemID, StoreID: calculation.StoreID, CategoryID: calculation.CategoryID, Currency: calculation.Currency, Amount: calculation.CommissionAmount, GrossAmount: calculation.BaseAmount, NetAmount: calculation.CommissionAmount, Status: calculation.Status, OccurredAt: calculation.OccurredAt, RelatedSourceID: calculation.EventID}, "internal_commissions")
+	}
+	for _, document := range state.FinanceSettlementDocuments {
+		storeID, category := settlementStoreCategory(state, document)
+		if storeID == "" && (document.Kind == finance.SettlementKindSellerPayout || document.Kind == finance.SettlementKindSellerCommission) {
+			storeID = document.PartyID
+		}
+		add(FinanceTraceRow{ID: "settlement:" + document.ID, Kind: document.Kind, SourceType: "settlement_document", SourceID: document.ID, StoreID: storeID, CategoryID: category, Currency: document.Currency, Amount: document.PaidAmount, GrossAmount: document.TotalAmount, NetAmount: document.RemainingAmount, Status: document.Status, OccurredAt: document.CreatedAt}, "settlements")
+	}
+	for _, payment := range state.FinanceSettlementPayments {
+		storeID, category := "", ""
+		if document := findFinanceSettlement(state, payment.SettlementID); document != nil {
+			storeID, category = settlementStoreCategory(state, *document)
+			if storeID == "" && (document.Kind == finance.SettlementKindSellerPayout || document.Kind == finance.SettlementKindSellerCommission) {
+				storeID = document.PartyID
+			}
+		}
+		add(FinanceTraceRow{ID: "settlement-payment:" + payment.ID, Kind: "settlement_payment", SourceType: "settlement_payment", SourceID: payment.ID, StoreID: storeID, CategoryID: category, Currency: payment.Currency, Amount: payment.Amount, Status: payment.Status, OccurredAt: payment.CreatedAt, RelatedSourceID: payment.SettlementID}, "settlements")
+	}
+	return view, nil
+}
+
+func financeReportRowMatches(row FinanceTraceRow, query FinanceReportQuery, allowedStores map[string]bool) bool {
+	if len(allowedStores) > 0 && !allowedStores[row.StoreID] {
+		// Store-scoped roles only see rows linked to one of their stores.
+		return false
+	}
+	if query.StoreID != "" && row.StoreID != query.StoreID || query.CategoryID != "" && row.CategoryID != query.CategoryID || query.GatewayID != "" && row.GatewayID != query.GatewayID || query.SubGatewayID != "" && row.SubGatewayID != query.SubGatewayID || query.Status != "" && row.Status != query.Status || query.Currency != "" && row.Currency != query.Currency {
+		return false
+	}
+	if query.From != nil && row.OccurredAt.Before(*query.From) || query.To != nil && !row.OccurredAt.Before(*query.To) {
+		return false
+	}
+	return true
+}
+
+func appendFinanceReportTotal(summary *FinanceReportSummary, bucket string, row FinanceTraceRow) {
+	var totals *[]FinanceReportTotal
+	switch bucket {
+	case "operations":
+		totals = &summary.Operations
+	case "receivables":
+		totals = &summary.Receivables
+	case "reconciliation":
+		totals = &summary.Reconciliation
+	case "statements":
+		totals = &summary.Statements
+	case "book":
+		totals = &summary.Book
+	case "seller_commissions":
+		totals = &summary.SellerCommissions
+	case "internal_commissions":
+		totals = &summary.InternalCommissions
+	case "settlements":
+		totals = &summary.Settlements
+	}
+	for i := range *totals {
+		if (*totals)[i].Currency == row.Currency {
+			(*totals)[i].Amount += row.Amount
+			(*totals)[i].Count++
+			(*totals)[i].TraceIDs = append((*totals)[i].TraceIDs, row.ID)
+			return
+		}
+	}
+	*totals = append(*totals, FinanceReportTotal{Currency: row.Currency, Amount: row.Amount, Count: 1, TraceIDs: []string{row.ID}})
+}
+
+func findFinanceOperation(state Workspace, id string) *finance.Operation {
+	for i := range state.FinanceOperations {
+		if state.FinanceOperations[i].ID == id {
+			return &state.FinanceOperations[i]
+		}
+	}
+	return nil
+}
+
+func findFinanceReceivable(state Workspace, id string) *finance.GatewayReceivable {
+	for i := range state.FinanceReceivables {
+		if state.FinanceReceivables[i].ID == id {
+			return &state.FinanceReceivables[i]
+		}
+	}
+	return nil
+}
+
+func findFinanceSettlement(state Workspace, id string) *finance.SettlementDocument {
+	for i := range state.FinanceSettlementDocuments {
+		if state.FinanceSettlementDocuments[i].ID == id {
+			return &state.FinanceSettlementDocuments[i]
+		}
+	}
+	return nil
+}
+
+func reportCategory(state Workspace, storeID, itemID string) string {
+	for _, order := range state.Orders {
+		if order.StoreID != storeID {
+			continue
+		}
+		for _, item := range order.Items {
+			if item.ID != itemID {
+				continue
+			}
+			for _, product := range state.Products {
+				if product.ID == item.ProductID {
+					return product.CategoryID
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func settlementStoreCategory(state Workspace, document finance.SettlementDocument) (string, string) {
+	for _, line := range document.Lines {
+		if line.SourceType == finance.SettlementSourceSellerCommission {
+			for _, item := range state.FinanceCommissionCalculations {
+				if item.ID == line.SourceID {
+					return item.StoreID, item.CategoryID
+				}
+			}
+		}
+		if line.SourceType == finance.SettlementSourceInternalCommission {
+			for _, item := range state.FinanceInternalCommissionCalculations {
+				if item.ID == line.SourceID {
+					return item.StoreID, item.CategoryID
+				}
+			}
+		}
+		if line.SourceType == finance.SettlementSourceSellerItem {
+			for _, order := range state.Orders {
+				for _, item := range order.Items {
+					if item.ID == line.SourceID {
+						return order.StoreID, reportCategory(state, order.StoreID, item.ID)
+					}
+				}
+			}
+		}
+	}
+	return "", ""
+}
+
+func normalizeFinanceReportQuery(query FinanceReportQuery) FinanceReportQuery {
+	query.StoreID, query.CategoryID, query.GatewayID, query.SubGatewayID, query.Status, query.Currency = strings.TrimSpace(query.StoreID), strings.TrimSpace(query.CategoryID), strings.TrimSpace(query.GatewayID), strings.TrimSpace(query.SubGatewayID), strings.TrimSpace(query.Status), strings.TrimSpace(query.Currency)
+	return query
+}

@@ -29,7 +29,7 @@ async function fixture(t, surface, overrides = {}) {
   return { origin: `http://127.0.0.1:${server.address().port}`, requests };
 }
 
-for (const surface of ['storefront', 'backoffice']) {
+for (const surface of ['storefront', 'backoffice', 'finance']) {
   test(`accepts a full ${surface} and only sends GET requests`, async t => {
     const { origin, requests } = await fixture(t, surface);
     await verifyRelease(origin, surface, commit);

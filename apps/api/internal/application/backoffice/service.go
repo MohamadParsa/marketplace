@@ -78,6 +78,8 @@ func roleAllows(role identity.Role, action string) bool {
 		return role == identity.RoleSupport
 	case "transfer.resolve":
 		return role == identity.RoleFinance
+	case FinanceRead, FinanceRecord, FinanceApprove:
+		return role == identity.RoleFinance
 	}
 	return false
 }
@@ -88,7 +90,15 @@ func allowsAction(actor identity.User, action string) bool {
 	case "home-section.publish", "home-section.layout":
 		action = "banner.publish"
 	}
+	if action == "transfer.resolve" && slices.Contains(actor.Permissions, FinanceApprove) {
+		return true
+	}
 	return roleAllows(actor.Role, action) || ((!IsAccessCommand(action) || action == UsersRead || action == UsersWrite || action == UsersPasswordReset) && slices.Contains(actor.Permissions, action))
+}
+
+func hasFinanceAccess(actor identity.User) bool {
+	return actor.Role == identity.RoleSuperAdmin || actor.Role == identity.RoleFinance ||
+		slices.Contains(actor.Permissions, FinanceRead) || slices.Contains(actor.Permissions, FinanceRecord) || slices.Contains(actor.Permissions, FinanceApprove)
 }
 
 func (s *Service) Read(ctx context.Context, actor identity.User) (Workspace, error) {
@@ -179,7 +189,7 @@ func panelState(state Workspace, actor identity.User, overview bool) (Workspace,
 	if err != nil {
 		return Workspace{}, err
 	}
-	if actor.Role == "" && !slices.Contains(actor.Permissions, WorkspaceRead) {
+	if actor.Role == "" && !slices.Contains(actor.Permissions, WorkspaceRead) && !hasFinanceAccess(actor) {
 		return Workspace{}, ErrForbidden
 	}
 	state.OfferRevisions = visibleOfferRevisions(state, actor, "")
@@ -209,9 +219,27 @@ func panelState(state Workspace, actor identity.User, overview bool) (Workspace,
 		state.Access.Registry = permissionRegistry()
 		state.Access.Memberships = state.StoreMemberships
 	}
-	if actor.Role != identity.RoleSuperAdmin && actor.Role != identity.RoleFinance && !slices.Contains(actor.Permissions, FinanceRead) {
+	if !hasFinanceAccess(actor) {
 		state.Transfers = nil
 		state.Ledger = nil
+		state.FinanceOperations = nil
+		state.FinanceAccounts = nil
+		state.FinanceBookEntries = nil
+		state.FinancePostings = nil
+		state.FinanceGatewayContracts = nil
+		state.FinanceReceivables = nil
+		state.FinanceStatementBatches = nil
+		state.FinanceStatementRows = nil
+		state.FinanceReconciliationAllocations = nil
+		state.FinanceCommissionRates = nil
+		state.FinanceCommissionCalculations = nil
+		state.FinanceCommissionAdjustments = nil
+		state.FinanceInternalCommissionRates = nil
+		state.FinanceInternalCommissionAssignments = nil
+		state.FinanceInternalCommissionCalculations = nil
+		state.FinanceInternalCommissionAdjustments = nil
+		state.FinanceSettlementDocuments = nil
+		state.FinanceSettlementPayments = nil
 		state.Rules = nil
 		state.Audit = slices.DeleteFunc(state.Audit, func(event Audit) bool {
 			return event.Action == "transfer.resolve" || event.Action == "rule.toggle"
@@ -474,6 +502,9 @@ func currentActor(state Workspace, actor identity.User) (identity.User, error) {
 	for _, user := range state.Users {
 		if user.ID == actor.ID && user.Active && user.AccessVersion == actor.AccessVersion {
 			if authenticated, ok := state.BackofficeIdentity(user); ok {
+				if actor.Surface == identity.SurfaceFinance {
+					authenticated.Surface = identity.SurfaceFinance
+				}
 				return authenticated, nil
 			}
 		}

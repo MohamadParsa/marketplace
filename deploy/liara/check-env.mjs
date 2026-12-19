@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url';
 
 export function checkEnvironment(rows, surface) {
-  if (!['storefront', 'backoffice'].includes(surface) || !Array.isArray(rows) || rows.some(row => typeof row.key !== 'string' || typeof row.value !== 'string')) {
+  if (!['storefront', 'backoffice', 'finance'].includes(surface) || !Array.isArray(rows) || rows.some(row => typeof row.key !== 'string' || typeof row.value !== 'string')) {
     throw new Error('Invalid environment response or surface; values omitted');
   }
   const env = Object.fromEntries(rows.map(row => [row.key, row.value]));

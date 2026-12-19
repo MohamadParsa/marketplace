@@ -14,6 +14,7 @@
 | بک‌آفیس | PaaS React | `apps/backoffice-web` | خروجی Vite در `build/` قرار می‌گیرد |
 | پنل فروشنده | PaaS React | `apps/seller-portal-web` | برنامه و دامنه مستقل |
 | سایت مشتری | PaaS React یا Static | `apps/storefront-web` | انتخاب نهایی با نیاز SSR/SEO بازبینی شود |
+| پنل مالی | Docker image مشترک با سطح مستقل | `apps/finance-web` | app و دامنه مستقل مانند backoffice، با `WEB_SURFACE=finance` |
 | داده اصلی | DBaaS PostgreSQL | مستقل از repository | برنامه و دیتابیس در یک شبکه خصوصی قرار گیرند |
 
 هر app قابل استقرار باید `package.json` یا `go.mod`، فایل ignore مناسب و `liara.json` مخصوص خودش را داشته باشد. در monorepo، مسیر deploy با `--path` مشخص می‌شود و نباید ریشه repository به‌عنوان context اشتباه انتخاب شود.

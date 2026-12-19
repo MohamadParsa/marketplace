@@ -2,12 +2,12 @@
 set -euo pipefail
 
 usage() {
-  printf '%s\n' 'Usage: bash deploy/liara/release.sh [storefront|backoffice|all] [--build-only]'
+  printf '%s\n' 'Usage: bash deploy/liara/release.sh [storefront|backoffice|finance|all] [--build-only]'
 }
 
 target=storefront
 case ${1:-} in
-  storefront|backoffice|all) target=$1; shift ;;
+  storefront|backoffice|finance|all) target=$1; shift ;;
   -h|--help) usage; exit 0 ;;
 esac
 build_only=false
@@ -42,12 +42,15 @@ git -C "$repo" archive "$main" | tar -x -C "$source_dir"
 printf 'Source: %s (origin/main); full application, production defaults.\n' "$main"
 
 if ! $build_only; then
-  # هر دو مقصد all پیش از اولین تغییر بررسی می‌شوند؛ secret مستقیم به validator می‌رود.
-  if [[ $target != backoffice ]]; then
+  # مقصدها پیش از اولین تغییر بررسی می‌شوند؛ secret مستقیم به validator می‌رود.
+  if [[ $target == storefront || $target == all ]]; then
     liara_cli env:list --app cherriva-store-review --output json | node "$source_dir/deploy/liara/check-env.mjs" storefront
   fi
-  if [[ $target != storefront ]]; then
+  if [[ $target == backoffice || $target == all ]]; then
     liara_cli env:list --app marketplace-bo-review --output json | node "$source_dir/deploy/liara/check-env.mjs" backoffice
+  fi
+  if [[ $target == finance || $target == all ]]; then
+    liara_cli env:list --app marketplace-finance-review --output json | node "$source_dir/deploy/liara/check-env.mjs" finance
   fi
 fi
 
@@ -70,9 +73,12 @@ publish() {
   node "$source_dir/deploy/liara/verify-release.mjs" "$domain" "$surface" "$main"
 }
 
-if [[ $target != backoffice ]]; then
+if [[ $target == storefront || $target == all ]]; then
   publish storefront cherriva-store-review https://www.cherriva.ir
 fi
-if [[ $target != storefront ]]; then
+if [[ $target == backoffice || $target == all ]]; then
   publish backoffice marketplace-bo-review https://backoffice.cherriva.ir
+fi
+if [[ $target == finance || $target == all ]]; then
+  publish finance marketplace-finance-review https://finance.cherriva.ir
 fi

@@ -1,0 +1,260 @@
+:root {
+  color: #233039;
+  background: #f5f7f8;
+  font-family: Tahoma, sans-serif;
+  font-size: 16px;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+}
+button,
+input {
+  font: inherit;
+}
+button {
+  border: 0;
+  border-radius: 8px;
+  padding: 0.7rem 1rem;
+  color: white;
+  background: #236b63;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+button.secondary {
+  color: #236b63;
+  background: #e6f0ee;
+}
+button.danger {
+  background: #a63e47;
+}
+.login-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: linear-gradient(135deg, #173e3a, #e8f0ed);
+}
+.login-card {
+  width: min(100%, 430px);
+  padding: 2rem;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 70px #173e3a30;
+}
+.eyebrow {
+  margin: 0 0 0.7rem;
+  color: #236b63;
+  letter-spacing: 0.12em;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+h1,
+h2,
+p {
+  margin-top: 0;
+}
+h1 {
+  margin-bottom: 0.6rem;
+}
+h2 {
+  margin-bottom: 0.35rem;
+}
+.muted {
+  color: #68757b;
+  line-height: 1.7;
+}
+form {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1.5rem;
+}
+label {
+  display: grid;
+  gap: 0.45rem;
+  font-weight: 700;
+}
+input {
+  width: 100%;
+  padding: 0.8rem;
+  border: 1px solid #c8d1d1;
+  border-radius: 8px;
+  background: #fff;
+}
+.identifier {
+  padding: 0.7rem;
+  border-radius: 8px;
+  background: #f0f4f3;
+}
+.error {
+  margin: 1rem 0;
+  padding: 0.8rem 1rem;
+  color: #8c2631;
+  border-radius: 8px;
+  background: #fcebed;
+}
+.test-code {
+  color: #236b63;
+  padding: 0.7rem;
+  border-radius: 8px;
+  background: #eff8f5;
+}
+.dashboard-shell {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+.topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+.account {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.account small {
+  color: #68757b;
+}
+.link-button {
+  padding: 0.35rem 0.65rem;
+  color: #236b63;
+  background: transparent;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+.metrics article,
+.panel {
+  padding: 1.25rem;
+  border: 1px solid #dfe7e5;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 24px #24443b0d;
+}
+.book-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+.book-actions form {
+  display: grid;
+  gap: 0.55rem;
+  padding: 1rem;
+  border: 1px solid #e8eeee;
+  border-radius: 10px;
+  background: #f9fbfb;
+}
+.book-actions h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.metrics span {
+  display: block;
+  color: #68757b;
+}
+.metrics strong {
+  display: block;
+  margin-top: 0.5rem;
+  color: #173e3a;
+  font-size: 1.5rem;
+}
+.panel {
+  margin-top: 1.25rem;
+  overflow: hidden;
+}
+.panel-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+}
+.badge {
+  padding: 0.35rem 0.65rem;
+  color: #236b63;
+  background: #e6f0ee;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 0.8rem 0.7rem;
+  text-align: right;
+  vertical-align: middle;
+  border-top: 1px solid #e8eeee;
+}
+th {
+  color: #68757b;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+td small {
+  display: block;
+  color: #839096;
+  margin-top: 0.25rem;
+}
+.status {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: #eef1f1;
+}
+.status-pending,
+.status-unknown {
+  color: #835b13;
+  background: #fff4d8;
+}
+.status-success {
+  color: #176345;
+  background: #e3f5eb;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.actions button {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.8rem;
+}
+@media (max-width: 700px) {
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+  .book-actions {
+    grid-template-columns: 1fr;
+  }
+  .topbar,
+  .panel-heading {
+    flex-direction: column;
+  }
+  .account {
+    justify-content: flex-start;
+  }
+}

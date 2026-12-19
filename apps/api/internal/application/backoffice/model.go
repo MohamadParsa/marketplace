@@ -118,6 +118,25 @@ type Workspace struct {
 	vitrineCategories        map[string]bool
 	commerceVitrine          Vitrine
 
+	FinanceOperations                     []finance.Operation                     `json:"finance_operations,omitempty"`
+	FinanceAccounts                       []finance.Account                       `json:"finance_accounts,omitempty"`
+	FinanceBookEntries                    []finance.BookEntry                     `json:"finance_book_entries,omitempty"`
+	FinancePostings                       []finance.Posting                       `json:"finance_postings,omitempty"`
+	FinanceGatewayContracts               []finance.GatewayContract               `json:"finance_gateway_contracts,omitempty"`
+	FinanceReceivables                    []finance.GatewayReceivable             `json:"finance_receivables,omitempty"`
+	FinanceStatementBatches               []finance.StatementBatch                `json:"finance_statement_batches,omitempty"`
+	FinanceStatementRows                  []finance.StatementRow                  `json:"finance_statement_rows,omitempty"`
+	FinanceReconciliationAllocations      []finance.ReconciliationAllocation      `json:"finance_reconciliation_allocations,omitempty"`
+	FinanceCommissionRates                []finance.CommissionRate                `json:"finance_commission_rates,omitempty"`
+	FinanceCommissionCalculations         []finance.CommissionCalculation         `json:"finance_commission_calculations,omitempty"`
+	FinanceCommissionAdjustments          []finance.CommissionAdjustment          `json:"finance_commission_adjustments,omitempty"`
+	FinanceInternalCommissionRates        []finance.InternalCommissionRate        `json:"finance_internal_commission_rates,omitempty"`
+	FinanceInternalCommissionAssignments  []finance.InternalCommissionAssignment  `json:"finance_internal_commission_assignments,omitempty"`
+	FinanceInternalCommissionCalculations []finance.InternalCommissionCalculation `json:"finance_internal_commission_calculations,omitempty"`
+	FinanceInternalCommissionAdjustments  []finance.InternalCommissionAdjustment  `json:"finance_internal_commission_adjustments,omitempty"`
+	FinanceSettlementDocuments            []finance.SettlementDocument            `json:"finance_settlement_documents,omitempty"`
+	FinanceSettlementPayments             []finance.SettlementPayment             `json:"finance_settlement_payments,omitempty"`
+
 	Commerce         *commerce.State               `json:"commerce,omitempty"`
 	HomeSettings     HomeSettings                  `json:"home_settings"`
 	HomeSections     *HomeSectionsState            `json:"home_sections,omitempty"`

@@ -26,6 +26,29 @@
 
 [API-BO-REVIEW-001](backoffice-review.md) مسیرهای واقعاً پیاده‌شده برای بررسی صفحات بک‌آفیس و محدودیت‌های نسخه آزمون را ثبت می‌کند. این قرارداد جایگزین قرارداد نهایی تمام عملیات محصول نیست.
 
+[API-FIN-FOUNDATION-001](finance-panel.md) سطح ورود و workspace مستقل پنل مالی در همان monorepo، مرز repository مشترک و کنترل نقش مالی سمت سرور را برای برش #253 ثبت می‌کند. دفتر مالی و اتصال بانکی در کارهای وابسته‌اند.
+
+[API-FIN-OPERATIONS-001](finance-operations.md) قرارداد نسخه‌دار دریافت رویدادهای عملیاتی چریوا، رابطهٔ سفارش/قلم/پرداخت، صف مرجع ناقص و رفتار retry را برای #254 ثبت می‌کند.
+
+[API-FIN-BOOK-001](finance-book.md) حساب‌های بانکی، صندوق و شریک، پیش‌نویس، posting قطعی، مانده و سندهای معکوس/تعدیل را برای #255 ثبت می‌کند.
+
+[API-FIN-RECEIVABLES-001](finance-receivables.md) نرخ versioned درگاه/زیردرگاه، مبلغ سهم پرداخت، کسورات، موعد و exception مطالبات را برای #256 ثبت می‌کند.
+
+[API-FIN-STATEMENTS-001](finance-statements.md) preview و import صورت‌حساب بانک/ارائه‌دهنده، dedup فایل/سطر و مرز بدون posting را برای #257 ثبت می‌کند.
+
+[API-FIN-RECONCILIATION-001](finance-reconciliation.md) پیشنهاد تطبیق، تخصیص چندمرحله‌ای/تجمیعی و کنترل مانده را برای #258 ثبت می‌کند.
+
+[API-FIN-COMMISSIONS-001](finance-commissions.md) نرخ تاریخ‌دار دسته، snapshot کمیسیون پیش از markup، exception و تعدیل ارجاع‌دار را برای #259 ثبت می‌کند؛ ارث‌بری، استحقاق، اثر refund و وصول هنوز تصمیم مالک می‌خواهند.
+
+[API-FIN-INTERNAL-COMMISSIONS-001](finance-internal-commissions.md) انتساب تاریخ‌دار شخص/نقش و snapshot پورسانت داخلی را برای #260 ثبت می‌کند؛ ترکیب نقش‌ها و شرط استحقاق هنوز تصمیم مالک می‌خواهند.
+
+[API-FIN-SETTLEMENTS-001](finance-settlements.md) سندهای تسویهٔ فروشنده، وصول کمیسیون، پرداخت پورسانت، تخصیص منشأ و پرداخت جزئی را برای #261 ثبت می‌کند؛ انتقال بانکی خودکار و سیاست تهاتر هنوز انتخاب نشده‌اند.
+
+[API-FIN-REPORTS-001](finance-reports.md) گزارش read-only، bucketهای جدا و trace مبلغ تا operation، statement، calculation یا settlement را برای #262 ثبت می‌کند؛ export و گزارش رسمی مدیریتی هنوز باز است.
+
+[API-FIN-DEPLOYMENT-001](finance-deployment.md) الگوی build، app، دامنهٔ پیشنهادی، validator و smoke release مستقل پنل مالی را برای #263 ثبت می‌کند؛ ایجاد زیرساخت و DNS واقعی در این برش انجام نمی‌شود.
+
+
 ## آیکن دسته و برند
 
 [API-CATALOG-ICONS-001](catalog-icons.md) قرارداد upload/remove/read آیکن و سیاست فنی برش آزمون Issue#4 است؛ داده باینری عمومی workspace نیست و storage واقعی جداست.

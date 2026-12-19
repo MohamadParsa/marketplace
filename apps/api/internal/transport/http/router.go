@@ -11,23 +11,32 @@ import (
 )
 
 type RouterConfig struct {
-	Vitrines          *VitrineHandler
-	AddressMap        *AddressMapHandler
-	Commerce          *CommerceHandler
-	ProductQA         *ProductQAHandler
-	ProductDetail     *ProductDetailHandler
-	ProductReviews    *ProductReviewsHandler
-	Listing           *ListingHandler
-	StaticRoot        string
-	StorefrontSurface bool
-	Home              *HomeHandler
-	Auth              *AuthHandler
-	Backoffice        *BackofficeHandler
-	CatalogIcons      *CatalogIconHandler
-	ProductWorkspace  *ProductWorkspaceHandler
-	Banners           *BannerHandler
-	SellerOffers      *SellerOffersHandler
-	CustomerAccount   *CustomerAccountHandler
+	Vitrines                   *VitrineHandler
+	AddressMap                 *AddressMapHandler
+	Commerce                   *CommerceHandler
+	ProductQA                  *ProductQAHandler
+	ProductDetail              *ProductDetailHandler
+	ProductReviews             *ProductReviewsHandler
+	Listing                    *ListingHandler
+	StaticRoot                 string
+	StorefrontSurface          bool
+	Home                       *HomeHandler
+	Auth                       *AuthHandler
+	Backoffice                 *BackofficeHandler
+	FinanceOperations          *FinanceOperationsHandler
+	FinanceBook                *FinanceBookHandler
+	FinanceReceivables         *FinanceReceivablesHandler
+	FinanceStatements          *FinanceStatementsHandler
+	FinanceReconciliation      *FinanceReconciliationHandler
+	FinanceCommissions         *FinanceCommissionsHandler
+	FinanceInternalCommissions *FinanceInternalCommissionsHandler
+	FinanceSettlements         *FinanceSettlementsHandler
+	FinanceReports             *FinanceReportsHandler
+	CatalogIcons               *CatalogIconHandler
+	ProductWorkspace           *ProductWorkspaceHandler
+	Banners                    *BannerHandler
+	SellerOffers               *SellerOffersHandler
+	CustomerAccount            *CustomerAccountHandler
 }
 
 func NewRouter(cfg RouterConfig) http.Handler {
@@ -252,6 +261,60 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.Handle("POST /backoffice/commands", cfg.Backoffice)
 		mux.Handle("GET /seller/workspace", cfg.Backoffice)
 		mux.Handle("POST /seller/commands", cfg.Backoffice)
+		mux.Handle("GET /finance/workspace", cfg.Backoffice)
+		mux.Handle("POST /finance/commands", cfg.Backoffice)
+	}
+	if cfg.FinanceOperations != nil {
+		mux.Handle("POST /finance/operations", cfg.FinanceOperations)
+	}
+	if cfg.FinanceBook != nil {
+		mux.Handle("GET /finance/books", cfg.FinanceBook)
+		mux.Handle("POST /finance/books/accounts", cfg.FinanceBook)
+		mux.Handle("POST /finance/books/entries", cfg.FinanceBook)
+		mux.Handle("POST /finance/books/entries/{id}/post", cfg.FinanceBook)
+		mux.Handle("POST /finance/books/entries/{id}/reverse", cfg.FinanceBook)
+		mux.Handle("POST /finance/books/entries/{id}/adjust", cfg.FinanceBook)
+	}
+	if cfg.FinanceReceivables != nil {
+		mux.Handle("GET /finance/gateway-contracts", cfg.FinanceReceivables)
+		mux.Handle("POST /finance/gateway-contracts", cfg.FinanceReceivables)
+		mux.Handle("GET /finance/receivables", cfg.FinanceReceivables)
+		mux.Handle("POST /finance/receivables/{id}/reproject", cfg.FinanceReceivables)
+	}
+	if cfg.FinanceStatements != nil {
+		mux.Handle("GET /finance/statements", cfg.FinanceStatements)
+		mux.Handle("POST /finance/statements/preview", cfg.FinanceStatements)
+		mux.Handle("POST /finance/statements/import", cfg.FinanceStatements)
+	}
+	if cfg.FinanceReconciliation != nil {
+		mux.Handle("GET /finance/reconciliation", cfg.FinanceReconciliation)
+		mux.Handle("GET /finance/reconciliation/suggestions", cfg.FinanceReconciliation)
+		mux.Handle("POST /finance/reconciliation/allocate", cfg.FinanceReconciliation)
+	}
+	if cfg.FinanceCommissions != nil {
+		mux.Handle("GET /finance/commission-rates", cfg.FinanceCommissions)
+		mux.Handle("POST /finance/commission-rates", cfg.FinanceCommissions)
+		mux.Handle("GET /finance/commissions", cfg.FinanceCommissions)
+		mux.Handle("POST /finance/commissions/calculate", cfg.FinanceCommissions)
+		mux.Handle("POST /finance/commissions/adjustments", cfg.FinanceCommissions)
+	}
+	if cfg.FinanceInternalCommissions != nil {
+		mux.Handle("GET /finance/internal-commission-rates", cfg.FinanceInternalCommissions)
+		mux.Handle("POST /finance/internal-commission-rates", cfg.FinanceInternalCommissions)
+		mux.Handle("POST /finance/internal-commission-assignments", cfg.FinanceInternalCommissions)
+		mux.Handle("GET /finance/internal-commissions", cfg.FinanceInternalCommissions)
+		mux.Handle("POST /finance/internal-commissions/calculate", cfg.FinanceInternalCommissions)
+		mux.Handle("POST /finance/internal-commissions/adjustments", cfg.FinanceInternalCommissions)
+	}
+	if cfg.FinanceSettlements != nil {
+		mux.Handle("GET /finance/settlements", cfg.FinanceSettlements)
+		mux.Handle("POST /finance/settlements", cfg.FinanceSettlements)
+		mux.Handle("POST /finance/settlements/{id}/approve", cfg.FinanceSettlements)
+		mux.Handle("POST /finance/settlements/{id}/payments", cfg.FinanceSettlements)
+	}
+	if cfg.FinanceReports != nil {
+		mux.Handle("GET /finance/reports", cfg.FinanceReports)
+		mux.Handle("GET /seller/finance/reports", cfg.FinanceReports)
 	}
 	if cfg.ProductWorkspace != nil {
 		for _, surface := range []string{"backoffice", "seller"} {
@@ -306,6 +369,16 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	mux.HandleFunc("POST /backoffice/auth/request-admin-otp", cfg.Auth.RequestAdminOTP)
 	mux.HandleFunc("POST /backoffice/auth/logout", cfg.Auth.Logout)
 	mux.HandleFunc("GET /backoffice/auth/session", cfg.Auth.Session(identity.SurfaceBackoffice))
+	mux.HandleFunc("POST /finance/auth/request-otp", cfg.Auth.RequestOTP(identity.SurfaceFinance))
+	mux.HandleFunc("POST /finance/auth/verify-otp", cfg.Auth.VerifyOTP(identity.SurfaceFinance))
+	mux.HandleFunc("POST /finance/auth/complete-password", cfg.Auth.CompleteTemporaryPassword(identity.SurfaceFinance))
+	mux.HandleFunc("POST /finance/auth/password-login", cfg.Auth.PasswordLogin(identity.SurfaceFinance))
+	mux.HandleFunc("GET /finance/account/profile", cfg.Auth.Profile(identity.SurfaceFinance))
+	mux.HandleFunc("PATCH /finance/account/profile", cfg.Auth.UpdateProfile(identity.SurfaceFinance))
+	mux.HandleFunc("POST /finance/auth/password-recovery/request-otp", cfg.Auth.RequestRecoveryOTP(identity.SurfaceFinance))
+	mux.HandleFunc("POST /finance/auth/password-recovery/reset", cfg.Auth.RecoverPassword(identity.SurfaceFinance))
+	mux.HandleFunc("POST /finance/auth/logout", cfg.Auth.Logout)
+	mux.HandleFunc("GET /finance/auth/session", cfg.Auth.Session(identity.SurfaceFinance))
 	mux.HandleFunc("POST /seller/auth/request-otp", cfg.Auth.RequestOTP(identity.SurfaceSeller))
 	mux.HandleFunc("POST /seller/auth/verify-otp", cfg.Auth.VerifyOTP(identity.SurfaceSeller))
 	mux.HandleFunc("POST /seller/auth/complete-password", cfg.Auth.CompleteTemporaryPassword(identity.SurfaceSeller))
@@ -389,6 +462,6 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 func privateRoute(path string) bool {
-	return strings.HasPrefix(path, "/backoffice/") || strings.HasPrefix(path, "/seller/") ||
+	return strings.HasPrefix(path, "/backoffice/") || strings.HasPrefix(path, "/seller/") || strings.HasPrefix(path, "/finance/") ||
 		strings.HasPrefix(path, "/storefront/") || strings.HasPrefix(path, "/payments/")
 }

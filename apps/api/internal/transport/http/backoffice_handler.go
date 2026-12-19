@@ -28,6 +28,8 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	surface := identity.SurfaceBackoffice
 	if strings.HasPrefix(r.URL.Path, "/seller/") {
 		surface = identity.SurfaceSeller
+	} else if strings.HasPrefix(r.URL.Path, "/finance/") {
+		surface = identity.SurfaceFinance
 	}
 	session, err := h.auth.Authenticate(r.Context(), token, surface)
 	if err != nil {

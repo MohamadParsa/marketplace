@@ -6,6 +6,7 @@ type Surface string
 
 const (
 	SurfaceBackoffice Surface = "backoffice"
+	SurfaceFinance    Surface = "finance"
 	SurfaceSeller     Surface = "seller"
 	SurfaceCustomer   Surface = "storefront"
 )

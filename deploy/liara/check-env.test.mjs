@@ -5,6 +5,7 @@ const env = { DATABASE_URL: 'private-dsn', SMS_IR_API_KEY: 'private-api-key', SM
 const rows = changes => Object.entries({ ...env, ...changes }).map(([key, value]) => ({ key, value }));
 test('accepts production image defaults and reports deferred gateway configuration', () => {
   assert.equal(checkEnvironment(rows({}), 'storefront').length, 2);
+  assert.equal(checkEnvironment(rows({ WEB_SURFACE: 'finance', WEB_ROOT: '/app/finance' }), 'finance').length, 2);
 });
 test('rejects test data and mismatched surfaces before publishing', () => {
   for (const change of [{ APP_ENV: 'test' }, { REVIEW_DATABASE_URL: 'private-dsn' }, { WEB_ROOT: '/app/backoffice' }, { WEB_SURFACE: 'backoffice' }, { BIND_HOST: '127.0.0.1' }, { DATABASE_URL: '' }]) {
