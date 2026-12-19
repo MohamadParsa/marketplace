@@ -147,7 +147,7 @@
 | دسته | وضعیت | نتیجهٔ بررسی |
 | --- | --- | --- |
 | A01 Broken Access Control | مناسب در مسیرهای بررسی‌شده | مجوزها سمت سرور، scope فروشگاه و negative testها وجود دارد. ارزیابی کامل همهٔ resourceها جایگزین آزمون نفوذ نیست |
-| A02 Security Misconfiguration | جزئی | CSP، HSTS production، nosniff، Referrer-Policy، MaxHeaderBytes و static path blocking وجود دارد. CORS، TLS termination و trusted proxy در production تأیید نشده‌اند |
+| A02 Security Misconfiguration | جزئی در edge، کنترل‌شده در کد | CSP، HSTS production، nosniff، Referrer-Policy، MaxHeaderBytes و static path blocking وجود دارد. CORS به originهای HTTPS صریح محدود شده و release verification نبود CORS خصوصی، HSTS، redirect HTTP به HTTPS و بازتاب forwarded host را بررسی می‌کند. نتیجهٔ واقعی TLS termination و trusted proxy همچنان باید از دامنهٔ Liara تأیید شود |
 | A03 Software Supply Chain Failures | نیازمند اصلاح | lockfile و `npm ci` در CI وجود دارد، اما workflow انتشار backoffice از `npm install` استفاده می‌کند و CI اجرای `npm audit` یا `govulncheck` ندارد |
 | A04 Cryptographic Failures | مناسب در کد، جزئی در عملیات | bcrypt، AES-GCM و CSPRNG استفاده می‌شوند. inventory، rotation و مدیریت چرخهٔ کلیدها از repository قابل تأیید نیست |
 | A05 Injection | مناسب در بررسی کد | SQLهای user-facing پارامتری هستند، HTML sanitize می‌شود، خروجی order print با `html/template` ساخته می‌شود و outbound URLها allowlist دارند |
@@ -170,6 +170,12 @@ workflow انتشار از `npm install --legacy-peer-deps` استفاده می�
 وقتی `OperationLogDir` یا storage لاگ در دسترس نباشد، سیستم recorder جایگزین با وضعیت `storage-unavailable` می‌سازد، اما alert یا توقف انتشار رویداد امنیتی ندارد. این وضعیت می‌تواند شکست logging را بدون اطلاع تیم پنهان کند.
 
 شاهد در [operation_logging.go](/Users/mohammad/marketplace_projects/marketplace/apps/api/internal/bootstrap/operation_logging.go:28) قرار دارد.
+
+### اصلاح A02
+
+`CORS_ALLOWED_ORIGINS` اکنون فقط originهای HTTPS بدون wildcard را می‌پذیرد و discovery ویترین origin درخواست را فقط در صورت وجود در allowlist بازمی‌گرداند. [vitrine.go](/Users/mohammad/marketplace_projects/marketplace/apps/api/internal/transport/http/vitrine.go:15) و [check-env.mjs](/Users/mohammad/marketplace_projects/marketplace/deploy/liara/check-env.mjs:20)
+
+`verify-release.mjs` پس از انتشار HSTS، redirect از HTTP به HTTPS، نبود CORS روی مسیر خصوصی و عدم بازتاب `X-Forwarded-Host` را کنترل می‌کند. این کنترل‌ها بدون دسترسی به دامنهٔ واقعی قابل تأیید نهایی نیستند.
 
 ## تست نفوذ مستقل A01
 

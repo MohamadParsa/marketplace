@@ -135,7 +135,7 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	})
 	var surface http.Handler = root
 	if router.StorefrontSurface {
-		surface = httptransport.VitrineMiddleware(workspace, cfg.StorefrontVitrineMainHosts, root)
+		surface = httptransport.VitrineMiddleware(workspace, cfg.StorefrontVitrineMainHosts, root, cfg.CORSAllowedOrigins)
 	}
 	return &loggedHandler{Handler: httptransport.OperationMiddleware(logs.Recorder, surface), logs: logs}, workspace
 }

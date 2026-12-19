@@ -18,9 +18,17 @@ type vitrineResolver interface {
 
 // Only the Host selected by the storefront ingress is used. An unregistered
 // host cannot receive the main storefront when the host directory is enabled.
-func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Handler) http.Handler {
+func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Handler, corsOrigins ...string) http.Handler {
 	if strings.TrimSpace(mainHosts) == "" {
 		return next
+	}
+	allowedOrigins := make(map[string]bool)
+	for _, raw := range corsOrigins {
+		for _, origin := range strings.Split(raw, ",") {
+			if origin = strings.TrimSpace(origin); origin != "" {
+				allowedOrigins[origin] = true
+			}
+		}
 	}
 	main := map[string]bool{}
 	for _, raw := range strings.Split(mainHosts, ",") {
@@ -35,7 +43,10 @@ func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Hand
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/.well-known/cherriva-vitrine" {
-			w.Header().Set("Access-Control-Allow-Origin", "*")
+			if origin := r.Header.Get("Origin"); allowedOrigins[origin] {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Add("Vary", "Origin")
+			}
 			w.Header().Set("Cache-Control", "no-store")
 			site, err := service.FindVitrineByHost(r.Context(), host, false)
 			if err != nil || main[host] || host == "" {

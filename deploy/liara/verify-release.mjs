@@ -24,6 +24,19 @@ export async function verifyRelease(origin, surface, commit) {
   }
   const health = await (await get('/health/ready', 200, 'application/json')).json();
   if (health.status !== 'ready') throw new Error('Service is not ready');
+  if (base.protocol === 'https:') {
+    const secureResponse = await fetch(new URL('/health/ready', base), { signal: AbortSignal.timeout(8000), redirect: 'error' });
+    if (!secureResponse.headers.get('strict-transport-security')?.match(/max-age=\d+/i)) {
+      throw new Error('HTTPS response is missing Strict-Transport-Security');
+    }
+    const plain = new URL(base);
+    plain.protocol = 'http:';
+    const redirect = await fetch(new URL('/health/ready', plain), { signal: AbortSignal.timeout(8000), redirect: 'manual' });
+    const location = redirect.headers.get('location');
+    if (![301, 302, 307, 308].includes(redirect.status) || !location || new URL(location, plain).protocol !== 'https:' || new URL(location, plain).hostname !== base.hostname) {
+      throw new Error('HTTP origin does not redirect to the HTTPS origin');
+    }
+  }
   const html = await (await get('/login', 200, 'text/html')).text();
   const asset = html.match(/src="(\/assets\/[^"?]+\.js)"/)?.[1];
   if (!asset) throw new Error('Missing frontend entry asset');
@@ -49,6 +62,28 @@ export async function verifyRelease(origin, surface, commit) {
     await get('/finance/auth/session', 401, 'application/json');
     await get('/finance/workspace', 401, 'application/json');
     await get('/finance/commission-rates', 401, 'application/json');
+  }
+  const privatePath = surface === 'storefront' ? '/storefront/account/me' : surface === 'backoffice' ? '/backoffice/account/profile' : '/finance/auth/session';
+  const privateURL = new URL(privatePath, base);
+  privateURL.searchParams.set('release', commit);
+  const corsProbe = await fetch(privateURL, {
+    signal: AbortSignal.timeout(8000),
+    redirect: 'error',
+    headers: { Origin: 'https://attacker.invalid' },
+  });
+  if (corsProbe.headers.get('access-control-allow-origin')) {
+    throw new Error(`${privatePath}: private route has a CORS allow-origin header`);
+  }
+  const proxyProbePath = surface === 'storefront' ? '/storefront/home' : '/health/ready';
+  const proxyProbeURL = new URL(proxyProbePath, base);
+  proxyProbeURL.searchParams.set('release', commit);
+  const proxyProbe = await fetch(proxyProbeURL, {
+    signal: AbortSignal.timeout(8000),
+    redirect: 'error',
+    headers: { 'X-Forwarded-Host': 'attacker.invalid' },
+  });
+  if ((await proxyProbe.text()).includes('attacker.invalid')) {
+    throw new Error(`${proxyProbePath}: untrusted forwarded host was reflected`);
   }
 }
 
