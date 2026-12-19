@@ -24,14 +24,15 @@ type MessageSender interface {
 }
 
 type MessageView struct {
-	ID             string                    `json:"id"`
-	Event          string                    `json:"event"`
-	Channel        string                    `json:"channel"`
-	PurchaseNumber int64                     `json:"purchase_number"`
-	Status         string                    `json:"status"`
-	Attempts       int                       `json:"attempts"`
-	DueAt          time.Time                 `json:"due_at"`
-	History        []commerce.MessageAttempt `json:"history"`
+	ID               string                    `json:"id"`
+	Event            string                    `json:"event"`
+	Channel          string                    `json:"channel"`
+	FallbackFromBale bool                      `json:"fallback_from_bale,omitempty"`
+	PurchaseNumber   int64                     `json:"purchase_number"`
+	Status           string                    `json:"status"`
+	Attempts         int                       `json:"attempts"`
+	DueAt            time.Time                 `json:"due_at"`
+	History          []commerce.MessageAttempt `json:"history"`
 }
 
 func (s *Service) ReadMessages(ctx context.Context, a identity.User) ([]MessageView, error) {
@@ -52,7 +53,8 @@ func (s *Service) ReadMessages(ctx context.Context, a identity.User) ([]MessageV
 	}
 	for i := len(w.Commerce.Messages) - 1; i >= 0 && len(result) < 200; i-- {
 		m := w.Commerce.Messages[i]
-		result = append(result, MessageView{m.ID, m.Event, m.Channel, m.PurchaseNumber, m.Status, m.Attempts, m.DueAt, m.History})
+		result = append(result, MessageView{ID: m.ID, Event: m.Event, Channel: m.Channel, FallbackFromBale: m.FallbackFromBale,
+			PurchaseNumber: m.PurchaseNumber, Status: m.Status, Attempts: m.Attempts, DueAt: m.DueAt, History: m.History})
 	}
 	if source, ok := s.repository.(interface {
 		ProductAlertMessageViews(context.Context) ([]MessageView, error)
@@ -116,23 +118,7 @@ func enqueueCommerceMessages(w *Workspace, before map[string]bool, now time.Time
 			}
 			enqueueBaleEvent(w, p, event.ID, event.Action, storeID, now)
 			enqueueCustomerOrderSMS(w, p, event, now)
-			if event.Action == "order.paid" {
-				for _, o := range w.Orders {
-					if o.PurchaseID != p.ID {
-						continue
-					}
-					for _, member := range w.StoreMemberships {
-						if member.StoreID != o.StoreID {
-							continue
-						}
-						for _, u := range w.Users {
-							if u.ID == member.UserID && u.Active && u.Phone != "" {
-								enqueueMessage(w, commerce.Message{ID: hashToken(event.ID + ":seller:" + o.StoreID + ":" + u.ID), Event: event.Action, PurchaseNumber: p.Number, Channel: "sms", Recipient: u.Phone, RecipientUserID: u.ID, StoreID: o.StoreID, Text: fmt.Sprintf("چریوا؛ سفارش %d برای فروشگاه %s پرداخت شد. جزئیات در پنل فروشگاه.", p.Number, o.StoreID), CreatedAt: now})
-							}
-						}
-					}
-				}
-			}
+			enqueueSellerOrderAlerts(w, p, event, now)
 		}
 	}
 }
@@ -221,9 +207,15 @@ func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender
 				if m.RecipientUserID != "" {
 					active := false
 					for _, u := range w.Users {
-						if u.ID == m.RecipientUserID && u.Active && u.Phone == m.Recipient {
-							active = true
+						if u.ID != m.RecipientUserID || !u.Active {
+							continue
 						}
+						phone := u.Phone
+						if m.StoreOrderAlert {
+							phone = identity.NormalizePhone(phone)
+						}
+						active = phone == m.Recipient && (m.StoreID == "" || storeOrderAlertMaySend(*w, *m, u))
+						break
 					}
 					if active && m.StoreID != "" {
 						active = false

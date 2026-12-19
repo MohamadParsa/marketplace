@@ -1,11 +1,34 @@
 package commerce
 
 type Integrations struct {
-	Version           int                `json:"version"`
-	Bale              BaleSettings       `json:"bale"`
-	BaleGroups        []BaleGroup        `json:"bale_groups"`
-	SMS               *SMSSettings       `json:"sms,omitempty"`
-	OrderSMSTemplates *OrderSMSTemplates `json:"order_sms_templates,omitempty"`
+	Version           int                                `json:"version"`
+	Bale              BaleSettings                       `json:"bale"`
+	BaleGroups        []BaleGroup                        `json:"bale_groups"`
+	SMS               *SMSSettings                       `json:"sms,omitempty"`
+	OrderSMSTemplates *OrderSMSTemplates                 `json:"order_sms_templates,omitempty"`
+	BaleSafir         *BaleSafirSettings                 `json:"bale_safir,omitempty"`
+	StoreOrderAlerts  map[string]StoreOrderAlertSettings `json:"store_order_alerts,omitempty"`
+}
+type BaleSafirSettings struct {
+	Version         int    `json:"version"`
+	BotID           int64  `json:"bot_id"`
+	EncryptedAPIKey string `json:"encrypted_api_key"`
+}
+
+const (
+	OrderAlertSMS  = "sms"
+	OrderAlertBale = "bale-safir"
+)
+
+type StoreOrderAlertRecipient struct {
+	UserID  string `json:"user_id"`
+	Channel string `json:"channel"`
+}
+
+// A saved policy with no recipients turns off store order alerts.
+type StoreOrderAlertSettings struct {
+	Version    int                        `json:"version"`
+	Recipients []StoreOrderAlertRecipient `json:"recipients"`
 }
 type OrderSMSTemplates struct {
 	Version int               `json:"version"`

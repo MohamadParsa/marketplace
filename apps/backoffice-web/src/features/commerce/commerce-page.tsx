@@ -1725,12 +1725,12 @@ function IntegrationSettingsDirectory({ token }: { token: string }) {
     <IntegrationSettingsPanel token={token}/>
   </>;
   return <WorkQueue title="سرویس‌ها" navigation={<div className="dashboard-queue-heading"><h2>سرویس‌ها</h2></div>}>
-    <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="گروه‌های بله" description="نام گروه، وضعیت و رخدادهای اختصاص‌یافته"
+    <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="بله" description="تنظیم بازو و گروه‌های اعلان"
       action={<Button size="small" variant="outlined" onClick={() => {
         const next = new URLSearchParams(params);
         next.set("service", "bale");
         setParams(next);
-      }}>مدیریت گروه‌ها</Button>}/>
+      }}>تنظیم بله</Button>}/>
     <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="پیامک و OTP" description="قالب پیامک ورود، سرشمارهٔ سفارش و سابقهٔ اعلان‌ها"
       action={role === "super-admin" ? <Button component={Link} to="?tab=integrations&service=sms" size="small" variant="outlined">تنظیم پیامک</Button>
         : <Button component={Link} to="/notifications" size="small" variant="outlined">مشاهدهٔ اعلان‌ها</Button>}/>

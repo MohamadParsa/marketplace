@@ -98,7 +98,7 @@ func refundPlanForItems(w *Workspace, p *commerce.Purchase, r *commerce.OrderReq
 		return f, ErrConflict
 	}
 	q := findQuote(c, p.QuoteID)
-	if q == nil || digipayExternallyFunded(c, p.QuoteID) {
+	if q == nil || constrainedExternalPayment(c, p.QuoteID) {
 		return f, ErrConflict
 	}
 	for _, e := range c.Entries {

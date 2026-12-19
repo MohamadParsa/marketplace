@@ -105,6 +105,9 @@ func (s *Service) gatewayMethodAvailable(w Workspace, m commerce.PaymentMethod) 
 	if m.GatewayLocalLive != (g.Values["environment"] == gatewayLocalLive) {
 		return false
 	}
+	if m.GatewayProvider == torobPayProvider {
+		return m.GatewaySimulation == (g.Values["environment"] == torobPaySimulation)
+	}
 	if m.GatewayProvider != digipayProvider {
 		return true
 	}

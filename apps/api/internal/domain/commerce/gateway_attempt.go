@@ -11,6 +11,8 @@ type GatewayAttempt struct {
 	ProviderRedirect string              `json:"provider_redirect,omitempty"`
 	DigipayPhone     string              `json:"-"`
 	DigipayItems     []GatewayBasketItem `json:"-"`
+	TorobOrder       map[string]any      `json:"-"`
+	TorobCanSettle   bool                `json:"-"`
 	SimulationResult string              `json:"simulation_result,omitempty"`
 	RequestToken     string              `json:"request_token"`
 	ResponseToken    string              `json:"response_token,omitempty"`

@@ -3,10 +3,11 @@ package backoffice_test
 import (
 	"context"
 	"encoding/json"
-	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 )
 
 func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *testing.T) {
@@ -17,7 +18,7 @@ func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(dir.Items) != len(dir.Providers) || len(dir.Items) != 3 || dir.Items[0].ID != "" || dir.Items[0].Active || dir.Items[0].ExecutionReady {
+	if len(dir.Items) != len(dir.Providers) || len(dir.Items) != 4 || dir.Items[0].ID != "" || dir.Items[0].Active || dir.Items[0].ExecutionReady {
 		t.Fatal("missing default provider settings")
 	}
 	if dir.Items[1].Provider != "zibal" || dir.Items[1].ID != "" || dir.Items[1].Active {
@@ -26,10 +27,15 @@ func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *test
 	if dir.Items[2].Provider != "digipay" || dir.Items[2].Active || dir.Items[2].ExecutionReady {
 		t.Fatal("missing inactive Digipay settings")
 	}
+	if torob := dir.Items[3]; torob.Provider != "torobpay" || torob.Active || torob.ExecutionReady ||
+		torob.Values["payment_type"] != "ONLINE_CREDIT" || torob.Values["currency"] != "IRR" {
+		t.Fatal("missing inactive TorobPay settings")
+	}
 	for _, p := range dir.Providers {
 		for _, section := range p.Sections {
-			if section.Expanded {
-				t.Fatal("settings section expanded initially")
+			wantExpanded := p.ID == "torobpay" && section.ID == "payment"
+			if section.Expanded != wantExpanded {
+				t.Fatalf("unexpected default section state for %s/%s", p.ID, section.ID)
 			}
 		}
 	}
@@ -48,7 +54,7 @@ func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *test
 		t.Fatal("duplicate provider instance allowed", err)
 	}
 	dir, err = h.s.ReadGatewaySettings(ctx, h.admin)
-	if err != nil || len(dir.Items) != 3 || !dir.Items[0].Active {
+	if err != nil || len(dir.Items) != len(dir.Providers) || !dir.Items[0].Active {
 		t.Fatal("read switched state", err)
 	}
 	edit := saved.GatewaySettingsInput

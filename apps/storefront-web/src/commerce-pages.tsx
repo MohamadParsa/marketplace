@@ -1046,8 +1046,16 @@ function CheckoutForm() {
   const selectPayment = (id: string, digipay = false) => {
     if (method === id) return;
     void action.run(async () => {
-      const updated = await call<Preview>("/storefront/checkout/preview", token, { ...input, payment_method_id: id })
+      const wallet = id === "gateway:torobpay" ? "0" : input.wallet_toman;
+      const updated = await call<Preview>("/storefront/checkout/preview", token, { ...input, payment_method_id: id, wallet_toman: wallet })
         .then(checkedPreview).catch(shippingFailure);
+      if (id === "gateway:torobpay") {
+        if (!updated.methods.some(candidate => candidate.id === id && candidate.eligible)) {
+          throw new Error("ترب‌پی برای مبلغ فعلی سفارش در دسترس نیست. روش پرداخت دیگری را انتخاب کنید.");
+        }
+        setWalletToman("0");
+        setWalletDraft("0");
+      }
       setPreview(updated);
       setMethod(id);
       setDigipayOpen(digipay);
@@ -1320,7 +1328,9 @@ function CheckoutForm() {
                         </fieldset>
                       </form>
                     </CheckoutAdjustmentBox>
-                    <CheckoutAdjustmentBox
+                    {method === "gateway:torobpay" ? <p className="buy-note">
+                      با انتخاب ترب‌پی مبلغ قابل پرداخت به‌طور کامل از همان درگاه پرداخت می‌شود.
+                    </p> : <CheckoutAdjustmentBox
                       kind="wallet"
                       title="اعتبار کیف پول"
                       subtitle={
@@ -1372,7 +1382,7 @@ function CheckoutForm() {
                           </button>
                         </fieldset>
                       </form>
-                    </CheckoutAdjustmentBox>
+                    </CheckoutAdjustmentBox>}
                     <section
                       className="buy-panel"
                       aria-label="انتخاب روش پرداخت"

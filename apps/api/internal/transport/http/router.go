@@ -63,6 +63,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /backoffice/integrations", h.IntegrationSettings)
 		if !cfg.StorefrontSurface {
 			mux.HandleFunc("POST /backoffice/integrations/bale-groups", h.ChangeBaleGroup)
+			mux.HandleFunc("GET /backoffice/stores/{id}/order-alerts", h.StoreOrderAlerts)
+			mux.HandleFunc("POST /backoffice/stores/{id}/order-alerts", h.StoreOrderAlerts)
 			mux.HandleFunc("GET /backoffice/integrations/sms", h.SMSSettings)
 			mux.HandleFunc("POST /backoffice/integrations/sms", h.SMSSettings)
 			mux.HandleFunc("GET /backoffice/integrations/sms/templates", h.OrderSMSTemplates)
@@ -103,6 +105,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /payments/{provider}/callback", h.GatewayCallback)
 		mux.HandleFunc("GET /payments/digipay/test", h.DigipaySimulator)
 		mux.HandleFunc("POST /payments/digipay/callback", h.DigipayCallback)
+		mux.HandleFunc("POST /payments/torobpay/callback", h.TorobPayCallback)
+		mux.HandleFunc("GET /payments/torobpay/test", h.TorobPaySimulator)
+		mux.HandleFunc("POST /payments/torobpay/test", h.TorobPaySimulator)
 		// In-flight attempts still return to the URL registered with the provider.
 		mux.HandleFunc("GET /storefront/payments/{provider}/callback", h.GatewayCallback)
 		mux.HandleFunc("POST /storefront/payments/session", h.RestoreGatewaySession)

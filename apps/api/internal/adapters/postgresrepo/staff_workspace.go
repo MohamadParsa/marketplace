@@ -15,6 +15,8 @@ func (r *Repository) StaffWorkspace(ctx context.Context, view backoffice.StaffWo
 		keys = []string{"stores", "categories", "attributes", "brands", "products", "warranty_requests", "record_numbers", "display_settings"}
 	case backoffice.StaffStoreSettings:
 		keys = []string{"stores", "categories", "sales", "commerce"}
+	case backoffice.StaffStoreOrderAlerts:
+		keys = []string{"stores", "commerce"}
 	default:
 		return backoffice.Workspace{}, fmt.Errorf("unknown staff workspace view")
 	}
@@ -41,13 +43,18 @@ func (r *Repository) StaffWorkspace(ctx context.Context, view backoffice.StaffWo
 					'status', p->'status', 'request_store_id', p->'request_store_id'
 				) ORDER BY n), '[]'::jsonb)
 				FROM jsonb_array_elements(CASE WHEN jsonb_typeof(f.value)='array' THEN f.value ELSE '[]'::jsonb END) WITH ORDINALITY AS a(p,n))
-				WHEN 'commerce' THEN jsonb_build_object(
+				WHEN 'commerce' THEN CASE WHEN $2 THEN jsonb_build_object(
+					'integrations', jsonb_build_object(
+						'sms', f.value #> '{integrations,sms}',
+						'bale_safir', f.value #> '{integrations,bale_safir}',
+						'store_order_alerts', f.value #> '{integrations,store_order_alerts}'))
+				ELSE jsonb_build_object(
 					'settings', f.value->'settings', 'sales', f.value->'sales',
-					'gateway_settings', f.value->'gateway_settings', 'store_shipping', f.value->'store_shipping')
+					'gateway_settings', f.value->'gateway_settings', 'store_shipping', f.value->'store_shipping') END
 				ELSE f.value END), '{}'::jsonb)
 			FROM `+source+`
 			WHERE w.singleton AND f.key=ANY($1::text[]) AND f.value IS NOT NULL
-		`, keys).Scan(&state)
+		`, keys, view == backoffice.StaffStoreOrderAlerts).Scan(&state)
 		if err != nil {
 			return err
 		}

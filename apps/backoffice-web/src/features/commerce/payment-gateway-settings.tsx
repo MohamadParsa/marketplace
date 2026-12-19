@@ -198,7 +198,7 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
         <div className="gateway-setting-actions">
           <div className="gateway-switches">
             <FormControlLabel control={<Switch checked={item.active} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { active: event.target.checked })} inputProps={{ "aria-label": "فعال بودن درگاه " + item.name }} />} label="فعال بودن درگاه" />
-            {item.provider !== "digipay" && <FormControlLabel control={<Switch checked={item.allow_wallet_topup} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { allow_wallet_topup: event.target.checked })} inputProps={{ "aria-label": "امکان شارژ کیف پول با " + item.name }} />} label="امکان شارژ کیف پول" />}
+            {item.provider !== "digipay" && item.provider !== "torobpay" && <FormControlLabel control={<Switch checked={item.allow_wallet_topup} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { allow_wallet_topup: event.target.checked })} inputProps={{ "aria-label": "امکان شارژ کیف پول با " + item.name }} />} label="امکان شارژ کیف پول" />}
             {item.allow_wallet_topup && <FormControlLabel
               control={<Switch checked={item.allow_wallet_topup_withdrawal ?? false} disabled={!directory.can_write || loading || busy}
                 onChange={event => void toggleSetting(item, { allow_wallet_topup_withdrawal: event.target.checked })}
@@ -232,11 +232,12 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
     {children}
     </div>
     <Dialog open={!!draft} onClose={close} fullWidth maxWidth="md" PaperProps={{ component: "form", onSubmit: (event: FormEvent) => void save(event), noValidate: true }}>
-      <GuidedFormTitle section="gateway-editor">{draft ? "تنظیمات درگاه «" + draft.name + "»" : "تنظیمات درگاه"}</GuidedFormTitle>
+      <GuidedFormTitle section={draft?.provider === "torobpay" ? "torobpay-gateway" : "gateway-editor"}>{draft ? "تنظیمات درگاه «" + draft.name + "»" : "تنظیمات درگاه"}</GuidedFormTitle>
       <DialogContent>{draft && provider && <>
         {error && <Alert severity="error">{error}</Alert>}
         <Alert severity="info">محیط پرداخت و اطلاعات پذیرنده را پیش از فعال‌سازی بررسی کنید.</Alert>
-        {draft.values.environment === "local-live" && <Alert severity="warning">این حالت به صفحهٔ رسمی درگاه می‌رود و پرداخت می‌تواند واقعی باشد. {provider.id === "zibal" ? "اگر زیبال آدرس بازگشت یا مبدأ مرورگر را نپذیرد، تست را از دامنهٔ تأییدشدهٔ پذیرنده که به نسخهٔ لوکال متصل است انجام دهید." : "در صفحهٔ دیجی‌پی فقط طرح وام را انتخاب کنید."}</Alert>}
+        {draft.values.environment === "local-live" && <Alert severity="warning">این حالت به صفحهٔ رسمی درگاه می‌رود و پرداخت می‌تواند واقعی باشد. {provider.id === "zibal" ? "اگر زیبال آدرس بازگشت یا مبدأ مرورگر را نپذیرد، تست را از دامنهٔ تأییدشدهٔ پذیرنده که به نسخهٔ لوکال متصل است انجام دهید." : provider.id === "torobpay" ? "نشانی بازگشت باید HTTPS عمومیِ متصل به نسخهٔ لوکال و مجاز در پنل پذیرنده باشد." : "در صفحهٔ دیجی‌پی فقط طرح وام را انتخاب کنید."}</Alert>}
+        {provider.id === "torobpay" && <Alert severity="info">ترب‌پی در <a href="/sales-methods">روش فروش نقدی</a> محاسبه می‌شود. مشتری اقساط را در ترب‌پی انتخاب می‌کند.</Alert>}
         <div className="gateway-settings-fieldset">
           <EditorTabs contained label="بخش‌های تنظیمات درگاه" value={tab} onChange={setTab} disabled={busy} panels={[
             { id: "general", label: "تنظیمات عمومی", content: <fieldset disabled={busy || !directory?.can_write} className="gateway-settings-fieldset"><div className="gateway-settings-grid">
@@ -247,7 +248,7 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
               <TextField label="آستانه تحمل خطا سفارشات" fullWidth size="small" value={draft.retryText} error={!!fields.max_automatic_retries} helperText={fields.max_automatic_retries || "تعداد retry اضافی خودکار: صفر تا ۱۰؛ صفر = خاموش. پیگیری همان تراکنش، بدون برداشت مجدد."} onChange={e => patch({ retryText: e.target.value })} inputProps={{ inputMode: "numeric", maxLength: 2 }} />
               <div className="gateway-settings-wide"><div className="gateway-switches">
                 <FormControlLabel control={<Switch checked={draft.active} onChange={event => patch({ active: event.target.checked })} />} label="فعال بودن درگاه در تنظیمات" />
-                {provider.id !== "digipay" && <FormControlLabel control={<Switch checked={draft.allow_wallet_topup} onChange={event => patch({ allow_wallet_topup: event.target.checked })} />} label="امکان شارژ کیف پول" />}
+                {provider.id !== "digipay" && provider.id !== "torobpay" && <FormControlLabel control={<Switch checked={draft.allow_wallet_topup} onChange={event => patch({ allow_wallet_topup: event.target.checked })} />} label="امکان شارژ کیف پول" />}
                 {draft.allow_wallet_topup && <FormControlLabel
                   control={<Switch checked={draft.allow_wallet_topup_withdrawal ?? false} onChange={event => patch({ allow_wallet_topup_withdrawal: event.target.checked })} />}
                   label="امکان برداشت از شارژ این درگاه"
@@ -269,7 +270,9 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
             { id: "connection", label: "اتصال درگاه", content: <fieldset disabled={busy || !directory?.can_write} className="gateway-settings-fieldset">
               {credentialLoading && <p role="status">در حال خواندن اطلاعات اتصال…</p>}
               {credentialError && <Alert severity="warning">{credentialError}</Alert>}
-              {!directory?.credentials_writable && <Alert severity="warning">تغییر اطلاعات اتصال در دسترس نیست.</Alert>}
+              {!directory?.credentials_writable && <Alert severity="warning">{directory?.can_write
+                ? "کلید رمزنگاری سرور بارگذاری نشده است. برای ویرایش اطلاعات اتصال، تنظیمات راه‌اندازی سرور را بررسی کنید."
+                : "برای تغییر اطلاعات اتصال، دسترسی ویرایش تنظیمات پرداخت لازم است."}</Alert>}
               {(provider.sections ?? [{ id: "", label: "مشخصات اتصال", description: "", expanded: true }]).map(section => <details className="gateway-connection-section" key={section.id} open={openSections[section.id] ?? section.expanded} onToggle={event => { const expanded = event.currentTarget.open; setOpenSections(current => current[section.id] === expanded ? current : { ...current, [section.id]: expanded }); }}>
                 <summary>{section.label}</summary>{section.description && <p className="gateway-field-help">{section.description}</p>}
                 <div className="gateway-settings-grid">{provider.fields.filter(f => !provider.sections || f.section === section.id).map(connectionField)}</div>

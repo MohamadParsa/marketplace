@@ -32,11 +32,20 @@ func gatewayPaymentMethods(w Workspace) []commerce.PaymentMethod {
 				maximum = min(maximum, 4_000_000_000)
 			}
 		}
+		if g.Provider == torobPayProvider {
+			minimum = max(minimum, torobPayMin)
+			if maximum == 0 {
+				maximum = torobPayMax
+			} else {
+				maximum = min(maximum, torobPayMax)
+			}
+		}
 		methods = append(methods, commerce.PaymentMethod{
 			ID: "gateway:" + g.Provider, Name: g.Name, GatewayProvider: g.Provider, Kind: gatewayMethodKind,
 			Active: g.Active, Min: minimum, Max: maximum, AllCategories: g.AllCategories, GatewayLocalLive: g.Values["environment"] == gatewayLocalLive,
 			AllowedCategories: g.AllowedCategories, ExcludedCategories: g.ExcludedCategories, Instructions: g.Instructions,
 			LogoID: g.LogoID, ShippingMethodIDs: g.ShippingMethodIDs,
+			GatewaySimulation: g.Provider == torobPayProvider && g.Values["environment"] == torobPaySimulation,
 		})
 	}
 	return methods
@@ -95,9 +104,23 @@ func (s *Service) paymentConnection(g commerce.GatewaySettings) (gatewayConnecti
 		c.Merchant = "zibal"
 		return c, nil
 	}
+	if c.Provider == torobPayProvider && c.Environment == torobPaySimulation {
+		if !s.digipaySimulationAllowed() {
+			return c, ErrInvalidMethod
+		}
+		return c, nil
+	}
 	credentials, err := s.readGatewayCredentials(g)
 	if err != nil {
 		return c, err
+	}
+	if c.Provider == torobPayProvider {
+		callback, err := s.GatewayCallbackURL(torobPayProvider)
+		if err != nil || !strings.HasPrefix(callback, "https://") || !torobPayCredentialsReady(credentials) {
+			return c, ErrInvalidMethod
+		}
+		c.TorobCredentials, c.TorobPaymentType = credentials, values["payment_type"]
+		return c, nil
 	}
 	c.Merchant = credentials["merchant_id"]
 	if c.Merchant == "" || ((c.Environment == "production" || c.Environment == gatewayLocalLive) && strings.EqualFold(c.Merchant, "zibal")) {

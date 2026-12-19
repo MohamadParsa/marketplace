@@ -272,11 +272,14 @@ func (s *Service) checkoutHTTP() *http.Client {
 }
 
 func appendGatewayCall(a *commerce.GatewayAttempt, call commerce.GatewayCall) {
-	next := call.Followup
-	call.Followup = nil
-	a.Calls = append(a.Calls, call)
-	if next != nil {
-		a.Calls = append(a.Calls, *next)
+	for {
+		next := call.Followup
+		call.Followup = nil
+		a.Calls = append(a.Calls, call)
+		if next == nil {
+			break
+		}
+		call = *next
 	}
 	// Preserve the request/redirect and the latest diagnostics for a repeatedly delivered callback.
 	if len(a.Calls) > 32 {
@@ -347,6 +350,9 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 			now := s.clock.Now()
 			g.StartedAt = &now
 			copy := *g
+			if copy.Provider == torobPayProvider && copy.Connection.Values["environment"] != torobPaySimulation {
+				copy.TorobOrder = torobPayOrder(w, findQuote(c, a.QuoteID), p, &copy)
+			}
 			if copy.Provider == digipayProvider && copy.Connection.Values["environment"] == gatewayLocalLive {
 				for _, user := range w.Users {
 					if user.ID == actor.ID {
@@ -443,6 +449,12 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 					redirectURL = u.Scheme + "://" + u.Host + "/<PAYMENT_PATH>"
 				}
 			}
+			if claim.Provider == torobPayProvider {
+				redirectURL = "/payments/torobpay/test"
+				if conn.Environment != torobPaySimulation {
+					redirectURL = torobPayBaseURL + "/<PAYMENT_PATH>"
+				}
+			}
 			redirect := gatewayCall("redirect", http.MethodGet, redirectURL, nil)
 			u, _ := url.Parse(claim.CallbackURL)
 			redirect.Curl += " --header " + shellArgument("Referer: "+u.Scheme+"://"+u.Host+"/")
@@ -520,6 +532,9 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 		if g.VerifiedAt == nil && !gatewayBusy(g.VerifyStartedAt, true, now) {
 			g.VerifyStartedAt = &now
 			copy := *g
+			if g.Provider == torobPayProvider {
+				copy.TorobCanSettle = torobPayMaySettle(*w, a, now)
+			}
 			claim = &copy
 		}
 		return nil
@@ -580,7 +595,9 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 			return nil
 		}
 		var settleErr error
-		if g.Provider == digipayProvider {
+		if g.Provider == torobPayProvider {
+			settleErr = finishTorobPayPayment(w, a, reference, now)
+		} else if g.Provider == digipayProvider {
 			settleErr = finishDigipayPayment(w, a, reference, now)
 		} else {
 			settleErr = finishGatewayPayment(w, a, reference, now)
