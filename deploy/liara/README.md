@@ -106,7 +106,7 @@ bash deploy/liara/release.sh all
 docker build --file deploy/liara/Dockerfile --build-arg WEB_SURFACE=storefront --build-arg RELEASE_COMMIT="$(git rev-parse HEAD)" --tag cherriva:local .
 ```
 
-فقط نام سطح و کامیت عمومی build-arg هستند؛ DB/SMS/کلید هرگز build-arg یا `VITE_*` نباشند. workflowهای تاریخی `deploy-api.yml` و `deploy-backoffice.yml` با context مستقل app جای image مشترک نیستند؛ در بررسی قبلی secret/متغیر مقصد GitHub نداشتند و push به main به‌تنهایی انتشار فعلی لیارا را انجام نمی‌دهد. پیش از فعال‌کردن CI/CD جدید، آن مسیرها تعیین‌تکلیف شوند تا روی مقصد مشترک بازنویسی نکنند.
+فقط نام سطح و کامیت عمومی build-arg هستند؛ DB/SMS/کلید هرگز build-arg یا `VITE_*` نباشند. workflow `deploy-docker.yml` همین اسکریپت را برای storefront و backoffice اجرا می‌کند و API را همراه image کامل منتشر می‌کند. مسیرهای مستقل Go یا React نباید هم‌زمان روی همین appها deploy شوند.
 
 ## کنترل نتیجه و بازیابی
 

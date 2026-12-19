@@ -14,7 +14,13 @@ build_only=false
 if [[ ${1:-} == --build-only ]]; then build_only=true; shift; fi
 if [[ $# != 0 ]]; then usage >&2; exit 2; fi
 
-liara_cli() { npx --yes --package @liara/cli@9.7.0 liara "$@"; }
+liara_cli() {
+  if [[ -n ${LIARA_API_TOKEN:-} ]]; then
+    npx --yes --package @liara/cli@9.7.0 liara "$@" --api-token "$LIARA_API_TOKEN"
+  else
+    npx --yes --package @liara/cli@9.7.0 liara "$@"
+  fi
+}
 command -v node >/dev/null
 command -v npm >/dev/null
 if $build_only; then
