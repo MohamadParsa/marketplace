@@ -15,10 +15,50 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/bootstrap"
 	"github.com/cherriva/marketplace/apps/api/internal/config"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/orders"
 )
 
 const storefrontReviews = "/storefront/products/product/reviews"
 const backofficeReviews = "/backoffice/product-reviews"
+
+var reviewBuyerPhones = []string{
+	"09110000001", "09110000002", "09110000003", "09110000004",
+	"09110000005", "09110000006", "09110000007",
+}
+
+func seedReviewBuyers(t *testing.T, repo backoffice.Repository) {
+	t.Helper()
+	err := repo.Update(context.Background(), func(w *backoffice.Workspace) error {
+		for i, phone := range reviewBuyerPhones {
+			id := fmt.Sprintf("review-buyer-%d", i+1)
+			w.Users = append(w.Users, backoffice.User{ID: id, Phone: phone, Name: fmt.Sprintf("خریدار آزمون %d", i+1), Role: identity.RoleViewer, Active: true})
+			purchaseID := fmt.Sprintf("REVIEW-PURCHASE-%d", i+1)
+			orderID := fmt.Sprintf("REVIEW-ORDER-%d", i+1)
+			w.Commerce.Purchases = append(w.Commerce.Purchases, commerce.Purchase{ID: purchaseID, UserID: id, OrderIDs: []string{orderID}, Status: "confirmed"})
+			w.Orders = append(w.Orders, orders.Order{ID: orderID, PurchaseID: purchaseID, Status: "delivered", Items: []orders.Item{{ID: orderID + "-ITEM", ProductID: "product", Quantity: 1, Status: "delivered"}}})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedUnconfirmedReviewBuyer(t *testing.T, repo backoffice.Repository) {
+	t.Helper()
+	err := repo.Update(context.Background(), func(w *backoffice.Workspace) error {
+		const userID = "review-buyer-pending"
+		w.Users = append(w.Users, backoffice.User{ID: userID, Phone: "09110000008", Name: "خریدار در انتظار", Role: identity.RoleViewer, Active: true})
+		w.Commerce.Purchases = append(w.Commerce.Purchases, commerce.Purchase{ID: "REVIEW-PURCHASE-PENDING", UserID: userID, OrderIDs: []string{"REVIEW-ORDER-PENDING"}, Status: "awaiting-confirmation"})
+		w.Orders = append(w.Orders, orders.Order{ID: "REVIEW-ORDER-PENDING", PurchaseID: "REVIEW-PURCHASE-PENDING", Status: "awaiting-payment", Items: []orders.Item{{ID: "REVIEW-ORDER-PENDING-ITEM", ProductID: "product", Quantity: 1, Status: "awaiting-payment"}}})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func reviewRequest(handler http.Handler, token, method, path string, input any) *httptest.ResponseRecorder {
 	var body string
@@ -70,6 +110,44 @@ func TestProductReviewsHTTP(t *testing.T) {
 	testProductReviewsHTTP(t, backofficememory.New(commerceSeed()))
 }
 
+func TestProductReviewEditRequiresFreshApproval(t *testing.T) {
+	repo := backofficememory.New(commerceSeed())
+	seedReviewBuyers(t, repo)
+	h := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)
+	admin := login(t, h, "09000000001")
+	buyer := loginAt(t, h, "storefront", reviewBuyerPhones[0])["token"].(string)
+	otherBuyer := loginAt(t, h, "storefront", reviewBuyerPhones[1])["token"].(string)
+	changeReviewFlag(t, h, repo, admin, true)
+	input := backoffice.ProductReviewInput{Name: "نام ورودی", Text: "نظر اولیه", Rating: 5, IdempotencyKey: "review-edit-original"}
+	ensureReviewStatus(t, reviewRequest(h, buyer, "POST", storefrontReviews, input), 204)
+	state, err := repo.Snapshot(context.Background())
+	if err != nil || len(state.ProductReviews) != 1 {
+		t.Fatalf("missing submitted review: %v", err)
+	}
+	review := state.ProductReviews[0]
+	approve := backoffice.ProductReviewDecision{Action: "approve", Version: review.Version, IdempotencyKey: "review-edit-approve"}
+	ensureReviewStatus(t, reviewRequest(h, admin, "POST", backofficeReviews+"/"+review.ID+"/decisions", approve), 204)
+	editPath := storefrontReviews + "/" + review.ID
+	edited := input
+	edited.Text = "نظر ویرایش‌شده"
+	edited.IdempotencyKey = "review-edit-replacement"
+	ensureReviewStatus(t, reviewRequest(h, buyer, "PATCH", editPath, edited), 204)
+	ensureReviewStatus(t, reviewRequest(h, buyer, "PATCH", editPath, edited), 204)
+	ensureReviewStatus(t, reviewRequest(h, otherBuyer, "PATCH", editPath, edited), 404)
+	public := readJSON[backoffice.ProductReviewPage[backoffice.PublicProductReview]](t, ensureReviewStatus(t, reviewRequest(h, "", "GET", storefrontReviews, nil), 200))
+	if len(public.Reviews) != 0 {
+		t.Fatalf("edited review must remain unpublished: %+v", public.Reviews)
+	}
+	pending := readJSON[backoffice.ProductReviewPage[backoffice.AdminProductReview]](t, ensureReviewStatus(t, reviewRequest(h, admin, "GET", backofficeReviews, nil), 200))
+	if len(pending.Reviews) != 1 || pending.Reviews[0].Text != edited.Text {
+		t.Fatalf("edited review was not queued for moderation: %+v", pending.Reviews)
+	}
+	rejected := readJSON[backoffice.ProductReviewPage[backoffice.AdminProductReview]](t, ensureReviewStatus(t, reviewRequest(h, admin, "GET", backofficeReviews+"?status=rejected", nil), 200))
+	if len(rejected.Reviews) != 1 || rejected.Reviews[0].RejectionReason != "edited_pending" {
+		t.Fatalf("original review history was not preserved: %+v", rejected.Reviews)
+	}
+}
+
 func TestProductReviewsPostgresHTTP(t *testing.T) {
 	repo, _ := cachePostgres(t)
 	if err := repo.Update(context.Background(), func(w *backoffice.Workspace) error {
@@ -83,27 +161,35 @@ func TestProductReviewsPostgresHTTP(t *testing.T) {
 
 func testProductReviewsHTTP(t *testing.T, repo backoffice.Repository) {
 	t.Helper()
+	seedReviewBuyers(t, repo)
 	h := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)
 	admin := login(t, h, "09000000001")
+	buyers := make([]string, len(reviewBuyerPhones))
+	for i, phone := range reviewBuyerPhones {
+		buyers[i] = loginAt(t, h, "storefront", phone)["token"].(string)
+	}
 	ops := login(t, h, "09000000002")
 	seller := loginAt(t, h, "seller", "09120000002")["token"].(string)
 	guestReview := backoffice.ProductReviewInput{
 		Name: "نام محرمانه", Text: "نظر بدون نام", Rating: 5, Anonymous: true,
 		IdempotencyKey: "review-anonymous-guest",
 	}
-	ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, guestReview), 403)
+	ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, guestReview), 401)
 	changeReviewFlag(t, h, repo, admin, true)
+	seedUnconfirmedReviewBuyer(t, repo)
+	pendingBuyer := loginAt(t, h, "storefront", "09110000008")["token"].(string)
+	ensureReviewStatus(t, reviewRequest(h, pendingBuyer, "POST", storefrontReviews, guestReview), 403)
 	noRating := guestReview
 	noRating.Rating = 0
-	ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, noRating), 400)
-	ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, guestReview), 204)
-	ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, guestReview), 204)
+	ensureReviewStatus(t, reviewRequest(h, buyers[0], "POST", storefrontReviews, noRating), 400)
+	ensureReviewStatus(t, reviewRequest(h, buyers[0], "POST", storefrontReviews, guestReview), 204)
+	ensureReviewStatus(t, reviewRequest(h, buyers[0], "POST", storefrontReviews, guestReview), 204)
 	conflicting := guestReview
 	conflicting.Rating = 4
-	ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, conflicting), 409)
+	ensureReviewStatus(t, reviewRequest(h, buyers[0], "POST", storefrontReviews, conflicting), 409)
 	for i := 1; i <= 6; i++ {
 		input := backoffice.ProductReviewInput{Name: "مهمان", Text: fmt.Sprintf("نظر آزمایشی %d", i), Rating: i%5 + 1, IdempotencyKey: fmt.Sprintf("review-guest-extra-%d", i)}
-		ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, input), 204)
+		ensureReviewStatus(t, reviewRequest(h, buyers[i], "POST", storefrontReviews, input), 204)
 	}
 	public := func(path string) backoffice.ProductReviewPage[backoffice.PublicProductReview] {
 		raw := ensureReviewStatus(t, reviewRequest(h, "", "GET", path, nil), 200)
@@ -134,8 +220,8 @@ func testProductReviewsHTTP(t *testing.T, repo backoffice.Repository) {
 	if len(readJSON[backoffice.ProductReviewPage[backoffice.AdminProductReview]](t, mismatched).Reviews) != 0 {
 		t.Fatal("review category filter ignored")
 	}
-	if private := pending.Reviews[6]; !private.Anonymous || private.Name != guestReview.Name {
-		t.Fatal("administrator must see the submitted name alongside the anonymous flag")
+	if private := pending.Reviews[6]; private.Anonymous || private.Name == "" {
+		t.Fatal("administrator must see the verified buyer identity")
 	}
 	rejected := pending.Reviews[0]
 	approve := backoffice.ProductReviewDecision{Action: "approve", Version: rejected.Version, IdempotencyKey: "approve-review-for-test"}
@@ -153,11 +239,11 @@ func testProductReviewsHTTP(t *testing.T, repo backoffice.Repository) {
 	}
 	secondPath := storefrontReviews + "?cursor=" + first.NextCursor
 	second := public(secondPath)
-	if len(second.Reviews) != 1 || second.NextCursor != "" || second.Reviews[0].Text != guestReview.Text || second.Reviews[0].Name != "" {
-		t.Fatalf("invalid second group or anonymous projection: %+v", second)
+	if len(second.Reviews) != 1 || second.NextCursor != "" || second.Reviews[0].Text != guestReview.Text || second.Reviews[0].Name == "" || !second.Reviews[0].VerifiedBuyer {
+		t.Fatalf("invalid second group or buyer projection: %+v", second)
 	}
 	changeReviewFlag(t, h, repo, admin, false)
-	ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, guestReview), 403)
+	ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, guestReview), 401)
 	pdp, _ := pdpRequest(t, h, "/storefront/products/product", 200)
 	if !pdp.Content.QAEnabled || !pdp.Interactions.QA || pdp.Interactions.Reviews {
 		t.Fatal("disabling reviews must preserve the enabled Q&A service and block new reviews")
@@ -192,8 +278,10 @@ func TestProductReviewsConcurrentSubmissionsAndToggle(t *testing.T) {
 	w := commerceSeed()
 	w.Products[0].Content = &catalog.ProductContent{ReviewsEnabled: true}
 	repo := backofficememory.New(w)
+	seedReviewBuyers(t, repo)
 	h := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)
 	admin := login(t, h, "09000000001")
+	buyer := loginAt(t, h, "storefront", reviewBuyerPhones[0])["token"].(string)
 	input := backoffice.ProductReviewInput{Anonymous: true, Text: "نظر هم‌زمان", Rating: 3, IdempotencyKey: "same-review-concurrency"}
 	responses := make(chan int, 8)
 	var requests sync.WaitGroup
@@ -201,7 +289,7 @@ func TestProductReviewsConcurrentSubmissionsAndToggle(t *testing.T) {
 		requests.Add(1)
 		go func() {
 			defer requests.Done()
-			responses <- reviewRequest(h, "", "POST", storefrontReviews, input).Code
+			responses <- reviewRequest(h, buyer, "POST", storefrontReviews, input).Code
 		}()
 	}
 	changeReviewFlag(t, h, repo, admin, false)
@@ -213,6 +301,7 @@ func TestProductReviewsConcurrentSubmissionsAndToggle(t *testing.T) {
 		case 204:
 			accepted = true
 		case 403:
+		case 429:
 		default:
 			t.Fatalf("unexpected HTTP status %d", code)
 		}
@@ -225,5 +314,5 @@ func TestProductReviewsConcurrentSubmissionsAndToggle(t *testing.T) {
 		t.Fatalf("responses and unique persisted review disagree: accepted %t, saved %d", accepted, len(state.ProductReviews))
 	}
 	input.IdempotencyKey = "request-after-shutdown"
-	ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, input), 403)
+	ensureReviewStatus(t, reviewRequest(h, "", "POST", storefrontReviews, input), 401)
 }

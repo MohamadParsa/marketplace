@@ -211,6 +211,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	if h := cfg.ProductReviews; h != nil {
 		mux.HandleFunc("GET /storefront/products/{id}/reviews", publicCatalogHandler("p", h.Public))
 		mux.HandleFunc("POST /storefront/products/{id}/reviews", publicCatalogHandler("p", h.Public))
+		mux.HandleFunc("PATCH /storefront/products/{id}/reviews/{review}", publicCatalogHandler("p", h.Public))
 		mux.HandleFunc("GET /backoffice/product-reviews", h.Admin)
 		mux.HandleFunc("POST /backoffice/product-reviews/{id}/decisions", h.Admin)
 	}

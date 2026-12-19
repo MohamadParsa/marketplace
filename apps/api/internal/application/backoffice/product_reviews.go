@@ -33,6 +33,7 @@ type ProductReview struct {
 	Text                    string
 	Rating                  int
 	Anonymous               bool
+	VerifiedBuyer           bool
 	Status                  string
 	CreatedAt               time.Time
 	Version                 int
@@ -44,6 +45,8 @@ type ProductReview struct {
 	RepliedAt               time.Time
 	SubmissionKey           string
 	SubmissionFingerprint   string
+	AuthorID                string
+	SupersededBy            string
 	LastDecisionKey         string
 	LastDecisionFingerprint string
 }
@@ -64,12 +67,13 @@ type ProductReviewDecision struct {
 }
 
 type PublicProductReview struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name,omitempty"`
-	Text      string    `json:"text"`
-	Rating    int       `json:"rating"`
-	CreatedAt time.Time `json:"created_at"`
-	Reply     string    `json:"reply,omitempty"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name,omitempty"`
+	Text          string    `json:"text"`
+	Rating        int       `json:"rating"`
+	CreatedAt     time.Time `json:"created_at"`
+	Reply         string    `json:"reply,omitempty"`
+	VerifiedBuyer bool      `json:"verified_buyer,omitempty"`
 }
 
 type AdminProductReview struct {
@@ -116,26 +120,28 @@ func reviewAccess(w Workspace, productID string) (catalog.InteractionAccess, err
 	return catalog.ProductInteractions(p.Content, true, catalog.InteractionCapabilities{Reviews: true}).Reviews, nil
 }
 
-func (s *Service) SubmitProductReview(ctx context.Context, productID string, input ProductReviewInput) error {
+func (s *Service) SubmitProductReview(ctx context.Context, actor identity.User, productID string, input ProductReviewInput) error {
 	if err := s.requireVitrineProduct(ctx, productID); err != nil {
 		return err
 	}
-	input.Name = strings.TrimSpace(input.Name)
-	input.Text = strings.TrimSpace(input.Text)
-	if len(productID) > 128 || !validReviewKey(input.IdempotencyKey) || !validReviewText(input.Text, 2000) ||
-		input.Rating < 1 || input.Rating > 5 ||
-		((!input.Anonymous || input.Name != "") && !validReviewText(input.Name, 80)) {
-		return ErrInvalid
+	if actor.ID == "" || actor.Surface != identity.SurfaceCustomer {
+		return ErrForbidden
 	}
-	fingerprint, err := reviewFingerprint(input)
+	input, fingerprint, err := normalizeReviewInput(input)
 	if err != nil {
 		return err
+	}
+	if len(productID) > 128 {
+		return ErrInvalid
 	}
 	id, err := s.identifiers.Token()
 	if err != nil {
 		return err
 	}
 	return s.repository.Update(ctx, func(w *Workspace) error {
+		if !verifiedReviewBuyer(w, actor.ID, productID) {
+			return ErrForbidden
+		}
 		access, err := reviewAccess(*w, productID)
 		if err != nil {
 			return err
@@ -152,13 +158,117 @@ func (s *Service) SubmitProductReview(ctx context.Context, productID string, inp
 			}
 		}
 		w.ProductReviews = append(w.ProductReviews, ProductReview{
-			ID: id, ProductID: productID, Name: input.Name, Text: input.Text,
-			Rating: input.Rating, Anonymous: input.Anonymous, Status: reviewPending,
+			ID: id, ProductID: productID, Name: actor.Name, Text: input.Text,
+			Rating: input.Rating, Anonymous: false, VerifiedBuyer: true, Status: reviewPending,
 			Version: 1, CreatedAt: s.clock.Now(), SubmissionKey: input.IdempotencyKey,
-			SubmissionFingerprint: fingerprint,
+			SubmissionFingerprint: fingerprint, AuthorID: actor.ID,
 		})
 		return nil
 	})
+}
+
+// EditProductReview keeps the prior moderation record and creates a new
+// pending version. The replacement is published only after a fresh approval.
+func (s *Service) EditProductReview(ctx context.Context, actor identity.User, productID, reviewID string, input ProductReviewInput) error {
+	if err := s.requireVitrineProduct(ctx, productID); err != nil {
+		return err
+	}
+	if actor.ID == "" || actor.Surface != identity.SurfaceCustomer || len(reviewID) > 128 {
+		return ErrForbidden
+	}
+	input, fingerprint, err := normalizeReviewInput(input)
+	if err != nil {
+		return err
+	}
+	id, err := s.identifiers.Token()
+	if err != nil {
+		return err
+	}
+	return s.repository.Update(ctx, func(w *Workspace) error {
+		if !verifiedReviewBuyer(w, actor.ID, productID) {
+			return ErrForbidden
+		}
+		access, err := reviewAccess(*w, productID)
+		if err != nil {
+			return err
+		}
+		if !access.NewSubmissions {
+			return ErrReviewSubmissionsClosed
+		}
+		for _, review := range w.ProductReviews {
+			if review.ProductID != productID || review.AuthorID != actor.ID || review.SubmissionKey != input.IdempotencyKey {
+				continue
+			}
+			if review.SubmissionFingerprint == fingerprint {
+				return nil
+			}
+			return ErrConflict
+		}
+		current := -1
+		for i := range w.ProductReviews {
+			review := w.ProductReviews[i]
+			if review.ID == reviewID && review.ProductID == productID && review.AuthorID == actor.ID && review.SupersededBy == "" {
+				current = i
+				break
+			}
+		}
+		if current < 0 {
+			return ErrNotFound
+		}
+		old := &w.ProductReviews[current]
+		old.Status = reviewRejected
+		old.RejectionReason = "edited_pending"
+		old.SupersededBy = id
+		old.Version++
+		w.ProductReviews = append(w.ProductReviews, ProductReview{
+			ID: id, ProductID: productID, Name: actor.Name, Text: input.Text,
+			Rating: input.Rating, Anonymous: false, VerifiedBuyer: true, Status: reviewPending,
+			Version: 1, CreatedAt: s.clock.Now(), SubmissionKey: input.IdempotencyKey,
+			SubmissionFingerprint: fingerprint, AuthorID: actor.ID,
+		})
+		return nil
+	})
+}
+
+func verifiedReviewBuyer(w *Workspace, userID, productID string) bool {
+	if w.Commerce == nil {
+		return false
+	}
+	for _, purchase := range w.Commerce.Purchases {
+		// Only a confirmed purchase establishes buyer eligibility. Pending or
+		// awaiting-confirmation orders must not receive the verified-buyer mark.
+		if purchase.UserID != userID || purchase.Status != "confirmed" {
+			continue
+		}
+		for _, orderID := range purchase.OrderIDs {
+			for _, order := range w.Orders {
+				if order.ID != orderID {
+					continue
+				}
+				for _, item := range order.Items {
+					if item.ProductID == productID {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+func normalizeReviewInput(input ProductReviewInput) (ProductReviewInput, string, error) {
+	input.Name = strings.TrimSpace(input.Name)
+	input.Text = strings.TrimSpace(input.Text)
+	if !validReviewKey(input.IdempotencyKey) || !validReviewText(input.Text, 2000) ||
+		input.Rating < 1 || input.Rating > 5 ||
+		((!input.Anonymous || input.Name != "") && !validReviewText(input.Name, 80)) {
+		return ProductReviewInput{}, "", ErrInvalid
+	}
+	fingerprint, err := reviewFingerprint(input)
+	if err != nil {
+		return ProductReviewInput{}, "", err
+	}
+	return input, fingerprint, nil
 }
 
 // publicReviewRepository returns the catalog inputs and page from one database
@@ -354,7 +464,7 @@ func reviewFingerprint(input any) (string, error) {
 }
 
 func projectPublicReview(r ProductReview) PublicProductReview {
-	out := PublicProductReview{ID: r.ID, Text: r.Text, Rating: r.Rating, CreatedAt: r.CreatedAt, Reply: r.Reply}
+	out := PublicProductReview{ID: r.ID, Text: r.Text, Rating: r.Rating, CreatedAt: r.CreatedAt, Reply: r.Reply, VerifiedBuyer: r.VerifiedBuyer}
 	if !r.Anonymous {
 		out.Name = r.Name
 	}
