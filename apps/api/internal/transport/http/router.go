@@ -63,6 +63,10 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /backoffice/integrations", h.IntegrationSettings)
 		if !cfg.StorefrontSurface {
 			mux.HandleFunc("POST /backoffice/integrations/bale-groups", h.ChangeBaleGroup)
+			mux.HandleFunc("GET /backoffice/integrations/sms", h.SMSSettings)
+			mux.HandleFunc("POST /backoffice/integrations/sms", h.SMSSettings)
+			mux.HandleFunc("GET /backoffice/integrations/sms/templates", h.OrderSMSTemplates)
+			mux.HandleFunc("POST /backoffice/integrations/sms/templates", h.OrderSMSTemplates)
 		}
 		mux.HandleFunc("GET /backoffice/integrations/address-map", h.AddressMapSettings)
 		mux.HandleFunc("POST /backoffice/integrations/address-map", h.AddressMapSettings)

@@ -35,6 +35,7 @@ type Service struct {
 	gatewayPublicBaseURL string
 	gatewayLocalCallback bool
 	addressMapEnv        AddressMapRuntime
+	smsEnv               SMSRuntime
 }
 
 func NewService(repository Repository, clock Clock, identifiers Identifier) *Service {

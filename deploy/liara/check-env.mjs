@@ -6,13 +6,12 @@ export function checkEnvironment(rows, surface) {
   }
   const env = Object.fromEntries(rows.map(row => [row.key, row.value]));
   const errors = [], warnings = [];
-  for (const key of ['DATABASE_URL', 'SMS_IR_API_KEY']) {
-    if (!env[key]?.trim()) errors.push(`${key} is required`);
-  }
+  if (!env.DATABASE_URL?.trim()) errors.push('DATABASE_URL is required');
   const templateId = env.SMS_IR_TEMPLATE_ID?.trim() ?? '';
-  if (!/^[0-9]+$/.test(templateId) || Number(templateId) < 1 || Number(templateId) > 2_147_483_647) {
+  if (templateId && (!/^[0-9]+$/.test(templateId) || Number(templateId) < 1 || Number(templateId) > 2_147_483_647)) {
     errors.push('SMS_IR_TEMPLATE_ID must be a positive 32-bit integer');
   }
+  if (!env.SMS_IR_API_KEY?.trim() || !templateId) warnings.push('SMS.ir OTP must already be configured in the backoffice unless the deployment provides both fallback settings');
   if (Object.hasOwn(env, 'APP_ENV') && env.APP_ENV !== 'production') errors.push('APP_ENV must be production');
   if (env.REVIEW_DATABASE_URL) errors.push('REVIEW_DATABASE_URL must be removed');
   if (Object.hasOwn(env, 'WEB_SURFACE') && env.WEB_SURFACE !== surface) errors.push('WEB_SURFACE does not match target');

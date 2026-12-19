@@ -8,7 +8,6 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -175,17 +174,9 @@ func enqueueCustomerOrderSMS(w *Workspace, p commerce.Purchase, event commerce.O
 	if label == "" || event.ID == "" || isLocalPaymentTestPurchase(w.Commerce, &p) {
 		return
 	}
-	text := fmt.Sprintf("چریوا؛ سفارش %d؛ %s. جزئیات در حساب کاربری شما.", p.Number, label)
-	if event.Action == "fulfillment.ship" {
-		for _, o := range w.Orders {
-			if o.ID == event.OrderID && o.DispatchIdentifier == "tracking" && len(o.DispatchIdentifiers) > 0 {
-				text += " رهگیری: " + strings.Join(o.DispatchIdentifiers, "، ")
-				break
-			}
-		}
-	}
 	for _, u := range w.Users {
 		if u.ID == p.UserID && u.Active && u.Phone != "" {
+			text := renderOrderSMS(*w, p, event, u)
 			enqueueMessage(w, commerce.Message{ID: hashToken(event.ID + ":sms:" + u.ID), Event: event.Action, PurchaseNumber: p.Number, Channel: "sms", Recipient: u.Phone, RecipientUserID: u.ID, Text: text, CreatedAt: now})
 			return
 		}

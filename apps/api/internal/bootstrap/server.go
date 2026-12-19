@@ -36,9 +36,6 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 	if !review && cfg.DatabaseURL == "" {
 		return nil, errors.New("public environments require DATABASE_URL; memory fixtures are disabled")
 	}
-	if !review && !cfg.HasSMSIROTP() {
-		return nil, errors.New("public environments require SMS_IR_API_KEY and a valid SMS_IR_TEMPLATE_ID")
-	}
 	dsn := cfg.DatabaseURL
 	if dsn == "" {
 		dsn = cfg.ReviewDatabaseURL
@@ -101,6 +98,13 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 	}
 	var workspace *backoffice.Service
 	server.Handler, workspace = newCatalogHandlerRuntime(cfg, repo, cache, logs)
+	if !review {
+		sms, err := workspace.ReadSMSRuntime(ctx)
+		if err != nil || !sms.OTPConfigured() {
+			db.Close()
+			return nil, errors.New("public environments require configured SMS.ir OTP settings in the backoffice or deployment environment")
+		}
+	}
 	if cfg.Environment == "production" && cfg.ZibalProductionMerchantID != "" {
 		if e = workspace.PrepareProductionZibal(ctx, cfg.ZibalProductionMerchantID); e != nil {
 			db.Close()
@@ -113,7 +117,7 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 		}
 	}
 	registerRecentHistoryCleanup(lifecycle, workspace)
-	registerMessageWorker(lifecycle, workspace, cfg)
+	registerMessageWorker(lifecycle, workspace)
 	if (cfg.WebSurface == "storefront" || cfg.WebSurface == "") && cfg.SMTPAddress != "" {
 		registerProductAlerts(lifecycle, workspace)
 	}

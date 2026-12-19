@@ -11,9 +11,11 @@ test('rejects test data and mismatched surfaces before publishing', () => {
     assert.throws(() => checkEnvironment(rows(change), 'storefront'));
   }
 });
-test('requires SMS.ir credentials and a valid template ID before publishing', () => {
-  assert.throws(() => checkEnvironment(rows({ SMS_IR_API_KEY: ' ' }), 'backoffice'), /SMS_IR_API_KEY is required/);
-  for (const templateId of ['', '0', '-1', 'private-template', '1.5', '2147483648']) {
+test('allows persisted SMS.ir settings and validates optional environment fallback', () => {
+  for (const change of [{ SMS_IR_API_KEY: ' ' }, { SMS_IR_TEMPLATE_ID: '' }]) {
+    assert.ok(checkEnvironment(rows(change), 'backoffice').some(warning => warning.includes('SMS.ir OTP')));
+  }
+  for (const templateId of ['0', '-1', 'private-template', '1.5', '2147483648']) {
     assert.throws(
       () => checkEnvironment(rows({ SMS_IR_TEMPLATE_ID: templateId }), 'backoffice'),
       { message: 'SMS_IR_TEMPLATE_ID must be a positive 32-bit integer' },
