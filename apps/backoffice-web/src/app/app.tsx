@@ -744,15 +744,29 @@ function SessionApp() {
   });
   const [restoreError, setRestoreError] = useState("");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [cookieRestore, setCookieRestore] = useState<"pending" | "done">("pending");
   useEffect(() => {
-    if (session || candidate) return;
+    if (session || candidate || cookieRestore === "done") return;
     if (location.pathname === "/seller-login") {
       setLoginSurface("seller");
       saveStaffLoginSurface("seller");
-    } else if (location.pathname === "/" && loginSurface === "seller") {
-      navigate("/seller-login", { replace: true });
     }
-  }, [location.pathname, loginSurface, session, candidate, navigate]);
+    const surface = location.pathname === "/seller-login" || loginSurface === "seller" ? "seller" : "backoffice";
+    let active = true;
+    setRestoreError("");
+    void api.resumeSession("", surface).then(result => {
+      if (!active) return;
+      queryClient.clear();
+      setSession(result);
+    }).catch(error => {
+      if (!active) return;
+      if (!(error instanceof ApiError && error.status === 401))
+        setRestoreError("بررسی نشست انجام نشد. اتصال را بررسی و دوباره تلاش کنید.");
+    }).finally(() => {
+      if (active) setCookieRestore("done");
+    });
+    return () => { active = false; };
+  }, [location.pathname, loginSurface, session, candidate, cookieRestore, restoreAttempt]);
   const changeLoginSurface = (surface: StaffLoginSurface) => {
     setLoginSurface(surface);
     saveStaffLoginSurface(surface);
@@ -782,6 +796,7 @@ function SessionApp() {
     saveStaffSession(next);
     saveStaffLoginSurface(next.user.Surface);
     setSession(next);
+    setCookieRestore("done");
   };
   const logout = () => {
     const token = session?.token ?? candidate?.token;
@@ -794,6 +809,7 @@ function SessionApp() {
     setCandidate(null);
     saveStaffSession(null);
     queryClient.clear();
+    setCookieRestore("done");
   };
   if (candidate && !session) return <main className="login-form" aria-busy={!restoreError}>
     {restoreError ? <Alert severity="error" action={<Button onClick={() => setRestoreAttempt(value => value + 1)}>تلاش مجدد</Button>}>{restoreError}</Alert> : <p role="status">در حال بررسی نشست…</p>}

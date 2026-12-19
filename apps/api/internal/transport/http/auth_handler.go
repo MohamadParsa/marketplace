@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 )
 
 type AuthHandler struct {
@@ -18,6 +19,8 @@ type AuthHandler struct {
 		Code(identity.Surface, string) (string, bool)
 	}
 }
+
+const sessionCookieName = "cherriva-session"
 
 func NewAuthHandler(service *auth.Service, notifier interface {
 	Code(identity.Surface, string) (string, bool)
@@ -53,6 +56,7 @@ func (h *AuthHandler) ResolveStaffLogin(w http.ResponseWriter, r *http.Request) 
 }
 func (h *AuthHandler) RequestOTP(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		var in struct {
 			Phone string `json:"phone"`
 		}
@@ -60,15 +64,12 @@ func (h *AuthHandler) RequestOTP(surface identity.Surface) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, "invalid_request")
 			return
 		}
-		id, err := h.service.RequestOTP(r.Context(), surface, in.Phone)
+		id, err := h.service.RequestOTPFromPeer(r.Context(), surface, in.Phone, requestPeer(r))
 		if err != nil {
 			writeAuthError(w, err)
 			return
 		}
 		out := map[string]any{"request_id": id}
-		if available, err := h.service.PasswordAvailable(r.Context(), surface, in.Phone); err == nil {
-			out["password_available"] = available
-		}
 		if h.exposeTestCode {
 			if code, ok := h.notifier.Code(surface, identity.NormalizePhone(in.Phone)); ok {
 				out["test_code"] = code
@@ -79,6 +80,7 @@ func (h *AuthHandler) RequestOTP(surface identity.Surface) http.HandlerFunc {
 }
 func (h *AuthHandler) VerifyOTP(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		var in struct {
 			RequestID string `json:"request_id"`
 			Code      string `json:"code"`
@@ -92,11 +94,13 @@ func (h *AuthHandler) VerifyOTP(surface identity.Surface) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "invalid_or_expired_otp")
 			return
 		}
+		setSessionCookie(w, r, session.Token, session.Expires)
 		writeJSON(w, http.StatusOK, map[string]any{"token": session.Token, "expires_at": session.Expires, "user": session.User})
 	}
 }
 func (h *AuthHandler) PasswordLogin(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		var in struct {
 			Phone    string `json:"phone"`
 			Password string `json:"password"`
@@ -110,13 +114,14 @@ func (h *AuthHandler) PasswordLogin(surface identity.Surface) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "invalid_credentials")
 			return
 		}
+		setSessionCookie(w, r, session.Token, session.Expires)
 		writeJSON(w, http.StatusOK, map[string]any{"token": session.Token, "expires_at": session.Expires, "user": session.User})
 	}
 }
 func (h *AuthHandler) Profile(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
-		session, err := h.service.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface)
+		session, err := h.service.Authenticate(r.Context(), h.token(r), surface)
 		if err != nil {
 			writeSessionError(w, err)
 			return
@@ -127,11 +132,12 @@ func (h *AuthHandler) Profile(surface identity.Surface) http.HandlerFunc {
 func (h *AuthHandler) Session(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
-		session, err := h.service.ResumeSession(r.Context(), bearer(r.Header.Get("Authorization")), surface)
+		session, err := h.service.ResumeSession(r.Context(), h.token(r), surface)
 		if err != nil {
 			writeSessionError(w, err)
 			return
 		}
+		setSessionCookie(w, r, session.Token, session.Expires)
 		writeJSON(w, http.StatusOK, map[string]any{"token": session.Token, "expires_at": session.Expires, "user": session.User})
 	}
 }
@@ -172,7 +178,7 @@ func (h *AuthHandler) RequestRecoveryOTP(surface identity.Surface) http.HandlerF
 			writeError(w, http.StatusBadRequest, "invalid_request")
 			return
 		}
-		id, code, err := h.service.RequestRecoveryOTP(r.Context(), surface, in.Phone, in.Destination)
+		id, code, err := h.service.RequestRecoveryOTPFromPeer(r.Context(), surface, in.Phone, in.Destination, requestPeer(r))
 		if err != nil {
 			writeRecoveryError(w, err)
 			return
@@ -233,6 +239,7 @@ func (h *AuthHandler) AdminResetPassword(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusNoContent)
 }
 func (h *AuthHandler) RequestAdminOTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	id, code, err := h.service.RequestAdminOTP(r.Context(), bearer(r.Header.Get("Authorization")))
 	switch {
 	case errors.Is(err, identity.ErrNotAdmin):
@@ -252,12 +259,14 @@ func (h *AuthHandler) RequestAdminOTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if token := bearer(r.Header.Get("Authorization")); token != "" {
 		if err := h.service.Logout(r.Context(), token); err != nil {
 			writeError(w, http.StatusServiceUnavailable, "auth_unavailable")
 			return
 		}
 	}
+	clearSessionCookie(w, r)
 	w.WriteHeader(http.StatusNoContent)
 }
 func (h *AuthHandler) Require(surface identity.Surface, next http.Handler) http.Handler {
@@ -275,6 +284,50 @@ func bearer(value string) string {
 		return ""
 	}
 	return strings.TrimSpace(token)
+}
+
+func requestPeer(r *http.Request) string {
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return peer
+}
+
+func (h *AuthHandler) token(r *http.Request) string {
+	if token := bearer(r.Header.Get("Authorization")); token != "" {
+		return token
+	}
+	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+		return cookie.Value
+	}
+	return ""
+}
+
+func sessionCookieSecure(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	host := r.Host
+	if parsed, _, err := net.SplitHostPort(host); err == nil {
+		host = parsed
+	}
+	host = strings.Trim(host, "[]")
+	if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+		return false
+	}
+	return true
+}
+
+func setSessionCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: token, Path: "/", HttpOnly: true,
+		Secure: sessionCookieSecure(r), SameSite: http.SameSiteLaxMode, Expires: expires,
+		MaxAge: max(0, int(time.Until(expires).Seconds()))})
+}
+
+func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Path: "/", HttpOnly: true,
+		Secure: sessionCookieSecure(r), SameSite: http.SameSiteLaxMode, MaxAge: -1})
 }
 func writeAuthError(w http.ResponseWriter, err error) {
 	if errors.Is(err, identity.ErrAuthUnavailable) || errors.Is(err, identity.ErrOTPProviderUnavailable) {
@@ -358,6 +411,7 @@ func (h *AuthHandler) CompleteTemporaryPassword(surface identity.Surface) http.H
 			}
 			return
 		}
+		setSessionCookie(w, r, session.Token, session.Expires)
 		writeJSON(w, 200, map[string]any{"token": session.Token, "expires_at": session.Expires, "user": session.User})
 	}
 }

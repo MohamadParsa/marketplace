@@ -91,6 +91,7 @@ export async function call<T>(
   const response = await fetch(apiBase + path, {
     method: method ?? (body === undefined ? "GET" : "POST"),
     cache: "no-store",
+    credentials: "same-origin",
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(guest ? { "X-Cart-Token": guest } : {}),
@@ -148,15 +149,15 @@ export function useCommerce() {
   return value;
 }
 const guestKey = "cherriva:guest-cart",
-  tokenKey = "cherriva:customer-token",
   pendingGuestKey = "cherriva:pending-guest-cart";
+let activeCustomerToken = "";
 type GuestSession = { token: string; initialCart?: Cart };
 // Reuse only existing first-party credentials. Reading a public page never
 // creates a tracking identifier or guest cart.
-export function catalogActivityHeaders():Record<string,string>{try{const token=sessionStorage.getItem(tokenKey),guest=localStorage.getItem(guestKey);return {...(token?{Authorization:"Bearer "+token}:{}),...(!token&&guest?{"X-Cart-Token":guest}:{})};}catch{return {};}}
+export function catalogActivityHeaders():Record<string,string>{try{const guest=localStorage.getItem(guestKey);return {...(activeCustomerToken?{Authorization:"Bearer "+activeCustomerToken}:{}),...(!activeCustomerToken&&guest?{"X-Cart-Token":guest}:{})};}catch{return {};}}
 export function CommerceProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState(
-    () => sessionStorage.getItem(tokenKey) ?? "",
+    () => "",
   );
   const [restoringPaymentSession, setRestoringPaymentSession] = useState(() =>
     !token && new URLSearchParams(window.location.search).has("payment") &&
@@ -242,8 +243,8 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
   }, [publishCart]);
   const clearSession = useCallback((expected: string) => {
     if (!expected || tokenRef.current !== expected) return;
-    sessionStorage.removeItem(tokenKey);
     setToken("");
+    activeCustomerToken = "";
     tokenRef.current = "";
     pendingCartRead.current = null;
     cartGate.current.reset();
@@ -292,7 +293,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     return next;
   };
   const activateSession = useCallback((next: string) => {
-    sessionStorage.setItem(tokenKey, next);
+    activeCustomerToken = next;
     tokenRef.current = next;
     pendingCartRead.current = null;
     cartGate.current.reset();
@@ -301,6 +302,15 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
     setProfile(null);
     setToken(next);
   }, []);
+  useEffect(() => {
+    if (token || restoringPaymentSession) return;
+    let active = true;
+    void fetch(apiBase + "/storefront/auth/session", { credentials: "same-origin", cache: "no-store" })
+      .then(async response => response.ok ? (await response.json() as { token?: string }).token : undefined)
+      .then(restored => { if (active && restored && !tokenRef.current) activateSession(restored); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [token, restoringPaymentSession, activateSession]);
   useEffect(() => {
     if (!restoringPaymentSession) return;
     let active = true;

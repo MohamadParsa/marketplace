@@ -77,6 +77,21 @@ func TestPublicStaticGzipAndConditionalCatalog(t *testing.T) {
 	}
 }
 
+func TestPublicStaticRejectsSensitiveFiles(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{".env", "backup.sql", "debug.js.map", "openapi.json"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("sensitive"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out := httptest.NewRecorder()
+		staticSite(dir).ServeHTTP(out, httptest.NewRequest(http.MethodGet, "/"+name, nil))
+		if out.Code != http.StatusNotFound {
+			t.Fatalf("sensitive static path %q returned %d", name, out.Code)
+		}
+	}
+}
+
 func TestCatalogCardThumbnailBoundsAndWhiteBackground(t *testing.T) {
 	var original bytes.Buffer
 	input := image.NewNRGBA(image.Rect(0, 0, 960, 600))

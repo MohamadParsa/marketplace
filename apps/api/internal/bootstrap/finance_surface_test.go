@@ -166,8 +166,8 @@ func TestFinanceSurfaceAuthenticatesOnlyFinanceAccess(t *testing.T) {
 	request = httptest.NewRequest(http.MethodPost, "/finance/auth/request-otp", bytes.NewBufferString(`{"phone":"09000000005"}`))
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusUnauthorized {
-		t.Fatalf("viewer was allowed to request finance OTP: %d", response.Code)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("finance OTP response was not generic: %d", response.Code)
 	}
 
 	seed := backofficememory.Fixture()

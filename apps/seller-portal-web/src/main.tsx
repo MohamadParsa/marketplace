@@ -23,7 +23,7 @@ class RequestError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(base + path, init);
+  const response = await fetch(base + path, { ...init, credentials: "same-origin" });
   if (!response.ok) throw new RequestError(response.status);
   return response.status === 204 ? undefined as T : response.json();
 }
@@ -146,8 +146,17 @@ function Workspace({ session, onLogout }: { session: Session; onLogout: () => vo
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
+  const [restoring, setRestoring] = useState(true);
+  useEffect(() => {
+    let active = true;
+    void request<Session>("/seller/auth/session", { cache: "no-store" })
+      .then((next) => { if (active) setSession(next); })
+      .catch(() => undefined)
+      .finally(() => { if (active) setRestoring(false); });
+    return () => { active = false; };
+  }, []);
   return <main className="shell" dir="rtl">
-    {session ? <Workspace session={session} onLogout={() => setSession(null)} /> : <Login onLogin={setSession} />}
+    {restoring ? <p role="status">در حال بررسی نشست…</p> : session ? <Workspace session={session} onLogout={() => setSession(null)} /> : <Login onLogin={setSession} />}
   </main>;
 }
 

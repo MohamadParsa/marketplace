@@ -19,6 +19,9 @@ const (
 	otpTTL                  = 90 * time.Second
 	resendAfter             = 60 * time.Second
 	requestWindow           = time.Hour
+	otpPeerWindow           = time.Minute
+	maxOTPRequestsPerPeer   = 20
+	maxOTPRequestsGlobally  = 200
 	maxRequests             = 5
 	maxAttempts             = 5
 	sessionTTL              = 8 * time.Hour
@@ -26,40 +29,49 @@ const (
 )
 
 type Service struct {
-	staffLookups     map[string]staffLookupWindow
-	passwordFailures map[string][]time.Time
-	otpSends         chan struct{}
-	mu               sync.Mutex
-	users            Users
-	challenges       Challenges
-	sessions         Sessions
-	notifier         OTPNotifier
-	clock            Clock
-	random           Random
+	staffLookups      map[string]staffLookupWindow
+	passwordFailures  map[string][]time.Time
+	otpPeerRequests   map[string][]time.Time
+	otpGlobalRequests []time.Time
+	otpSends          chan struct{}
+	mu                sync.Mutex
+	users             Users
+	challenges        Challenges
+	sessions          Sessions
+	notifier          OTPNotifier
+	clock             Clock
+	random            Random
 }
 
 func NewService(users Users, challenges Challenges, sessions Sessions, notifier OTPNotifier, clock Clock, random Random) *Service {
-	return &Service{otpSends: make(chan struct{}, 32), passwordFailures: map[string][]time.Time{}, users: users, challenges: challenges, sessions: sessions, notifier: notifier, clock: clock, random: random}
+	return &Service{otpSends: make(chan struct{}, 32), passwordFailures: map[string][]time.Time{}, otpPeerRequests: map[string][]time.Time{}, users: users, challenges: challenges, sessions: sessions, notifier: notifier, clock: clock, random: random}
 }
 
 func (s *Service) RequestOTP(ctx context.Context, surface identity.Surface, phone string) (string, error) {
+	return s.RequestOTPFromPeer(ctx, surface, phone, "")
+}
+
+func (s *Service) RequestOTPFromPeer(ctx context.Context, surface identity.Surface, phone, peer string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	phone = identity.NormalizePhone(phone)
 	if len(phone) != 11 || !strings.HasPrefix(phone, "09") || strings.IndexFunc(phone, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
 		return "", identity.ErrInvalidCredentials
 	}
+	if !s.allowOTPRequest(peer, s.clock.Now()) {
+		return "", identity.ErrRateLimit
+	}
 	user, err := s.users.FindByPhone(ctx, surface, phone)
 	_, registration := s.users.(CustomerRegistration)
 	newCustomer := errors.Is(err, identity.ErrUnknown) && surface == identity.SurfaceCustomer && registration
 	if err != nil && !newCustomer {
 		if errors.Is(err, identity.ErrUnknown) {
-			return "", err
+			return s.random.Token()
 		}
 		return "", identity.ErrAuthUnavailable
 	}
 	if !newCustomer && !user.Active {
-		return "", identity.ErrInactive
+		return s.random.Token()
 	}
 	requestID, _, err := s.issueOTP(ctx, identity.Challenge{Phone: phone, Surface: surface})
 	return requestID, err
@@ -284,20 +296,76 @@ func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, t
 }
 
 func (s *Service) RequestRecoveryOTP(ctx context.Context, surface identity.Surface, phone, destination string) (string, string, error) {
+	return s.RequestRecoveryOTPFromPeer(ctx, surface, phone, destination, "")
+}
+
+func (s *Service) RequestRecoveryOTPFromPeer(ctx context.Context, surface identity.Surface, phone, destination, peer string) (string, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	phone = identity.NormalizePhone(phone)
+	if !s.allowOTPRequest(peer, s.clock.Now()) {
+		return "", "", identity.ErrRateLimit
+	}
+	if destination != "" && destination != "mobile" {
+		return "", "", identity.ErrEmailRecoveryUnavailable
+	}
 	user, err := s.users.FindByPhone(ctx, surface, phone)
 	if err != nil && !errors.Is(err, identity.ErrUnknown) {
 		return "", "", identity.ErrAuthUnavailable
 	}
 	if err != nil || !user.Active {
-		return "", "", identity.ErrInvalidCredentials
-	}
-	if destination != "" && destination != "mobile" {
-		return "", "", identity.ErrEmailRecoveryUnavailable
+		id, tokenErr := s.random.Token()
+		return id, "", tokenErr
 	}
 	return s.issueOTP(ctx, identity.Challenge{Phone: phone, Surface: surface, Purpose: passwordRecoveryPurpose})
+}
+
+// allowOTPRequest applies abuse controls before account lookup or provider delivery.
+// The peer bucket limits one source while the global bucket limits provider spend.
+func (s *Service) allowOTPRequest(peer string, now time.Time) bool {
+	cutoff := now.Add(-otpPeerWindow)
+	keptGlobal := s.otpGlobalRequests[:0]
+	for _, at := range s.otpGlobalRequests {
+		if at.After(cutoff) {
+			keptGlobal = append(keptGlobal, at)
+		}
+	}
+	if len(keptGlobal) >= maxOTPRequestsGlobally {
+		s.otpGlobalRequests = keptGlobal
+		return false
+	}
+	if peer != "" {
+		if _, exists := s.otpPeerRequests[peer]; !exists && len(s.otpPeerRequests) >= 10000 {
+			for key, requests := range s.otpPeerRequests {
+				if len(requests) == 0 || !requests[len(requests)-1].After(cutoff) {
+					delete(s.otpPeerRequests, key)
+				}
+			}
+			if len(s.otpPeerRequests) >= 10000 {
+				return false
+			}
+		}
+		keptPeer := s.otpPeerRequests[peer][:0]
+		for _, at := range s.otpPeerRequests[peer] {
+			if at.After(cutoff) {
+				keptPeer = append(keptPeer, at)
+			}
+		}
+		if len(keptPeer) >= maxOTPRequestsPerPeer {
+			s.otpPeerRequests[peer] = keptPeer
+			return false
+		}
+		s.otpPeerRequests[peer] = append(keptPeer, now)
+		if len(s.otpPeerRequests) > 10000 {
+			for key, requests := range s.otpPeerRequests {
+				if len(requests) == 0 || !requests[len(requests)-1].After(cutoff) {
+					delete(s.otpPeerRequests, key)
+				}
+			}
+		}
+	}
+	s.otpGlobalRequests = append(keptGlobal, now)
+	return true
 }
 
 func (s *Service) RecoverPassword(ctx context.Context, surface identity.Surface, requestID, code, password string) error {

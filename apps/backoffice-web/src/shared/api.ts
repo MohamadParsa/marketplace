@@ -61,6 +61,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(base + path, {
     ...init,
+    credentials: "same-origin",
     headers: {
       ...(init.body instanceof FormData
         ? {}
@@ -95,7 +96,7 @@ export const api = {
       method: "POST", cache: "no-store", body: JSON.stringify({ phone, surface }),
     }),
   resumeSession: (token: string, surface: "backoffice" | "seller") =>
-    request<Session>(`/${surface}/auth/session`, { cache: "no-store", headers: { Authorization: `Bearer ${token}` } }),
+    request<Session>(`/${surface}/auth/session`, { cache: "no-store", headers: token ? { Authorization: `Bearer ${token}` } : {} }),
   readCustomerWallet: (token: string, user: string, key: string) =>
     request<CustomerCreditWallet>(
       "/backoffice/commerce/wallet/credits?" +

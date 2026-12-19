@@ -37,6 +37,7 @@ type RouterConfig struct {
 	Banners                    *BannerHandler
 	SellerOffers               *SellerOffersHandler
 	CustomerAccount            *CustomerAccountHandler
+	StrictTransport            bool
 }
 
 func NewRouter(cfg RouterConfig) http.Handler {
@@ -389,7 +390,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	mux.HandleFunc("POST /seller/auth/password-recovery/reset", cfg.Auth.RecoverPassword(identity.SurfaceSeller))
 	mux.HandleFunc("POST /seller/auth/logout", cfg.Auth.Logout)
 	mux.HandleFunc("GET /seller/auth/session", cfg.Auth.Session(identity.SurfaceSeller))
-	return securityHeaders(mux)
+	return securityHeaders(mux, cfg.StrictTransport)
 }
 func health(status string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
@@ -402,7 +403,7 @@ var fingerprintedAsset = regexp.MustCompile(`^/assets/[a-zA-Z0-9._-]+-[a-zA-Z0-9
 func staticSite(root string) http.Handler {
 	files := http.FileServer(http.Dir(root))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if privateRoute(r.URL.Path) {
+		if privateRoute(r.URL.Path) || blockedStaticPath(r.URL.Path) {
 			http.NotFound(w, r)
 			return
 		}
@@ -436,6 +437,24 @@ func staticSite(root string) http.Handler {
 	})
 }
 
+func blockedStaticPath(path string) bool {
+	for _, segment := range strings.Split(path, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			continue
+		}
+		if strings.HasPrefix(segment, ".") {
+			return true
+		}
+		lower := strings.ToLower(segment)
+		if strings.HasSuffix(lower, ".sql") || strings.HasSuffix(lower, ".bak") ||
+			strings.HasSuffix(lower, ".backup") || strings.HasSuffix(lower, ".map") ||
+			lower == "openapi.json" {
+			return true
+		}
+	}
+	return false
+}
+
 func serveStorefrontShell(w http.ResponseWriter, r *http.Request, root string) {
 	body, err := os.ReadFile(filepath.Join(root, "index.html"))
 	if err != nil {
@@ -449,11 +468,15 @@ func serveStorefrontShell(w http.ResponseWriter, r *http.Request, root string) {
 	writePublicBody(w, http.StatusOK, body, len(body) >= 1024 && acceptsWorkspaceGzip(r.Header))
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+func securityHeaders(next http.Handler, strictTransport bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://static.neshan.org https://zibal.ir; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://trustseal.enamad.ir https://zibal.ir; font-src 'self' data:; connect-src 'self' https://api.neshan.org https://static.neshan.org")
+		if strictTransport {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		if privateRoute(r.URL.Path) {
 			w.Header().Set("Cache-Control", "no-store")
 		}

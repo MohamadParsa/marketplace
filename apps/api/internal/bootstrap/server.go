@@ -22,7 +22,7 @@ func NewHTTPServer(cfg config.Config, lifecycle fx.Lifecycle) (*http.Server, err
 	return newHTTPServer(cfg, lifecycle, nil)
 }
 func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLogging) (*http.Server, error) {
-	server := &http.Server{Addr: cfg.Address, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	server := &http.Server{Addr: cfg.Address, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 64 << 10}
 	review := cfg.Environment == "local" || cfg.Environment == "test"
 	if review && cfg.DatabaseURL != "" {
 		return nil, errors.New("live database requires a public environment; test OTP is disabled for live data")

@@ -37,6 +37,24 @@ func TestOTPHTTPFlow(t *testing.T) {
 	if verifyResponse.Code != http.StatusOK {
 		t.Fatalf("verify status=%d", verifyResponse.Code)
 	}
+	cookies := verifyResponse.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != sessionCookieName || !cookies[0].HttpOnly {
+		t.Fatalf("missing secure session cookie: %#v", cookies)
+	}
+	restore := httptest.NewRequest(http.MethodGet, "/backoffice/auth/session", nil)
+	restore.AddCookie(cookies[0])
+	restoreResponse := httptest.NewRecorder()
+	router.ServeHTTP(restoreResponse, restore)
+	if restoreResponse.Code != http.StatusOK {
+		t.Fatalf("cookie restore status=%d body=%s", restoreResponse.Code, restoreResponse.Body.String())
+	}
+	mutation := httptest.NewRequest(http.MethodPatch, "/backoffice/account/profile", bytes.NewReader([]byte(`{"name":"csrf"}`)))
+	mutation.AddCookie(cookies[0])
+	mutationResponse := httptest.NewRecorder()
+	router.ServeHTTP(mutationResponse, mutation)
+	if mutationResponse.Code != http.StatusUnauthorized {
+		t.Fatalf("cookie-only mutation was accepted: %d", mutationResponse.Code)
+	}
 }
 
 func TestPasswordLoginHTTPFlow(t *testing.T) {
