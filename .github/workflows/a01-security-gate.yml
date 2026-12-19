@@ -1,0 +1,64 @@
+name: a01-security-gate
+
+on:
+  workflow_call:
+    inputs:
+      base_url:
+        required: true
+        type: string
+      store_id:
+        required: true
+        type: string
+      foreign_store_id:
+        required: true
+        type: string
+      foreign_offer_id:
+        required: true
+        type: string
+      foreign_order_id:
+        required: true
+        type: string
+      foreign_receipt_id:
+        required: true
+        type: string
+    secrets:
+      PENTEST_BACKOFFICE_TOKEN:
+        required: true
+      PENTEST_VIEWER_TOKEN:
+        required: true
+      PENTEST_SELLER_TOKEN:
+        required: true
+      PENTEST_FINANCE_TOKEN:
+        required: true
+      PENTEST_CUSTOMER_TOKEN:
+        required: true
+      PENTEST_OTHER_CUSTOMER_TOKEN:
+        required: true
+      PENTEST_SESSION_COOKIE:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  penetration:
+    name: Black-box A01 access-control gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run independent A01 penetration test
+        env:
+          PENTEST_BASE_URL: ${{ inputs.base_url }}
+          PENTEST_STORE_ID: ${{ inputs.store_id }}
+          PENTEST_FOREIGN_STORE_ID: ${{ inputs.foreign_store_id }}
+          PENTEST_FOREIGN_OFFER_ID: ${{ inputs.foreign_offer_id }}
+          PENTEST_FOREIGN_ORDER_ID: ${{ inputs.foreign_order_id }}
+          PENTEST_FOREIGN_RECEIPT_ID: ${{ inputs.foreign_receipt_id }}
+          PENTEST_BACKOFFICE_TOKEN: ${{ secrets.PENTEST_BACKOFFICE_TOKEN }}
+          PENTEST_VIEWER_TOKEN: ${{ secrets.PENTEST_VIEWER_TOKEN }}
+          PENTEST_SELLER_TOKEN: ${{ secrets.PENTEST_SELLER_TOKEN }}
+          PENTEST_FINANCE_TOKEN: ${{ secrets.PENTEST_FINANCE_TOKEN }}
+          PENTEST_CUSTOMER_TOKEN: ${{ secrets.PENTEST_CUSTOMER_TOKEN }}
+          PENTEST_OTHER_CUSTOMER_TOKEN: ${{ secrets.PENTEST_OTHER_CUSTOMER_TOKEN }}
+          PENTEST_SESSION_COOKIE: ${{ secrets.PENTEST_SESSION_COOKIE }}
+        run: python3 tests/security/a01_access_control_penetration.py --strict

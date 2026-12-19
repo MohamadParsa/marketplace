@@ -177,3 +177,9 @@ workflow انتشار از `npm install --legacy-peer-deps` استفاده می�
 
 راهنمای اجرا در [tests/security/README-fa.md](/Users/mohammad/marketplace_projects/marketplace/tests/security/README-fa.md) و تست در [a01_access_control_penetration.py](/Users/mohammad/marketplace_projects/marketplace/tests/security/a01_access_control_penetration.py) قرار دارد.
 
+## gate پیش از publish
+
+workflowهای deploy API و backoffice اکنون به [a01-security-gate.yml](/Users/mohammad/marketplace_projects/marketplace/.github/workflows/a01-security-gate.yml) وابسته‌اند. این gate تست black-box را روی `PENTEST_STAGING_URL` اجرا می‌کند و بدون tokenها و شناسه‌های کامل یا در صورت شکست تست، job deploy اجرا نمی‌شود.
+
+متغیرهای repository لازم عبارت‌اند از `PENTEST_STAGING_URL`، `PENTEST_STORE_ID`، `PENTEST_FOREIGN_STORE_ID`، `PENTEST_FOREIGN_OFFER_ID`، `PENTEST_FOREIGN_ORDER_ID` و `PENTEST_FOREIGN_RECEIPT_ID`. secretهای لازم عبارت‌اند از tokenهای backoffice، viewer، seller، finance، دو customer و `PENTEST_SESSION_COOKIE`.
+

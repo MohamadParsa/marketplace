@@ -13,7 +13,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  a01-gate:
+    uses: ./.github/workflows/a01-security-gate.yml
+    with:
+      base_url: ${{ vars.PENTEST_STAGING_URL }}
+      store_id: ${{ vars.PENTEST_STORE_ID }}
+      foreign_store_id: ${{ vars.PENTEST_FOREIGN_STORE_ID }}
+      foreign_offer_id: ${{ vars.PENTEST_FOREIGN_OFFER_ID }}
+      foreign_order_id: ${{ vars.PENTEST_FOREIGN_ORDER_ID }}
+      foreign_receipt_id: ${{ vars.PENTEST_FOREIGN_RECEIPT_ID }}
+    secrets: inherit
+
   verify-and-deploy:
+    needs: a01-gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
