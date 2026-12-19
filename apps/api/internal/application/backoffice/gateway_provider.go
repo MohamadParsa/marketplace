@@ -28,6 +28,8 @@ type gatewayConnection struct {
 	AutoVerify                               bool
 	VerifyRetries                            int
 	DigipayCredentials                       map[string]string
+	TorobCredentials                         map[string]string
+	TorobPaymentType                         string
 }
 
 type gatewayAdapter interface {
@@ -39,7 +41,7 @@ type gatewayAdapter interface {
 type zibalAdapter struct{}
 type zarinpalAdapter struct{}
 
-var gatewayAdapters = map[string]gatewayAdapter{"zibal": zibalAdapter{}, "zarinpal": zarinpalAdapter{}, digipayProvider: digipayAdapter{}}
+var gatewayAdapters = map[string]gatewayAdapter{"zibal": zibalAdapter{}, "zarinpal": zarinpalAdapter{}, digipayProvider: digipayAdapter{}, torobPayProvider: torobPayAdapter{}}
 
 var gatewayClient = &http.Client{
 	Timeout:       8 * time.Second,

@@ -3,6 +3,7 @@ package httptransport
 import (
 	"errors"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"net/http"
 )
@@ -66,4 +67,24 @@ func (h *CommerceHandler) SMSSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := h.service.SaveSMSSettings(r.Context(), a, in, r.Header.Get("Idempotency-Key"))
 	commerceResult(w, r, v, err)
+}
+
+func (h *CommerceHandler) StoreOrderAlerts(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	actor, ok := h.actor(w, r, identity.SurfaceBackoffice)
+	if !ok {
+		return
+	}
+	storeID := r.PathValue("id")
+	if r.Method == http.MethodGet {
+		view, err := h.service.ReadStoreOrderAlerts(r.Context(), actor, storeID)
+		commerceResult(w, r, view, err)
+		return
+	}
+	var in commerce.StoreOrderAlertSettings
+	if !commerceBody(w, r, &in) {
+		return
+	}
+	out, err := h.service.SaveStoreOrderAlerts(r.Context(), actor, storeID, in, r.Header.Get("Idempotency-Key"))
+	commerceResult(w, r, out, err)
 }

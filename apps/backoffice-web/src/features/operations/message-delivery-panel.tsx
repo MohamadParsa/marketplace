@@ -10,6 +10,7 @@ type Item = {
   id: string;
   event: string;
   channel: string;
+  fallback_from_bale?: boolean;
   purchase_number: number;
   status: string;
   attempts: number;
@@ -75,7 +76,9 @@ export function MessageDeliveryPanel({ search = "" }: { search?: string }) {
             ? <Link to={"/orders?q=" + encodeURIComponent(row.purchase_number)}>{number(row.purchase_number)}</Link> : "—" },
           { title: "رویداد", render: row => row.event === "product.alert" ? "اعلان کالا"
             : row.event === "product.email-verification" ? "تأیید ایمیل اعلان" : baleEventName(row.event) },
-          { title: "کانال", render: row => row.channel === "email" ? "ایمیل" : row.channel === "sms" ? "پیامک" : "بله" },
+          { title: "کانال", render: row => row.channel === "email" ? "ایمیل" :
+            row.fallback_from_bale ? "پیامک جایگزین بله" : row.channel === "sms" ? "پیامک" :
+              row.channel === "bale-safir" ? "بله از طریق سفیر" : "گروه بله" },
           { title: "وضعیت", render: row => <Status value={row.status} text={states[row.status] ?? row.status}/> },
           { title: "تعداد تلاش", render: row => number(row.attempts) + " / ۴" },
           { title: "زمان تلاش بعد", render: row => ["retry", "pending"].includes(row.status) ? dateTime(row.due_at) : "—" },

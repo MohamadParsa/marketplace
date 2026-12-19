@@ -62,7 +62,7 @@ func TestGatewaySettingsEncryptedPrivateVersionedAndDoNotActivatePayments(t *tes
 		}
 	}
 	dir, e := h.s.ReadGatewaySettings(ctx, h.admin)
-	if e != nil || !dir.CanWrite || !dir.CredentialsWritable || len(dir.Items) != 3 {
+	if e != nil || !dir.CanWrite || !dir.CredentialsWritable || len(dir.Items) != len(dir.Providers) {
 		t.Fatal(dir, e)
 	}
 	public, e := h.s.PublicCommerceConfig(ctx)

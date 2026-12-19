@@ -111,6 +111,13 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 			return nil, e
 		}
 	}
+	if e = workspace.PrepareTorobPay(ctx, review && cfg.TorobPayLocalSimulation, map[string]string{
+		"client_id": cfg.TorobPayClientID, "client_secret": cfg.TorobPayClientSecret,
+		"username": cfg.TorobPayUsername, "api_password": cfg.TorobPayPassword,
+	}); e != nil {
+		db.Close()
+		return nil, e
+	}
 	if logs == nil && lifecycle != nil {
 		if h, ok := server.Handler.(*loggedHandler); ok {
 			lifecycle.Append(fx.Hook{OnStop: h.Close})

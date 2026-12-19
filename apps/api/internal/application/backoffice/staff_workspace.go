@@ -14,6 +14,7 @@ type StaffWorkspaceView string
 const (
 	StaffCatalogDirectory StaffWorkspaceView = "catalog-directory"
 	StaffStoreSettings    StaffWorkspaceView = "store-settings"
+	StaffStoreOrderAlerts StaffWorkspaceView = "store-order-alerts"
 )
 
 func (s *Service) staffWorkspace(ctx context.Context, view StaffWorkspaceView) (Workspace, error) {

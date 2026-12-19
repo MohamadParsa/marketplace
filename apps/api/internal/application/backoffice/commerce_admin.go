@@ -269,7 +269,8 @@ func finalizePurchaseWithExternal(w *Workspace, a identity.User, in PurchaseAdmi
 	}
 	eligible := q.Total == 0 || q.ContractVersion == 2 && q.Credit != nil && q.Total == q.Credit.Requested && (q.PaymentMethod.ID == "" || q.PaymentMethod.Kind == gatewayMethodKind)
 	if q.PaymentMethod.Kind == gatewayMethodKind && gatewayFunds(q) > 0 {
-		verified := externalPaid > 0 && q.PaymentMethod.GatewayProvider == digipayProvider && externalPaid == gatewayFunds(q)
+		provider := q.PaymentMethod.GatewayProvider
+		verified := externalPaid > 0 && (provider == digipayProvider || provider == torobPayProvider) && externalPaid == gatewayFunds(q)
 		for _, attempt := range c.PaymentAttempts {
 			if attempt.QuoteID == q.ID && attempt.Gateway != nil && attempt.Gateway.VerifiedAt != nil && attempt.Status == "paid-credit" && attempt.Amount == gatewayFunds(q) {
 				verified = true
@@ -448,7 +449,7 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 			return nil, ErrConflict
 		}
 		if p.Status == "confirmed" {
-			if digipayExternallyFunded(c, q.ID) {
+			if constrainedExternalPayment(c, q.ID) {
 				return nil, ErrInvalidMethod
 			}
 			for _, order := range w.Orders {
@@ -516,7 +517,7 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 }
 
 func adminCancellationNeedsCase(w Workspace, p commerce.Purchase) bool {
-	if hasLiveOrderRequest(w.Commerce, p.ID) || digipayExternallyFunded(w.Commerce, p.QuoteID) {
+	if hasLiveOrderRequest(w.Commerce, p.ID) || constrainedExternalPayment(w.Commerce, p.QuoteID) {
 		return true
 	}
 	for _, order := range w.Orders {

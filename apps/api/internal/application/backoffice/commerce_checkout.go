@@ -587,6 +587,9 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 			return q, ErrInvalid
 		}
 		selected = min(selected, q.Total)
+		if q.PaymentMethod.GatewayProvider == torobPayProvider && (selected != 0 || q.Total == 0) {
+			return q, ErrInvalidMethod
+		}
 		balance, held := walletAmounts(c, a.ID)
 		if selected > balance-held+ownCredit {
 			return q, ErrInsufficientWallet
@@ -1084,6 +1087,9 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 		eligible := err == nil && checkoutMethodEligible(w, m, priced)
 		if q.Credit != nil && q.Credit.Requested == q.Total {
 			eligible = false
+		}
+		if m.GatewayProvider == torobPayProvider && (!eligible || !s.torobPayAvailableForAmount(ctx, w, priced.Total)) {
+			continue
 		}
 		reason := ""
 		if !eligible {

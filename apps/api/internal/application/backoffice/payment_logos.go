@@ -13,6 +13,7 @@ import (
 )
 
 // The default Digipay wordmark is sourced from https://www.mydigipay.com/bck-assets/images/logos/logo.svg.
+// The TorobPay icon is sourced from https://torobpay.com/apple-touch-icon-180x180.png.
 //
 //go:embed paymentlogos/*.png
 var paymentLogos embed.FS
@@ -27,7 +28,7 @@ func isUploadedPaymentLogo(id string) bool { return paymentLogoID.MatchString(id
 func paymentLogoURL(fallback, id string) string {
 	if !isUploadedPaymentLogo(id) {
 		switch fallback {
-		case "zibal", "zarinpal", digipayProvider, "wallet", "card-transfer", "local":
+		case "zibal", "zarinpal", digipayProvider, torobPayProvider, "wallet", "card-transfer", "local":
 			id = fallback
 		default:
 			id = "card-transfer"

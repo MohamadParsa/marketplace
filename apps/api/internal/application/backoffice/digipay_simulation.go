@@ -40,17 +40,21 @@ func (digipaySimulationAdapter) verify(_ context.Context, _ *http.Client, c gate
 func (digipaySimulationAdapter) redirect(_ gatewayConnection, _ string) string { return "" }
 
 func gatewayAttemptRedirect(c gatewayConnection, a *commerce.GatewayAttempt) string {
-	if c.Provider != digipayProvider {
+	if c.Provider == torobPayProvider && c.Environment != torobPaySimulation {
+		return torobPayRedirectURL(a.ProviderRedirect)
+	}
+	if c.Provider != digipayProvider && c.Provider != torobPayProvider {
 		return gatewayAdapters[c.Provider].redirect(c, a.ResponseToken)
 	}
 	if c.Environment == gatewayLocalLive {
 		return digipayRedirectURL(a.ProviderRedirect)
 	}
 	u, err := url.Parse(a.CallbackURL)
-	if err != nil || c.Environment != digipaySimulation || !gatewayLoopbackHost(u.Hostname()) {
+	if err != nil || (c.Provider == digipayProvider && c.Environment != digipaySimulation) ||
+		(c.Provider == torobPayProvider && c.Environment != torobPaySimulation) || !gatewayLoopbackHost(u.Hostname()) {
 		return ""
 	}
-	u.Path = "/payments/digipay/test"
+	u.Path = "/payments/" + c.Provider + "/test"
 	queries := u.Query()
 	queries.Set("ticket", a.ResponseToken)
 	u.RawQuery = queries.Encode()
@@ -220,9 +224,10 @@ func isLocalPaymentTestPurchase(c *commerce.State, p *commerce.Purchase) bool {
 	return q != nil && (q.PaymentMethod.GatewaySimulation || q.PaymentMethod.GatewayLocalLive)
 }
 
-func digipayExternallyFunded(c *commerce.State, quote string) bool {
+func constrainedExternalPayment(c *commerce.State, quote string) bool {
 	for _, a := range c.PaymentAttempts {
-		if a.QuoteID == quote && (a.Status == "paid" || a.Status == "paid-external-review") && a.Gateway != nil && a.Gateway.Provider == digipayProvider {
+		if a.QuoteID == quote && (a.Status == "paid" || a.Status == "paid-external-review") && a.Gateway != nil &&
+			(a.Gateway.Provider == digipayProvider || a.Gateway.Provider == torobPayProvider) {
 			return true
 		}
 	}

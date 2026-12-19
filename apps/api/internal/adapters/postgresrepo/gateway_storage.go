@@ -11,6 +11,16 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func (r *Repository) GatewaySettingsSaved(ctx context.Context, provider string) (bool, error) {
+	relation, column := r.workspaceCommerceRelation()
+	query := "SELECT EXISTS(SELECT 1 FROM " + relation +
+		" CROSS JOIN LATERAL jsonb_array_elements(coalesce(nullif(" + column +
+		"->'gateway_settings','null'::jsonb),'[]'::jsonb)) g WHERE singleton AND g->>'provider'=$1)"
+	var saved bool
+	err := r.db.QueryRow(ctx, query, provider).Scan(&saved)
+	return saved, err
+}
+
 func gatewayStorageActive(ctx context.Context, tx pgx.Tx) (bool, error) {
 	const ready = "SELECT to_regclass('review_gateway_attempts') IS NOT NULL"
 	var active bool

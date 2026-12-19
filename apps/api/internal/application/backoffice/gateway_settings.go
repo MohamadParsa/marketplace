@@ -79,7 +79,7 @@ func GatewayProviders() []GatewayProvider {
 			{Key: "environment", Label: "محیط پرداخت", Kind: "select", Section: "payment", Default: "sandbox", Options: []GatewayOption{{"sandbox", "آزمایشی (Sandbox)"}, {gatewayLocalLive, "پرداخت واقعی از لوکال"}, {"production", "واقعی (پروداکشن)"}}},
 			{Key: "base_url", Label: "آدرس پایه سرویس پرداخت", Kind: "url", Section: "payment", Default: zibalBaseURL, ReadOnly: true},
 			{Key: "currency", Label: "واحد مبلغ ارسالی به درگاه", Kind: "select", Section: "payment", Default: string(commerce.CurrencyRial), ReadOnly: true, Options: []GatewayOption{{string(commerce.CurrencyRial), "ریال (IRR)"}}},
-		}}, digipayProviderDefinition()}
+		}}, digipayProviderDefinition(), torobPayDefinition()}
 }
 
 func gatewayProviderDefinition(id string) (GatewayProvider, bool) {
@@ -178,7 +178,11 @@ func (s *Service) ReadGatewaySettings(ctx context.Context, a identity.User) (Gat
 			}
 		}
 		if !found {
-			out.Items = append(out.Items, gatewaySettingsView(commerce.GatewaySettings{Provider: p.ID, Name: p.Name, AllCategories: true}))
+			defaults := commerce.GatewaySettings{Provider: p.ID, Name: p.Name, AllCategories: true}
+			if p.ID == torobPayProvider {
+				defaults = s.torobPayDefaults()
+			}
+			out.Items = append(out.Items, gatewaySettingsView(defaults))
 		}
 	}
 	return out, nil
@@ -306,7 +310,7 @@ func validateGatewayCredentials(provider GatewayProvider, in GatewaySettingsInpu
 		if f.Kind != "secret" {
 			v = strings.TrimSpace(v)
 		}
-		if provider.ID == digipayProvider && k == "client_id" && strings.Contains(v, ":") {
+		if (provider.ID == digipayProvider || provider.ID == torobPayProvider) && k == "client_id" && strings.Contains(v, ":") {
 			fields["credentials."+k] = "شناسهٔ کلاینت نباید دونقطه داشته باشد."
 		}
 		switch f.Format {
@@ -360,6 +364,9 @@ func validateGatewayValues(provider GatewayProvider, in GatewaySettingsInput) (m
 	}
 	if provider.ID == digipayProvider {
 		return validateDigipayValues(values, fields)
+	}
+	if provider.ID == torobPayProvider {
+		return validateTorobPayValues(values, fields)
 	}
 	if provider.ID == "zibal" {
 		if values["environment"] != "production" && values["environment"] != "sandbox" && values["environment"] != gatewayLocalLive {
@@ -449,6 +456,9 @@ func (s *Service) SaveGatewaySettings(ctx context.Context, a identity.User, in G
 				fields["values.plan_loan"] = "برای تست واقعی دیجی‌پی، طرح وام را فعال کنید."
 			}
 		}
+		if in.Provider == torobPayProvider && (in.AllowWalletTopup || in.AllowWalletTopupWithdrawal) {
+			fields["allow_wallet_topup"] = "ترب‌پی فقط برای پرداخت سفارش قابل استفاده است."
+		}
 		if in.MaxAutomaticRetries < 0 || in.MaxAutomaticRetries > 10 {
 			fields["max_automatic_retries"] = "تعداد تلاش مجدد باید از صفر تا ۱۰ باشد."
 		}
@@ -494,6 +504,26 @@ func (s *Service) SaveGatewaySettings(ctx context.Context, a identity.User, in G
 		}
 		for k, v := range updates {
 			credentials[k] = v
+		}
+		if in.Active && in.Provider == torobPayProvider {
+			switch values["environment"] {
+			case torobPaySimulation:
+				if !s.digipaySimulationAllowed() {
+					fields["values.environment"] = "شبیه‌ساز ترب‌پی فقط در لوکال در دسترس است."
+				}
+			default:
+				if callback, err := s.GatewayCallbackURL(torobPayProvider); err != nil || !strings.HasPrefix(callback, "https://") {
+					fields["values.environment"] = "پرداخت واقعی ترب‌پی به نشانی بازگشت HTTPS نیاز دارد."
+				}
+				for _, field := range torobPayCredentials {
+					if credentials[field] == "" {
+						fields["credentials."+field] = "برای فعال‌کردن پرداخت واقعی ترب‌پی وارد کنید."
+					}
+				}
+			}
+			if len(fields) != 0 {
+				return nil, &GatewayFieldError{fields}
+			}
 		}
 		if in.Active && values["environment"] == gatewayLocalLive {
 			if !s.gatewayLocalLiveCallbackReady(in.Provider) {

@@ -15,6 +15,8 @@ type Config struct {
 	OperationLogDir                                                            string
 	LogRetentionDays, BehaviorRetentionDays, LogMaxMB, LogFileMB, LogQueueSize int
 	ZibalProductionMerchantID                                                  string
+	TorobPayClientID, TorobPayClientSecret, TorobPayUsername, TorobPayPassword string
+	TorobPayLocalSimulation                                                    bool
 	MigrationsDirectory                                                        string
 	MigrationDatabaseURL                                                       string
 	PaymentGatewayKey                                                          string
@@ -91,6 +93,11 @@ func Load() Config {
 		StorefrontVitrineBaseDomain: os.Getenv("STOREFRONT_VITRINE_BASE_DOMAIN"),
 		PaymentGatewayKey:           os.Getenv("PAYMENT_GATEWAY_ENCRYPTION_KEY"),
 		ZibalProductionMerchantID:   strings.TrimSpace(os.Getenv("ZIBAL_PRODUCTION_MERCHANT_ID")),
+		TorobPayClientID:            os.Getenv("TOROBPAY_CLIENT_ID"),
+		TorobPayClientSecret:        os.Getenv("TOROBPAY_CLIENT_SECRET"),
+		TorobPayUsername:            os.Getenv("TOROBPAY_USERNAME"),
+		TorobPayPassword:            os.Getenv("TOROBPAY_API_PASSWORD"),
+		TorobPayLocalSimulation:     os.Getenv("TOROBPAY_ENABLE_LOCAL_SIMULATION") == "true",
 		MigrationsDirectory:         os.Getenv("MIGRATIONS_DIRECTORY"),
 		MigrationDatabaseURL:        os.Getenv("MIGRATION_DATABASE_URL"),
 		NeshanWebKey:                os.Getenv("NESHAN_WEB_KEY"),
