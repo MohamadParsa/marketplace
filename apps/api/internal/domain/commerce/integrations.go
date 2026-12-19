@@ -31,15 +31,23 @@ type StoreOrderAlertSettings struct {
 	Recipients []StoreOrderAlertRecipient `json:"recipients"`
 }
 type OrderSMSTemplates struct {
-	Version int               `json:"version"`
-	Texts   map[string]string `json:"texts,omitempty"`
+	Version  int                        `json:"version"`
+	Texts    map[string]string          `json:"texts,omitempty"`
+	Bindings map[string]OrderSMSBinding `json:"bindings,omitempty"`
+}
+type OrderSMSBinding struct {
+	TemplateID int32               `json:"template_id"`
+	Parameters []OrderSMSParameter `json:"parameters"`
+}
+type OrderSMSParameter struct {
+	Name  string `json:"name"`
+	Field string `json:"field"`
 }
 type SMSSettings struct {
-	Version           int    `json:"version"`
-	EncryptedAPIKey   string `json:"encrypted_api_key"`
-	TemplateID        int32  `json:"template_id"`
-	OTPParameter      string `json:"otp_parameter"`
-	TransactionalLine int64  `json:"transactional_line"`
+	Version         int    `json:"version"`
+	EncryptedAPIKey string `json:"encrypted_api_key"`
+	TemplateID      int32  `json:"template_id"`
+	OTPParameter    string `json:"otp_parameter"`
 }
 type BaleGroup struct {
 	ID      string   `json:"id"`

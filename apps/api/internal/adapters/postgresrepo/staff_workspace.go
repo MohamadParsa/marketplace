@@ -46,7 +46,7 @@ func (r *Repository) StaffWorkspace(ctx context.Context, view backoffice.StaffWo
 				WHEN 'commerce' THEN CASE WHEN $2 THEN jsonb_build_object(
 					'integrations', jsonb_build_object(
 						'sms', f.value #> '{integrations,sms}',
-						'bale_safir', f.value #> '{integrations,bale_safir}',
+						'order_sms_templates', f.value #> '{integrations,order_sms_templates}',
 						'store_order_alerts', f.value #> '{integrations,store_order_alerts}'))
 				ELSE jsonb_build_object(
 					'settings', f.value->'settings', 'sales', f.value->'sales',

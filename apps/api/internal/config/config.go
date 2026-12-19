@@ -32,16 +32,15 @@ type Config struct {
 	PublicCacheEnabled                                                         bool
 	CacheWarmupEnabled                                                         bool
 
-	DatabaseURL            string
-	WebRoot                string
-	WebSurface             string
-	Address                string
-	Environment            string
-	ReviewDatabaseURL      string
-	SMSIRTransactionalLine int64
-	SMSIRAPIKey            string
-	SMSIRTemplateID        int32
-	SMSIROTPParameter      string
+	DatabaseURL       string
+	WebRoot           string
+	WebSurface        string
+	Address           string
+	Environment       string
+	ReviewDatabaseURL string
+	SMSIRAPIKey       string
+	SMSIRTemplateID   int32
+	SMSIROTPParameter string
 }
 
 func (c Config) HasSMSIROTP() bool {
@@ -73,14 +72,12 @@ func Load() Config {
 	if dailyLimit < 1 || dailyLimit > 100000 {
 		dailyLimit = 1000
 	}
-	line, _ := strconv.ParseInt(os.Getenv("SMS_IR_TRANSACTIONAL_LINE"), 10, 64)
 	return Config{
 		SMTPAddress:                 strings.TrimSpace(os.Getenv("SMTP_ADDRESS")),
 		SMTPFrom:                    strings.TrimSpace(os.Getenv("SMTP_FROM")),
 		SMTPUser:                    strings.TrimSpace(os.Getenv("SMTP_USER")),
 		SMTPPassword:                os.Getenv("SMTP_PASSWORD"),
 		SMTPImplicitTLS:             os.Getenv("SMTP_IMPLICIT_TLS") == "true",
-		SMSIRTransactionalLine:      line,
 		OperationLogDir:             logDir,
 		LogRetentionDays:            logNumber("LOG_RETENTION_DAYS", 7, 3650),
 		BehaviorRetentionDays:       logNumber("LOG_BEHAVIOR_RETENTION_DAYS", 30, 3650),

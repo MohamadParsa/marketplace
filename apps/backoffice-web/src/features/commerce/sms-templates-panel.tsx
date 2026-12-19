@@ -4,25 +4,32 @@ import { ApiError, apiRequest } from "../../shared/api";
 import { ChoiceField } from "../../shared/option-select";
 import { SectionHelp } from "../../shared/section-help";
 
-type Template = { event: string; label: string; text: string; default: string; customized: boolean };
-type Directory = {
-  version: number; max_length: number; message_limit: number;
-  templates: Template[];
-  placeholders: { name: string; label: string; example: string }[];
+type Parameter = { name: string; field: string };
+type Draft = { template_id: string; parameters: Parameter[] };
+type Template = Draft & {
+  event: string;
+  label: string;
+  sample: string;
+  previous_text?: string;
+  suggested_parameters: Parameter[];
+  fields: { name: string; label: string; example: string }[];
 };
+type Directory = { version: number; templates: Template[] };
 type SaveResult = { version: number; template: Template };
 const endpoint = "/backoffice/integrations/sms/templates";
-const parameter = /\{\{([a-z_]+)\}\}/g;
+const independentEvents = new Set(["seller.order.accepted", "customer.default", "staff.supply.exception"]);
+const digits = (value: string) => value.trim()
+  .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+  .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
 
 export function SMSTemplatesPanel({ token }: { token: string }) {
   const [directory, setDirectory] = useState<Directory>();
-  const [selected, setSelected] = useState("order.accepted");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState("seller.order.accepted");
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const textarea = useRef<HTMLTextAreaElement>(null);
   const operation = useRef<{ signature: string; key: string }>();
   useEffect(() => {
     let current = true;
@@ -34,35 +41,41 @@ export function SMSTemplatesPanel({ token }: { token: string }) {
     });
     return () => { current = false; };
   }, [token, attempt]);
-  const template = directory?.templates.find(item => item.event === selected);
-  const text = drafts[selected] ?? template?.text ?? "";
-  const variables = new Map(directory?.placeholders.map(field => [field.name, field.example]));
-  const unrecognized = [...text.matchAll(parameter)].some(([, key]) => !variables.has(key)) ||
-    /\{\{|\}\}/.test(text.replace(parameter, ""));
-  const tooLong = [...text].length > (directory?.max_length ?? 500);
-  const expanded = [...text.replace(parameter, (token, key: string) => variables.get(key) ?? token)];
-  const limit = directory?.message_limit ?? 700;
-  const preview = expanded.length > limit ? expanded.slice(0, limit - 1).join("") + "…" : expanded.join("");
 
-  const change = (value: string) => {
-    setDrafts(previous => ({ ...previous, [selected]: value }));
+  const template = directory?.templates.find(item => item.event === selected);
+  const draft = drafts[selected] ?? {
+    template_id: template?.template_id ?? "",
+    parameters: template?.template_id ? template.parameters : template?.suggested_parameters ?? [],
+  };
+  const id = digits(draft.template_id);
+  const invalidID = !!id && (!/^[0-9]+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647);
+  const parameters = draft.parameters.map(row => ({ ...row, name: row.name.trim() }));
+  const invalidParameters = !parameters.length ||
+    parameters.some(row => !/^[A-Za-z0-9_]{1,40}$/.test(row.name) || !template?.fields.some(field => field.name === row.field)) ||
+    new Set(parameters.map(row => row.name.toUpperCase())).size !== parameters.length;
+  const changed = id !== template?.template_id || JSON.stringify(parameters) !== JSON.stringify(template?.parameters);
+  const canSave = !busy && changed && !!id && !invalidID && !invalidParameters;
+  const inherited = !independentEvents.has(selected);
+  const hasDefault = directory?.templates.some(item => item.event === "customer.default" && !!item.template_id);
+
+  function change(next: Draft) {
+    setDrafts(previous => ({ ...previous, [selected]: next }));
     setError("");
     setNotice("");
-  };
-  function insert(name: string) {
-    const field = textarea.current;
-    const start = field?.selectionStart ?? text.length;
-    const end = field?.selectionEnd ?? text.length;
-    const token = "{{" + name + "}}";
-    const next = text.slice(0, start) + token + text.slice(end);
-    if ([...next].length > (directory?.max_length ?? 500)) return;
-    change(next);
-    requestAnimationFrame(() => { field?.focus(); field?.setSelectionRange(start + token.length, start + token.length); });
   }
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (!template || !directory || busy || unrecognized || tooLong || !text.trim() || text.trim() === template.text) return;
-    const input = { version: directory.version, event: selected, text: text.trim() };
+
+  function changeParameter(index: number, patch: Partial<Parameter>) {
+    change({ ...draft, parameters: draft.parameters.map((row, i) => i === index ? { ...row, ...patch } : row) });
+  }
+
+  async function save(clear: boolean) {
+    if (!template || !directory || busy || (clear ? !template.template_id : !canSave)) return;
+    const input = {
+      version: directory.version,
+      event: selected,
+      template_id: clear ? "" : id,
+      parameters: clear ? [] : parameters,
+    };
     const signature = JSON.stringify(input);
     if (operation.current?.signature !== signature) operation.current = { signature, key: crypto.randomUUID() };
     setBusy(true);
@@ -77,47 +90,72 @@ export function SMSTemplatesPanel({ token }: { token: string }) {
         return next;
       });
       operation.current = undefined;
-      setNotice("الگوی پیامک ذخیره شد.");
+      setNotice(clear ? "اتصال این الگو حذف شد." : "اتصال الگو ذخیره شد.");
     } catch (error) {
-      setError(error instanceof ApiError && error.code === "invalid_sms_template" ? "متن الگو یا یکی از متغیرهای آن معتبر نیست."
+      setError(error instanceof ApiError && error.code === "invalid_sms_template"
+        ? "شناسه یا پارامترها معتبر نیستند. قالب سفارش باید شناسه‌ای جدا از قالب ورود داشته باشد."
         : error instanceof Error ? error.message : "ذخیرهٔ الگو انجام نشد.");
     } finally {
       setBusy(false);
     }
   }
 
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void save(false);
+  }
+
   return <section className="work-queue" aria-label="الگوهای پیامک سفارش">
     <div className="dashboard-queue-heading">
-      <div><h2>الگوهای پیامک سفارش</h2><p>متن پیامک مشتری را برای هر وضعیت جداگانه تنظیم کنید.</p></div>
+      <div><h2>الگوهای پیامک سفارش</h2><p>قالب تأییدشدهٔ SMS.ir را به رخداد سفارش وصل کنید.</p></div>
       <SectionHelp section="sms-templates" label="راهنمای الگوی پیامک" />
     </div>
     {!directory && !error && <LinearProgress aria-label="دریافت الگوهای پیامک" />}
     <div className="work-content-body compact-editor-stack">
       {error && <Alert severity="error" action={<Button disabled={busy} onClick={() => setAttempt(n => n + 1)}>خواندن دوباره</Button>}>{error}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
-      {directory && template && <form className="compact-editor-stack" onSubmit={save}>
+      {directory && template && <form className="compact-editor-stack" onSubmit={submit}>
         <ChoiceField label="رخداد سفارش" options={directory.templates.map(item => ({ id: item.event, name: item.label }))}
           value={selected} disabled={busy} onChange={value => { setSelected(value); setError(""); setNotice(""); }} />
-        <TextField label="متن پیامک" inputRef={textarea} value={text} onChange={event => change(event.target.value)}
-          disabled={busy} multiline minRows={4} maxRows={9} required
-          error={unrecognized || tooLong}
-          helperText={unrecognized ? "یکی از متغیرها ناشناخته یا ناقص است." : `${[...text].length.toLocaleString("fa-IR")} از ${directory.max_length.toLocaleString("fa-IR")} نویسه`} />
-        <div className="compact-editor-box compact-editor-stack">
-          <h3>درج متغیر در متن</h3>
-          <div className="work-row-actions">
-            {directory.placeholders.map(field => <Button key={field.name} size="small" variant="outlined" disabled={busy}
-              title={"{{" + field.name + "}}"} onMouseDown={event => event.preventDefault()} onClick={() => insert(field.name)}>{field.label}</Button>)}
-          </div>
+        {inherited && !template.template_id && <Alert severity={hasDefault ? "info" : "warning"}>{hasDefault
+          ? "این رخداد اکنون از قالب عمومی مشتری استفاده می‌کند."
+          : "پیام‌های این رخداد تا ثبت قالب عمومی مشتری یا قالب اختصاصی در صف می‌مانند."}</Alert>}
+        {!inherited && !template.template_id && <Alert severity="info">پیام‌ها تا ثبت شناسهٔ قالب در صف می‌مانند.</Alert>}
+        <div className="compact-editor-grid">
+          <TextField size="small" label="شناسهٔ قالب تأییدشده" value={draft.template_id} required disabled={busy}
+            inputProps={{ dir: "ltr", inputMode: "numeric", maxLength: 10 }} error={invalidID}
+            helperText={invalidID ? "شناسه باید یک عدد صحیح مثبت باشد." : "شناسه را از بخش قالب‌ها در پنل SMS.ir بردارید."}
+            onChange={event => change({ ...draft, template_id: event.target.value })} />
         </div>
-        <section className="compact-editor-box" aria-label="پیش‌نمایش پیامک">
-          <h3>پیش‌نمایش با اطلاعات نمونه</h3>
-          <p aria-live="polite" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{preview}</p>
+        <section className="compact-editor-box compact-editor-stack">
+          <h3>پارامترهای قالب</h3>
+          <p>نام پارامتر را مطابق قالب تأییدشده و بدون علامت # وارد کنید. هر مقدار ارسالی حداکثر ۲۵ نویسه است.</p>
+          {draft.parameters.map((parameter, index) => <div key={index} className="compact-editor-grid">
+            <TextField size="small" label="نام پارامتر در SMS.ir" required disabled={busy} value={parameter.name}
+              inputProps={{ dir: "ltr", maxLength: 40, spellCheck: false }}
+              error={!!parameter.name && !/^[A-Za-z0-9_]{1,40}$/.test(parameter.name.trim())}
+              onChange={event => changeParameter(index, { name: event.target.value })} />
+            <ChoiceField label="مقدار از چریوا" required disabled={busy} value={parameter.field}
+              helperText={template.fields.find(field => field.name === parameter.field)?.example}
+              options={template.fields.map(field => ({ id: field.name, name: field.label }))}
+              onChange={field => changeParameter(index, { field })} />
+            <div className="work-row-actions">
+              <Button size="small" disabled={busy} onClick={() => change({ ...draft, parameters: draft.parameters.filter((_, i) => i !== index) })}>حذف پارامتر</Button>
+            </div>
+          </div>)}
+          <div className="work-row-actions">
+            <Button size="small" variant="outlined" disabled={busy || draft.parameters.length >= template.fields.length}
+              onClick={() => change({ ...draft, parameters: [...draft.parameters, { name: "", field: "" }] })}>افزودن پارامتر</Button>
+          </div>
+        </section>
+        <section className="compact-editor-box">
+          <h3>متن پیشنهادی برای ثبت در SMS.ir</h3>
+          <p style={{ overflowWrap: "anywhere" }}>{template.sample}</p>
+          {template.previous_text && <details><summary>متن ذخیره‌شده در روش قبلی</summary><p>{template.previous_text}</p></details>}
         </section>
         <div className="work-row-actions">
-          <Button type="submit" variant="contained" disabled={busy || unrecognized || tooLong || !text.trim() || text.trim() === template.text}>
-            {busy ? "در حال ذخیره…" : "ذخیرهٔ الگو"}
-          </Button>
-          <Button variant="outlined" disabled={busy || text === template.default} onClick={() => change(template.default)}>بازگرداندن متن پیش‌فرض</Button>
+          <Button type="submit" variant="contained" disabled={!canSave}>{busy ? "در حال ذخیره…" : "ذخیرهٔ اتصال الگو"}</Button>
+          {template.template_id && <Button variant="outlined" disabled={busy} onClick={() => void save(true)}>حذف اتصال الگو</Button>}
         </div>
       </form>}
     </div>

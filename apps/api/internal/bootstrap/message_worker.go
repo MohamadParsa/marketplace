@@ -74,10 +74,10 @@ type outboundMessageSender struct {
 func (s *outboundMessageSender) Deliver(ctx context.Context, m commerce.Message) backoffice.MessageResult {
 	if m.Channel == commerce.OrderAlertSMS {
 		settings, err := s.service.ReadSMSRuntime(ctx)
-		if err != nil || !settings.OrdersConfigured() {
+		if err != nil || settings.APIKey == "" {
 			return backoffice.MessageResult{Outcome: "blocked"}
 		}
-		return (&smsir.MessageSender{APIKey: settings.APIKey, Line: settings.TransactionalLine}).Deliver(ctx, m)
+		return (&smsir.MessageSender{APIKey: settings.APIKey}).Deliver(ctx, m)
 	}
 	if m.Channel != "bale" {
 		return backoffice.MessageResult{Outcome: "permanent"}

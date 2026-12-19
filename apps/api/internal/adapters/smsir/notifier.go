@@ -48,10 +48,7 @@ func New(apiKey string, templateID int32, parameterName string) *Notifier {
 	}
 }
 
-type verifyParameter struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
-}
+type verifyParameter = commerce.SMSValue
 
 type verifyRequest struct {
 	Mobile     string            `json:"mobile"`
@@ -62,7 +59,7 @@ type verifyRequest struct {
 type verifyResponse struct {
 	Status *int `json:"status"`
 	Data   struct {
-		MessageID int32 `json:"messageId"`
+		MessageID int64 `json:"messageId"`
 	} `json:"data"`
 }
 
@@ -105,24 +102,26 @@ func (n *Notifier) Send(ctx context.Context, _ identity.Surface, phone, code str
 	return ErrProvider
 }
 
-func (n *Notifier) sendVerify(ctx context.Context, phone, code string) (int, string, error) {
-	body, err := json.Marshal(verifyRequest{
-		Mobile:     identity.NormalizePhone(phone),
-		TemplateID: n.templateID,
-		Parameters: []verifyParameter{{Name: n.parameterName, Value: code}},
-	})
+func submitVerify(ctx context.Context, client *http.Client, key string, payload verifyRequest) (*http.Response, error) {
+	body, err := json.Marshal(payload)
 	if err != nil {
-		return 0, "", err
+		return nil, err
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, verifyEndpoint, bytes.NewReader(body))
 	if err != nil {
-		return 0, "", err
+		return nil, err
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("x-api-key", n.apiKey)
+	request.Header.Set("x-api-key", key)
+	return client.Do(request)
+}
 
-	response, err := n.client.Do(request)
+func (n *Notifier) sendVerify(ctx context.Context, phone, code string) (int, string, error) {
+	response, err := submitVerify(ctx, n.client, n.apiKey, verifyRequest{
+		Mobile: identity.NormalizePhone(phone), TemplateID: n.templateID,
+		Parameters: []verifyParameter{{Name: n.parameterName, Value: code}},
+	})
 	if err != nil {
 		return 0, "", err
 	}

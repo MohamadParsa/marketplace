@@ -18,33 +18,26 @@ const smsAPIKeySecret = "sms-ir-api-key"
 var smsOTPParameter = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 
 type SMSRuntime struct {
-	APIKey            string `json:"-"`
-	TemplateID        int32
-	OTPParameter      string
-	TransactionalLine int64
+	APIKey       string `json:"-"`
+	TemplateID   int32
+	OTPParameter string
 }
 
 func (cfg SMSRuntime) OTPConfigured() bool {
 	return cfg.APIKey != "" && cfg.TemplateID > 0
 }
 
-func (cfg SMSRuntime) OrdersConfigured() bool {
-	return cfg.APIKey != "" && cfg.TransactionalLine > 0
-}
-
 type SMSSettingsInput struct {
-	Version           int    `json:"version"`
-	APIKey            string `json:"api_key,omitempty"`
-	TemplateID        string `json:"template_id"`
-	OTPParameter      string `json:"otp_parameter"`
-	TransactionalLine string `json:"transactional_line"`
+	Version      int    `json:"version"`
+	APIKey       string `json:"api_key,omitempty"`
+	TemplateID   string `json:"template_id"`
+	OTPParameter string `json:"otp_parameter"`
 }
 
 type SMSSettingsView struct {
 	Version             int    `json:"version"`
 	TemplateID          string `json:"template_id"`
 	OTPParameter        string `json:"otp_parameter"`
-	TransactionalLine   string `json:"transactional_line"`
 	OTPConfigured       bool   `json:"otp_configured"`
 	OrdersConfigured    bool   `json:"orders_configured"`
 	CredentialsWritable bool   `json:"credentials_writable"`
@@ -80,7 +73,7 @@ func (s *Service) resolveSMSRuntime(stored *commerce.SMSSettings) (SMSRuntime, e
 	key, err := s.openIntegrationSecret(smsAPIKeySecret, stored.EncryptedAPIKey)
 	return SMSRuntime{
 		APIKey: key, TemplateID: stored.TemplateID,
-		OTPParameter: stored.OTPParameter, TransactionalLine: stored.TransactionalLine,
+		OTPParameter: stored.OTPParameter,
 	}, err
 }
 
@@ -101,16 +94,14 @@ func (s *Service) ReadSMSRuntime(ctx context.Context) (SMSRuntime, error) {
 	return s.resolveSMSRuntime(smsSettings(w))
 }
 
-func (s *Service) smsSettingsView(stored *commerce.SMSSettings, runtime SMSRuntime) SMSSettingsView {
+func (s *Service) smsSettingsView(w Workspace, stored *commerce.SMSSettings, runtime SMSRuntime) SMSSettingsView {
 	view := SMSSettingsView{
 		OTPParameter: runtime.OTPParameter, CredentialsWritable: s.gatewayCipher != nil,
-		OTPConfigured: runtime.OTPConfigured(), OrdersConfigured: runtime.OrdersConfigured(),
+		OTPConfigured:    runtime.OTPConfigured(),
+		OrdersConfigured: runtime.APIKey != "" && len(storedOrderSMSTemplates(w).Bindings) > 0,
 	}
 	if runtime.TemplateID > 0 {
 		view.TemplateID = strconv.FormatInt(int64(runtime.TemplateID), 10)
-	}
-	if runtime.TransactionalLine > 0 {
-		view.TransactionalLine = strconv.FormatInt(runtime.TransactionalLine, 10)
 	}
 	if stored != nil {
 		view.Version = stored.Version
@@ -130,7 +121,7 @@ func (s *Service) ReadSMSSettings(ctx context.Context, a identity.User) (SMSSett
 	stored := smsSettings(w)
 	runtime, readErr := s.resolveSMSRuntime(stored)
 	return SMSSettingsEditorView{
-		SMSSettingsView: s.smsSettingsView(stored, runtime),
+		SMSSettingsView: s.smsSettingsView(w, stored, runtime),
 		APIKey:          runtime.APIKey, CredentialReadError: readErr != nil,
 	}, nil
 }
@@ -155,14 +146,6 @@ func (s *Service) SaveSMSSettings(ctx context.Context, a identity.User, in SMSSe
 		if !smsOTPParameter.MatchString(parameter) {
 			return nil, ErrInvalid
 		}
-		var line int64
-		if value := normalizeDigits(in.TransactionalLine); value != "" {
-			n, err := strconv.ParseUint(value, 10, 63)
-			if err != nil || n == 0 {
-				return nil, ErrInvalid
-			}
-			line = int64(n)
-		}
 		previous, readErr := s.resolveSMSRuntime(stored)
 		apiKey := strings.TrimSpace(in.APIKey)
 		if apiKey == "" {
@@ -176,9 +159,14 @@ func (s *Service) SaveSMSSettings(ctx context.Context, a identity.User, in SMSSe
 		}) {
 			return nil, ErrInvalid
 		}
-		runtime := SMSRuntime{APIKey: apiKey, TemplateID: int32(templateID), OTPParameter: parameter, TransactionalLine: line}
+		runtime := SMSRuntime{APIKey: apiKey, TemplateID: int32(templateID), OTPParameter: parameter}
+		for _, binding := range storedOrderSMSTemplates(*w).Bindings {
+			if binding.TemplateID == runtime.TemplateID {
+				return nil, ErrInvalid
+			}
+		}
 		if stored != nil && previous == runtime {
-			return s.smsSettingsView(stored, runtime), nil
+			return s.smsSettingsView(*w, stored, runtime), nil
 		}
 		var encrypted string
 		if stored != nil && readErr == nil && previous.APIKey == apiKey {
@@ -191,10 +179,10 @@ func (s *Service) SaveSMSSettings(ctx context.Context, a identity.User, in SMSSe
 		}
 		next := &commerce.SMSSettings{
 			Version: version + 1, EncryptedAPIKey: encrypted, TemplateID: runtime.TemplateID,
-			OTPParameter: parameter, TransactionalLine: line,
+			OTPParameter: parameter,
 		}
 		integrations(w).SMS = next
 		w.Audit = append(w.Audit, Audit{ID: id, Actor: a.ID, Action: "integrations.sms.settings", At: now})
-		return s.smsSettingsView(next, runtime), nil
+		return s.smsSettingsView(*w, next, runtime), nil
 	}, nil, false)
 }
