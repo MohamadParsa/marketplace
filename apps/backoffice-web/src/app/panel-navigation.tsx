@@ -10,24 +10,28 @@ import { Link, NavLink } from "react-router-dom";
 export type NavigationItem = { path: string; label: string; icon: ReactNode };
 type Group = { heading: string; items: NavigationItem[] };
 
+const financePaths = ["/finance-report", "/finance", "/wallet-operations", "/pricing"] as const;
+
 const adminGroups = [
-  ["عملیات روزانه", ["/", "/orders", "/shipments", "/support-tickets", "/support", "/assignments", "/finance", "/wallet-operations"]],
-  ["فروش و محتوا", ["/products", "/categories", "/brands", "/attributes", "/warranties", "/product-reviews", "/product-questions", "/stores", "/vitrines", "/home-sections", "/home-section-layout", "/sales-methods", "/coupons", "/gold-pricing", "/pricing"]],
+  ["عملیات روزانه", ["/", "/orders", "/shipments", "/support-tickets", "/support", "/assignments"]],
+  ["مالی", financePaths],
+  ["فروش و محتوا", ["/products", "/categories", "/brands", "/attributes", "/warranties", "/product-reviews", "/product-questions", "/stores", "/vitrines", "/home-sections", "/home-section-layout", "/sales-methods", "/coupons", "/gold-pricing"]],
   ["پیکربندی و بررسی", ["/shipping", "/store-preparation", "/commerce-settings", "/users", "/roles", "/notifications", "/reports", "/home-cache"]],
 ] as const;
 const sellerGroups = [
   ["کار روزانه", ["/", "/orders", "/shipments", "/products", "/products?tab=requests"]],
+  ["مالی", ["/finance-report"]],
   ["مدیریت فروشگاه", ["/my-stores", "/store-preparation", "/gold-pricing", "/vitrines"]],
 ] as const;
 const labels: Record<string, string> = {
   "/":"میز کار", "/commerce-settings":"تنظیمات خرید و سرویس‌ها", "/shipping":"حمل و پوشش",
   "/products":"کاتالوگ کالا", "/attributes":"ویژگی‌های کالا", "/support":"پرونده‌های پشتیبانی",
-  "/finance":"عملیات مالی", "/wallet-operations":"واریز و برداشت کیف پول", "/pricing":"کمیسیون",
+  "/finance":"عملیات مالی", "/wallet-operations":"واریز و برداشت کیف پول", "/pricing":"راهنمای کمیسیون",
 };
 const sellerLabels: Record<string, string> = {
   "/":"کارهای امروز", "/orders":"سفارش‌های فروشگاه", "/products":"قیمت و موجودی",
   "/products?tab=requests":"درخواست‌های من", "/my-stores":"تنظیم فروشگاه",
-  "/store-preparation":"روزهای کاری و تعطیلی", "/vitrines":"ویترین فروشگاه",
+  "/store-preparation":"روزهای کاری و تعطیلی", "/vitrines":"ویترین فروشگاه", "/finance-report":"گردش مالی فروشگاه",
 };
 const keywords: Record<string, string> = {
   "/shipping":"پست تیپاکس پیک اسنپ کرایه پس‌کرایه هزینه ارسال تحویل حضوری",
@@ -40,6 +44,7 @@ const keywords: Record<string, string> = {
   "/stores":"نماینده عضویت فروشگاه فروشنده مجوز فروش",
   "/users":"موبایل رمز عبور عضویت مشتری فروشگاه",
   "/finance":"استرداد مالی بازپرداخت تراکنش",
+  "/finance-report":"مانده واریز تراکنش کمیسیون گردش مالی تسویه",
   "/vitrines":"دامنه ساب‌دامین تم ویترین",
 };
 
@@ -89,11 +94,11 @@ const clusters = [
   ["میز کار", ["/"]],
   ["سفارش و ارسال", ["/orders", "/shipments"]],
   ["پشتیبانی و مرجوعی", ["/support-tickets", "/support", "/assignments"]],
-  ["مالی و کیف پول", ["/finance", "/wallet-operations"]],
+  ["مالی", financePaths],
   ["کاتالوگ کالا", ["/products", "/categories", "/brands", "/attributes", "/warranties", "/product-reviews", "/product-questions"]],
   ["فروشگاه‌ها و دسترسی", ["/stores", "/users", "/roles"]],
   ["سایت و ویترین‌ها", ["/vitrines", "/home-sections", "/home-section-layout", "/home-cache"]],
-  ["تخفیف و قیمت‌گذاری", ["/sales-methods", "/coupons", "/gold-pricing", "/pricing"]],
+  ["تخفیف و قیمت‌گذاری", ["/sales-methods", "/coupons", "/gold-pricing"]],
   ["حمل و پوشش", ["/shipping", "/store-preparation"]],
   ["تنظیمات و اتصال‌ها", ["/commerce-settings"]],
   ["گزارش‌ها و اعلان‌ها", ["/reports", "/notifications"]],
@@ -133,14 +138,17 @@ export function PanelRail({ groups, pinned, current, seller, onNavigate, cases }
   const navigation = seller ? groups.map(group => <section key={group.heading}>
     <h2>{group.heading}</h2>{group.items.map(item => navItem(item))}
   </section>) : [
-    {title: "عملیات روزانه", entries: clusters.slice(0, 4)},
+    {title: "عملیات روزانه", entries: clusters.slice(0, 3)},
+    {title: "مالی", entries: clusters.slice(3, 4)},
     {title: "فروش و محتوا", entries: clusters.slice(4, 8)},
     {title: "پیکربندی و بررسی", entries: clusters.slice(8)},
-  ].map(({title: groupName, entries}) => <section key={groupName}>
+  ].filter(({entries}) => entries.some(([, paths]) => paths.some(path => byPath.has(path))))
+  .map(({title: groupName, entries}) => <section key={groupName}>
     <h2>{groupName}</h2>
     {entries.flatMap(([title, paths]) => {
       const items = paths.flatMap(path => byPath.has(path) ? [byPath.get(path)!] : []);
       if (!items.length) return [];
+      if (title === "مالی") return items.map(item => navItem(item));
       const [primary, ...secondary] = items;
       const activeChild = secondary.some(item => item.path === current);
       const expanded = expansions[title] ?? activeChild;

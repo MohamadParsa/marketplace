@@ -22,7 +22,10 @@ func NewFinanceReportsHandler(service *backoffice.Service, authService *auth.Ser
 func (h *FinanceReportsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	surface := identity.SurfaceFinance
-	if r.URL.Path == "/seller/finance/reports" {
+	switch r.URL.Path {
+	case "/backoffice/finance/reports":
+		surface = identity.SurfaceBackoffice
+	case "/seller/finance/reports":
 		surface = identity.SurfaceSeller
 	}
 	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), surface)

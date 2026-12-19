@@ -88,6 +88,7 @@ import { OperationReportsPage } from "../features/operations/operation-reports-p
 import { OrderWorkspaceList, OrderWorkspaceDetail } from "../features/operations/order-workspace";
 import { SellerOrderRecord, ShipmentWorkspace, ShipmentWorkspaceDetail } from "../features/operations/shipment-workspace";
 import { FinancePage } from "../features/finance/finance-page";
+import { FinanceReportPage } from "../features/finance/finance-report-page";
 import { LoginPage } from "./login-page";
 import { readStaffSession, saveStaffSession } from "../shared/staff-session";
 import { initialStaffLoginSurface, saveStaffLoginSurface, type StaffLoginSurface } from "../shared/staff-login-surface";
@@ -230,6 +231,12 @@ const menu = [
         icon: <SwapHorizOutlined />,
       },
       {
+        path: "/finance-report",
+        label: "گزارش مالی",
+        icon: <AssessmentOutlined />,
+        roles: ["super-admin", "finance"],
+      },
+      {
         path: "/finance",
         label: "عملیات مالی",
         icon: <AccountBalanceWalletOutlined />,
@@ -332,7 +339,7 @@ function Workspace({
       ...group,
       items: group.items.filter((i) =>
         session.user.Surface === "seller"
-          ? i.path === "/vitrines" ? sellerVitrineVisible : ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores", "/gold-pricing"].includes(i.path)
+          ? i.path === "/vitrines" ? sellerVitrineVisible : ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores", "/gold-pricing", "/finance-report"].includes(i.path)
           : i.path === "/gold-pricing" ? role === "super-admin" || permissions.some(p => p.startsWith("gold-pricing."))
           : i.path === "/my-stores" ? false
           : i.path === "/warranties" ? ["super-admin", "operations"].includes(role) || permissions.includes("attribute.groups.set")
@@ -693,9 +700,13 @@ function Workspace({
                   element={session.user.Surface === "seller" ? <SellerOrderRecord/> : <OrderWorkspaceDetail/>}
                 />
                 <Route
+                  path="/finance-report"
+                  element={seller || financeVisible ? <FinanceReportPage /> : <Navigate to="/" replace />}
+                />
+                <Route
                   path="/finance"
                   element={
-                    financeVisible ? (
+                    !seller && financeVisible ? (
                       <FinancePage />
                     ) : (
                       <Navigate to="/" replace />

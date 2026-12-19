@@ -52,7 +52,15 @@ func TestSellerFinanceReportCannotSeeAnotherStore(t *testing.T) {
 	state.FinanceOperations = append(state.FinanceOperations,
 		finance.Operation{ID: "seller-report-s1", StoreID: "s1", Currency: "IRR", Amount: 100, Status: finance.OperationAccepted, OccurredAt: time.Now().UTC()},
 		finance.Operation{ID: "seller-report-s2", StoreID: "s2", Currency: "IRR", Amount: 200, Status: finance.OperationAccepted, OccurredAt: time.Now().UTC()},
+		finance.Operation{ID: "seller-unallocated-payment", StoreID: "s1", EventType: finance.OperationPaymentSucceeded, Currency: "IRR", Amount: 600, Status: finance.OperationAccepted},
 	)
+	state.FinanceInternalCommissionCalculations = []finance.InternalCommissionCalculation{{ID: "internal", StoreID: "s1"}}
+	state.FinanceReceivables = []finance.GatewayReceivable{{ID: "unallocated-receivable", OperationID: "seller-unallocated-payment"}}
+	state.FinanceSettlementDocuments = []finance.SettlementDocument{
+		{ID: "internal-document", Kind: finance.SettlementKindInternalCommission, Lines: []finance.SettlementLine{{SourceID: "internal", SourceType: finance.SettlementSourceInternalCommission}}},
+		{ID: "seller-document", Kind: finance.SettlementKindSellerPayout, PartyID: "s1"},
+	}
+	state.FinanceSettlementPayments = []finance.SettlementPayment{{ID: "internal-payment", SettlementID: "internal-document"}, {ID: "seller-payment", SettlementID: "seller-document"}}
 	repository := backofficememory.New(state)
 	service := backoffice.NewService(repository, authmemory.Clock{}, authmemory.Random{})
 	seller := identity.User{ID: "seller-test", Surface: identity.SurfaceSeller, Active: true}
@@ -60,10 +68,15 @@ func TestSellerFinanceReportCannotSeeAnotherStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wanted := map[string]bool{"seller-report-s1": true, "seller-document": true, "seller-payment": true}
 	for _, row := range view.Trace {
-		if row.StoreID != "s1" {
-			t.Fatalf("seller saw another store: %+v", row)
+		if row.StoreID != "s1" || !wanted[row.SourceID] {
+			t.Fatalf("seller saw a private or unallocated record: %+v", row)
 		}
+		delete(wanted, row.SourceID)
+	}
+	if len(wanted) != 0 {
+		t.Fatalf("seller did not see store records: %v", wanted)
 	}
 	if _, err = service.ReadFinanceReport(context.Background(), seller, backoffice.FinanceReportQuery{StoreID: "s2"}); err == nil {
 		t.Fatal("seller was allowed to request another store")

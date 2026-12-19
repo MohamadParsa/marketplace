@@ -314,6 +314,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	}
 	if cfg.FinanceReports != nil {
 		mux.Handle("GET /finance/reports", cfg.FinanceReports)
+		mux.Handle("GET /backoffice/finance/reports", cfg.FinanceReports)
 		mux.Handle("GET /seller/finance/reports", cfg.FinanceReports)
 	}
 	if cfg.ProductWorkspace != nil {
