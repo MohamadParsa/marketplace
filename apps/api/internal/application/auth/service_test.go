@@ -3,10 +3,12 @@ package auth_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/authmemory"
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"golang.org/x/crypto/bcrypt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -119,6 +121,21 @@ func TestPasswordLoginUsesTheSameUserAndDoesNotRequireOTP(t *testing.T) {
 	}
 	if _, err := service.PasswordLogin(context.Background(), identity.SurfaceCustomer, "09120000001", "wrong"); !errors.Is(err, identity.ErrInvalidCredentials) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPasswordFailureCapacityDoesNotBlockAHealthyAccount(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("healthy-password-27"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storage := authmemory.NewStore([]identity.User{{ID: "healthy", Phone: "09000000001", Surface: identity.SurfaceCustomer, Active: true, PasswordHash: string(hash)}})
+	service := auth.NewService(storage, storage, storage, authmemory.NewNotifier(), &clock{at: time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)}, authmemory.Random{})
+	for i := 0; i < 10000; i++ {
+		_, _ = service.PasswordLogin(context.Background(), identity.SurfaceCustomer, fmt.Sprintf("090%08d", i), strings.Repeat("x", 73))
+	}
+	if _, err := service.PasswordLogin(context.Background(), identity.SurfaceCustomer, "09000000001", "healthy-password-27"); err != nil {
+		t.Fatalf("healthy account was blocked by unrelated identifiers: %v", err)
 	}
 }
 

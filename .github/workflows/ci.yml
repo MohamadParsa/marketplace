@@ -6,6 +6,48 @@ on:
     branches: [main]
 
 jobs:
+  security-scans:
+    name: Dependency, Go and release image security scans
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+      - name: Run govulncheck on API source and standard library
+        working-directory: apps/api
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          "$(go env GOPATH)/bin/govulncheck" ./...
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit locked frontend dependencies
+        run: |
+          for app in apps/backoffice-web apps/storefront-web apps/seller-portal-web apps/finance-web; do
+            npm --prefix "$app" ci --ignore-scripts --no-audit --no-fund
+            npm --prefix "$app" audit --audit-level=high
+          done
+      - name: Build release image for vulnerability scan
+        env:
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          docker build \
+            --file deploy/liara/Dockerfile \
+            --build-arg "WEB_SURFACE=backoffice" \
+            --build-arg "RELEASE_COMMIT=$RELEASE_COMMIT" \
+            --tag cherriva:security-scan .
+      - name: Scan release image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: cherriva:security-scan
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '1'
+
   container-build:
     runs-on: ubuntu-latest
     steps:

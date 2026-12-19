@@ -36,6 +36,7 @@ type Service struct {
 	otpGlobalRequests []time.Time
 	otpSends          chan struct{}
 	mu                sync.Mutex
+	passwordMu        sync.Mutex
 	users             Users
 	challenges        Challenges
 	sessions          Sessions
@@ -192,8 +193,6 @@ func (s *Service) VerifyOTP(ctx context.Context, surface identity.Surface, reque
 
 // PasswordLogin authenticates a phone account without requiring a second OTP.
 func (s *Service) PasswordLogin(ctx context.Context, surface identity.Surface, phone, password string) (identity.Session, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	identifier := strings.TrimSpace(phone)
 	var user identity.User
 	var err error
@@ -205,17 +204,30 @@ func (s *Service) PasswordLogin(ctx context.Context, surface identity.Surface, p
 	if err != nil && !errors.Is(err, identity.ErrUnknown) {
 		return identity.Session{}, identity.ErrAuthUnavailable
 	}
-	now := s.clock.Now()
 	keySource := strings.ToLower(identifier)
 	if err == nil {
 		keySource = user.ID
 	}
 	digest := sha256.Sum256([]byte(keySource))
 	key := hex.EncodeToString(digest[:])
+	now := s.clock.Now()
+	if !s.reservePasswordAttempt(key, now) {
+		return identity.Session{}, identity.ErrRateLimit
+	}
+	if len(identifier) > 254 || len(password) > 72 || err != nil || !user.Active || user.PasswordHash == "" || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
+		return identity.Session{}, identity.ErrInvalidCredentials
+	}
+	s.clearPasswordFailures(key)
+	return s.createSession(ctx, user)
+}
+
+func (s *Service) reservePasswordAttempt(key string, now time.Time) bool {
+	s.passwordMu.Lock()
+	defer s.passwordMu.Unlock()
 	if s.passwordFailures == nil {
 		s.passwordFailures = map[string][]time.Time{}
 	}
-	for k, times := range s.passwordFailures {
+	for candidate, times := range s.passwordFailures {
 		kept := times[:0]
 		for _, at := range times {
 			if now.Sub(at) < requestWindow {
@@ -223,20 +235,34 @@ func (s *Service) PasswordLogin(ctx context.Context, surface identity.Surface, p
 			}
 		}
 		if len(kept) == 0 {
-			delete(s.passwordFailures, k)
+			delete(s.passwordFailures, candidate)
 		} else {
-			s.passwordFailures[k] = kept
+			s.passwordFailures[candidate] = kept
 		}
 	}
-	if len(s.passwordFailures[key]) >= maxAttempts || len(s.passwordFailures) >= 10000 {
-		return identity.Session{}, identity.ErrRateLimit
+	if len(s.passwordFailures[key]) >= maxAttempts {
+		return false
 	}
-	if len(identifier) > 254 || len(password) > 72 || err != nil || !user.Active || user.PasswordHash == "" || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
-		s.passwordFailures[key] = append(s.passwordFailures[key], now)
-		return identity.Session{}, identity.ErrInvalidCredentials
+	if _, exists := s.passwordFailures[key]; !exists && len(s.passwordFailures) >= 10000 {
+		var oldestKey string
+		var oldest time.Time
+		for candidate, times := range s.passwordFailures {
+			if len(times) > 0 && (oldestKey == "" || times[0].Before(oldest)) {
+				oldestKey, oldest = candidate, times[0]
+			}
+		}
+		if oldestKey != "" {
+			delete(s.passwordFailures, oldestKey)
+		}
 	}
+	s.passwordFailures[key] = append(s.passwordFailures[key], now)
+	return true
+}
+
+func (s *Service) clearPasswordFailures(key string) {
+	s.passwordMu.Lock()
+	defer s.passwordMu.Unlock()
 	delete(s.passwordFailures, key)
-	return s.createSession(ctx, user)
 }
 
 func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, token, currentPassword, name, email, password string, nationalID ...string) (identity.User, error) {
