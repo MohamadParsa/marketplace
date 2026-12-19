@@ -16,7 +16,7 @@ import type {
   ReviewAction,
 } from "./types";
 import type { RecoveryChallenge } from "../../../../packages/identity-client/password-forms";
-export type ProfileUpdate = { name: string; email: string } | { password: string };
+export type ProfileUpdate = { name: string; email: string; current_password?: string } | { password: string; current_password?: string };
 const base = import.meta.env.VITE_API_BASE_URL ?? "";
 export const showTestOTP = import.meta.env.DEV || import.meta.env.VITE_BACKOFFICE_REVIEW_LABELS === "true";
 const messages: Record<number, string> = {

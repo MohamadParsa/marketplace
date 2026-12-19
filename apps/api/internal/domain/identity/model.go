@@ -75,9 +75,10 @@ type RoleGrant struct {
 	StoreID string `json:"store_id,omitempty"`
 }
 type Session struct {
-	Token   string
-	User    User
-	Expires time.Time
+	Token        string
+	User         User
+	Expires      time.Time
+	LastActivity time.Time
 }
 type Challenge struct {
 	Phone         string

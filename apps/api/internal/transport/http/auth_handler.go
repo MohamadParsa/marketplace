@@ -21,6 +21,7 @@ type AuthHandler struct {
 }
 
 const sessionCookieName = "cherriva-session"
+const secureSessionCookieName = "__Host-cherriva-session"
 
 func NewAuthHandler(service *auth.Service, notifier interface {
 	Code(identity.Surface, string) (string, bool)
@@ -145,10 +146,11 @@ func (h *AuthHandler) UpdateProfile(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		var in struct {
-			NationalID *string `json:"national_id"`
-			Name       string  `json:"name"`
-			Email      string  `json:"email"`
-			Password   string  `json:"password"`
+			CurrentPassword string  `json:"current_password"`
+			NationalID      *string `json:"national_id"`
+			Name            string  `json:"name"`
+			Email           string  `json:"email"`
+			Password        string  `json:"password"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
 			writeError(w, http.StatusBadRequest, "invalid_request")
@@ -159,7 +161,7 @@ func (h *AuthHandler) UpdateProfile(surface identity.Surface) http.HandlerFunc {
 		if in.NationalID != nil {
 			nationalID = []string{*in.NationalID}
 		}
-		user, err := h.service.UpdateProfile(r.Context(), surface, token, in.Name, in.Email, in.Password, nationalID...)
+		user, err := h.service.UpdateProfile(r.Context(), surface, token, in.CurrentPassword, in.Name, in.Email, in.Password, nationalID...)
 		if err != nil {
 			writeProfileError(w, err)
 			return
@@ -298,8 +300,10 @@ func (h *AuthHandler) token(r *http.Request) string {
 	if token := bearer(r.Header.Get("Authorization")); token != "" {
 		return token
 	}
-	if cookie, err := r.Cookie(sessionCookieName); err == nil {
-		return cookie.Value
+	for _, name := range []string{sessionCookieNameFor(r), secureSessionCookieName, sessionCookieName} {
+		if cookie, err := r.Cookie(name); err == nil && cookie.Value != "" {
+			return cookie.Value
+		}
 	}
 	return ""
 }
@@ -319,15 +323,24 @@ func sessionCookieSecure(r *http.Request) bool {
 	return true
 }
 
+func sessionCookieNameFor(r *http.Request) string {
+	if sessionCookieSecure(r) {
+		return secureSessionCookieName
+	}
+	return sessionCookieName
+}
+
 func setSessionCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: token, Path: "/", HttpOnly: true,
+	http.SetCookie(w, &http.Cookie{Name: sessionCookieNameFor(r), Value: token, Path: "/", HttpOnly: true,
 		Secure: sessionCookieSecure(r), SameSite: http.SameSiteLaxMode, Expires: expires,
 		MaxAge: max(0, int(time.Until(expires).Seconds()))})
 }
 
 func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Path: "/", HttpOnly: true,
-		Secure: sessionCookieSecure(r), SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	for _, name := range []string{sessionCookieNameFor(r), sessionCookieName, secureSessionCookieName} {
+		http.SetCookie(w, &http.Cookie{Name: name, Path: "/", HttpOnly: true,
+			Secure: sessionCookieSecure(r), SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	}
 }
 func writeAuthError(w http.ResponseWriter, err error) {
 	if errors.Is(err, identity.ErrAuthUnavailable) || errors.Is(err, identity.ErrOTPProviderUnavailable) {
@@ -359,6 +372,8 @@ func profileJSON(user identity.User) map[string]any {
 }
 func writeProfileError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, identity.ErrInvalidCredentials):
+		writeError(w, http.StatusUnauthorized, "invalid_credentials")
 	case errors.Is(err, identity.ErrConflict):
 		writeError(w, http.StatusConflict, "email_conflict")
 	case errors.Is(err, identity.ErrInvalidProfile):
@@ -382,7 +397,7 @@ func writeRecoveryError(w http.ResponseWriter, err error) {
 	}
 }
 func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
 }

@@ -71,6 +71,23 @@ func TestOTPExpiryAndAttemptLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionIdleTimeoutRefreshesAndThenExpires(t *testing.T) {
+	service, notifier, clk := setup()
+	id, code := challenge(t, service, notifier)
+	session, err := service.VerifyOTP(context.Background(), identity.SurfaceBackoffice, id, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clk.at = clk.at.Add(29 * time.Minute)
+	if _, err := service.Authenticate(context.Background(), session.Token, identity.SurfaceBackoffice); err != nil {
+		t.Fatal("active session was rejected", err)
+	}
+	clk.at = clk.at.Add(30*time.Minute + time.Second)
+	if _, err := service.Authenticate(context.Background(), session.Token, identity.SurfaceBackoffice); !errors.Is(err, identity.ErrInvalidOTP) {
+		t.Fatalf("idle session remained valid: %v", err)
+	}
+}
 func TestOTPSurfaceIsolationAndResend(t *testing.T) {
 	service, notifier, clock := setup()
 	id, code := challenge(t, service, notifier)
@@ -115,9 +132,12 @@ func TestProfilePasswordAndMobileRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated, err := service.UpdateProfile(context.Background(), identity.SurfaceCustomer, session.Token, "", "", "new-password")
+	updated, err := service.UpdateProfile(context.Background(), identity.SurfaceCustomer, session.Token, "old-password", "", "", "new-password")
 	if err != nil || updated.Name != "کاربر آزمون" || updated.Email != "customer@example.test" {
 		t.Fatalf("profile update: %+v %v", updated, err)
+	}
+	if _, err := service.UpdateProfile(context.Background(), identity.SurfaceCustomer, session.Token, "new-password", "", "", "password"); !errors.Is(err, identity.ErrInvalidProfile) {
+		t.Fatalf("common password was accepted: %v", err)
 	}
 	requestID, _, err := service.RequestRecoveryOTP(context.Background(), identity.SurfaceCustomer, "09000000003", "mobile")
 	if err != nil {
@@ -177,7 +197,7 @@ func TestPasswordFailureLimitUsesSameAccountForEmailAndPhone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = service.UpdateProfile(context.Background(), identity.SurfaceBackoffice, session.Token, "مدیر آزمون", "admin@example.test", "test-password-27")
+	_, err = service.UpdateProfile(context.Background(), identity.SurfaceBackoffice, session.Token, "", "مدیر آزمون", "admin@example.test", "test-password-27")
 	if err != nil {
 		t.Fatal(err)
 	}

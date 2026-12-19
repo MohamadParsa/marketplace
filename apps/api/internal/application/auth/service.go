@@ -25,6 +25,7 @@ const (
 	maxRequests             = 5
 	maxAttempts             = 5
 	sessionTTL              = 8 * time.Hour
+	sessionIdleTTL          = 30 * time.Minute
 	passwordRecoveryPurpose = "password-recovery"
 )
 
@@ -238,7 +239,7 @@ func (s *Service) PasswordLogin(ctx context.Context, surface identity.Surface, p
 	return s.createSession(ctx, user)
 }
 
-func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, token, name, email, password string, nationalID ...string) (identity.User, error) {
+func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, token, currentPassword, name, email, password string, nationalID ...string) (identity.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	session, err := s.Authenticate(ctx, token, surface)
@@ -262,6 +263,12 @@ func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, t
 			return identity.User{}, identity.ErrInvalidProfile
 		}
 	}
+	sensitiveChange := password != "" || email != session.User.Email || len(nationalID) > 0
+	if sensitiveChange && session.User.PasswordHash != "" {
+		if currentPassword == "" || bcrypt.CompareHashAndPassword([]byte(session.User.PasswordHash), []byte(currentPassword)) != nil {
+			return identity.User{}, identity.ErrInvalidCredentials
+		}
+	}
 	var nid *string
 	if len(nationalID) > 0 {
 		v := identity.NormalizeNationalID(nationalID[0])
@@ -272,7 +279,7 @@ func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, t
 	}
 	hash := ""
 	if password != "" {
-		if len(password) < 8 || len(password) > 72 {
+		if len(password) < 8 || len(password) > 72 || isCommonPassword(password) {
 			return identity.User{}, identity.ErrInvalidProfile
 		}
 		encoded, e := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -371,7 +378,7 @@ func (s *Service) allowOTPRequest(peer string, now time.Time) bool {
 func (s *Service) RecoverPassword(ctx context.Context, surface identity.Surface, requestID, code, password string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(password) < 8 || len(password) > 72 {
+	if len(password) < 8 || len(password) > 72 || isCommonPassword(password) {
 		return identity.ErrInvalidProfile
 	}
 	challenge, err := s.consumeOTP(ctx, surface, "", passwordRecoveryPurpose, requestID, code)
@@ -429,7 +436,8 @@ func (s *Service) createSession(ctx context.Context, user identity.User) (identi
 	if err != nil {
 		return identity.Session{}, err
 	}
-	session := identity.Session{Token: token, User: user, Expires: s.clock.Now().Add(sessionTTL)}
+	now := s.clock.Now()
+	session := identity.Session{Token: token, User: user, Expires: now.Add(sessionTTL), LastActivity: now}
 	if err := s.sessions.Put(ctx, session); err != nil {
 		return identity.Session{}, identity.ErrAuthUnavailable
 	}
@@ -487,7 +495,12 @@ func (s *Service) authenticate(ctx context.Context, token string, surface identi
 	if err != nil && !errors.Is(err, identity.ErrSessionNotFound) {
 		return identity.Session{}, identity.ErrAuthUnavailable
 	}
-	if err != nil || session.User.Surface != surface || !s.clock.Now().Before(session.Expires) {
+	now := s.clock.Now()
+	if err != nil || session.User.Surface != surface || !now.Before(session.Expires) {
+		return identity.Session{}, identity.ErrInvalidOTP
+	}
+	if !session.LastActivity.IsZero() && now.Sub(session.LastActivity) >= sessionIdleTTL {
+		_ = s.sessions.Delete(ctx, token)
 		return identity.Session{}, identity.ErrInvalidOTP
 	}
 	user, err := s.users.FindByPhone(ctx, surface, session.User.Phone)
@@ -501,6 +514,10 @@ func (s *Service) authenticate(ctx context.Context, token string, surface identi
 		return identity.Session{}, identity.ErrPasswordChangeRequired
 	}
 	session.User = user
+	session.LastActivity = now
+	if err := s.sessions.Put(ctx, session); err != nil {
+		return identity.Session{}, identity.ErrAuthUnavailable
+	}
 	operationlog.SetActor(ctx, string(user.Surface), user.ID, "")
 	return session, nil
 }
@@ -516,7 +533,7 @@ func (s *Service) CompleteTemporaryPassword(ctx context.Context, token string, s
 	if e != nil {
 		return identity.Session{}, e
 	}
-	if !session.User.PasswordChangeRequired || len(password) < 8 || len(password) > 72 || bcrypt.CompareHashAndPassword([]byte(session.User.PasswordHash), []byte(password)) == nil {
+	if !session.User.PasswordChangeRequired || len(password) < 8 || len(password) > 72 || isCommonPassword(password) || bcrypt.CompareHashAndPassword([]byte(session.User.PasswordHash), []byte(password)) == nil {
 		return identity.Session{}, identity.ErrInvalidProfile
 	}
 	setter, ok := s.users.(interface {

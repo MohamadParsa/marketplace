@@ -2361,6 +2361,7 @@ export function AccountPage({ addresses = false }: { addresses?: boolean }) {
                           {
                             name: v.name,
                             email: v.email,
+                            ...(v.current_password ? { current_password: v.current_password } : {}),
                             ...(v.national_id
                               ? { national_id: v.national_id }
                               : {}),
@@ -2392,14 +2393,20 @@ export function AccountPage({ addresses = false }: { addresses?: boolean }) {
                       type="email"
                       defaultValue={profile?.email ?? ""}
                     />
+                    {profile?.password_available && <Input
+                      name="current_password"
+                      label="رمز عبور فعلی برای تغییر اطلاعات حساس"
+                      type="password"
+                      autoComplete="current-password"
+                    />}
                     <Feedback action={action} />
                     <button className="buy-primary" disabled={action.busy}>
                       ذخیره پروفایل
                     </button>
                   </form>
                 </section>
-                {profile && <PasswordSettings hasPassword={profile.password_available} savePassword={async (password) => {
-                  await call("/storefront/account/profile", token, { password }, "PATCH");
+                {profile && <PasswordSettings hasPassword={profile.password_available} savePassword={async (password, currentPassword) => {
+                  await call("/storefront/account/profile", token, { password, ...(currentPassword ? { current_password: currentPassword } : {}) }, "PATCH");
                   void refreshProfile().catch(() => {});
                 }} />}
               </div>

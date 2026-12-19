@@ -24,7 +24,7 @@ with sync_playwright() as p:
     expect(profile).to_be_ok()
     before = profile.json()
     updated = page.request.patch(f"{BASE}/backoffice/account/profile", headers=headers, data={
-        "name": before["name"], "email": "admin@example.test", "password": "test-password-123"
+        "name": before["name"], "email": "admin@example.test", "current_password": "test-password-123", "password": "test-password-123"
     })
     expect(updated).to_be_ok()
     assert updated.json()["user_id"] == before["user_id"]

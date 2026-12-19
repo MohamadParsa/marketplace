@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 )
 
 type RouterConfig struct {
@@ -469,19 +471,85 @@ func serveStorefrontShell(w http.ResponseWriter, r *http.Request, root string) {
 }
 
 func securityHeaders(next http.Handler, strictTransport bool) http.Handler {
+	limiter := newAPIRateLimiter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "same-origin")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://static.neshan.org https://zibal.ir; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://trustseal.enamad.ir https://zibal.ir; font-src 'self' data:; connect-src 'self' https://api.neshan.org https://static.neshan.org")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://static.neshan.org https://zibal.ir; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://trustseal.enamad.ir https://zibal.ir; font-src 'self' data:; connect-src 'self' https://api.neshan.org https://static.neshan.org")
 		if strictTransport {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
 		if privateRoute(r.URL.Path) {
 			w.Header().Set("Cache-Control", "no-store")
 		}
+		if limiter.limited(r) {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, http.StatusTooManyRequests, "api_rate_limited")
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+type apiRateWindow struct {
+	started time.Time
+	count   int
+}
+
+type apiRateLimiter struct {
+	mu     sync.Mutex
+	peers  map[string]apiRateWindow
+	global []time.Time
+}
+
+func newAPIRateLimiter() *apiRateLimiter {
+	return &apiRateLimiter{peers: make(map[string]apiRateWindow)}
+}
+
+func (l *apiRateLimiter) limited(r *http.Request) bool {
+	if !rateLimitedPath(r.URL.Path) {
+		return false
+	}
+	now := time.Now()
+	cutoff := now.Add(-time.Minute)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	global := l.global[:0]
+	for _, at := range l.global {
+		if at.After(cutoff) {
+			global = append(global, at)
+		}
+	}
+	if len(global) >= 20000 {
+		l.global = global
+		return true
+	}
+	peer := requestPeer(r)
+	window := l.peers[peer]
+	if now.Sub(window.started) >= time.Minute {
+		window = apiRateWindow{started: now}
+	}
+	if window.count >= 600 {
+		l.peers[peer] = window
+		l.global = global
+		return true
+	}
+	window.count++
+	l.peers[peer] = window
+	if len(l.peers) > 10000 {
+		for key, value := range l.peers {
+			if now.Sub(value.started) >= time.Minute {
+				delete(l.peers, key)
+			}
+		}
+	}
+	l.global = append(global, now)
+	return false
+}
+
+func rateLimitedPath(path string) bool {
+	return privateRoute(path) || strings.HasPrefix(path, "/catalog/") || strings.HasPrefix(path, "/content/")
 }
 
 func privateRoute(path string) bool {

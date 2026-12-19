@@ -372,7 +372,7 @@ func TestLaunchLoginEmailPasswordAndMobileOTPBothSurfaces(t *testing.T) {
 	repo := backofficememory.New(backofficememory.Fixture())
 	h := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)
 	admin := login(t, h, "09000000001")
-	productCall(t, h, "PATCH", "/backoffice/account/profile", admin, `{"name":"مدیر آزمون","email":"admin@example.test","password":"test-safe-password-27"}`, 200)
+	productCall(t, h, "PATCH", "/backoffice/account/profile", admin, `{"name":"مدیر آزمون","email":"admin@example.test","current_password":"test-password-123","password":"test-safe-password-27"}`, 200)
 	for _, surface := range []string{"backoffice", "storefront"} {
 		h = bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, repo)
 		for _, identifier := range []string{"09000000001", "ADMIN@example.test"} {
