@@ -40,7 +40,7 @@ jobs:
             --build-arg "RELEASE_COMMIT=$RELEASE_COMMIT" \
             --tag cherriva:security-scan .
       - name: Scan release image
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: cherriva:security-scan
           scanners: vuln,secret,misconfig
