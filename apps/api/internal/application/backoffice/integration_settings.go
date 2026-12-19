@@ -272,6 +272,7 @@ func enqueueCaseMessages(w *Workspace, before map[string]bool, now time.Time) {
 			}
 			eventID := "case:" + c.ID
 			enqueueBaleEvent(w, *p, eventID, "supply.exception", o.StoreID, now)
+			enqueueCustomerOrderSMS(w, *p, commerce.OrderEvent{ID: eventID, Action: "supply.exception"}, now)
 			for _, u := range w.Users {
 				a, ok := w.BackofficeIdentity(u)
 				if ok && u.Active && u.Phone != "" && allowsAction(a, OrdersRequestsReview) {

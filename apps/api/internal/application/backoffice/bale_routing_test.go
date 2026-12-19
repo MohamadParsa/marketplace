@@ -3,6 +3,7 @@ package backoffice_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -140,7 +141,7 @@ func TestBaleStockAlertAfterPaidOrderNotReservation(t *testing.T) {
 	h.add(t, h.buyer, "offer1", 1)
 	p := h.accept(t, h.buyer, h.quote(t, h.buyer, "card-transfer"))
 	w, _ := h.repo.Snapshot(ctx)
-	if len(w.Commerce.Messages) != 0 || w.Offers[0].Stock != 1 || w.Offers[0].Reserved != 1 {
+	if slices.ContainsFunc(w.Commerce.Messages, func(m commerce.Message) bool { return m.Channel == "bale" && m.Event == backoffice.BaleStockGlobalZero }) || w.Offers[0].Stock != 1 || w.Offers[0].Reserved != 1 {
 		t.Fatal("reserving the final unit must not announce physical stock zero")
 	}
 	h.approve(t, h.deposit(t, h.buyer, p.ID, "card-transfer", "150000", "BALE-STOCK-TEST"))

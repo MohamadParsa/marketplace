@@ -220,6 +220,7 @@ func expireCommerce(w *Workspace, now time.Time) bool {
 				closeGatewayAttempts(w.Commerce, p.ID, "", "reservation_expired", now)
 				p.Version++
 				recordPurchaseEvent(p, identity.User{}, "reservation.expired", now)
+				enqueueCustomerOrderSMS(w, *p, p.Events[len(p.Events)-1], now)
 			}
 			changed = true
 		}
@@ -386,6 +387,8 @@ func orderCustomerDescription(action string) string {
 		return "سفارش شما ثبت شد؛ وضعیت پرداخت و هر مرسوله جداگانه قابل پیگیری است."
 	case "order.paid":
 		return "پرداخت سفارش قطعی شد؛ فروشگاه می‌تواند پردازش مرسوله را آغاز کند."
+	case "order.payment-declined":
+		return "پرداخت این تلاش تأیید نشد. وضعیت سفارش و امکان پرداخت دوباره را بررسی کنید."
 	case "fulfillment.start":
 		return "فروشگاه پردازش این مرسوله را آغاز کرد."
 	case "fulfillment.supply":

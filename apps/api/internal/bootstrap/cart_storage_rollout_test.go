@@ -64,12 +64,12 @@ func TestCartStorageWaitsForReleaseCutover(t *testing.T) {
 	}
 }
 
-func TestProductionBackofficeOTPDoesNotReturnTestCode(t *testing.T) {
+func TestProductionBackofficeOTPDoesNotSimulateMissingSMSSettings(t *testing.T) {
 	handler := bootstrap.NewHTTPHandler(config.Config{Environment: "production"})
 	request := httptest.NewRequest(http.MethodPost, "/backoffice/auth/request-otp", strings.NewReader(`{"phone":"09000000001"}`))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusAccepted || strings.Contains(response.Body.String(), "test_code") {
+	if response.Code != http.StatusServiceUnavailable || strings.Contains(response.Body.String(), "test_code") {
 		t.Fatalf("unexpected production OTP response status %d, contains test code: %t", response.Code, strings.Contains(response.Body.String(), "test_code"))
 	}
 }

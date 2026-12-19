@@ -6,7 +6,6 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficememory"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/neshan"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/productemail"
-	"github.com/cherriva/marketplace/apps/api/internal/adapters/smsir"
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/application/customer"
@@ -46,17 +45,7 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	store := authmemory.NewStore(nil)
 	users := backofficeidentity.New(repository)
 	notifier := authmemory.NewNotifier()
-	var sender auth.OTPNotifier = notifier
-	if cfg.HasSMSIROTP() {
-		sender = smsir.New(cfg.SMSIRAPIKey, cfg.SMSIRTemplateID, cfg.SMSIROTPParameter)
-	}
-	var sessions auth.Sessions = store
-	if persistent, ok := repository.(interface{ AuthSessions() auth.Sessions }); ok {
-		sessions = persistent.AuthSessions()
-	}
-	service := auth.NewService(users, store, sessions, sender, authmemory.Clock{}, authmemory.Random{})
 	testData := cfg.Environment == "local" || cfg.Environment == "test"
-	handler := httptransport.NewAuthHandler(service, notifier, testData)
 	var clock backoffice.Clock = authmemory.Clock{}
 	if len(clocks) > 0 && clocks[0] != nil {
 		clock = clocks[0]
@@ -75,6 +64,20 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	if err := workspace.ConfigureGatewaySettingsKey(cfg.PaymentGatewayKey); err != nil {
 		panic("PAYMENT_GATEWAY_ENCRYPTION_KEY must be a base64-encoded 32-byte key")
 	}
+	workspace.ConfigureSMS(backoffice.SMSRuntime{
+		APIKey: cfg.SMSIRAPIKey, TemplateID: cfg.SMSIRTemplateID,
+		OTPParameter: cfg.SMSIROTPParameter, TransactionalLine: cfg.SMSIRTransactionalLine,
+	})
+	sender := &runtimeOTPNotifier{service: workspace}
+	if testData {
+		sender.preview = notifier
+	}
+	var sessions auth.Sessions = store
+	if persistent, ok := repository.(interface{ AuthSessions() auth.Sessions }); ok {
+		sessions = persistent.AuthSessions()
+	}
+	service := auth.NewService(users, store, sessions, sender, authmemory.Clock{}, authmemory.Random{})
+	handler := httptransport.NewAuthHandler(service, notifier, testData)
 	if err := workspace.ConfigureGatewayCallbackBase(cfg.PaymentPublicBaseURL, testData); err != nil {
 		panic("PAYMENT_PUBLIC_BASE_URL must be a valid public HTTPS origin (local HTTP only in local/test)")
 	}

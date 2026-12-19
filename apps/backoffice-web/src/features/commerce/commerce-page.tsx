@@ -3,6 +3,8 @@ import { GuidedFormTitle, PageGuide } from "../../shared/section-help";
 import { PurchasePolicyPanel } from "./purchase-policy-panel";
 import { AddressMapSettingsPanel } from "./address-map-settings-panel";
 import { IntegrationSettingsPanel } from "./integration-settings-panel";
+import { SMSSettingsPanel } from "./sms-settings-panel";
+import { SMSTemplatesPanel } from "./sms-templates-panel";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { PaymentGatewaySettings } from "./payment-gateway-settings";
 import { PaymentLogoField } from "./payment-logo-field";
@@ -48,7 +50,7 @@ import {
 } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
 import { dateTime } from "../../shared/format";
-import { WorkQueue, WorkQueueRow, WorkTopics } from "../../shared/workspace-layout";
+import { WorkNavigation, WorkQueue, WorkQueueRow, WorkTopics } from "../../shared/workspace-layout";
 import { PaginationControls, usePagedRows } from "../../shared/pagination";
 import { DataTable, PageHeader, Status, WorkMetrics } from "../../shared/components";
 import type {
@@ -1705,6 +1707,17 @@ const topicIcons = {
 };
 function IntegrationSettingsDirectory({ token }: { token: string }) {
   const [params, setParams] = useSearchParams();
+  const { role } = useWorkspace();
+  if (params.get("service") === "sms" && role === "super-admin") return <>
+    <div className="work-record-tools work-row-actions">
+      <Button component={Link} to="?tab=integrations" variant="outlined">فهرست سرویس‌ها</Button>
+    </div>
+    <WorkNavigation label="بخش‌های پیامک" items={[
+      { to: "?tab=integrations&service=sms", label: "اتصال و سرشماره", current: params.get("sms_view") !== "templates" },
+      { to: "?tab=integrations&service=sms&sms_view=templates", label: "الگوهای پیامک", current: params.get("sms_view") === "templates" },
+    ]}/>
+    {params.get("sms_view") === "templates" ? <SMSTemplatesPanel token={token}/> : <SMSSettingsPanel token={token}/>}
+  </>;
   if (params.get("service") === "bale") return <>
     <div className="work-record-tools">
       <Button component={Link} to="?tab=integrations" variant="outlined">فهرست سرویس‌ها</Button>
@@ -1718,8 +1731,9 @@ function IntegrationSettingsDirectory({ token }: { token: string }) {
         next.set("service", "bale");
         setParams(next);
       }}>مدیریت گروه‌ها</Button>}/>
-    <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="پیامک و OTP" description="سابقه و وضعیت پیامک‌ها و اعلان‌ها"
-      action={<Button component={Link} to="/notifications" size="small" variant="outlined">مشاهدهٔ اعلان‌ها</Button>}/>
+    <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="پیامک و OTP" description="قالب پیامک ورود، سرشمارهٔ سفارش و سابقهٔ اعلان‌ها"
+      action={role === "super-admin" ? <Button component={Link} to="?tab=integrations&service=sms" size="small" variant="outlined">تنظیم پیامک</Button>
+        : <Button component={Link} to="/notifications" size="small" variant="outlined">مشاهدهٔ اعلان‌ها</Button>}/>
     <WorkQueueRow icon={<MapOutlined/>} title="سرویس نقشه" description="کلید اتصال و وضعیت سرویس نشانی"
       action={<Button component={Link} to="?tab=address-map" size="small" variant="outlined">تنظیم نقشه</Button>}/>
   </WorkQueue>;

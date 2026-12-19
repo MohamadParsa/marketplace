@@ -4,18 +4,38 @@ import (
 	"context"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/bale"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/smsir"
+	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
-	"github.com/cherriva/marketplace/apps/api/internal/config"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"go.uber.org/fx"
 	"log/slog"
 	"time"
 )
 
-func registerMessageWorker(lifecycle fx.Lifecycle, s *backoffice.Service, cfg config.Config) {
+type runtimeOTPNotifier struct {
+	service *backoffice.Service
+	preview auth.OTPNotifier
+}
+
+func (n *runtimeOTPNotifier) Send(ctx context.Context, surface identity.Surface, phone, code string) error {
+	settings, err := n.service.ReadSMSRuntime(ctx)
+	if err != nil {
+		return identity.ErrOTPProviderUnavailable
+	}
+	if settings.OTPConfigured() {
+		return smsir.New(settings.APIKey, settings.TemplateID, settings.OTPParameter).Send(ctx, surface, phone, code)
+	}
+	if n.preview != nil {
+		return n.preview.Send(ctx, surface, phone, code)
+	}
+	return identity.ErrOTPProviderUnavailable
+}
+
+func registerMessageWorker(lifecycle fx.Lifecycle, s *backoffice.Service) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	sender := &outboundMessageSender{service: s, sms: &smsir.MessageSender{APIKey: cfg.SMSIRAPIKey, Line: cfg.SMSIRTransactionalLine}}
+	sender := &outboundMessageSender{service: s}
 	lifecycle.Append(fx.Hook{OnStart: func(context.Context) error {
 		go func() {
 			defer close(done)
@@ -49,12 +69,15 @@ func registerMessageWorker(lifecycle fx.Lifecycle, s *backoffice.Service, cfg co
 
 type outboundMessageSender struct {
 	service *backoffice.Service
-	sms     *smsir.MessageSender
 }
 
 func (s *outboundMessageSender) Deliver(ctx context.Context, m commerce.Message) backoffice.MessageResult {
 	if m.Channel != "bale" {
-		return s.sms.Deliver(ctx, m)
+		settings, err := s.service.ReadSMSRuntime(ctx)
+		if err != nil || !settings.OrdersConfigured() {
+			return backoffice.MessageResult{Outcome: "blocked"}
+		}
+		return (&smsir.MessageSender{APIKey: settings.APIKey, Line: settings.TransactionalLine}).Deliver(ctx, m)
 	}
 	token, enabled, e := s.service.BaleMessageCredentials(ctx, m)
 	if e != nil {

@@ -129,6 +129,17 @@ func TestOrderOperationsScopesPrivacyDispatchAndCompletion(t *testing.T) {
 		t.Fatal("one group completed parent", rows, e)
 	}
 	before, _ := h.repo.Snapshot(ctx)
+	for _, action := range []string{"start", "supply", "pack", "ship", "deliver"} {
+		count := 0
+		for _, message := range before.Commerce.Messages {
+			if message.RecipientUserID == h.buyer.ID && message.Channel == "sms" && message.Event == "fulfillment."+action {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatalf("expected one customer SMS for %s, got %d", action, count)
+		}
+	}
 	b, e = h.s.TransitionOrder(ctx, h.admin, backoffice.OrderOperationInput{OrderID: one, Version: v.Version, Action: "correct", Reason: "اصلاح تایپی کد با حفظ تاریخچه", Identifiers: []string{"CORRECTED"}}, h.key())
 	decodeCommerce[backoffice.OrderOperationsView](t, b, e)
 	after, _ := h.repo.Snapshot(ctx)
