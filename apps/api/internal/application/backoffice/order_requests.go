@@ -599,7 +599,7 @@ func (s *Service) ReviewOrderRequest(ctx context.Context, a identity.User, in Or
 	})
 }
 
-func legacyOrderCancellationRequests(w *Workspace, a identity.User, p *commerce.Purchase, reason, op string, now time.Time) error {
+func createRemainingOrderRequests(w *Workspace, a identity.User, p *commerce.Purchase, reason, op, origin string, now time.Time) error {
 	created := false
 	for _, kind := range []string{"cancel", "return"} {
 		in := OrderRequestInput{PurchaseID: p.ID, Kind: kind, Reason: reason}
@@ -622,7 +622,7 @@ func legacyOrderCancellationRequests(w *Workspace, a identity.User, p *commerce.
 			}
 		}
 		if len(in.Items) > 0 {
-			if _, e := appendOrderRequest(w, a, p, in, hashToken(op+kind), "legacy-cancel", now); e != nil {
+			if _, e := appendOrderRequest(w, a, p, in, hashToken(op+kind), origin, now); e != nil {
 				return e
 			}
 			created = true

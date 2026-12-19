@@ -1126,10 +1126,10 @@ export function PurchaseReview({
           درخواست لغو مشتری: {p.cancellation_reason}
         </Alert>
       )}
-      {allowed && p.status !== "cancelled" && p.status !== "confirmed" && (
+      {allowed && p.status !== "cancelled" && p.status !== "confirmed" && (mode === "all" || !onlinePayment) && (
         <fieldset disabled={busy}>
           <Field
-            label="دلیل لغو / توضیح رسیدگی"
+            label={mode === "payment" ? "توضیح رسیدگی" : "دلیل لغو / توضیح رسیدگی"}
             value={reason}
             onChange={setReason}
           />
@@ -1164,13 +1164,13 @@ export function PurchaseReview({
               </Button>
             </>
           )}
-          <Button
+          {mode === "all" && <Button
             color="error"
             disabled={busy || !reason.trim()}
             onClick={() => submit(true, reason)}
           >
-            لغو سفارش{p.status === "confirmed" ? " و برگشت وجه به کیف پول" : ""}
-          </Button>
+            لغو سفارش
+          </Button>}
         </fieldset>
       )}
     </>

@@ -203,6 +203,26 @@ func TestShippingCapacityCommitReductionCancelAndAfterShippingProtection(t *test
 				if !errors.Is(err, backoffice.ErrConflict) || capacityRead(t, h, "2026-11-21").Used != 1 {
 					t.Fatal("released after dispatch", err)
 				}
+				ctx := context.Background()
+				detail, err := h.s.ReadOrderWorkspace(ctx, h.admin, p.ID)
+				if err != nil || detail.CancellationAction != "request" {
+					t.Fatal("a dispatched order must offer the return pathway", err, detail.CancellationAction)
+				}
+				before, _ := h.repo.Snapshot(ctx)
+				input := backoffice.PurchaseAdminInput{ID: p.ID, Version: p.Version, Action: "cancel-or-request", Reason: "  لغو پس از ارسال  "}
+				key := h.key()
+				for range 2 {
+					body, err := h.s.AdminCancelPurchase(ctx, h.admin, input, key)
+					result := decodeCommerce[backoffice.PurchaseView](t, body, err)
+					if !result.CancellationRequested || result.Status == "cancelled" {
+						t.Fatal("shipped order must remain eligible for returns", result.Status)
+					}
+				}
+				after, _ := h.repo.Snapshot(ctx)
+				requests := after.Commerce.OrderRequests
+				if len(requests) != 1 || requests[0].Kind != "return" || requests[0].Reason != "لغو پس از ارسال" || len(after.Commerce.Entries) != len(before.Commerce.Entries) || after.Orders[0].Status != "shipped" || after.Offers[0].Stock != before.Offers[0].Stock {
+					t.Fatal("dispatched cancellation must only register a return case")
+				}
 				return
 			}
 			p = decodeCommerce[backoffice.PurchaseView](t, body, err)

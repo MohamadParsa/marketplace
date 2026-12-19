@@ -975,7 +975,7 @@ func (s *Service) CancelPurchase(ctx context.Context, a identity.User, id, reaso
 			if strings.TrimSpace(reason) == "" || !textBound(reason, 1000) {
 				return nil, ErrInvalid
 			}
-			if err := legacyOrderCancellationRequests(w, a, p, reason, op, now); err != nil {
+			if err := createRemainingOrderRequests(w, a, p, reason, op, "legacy-cancel", now); err != nil {
 				return nil, err
 			}
 			commerceAudit(w, op, a, "purchase.cancel.request", p.ID, "", now)

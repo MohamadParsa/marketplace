@@ -411,6 +411,9 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 			return e
 		}
 		if p := findPurchase(commerceState(&w), in.ID); p != nil && p.ConfirmedAt != nil {
+			if p.Status != "cancelled" && in.Action == "cancel-or-request" && adminCancellationNeedsCase(w, *p) {
+				return requireCommerceAdmin(w, a, OrdersRequestsWrite)
+			}
 			return requireCommerceAdmin(w, a, CommerceRefundsResolve)
 		}
 		return nil
@@ -420,13 +423,24 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 		if p == nil {
 			return nil, ErrNotFound
 		}
-		if hasLiveOrderRequest(c, p.ID) {
-			return nil, ErrConflict
-		}
 		if p.Status == "cancelled" {
 			return purchaseView(c, *p), nil
 		}
-		if p.Version != in.Version || strings.TrimSpace(in.Reason) == "" || !textBound(in.Reason, 1000) {
+		if p.Version != in.Version {
+			return nil, ErrConflict
+		}
+		reason := strings.TrimSpace(in.Reason)
+		if reason == "" || !textBound(reason, 1000) {
+			return nil, ErrInvalid
+		}
+		if p.ConfirmedAt != nil && in.Action == "cancel-or-request" && adminCancellationNeedsCase(*w, *p) {
+			if err := createRemainingOrderRequests(w, a, p, reason, op, "staff-cancel", now); err != nil {
+				return nil, err
+			}
+			commerceAudit(w, op, a, "purchase.admin-cancel-request", p.ID, reason, now)
+			return purchaseView(c, *p), nil
+		}
+		if hasLiveOrderRequest(c, p.ID) {
 			return nil, ErrConflict
 		}
 		q := findQuote(c, p.QuoteID)
@@ -477,12 +491,17 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 			}
 		}
 		p.CancelledAt = &now
-		p.Reason = in.Reason
+		p.Reason = reason
 		p.Version++
 		for i := range w.Orders {
 			if w.Orders[i].CheckoutID == p.ID {
 				w.Orders[i].Status = "cancelled"
 				w.Orders[i].Version++
+				for j := range w.Orders[i].Items {
+					item := &w.Orders[i].Items[j]
+					item.Status = "cancelled"
+					item.CancelledQuantity = item.Quantity
+				}
 				if p.ConfirmedAt != nil && p.Replacement == nil {
 					w.Orders[i].Payment = "returned-to-wallet"
 				}
@@ -490,9 +509,22 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 		}
 		refreshPurchaseOrderState(w, p)
 		recordPurchaseEvent(p, a, "order.cancelled", now)
-		commerceAudit(w, op, a, "purchase.admin-cancel", p.ID, "", now)
+		p.Events[len(p.Events)-1].Reason = reason
+		commerceAudit(w, op, a, "purchase.admin-cancel", p.ID, reason, now)
 		return purchaseView(c, *p), nil
 	})
+}
+
+func adminCancellationNeedsCase(w Workspace, p commerce.Purchase) bool {
+	if hasLiveOrderRequest(w.Commerce, p.ID) || digipayExternallyFunded(w.Commerce, p.QuoteID) {
+		return true
+	}
+	for _, order := range w.Orders {
+		if order.CheckoutID == p.ID && !beforeShipping(order.Status) {
+			return true
+		}
+	}
+	return false
 }
 func (s *Service) ResolveRefund(ctx context.Context, a identity.User, in RefundResolveInput, key string) (json.RawMessage, error) {
 	return s.mutateCommerce(ctx, "refund-resolve:"+a.ID, key, in, func(w Workspace) error { return requireCommerceAdmin(w, a, CommerceRefundsResolve) }, func(w *Workspace, op string, now time.Time) (any, error) {

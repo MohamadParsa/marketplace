@@ -26,6 +26,55 @@ func shippingSeller(h *commerceHarness) identity.User {
 func shippingCommand(action string, version int) backoffice.StoreShippingCommand {
 	return backoffice.StoreShippingCommand{Action: action, MethodID: "post", Stores: []backoffice.StoreShippingTarget{{ID: "store1", Version: version}}}
 }
+
+func TestStoreShippingSelectionPersistsAtomically(t *testing.T) {
+	h := newCommerceHarness(t)
+	ctx := context.Background()
+	if err := h.repo.Update(ctx, func(w *backoffice.Workspace) error {
+		other := w.Commerce.Settings.Shipping[0]
+		other.ID, other.Version = "courier", 2
+		w.Commerce.Settings.Shipping = append(w.Commerce.Settings.Shipping, other)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seller := shippingSeller(h)
+	before, err := h.s.ReadStoreShipping(ctx, seller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabled := false
+	change := backoffice.StoreShippingCommand{Action: "set-enabled", Stores: []backoffice.StoreShippingTarget{{ID: "store1", Version: before.Stores[0].Version}}, MethodChanges: []backoffice.StoreShippingMethodChange{
+		{MethodID: "post", BaseVersion: before.Stores[0].Methods[0].Base.Version, Enabled: &disabled},
+		{MethodID: "courier", BaseVersion: 1, Enabled: &disabled},
+	}}
+	if _, err := h.s.SaveStoreShipping(ctx, seller, change, "stale-selection"); !errors.Is(err, backoffice.ErrConflict) {
+		t.Fatal("an out-of-date method must reject the entire selection", err)
+	}
+	current, err := h.s.ReadStoreShipping(ctx, seller)
+	if err != nil || !reflect.DeepEqual(before, current) {
+		t.Fatal("selection was partially written", err)
+	}
+	for i := range change.MethodChanges {
+		if change.MethodChanges[i].MethodID == "courier" {
+			change.MethodChanges[i].BaseVersion = 2
+		}
+	}
+	for range 2 {
+		if _, err := h.s.SaveStoreShipping(ctx, seller, change, "save-selection"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after, err := h.s.ReadStoreShipping(ctx, seller)
+	if err != nil || after.Stores[0].Version != before.Stores[0].Version+1 {
+		t.Fatal("expected one version increment", err)
+	}
+	for _, method := range after.Stores[0].Methods {
+		if (method.Base.ID == "post" || method.Base.ID == "courier") && (method.Enabled || method.Effective != nil) {
+			t.Fatalf("%s is still enabled after reopening", method.Base.ID)
+		}
+	}
+}
 func TestStoreShippingApprovalScopesVersionsRaceAndPublicSafety(t *testing.T) {
 	h := newCommerceHarness(t)
 	ctx := context.Background()
