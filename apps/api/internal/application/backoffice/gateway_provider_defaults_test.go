@@ -3,10 +3,11 @@ package backoffice_test
 import (
 	"context"
 	"encoding/json"
-	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 )
 
 func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *testing.T) {
@@ -32,8 +33,9 @@ func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *test
 	}
 	for _, p := range dir.Providers {
 		for _, section := range p.Sections {
-			if section.Expanded {
-				t.Fatal("settings section expanded initially")
+			wantExpanded := p.ID == "torobpay" && section.ID == "payment"
+			if section.Expanded != wantExpanded {
+				t.Fatalf("unexpected default section state for %s/%s", p.ID, section.ID)
 			}
 		}
 	}
