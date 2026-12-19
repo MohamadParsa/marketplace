@@ -218,10 +218,13 @@ function ProductRail({
   const ref = useRef<HTMLDivElement>(null);
   const palette = productRailPalette(sectionId, presentation?.appearance);
   if (!rail.products.length) return null;
+  const heading = !presentation?.hide_heading && rail.title;
+  const sectionName = rail.title || (special ? "تخفیف‌های ویژه" : "محصولات");
   return (
     <section
       className={`lh-rail ${special && !sectionId ? "lh-special" : ""} ${palette?.tone === "cherry" ? "lh-rail-featured" : ""}`}
-      aria-labelledby={`rail-${rail.key}`}
+      aria-labelledby={heading ? `rail-${rail.key}` : undefined}
+      aria-label={heading ? undefined : sectionName}
       data-rail={rail.key}
       data-home-section={sectionId}
       data-decorated={Boolean(palette?.background || palette?.background_end)}
@@ -229,12 +232,12 @@ function ProductRail({
       style={paletteStyle(palette)}
     >
       <div className="lh-section-heading">
-        <div>
+        {heading && <div>
           {!rail.description && <span className="lh-section-index">
             {special ? "٪" : `۰${index + 1}`}
           </span>}
           <h2 id={`rail-${rail.key}`}>{rail.title}</h2>
-        </div>
+        </div>}
         <div className="lh-rail-tools">
           {rail.url && (
             <a href={rail.url}>
@@ -243,7 +246,7 @@ function ProductRail({
             </a>
           )}
           <button
-            aria-label={`پیمایش ${rail.title}`}
+            aria-label={`پیمایش ${sectionName}`}
             onClick={() =>
               ref.current?.scrollBy({
                 left: -280,
@@ -257,8 +260,8 @@ function ProductRail({
           </button>
         </div>
       </div>
-      {rail.description && <p className="lh-section-description">{rail.description}</p>}
-      <div className="lh-products" ref={ref} tabIndex={0} aria-label={`محصولات ${rail.title}`}>
+      {!presentation?.hide_heading && rail.description && <p className="lh-section-description">{rail.description}</p>}
+      <div className="lh-products" ref={ref} tabIndex={0} aria-label={sectionName}>
         {rail.products.map((p) => (
           <ProductCard key={p.id} card={p} defaults={presentation?.item_appearance} />
         ))}
@@ -266,7 +269,7 @@ function ProductRail({
     </section>
   );
 }
-function Hero({ banners, photos }: { banners: Banner[]; photos: Card[] }) {
+function Hero({ banners, photos, title, description, hideHeading }: { banners: Banner[]; photos: Card[]; title: string; description: string; hideHeading?: boolean }) {
   const [index, setIndex] = useState(0);
   const [broken, setBroken] = useState<string[]>([]);
   const valid = banners.filter(
@@ -303,16 +306,8 @@ function Hero({ banners, photos }: { banners: Banner[]; photos: Card[] }) {
         <>
           <div className="lh-hero-copy">
             <span className="lh-eyebrow">CHERRIVA / انتخابی به سلیقه تو</span>
-            <h1>
-              دنیایی برای
-              <br />
-              انتخاب تو<span>.</span>
-            </h1>
-            <p>
-              تازه‌های دیجیتال، همراه انتخاب‌های خوب تو.
-              <br />
-              اطلاعات روشن، قیمت نقدی مشخص.
-            </p>
+            {!hideHeading && title && <h1>{title}</h1>}
+            {!hideHeading && description && <p>{description}</p>}
             <a href="#home-categories" className="lh-primary">
               دسته‌ها را ببین <Icon name="arrow" />
             </a>
@@ -521,31 +516,28 @@ export function HomePage() {
   const firstTileSection = managed?.find(section => section.kind === "category-tiles")?.id;
   const heroPhotos = rails.slice(0, 2).flatMap((r) => r.products.slice(0, 1));
   const legacyTiles = legacyCategoryTiles(availableCategories);
-  const specialRail = <ProductRail special rail={{
-    key: "special", title: "تخفیف‌های ویژه", category_id: "", url: specialUrl, products: special,
-  }} index={0} />;
   function renderManaged(section: ManagedHomeSection, index: number) {
     if ("legacy_source" in section) {
       let content;
       switch (section.legacy_source) {
         case "hero":
           if (!heroPhotos.length && !banners.some(b => b.config.placement === "hero")) return null;
-          content = <Hero banners={banners} photos={heroPhotos} />;
+          content = <Hero banners={banners} photos={heroPhotos} title={section.title} description={section.description} hideHeading={section.hide_heading} />;
           break;
         case "categories":
           if (!legacyTiles.length) return null;
-          content = <ManagedCircles id="legacy-categories" title="با چی شروع کنیم؟" description="" circles={legacyTiles}
+          content = <ManagedCircles id="legacy-categories" title={section.title} description={section.description} hide_heading={section.hide_heading} circles={legacyTiles}
             rectangular anchorId="home-categories" renderIcon={name => <Icon name={name} />} />;
           break;
         case "special":
           if (!special.length) return null;
-          content = specialRail;
+          content = <ProductRail special presentation={section} rail={{ key: "special", title: section.title, description: section.description, category_id: "", url: specialUrl, products: special }} index={0} />;
           break;
         case "promos": content = <PromoBanners banners={banners} rails={rails} />; break;
         default: {
           const position = rails.findIndex(rail => rail.key === section.legacy_source);
           if (position < 0 || !rails[position].products.length) return null;
-          content = <ProductRail rail={rails[position]} index={position} />;
+          content = <ProductRail rail={{ ...rails[position], title: section.title, description: section.description }} presentation={section} index={position} />;
         }
       }
       return <div key={section.id} data-home-section={section.id} style={{ display: "contents" }}>{content}</div>;

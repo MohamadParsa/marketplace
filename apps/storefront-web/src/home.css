@@ -376,6 +376,7 @@ body {
   overflow: hidden;
 }
 .lh-rail-tools {
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: 20px;

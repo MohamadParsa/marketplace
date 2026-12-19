@@ -72,6 +72,7 @@ export function HomeLayoutPage({vitrineEndpoint, embedded}: {vitrineEndpoint?: s
   function card(id: string, index?: number) {
     const row = rows.get(id);
     if (!row) return null;
+    const title = (row.published?.title ?? row.draft.title) || "بدون عنوان";
     return <Box component="li" key={id} draggable={editable} onDragStart={event => {
       event.dataTransfer.setData("text/plain", id);
       event.dataTransfer.effectAllowed = "move";
@@ -80,13 +81,13 @@ export function HomeLayoutPage({vitrineEndpoint, embedded}: {vitrineEndpoint?: s
       onDrop={index === undefined ? undefined : event => drop(event, id)}
       sx={{ p: 1.5, border: "1px solid", borderColor: "divider", borderRadius: 2, cursor: editable ? "grab" : "default" }}>
       <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
-        <strong>{row.published?.title ?? row.draft.title}</strong>
+        <strong>{title}</strong>
         <Chip size="small" label={row.published ? "منتشرشده" : "پیش‌نویس"} />
         <span>{sectionKinds[row.published?.kind ?? row.draft.kind]}</span>
       </Stack>
       {index === undefined ? <Button disabled={!editable} onClick={() => insert(id)}>افزودن به چینش</Button> : <>
-        <Button aria-label={`انتقال ${row.draft.title} به بالا`} disabled={!editable || index === 0} onClick={() => move(index, -1)}>بالا</Button>
-        <Button aria-label={`انتقال ${row.draft.title} به پایین`} disabled={!editable || index === order.length - 1} onClick={() => move(index, 1)}>پایین</Button>
+        <Button aria-label={`انتقال ${title} به بالا`} disabled={!editable || index === 0} onClick={() => move(index, -1)}>بالا</Button>
+        <Button aria-label={`انتقال ${title} به پایین`} disabled={!editable || index === order.length - 1} onClick={() => move(index, 1)}>پایین</Button>
         <Button disabled={!editable} onClick={() => update(order.filter(item => item !== id))}>حذف از چینش</Button>
       </>}
     </Box>;
