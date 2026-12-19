@@ -509,6 +509,7 @@ function ProductFields({ value, onChange }: { value: NonNullable<HomeSectionConf
       onChange({ mode, limit: value.limit, more_url: "" });
     }}>
       <MenuItem value="category">بر اساس دسته‌بندی</MenuItem>
+      <MenuItem value="seller">از نشانی فروشنده</MenuItem>
       <MenuItem value="manual">انتخاب دستی</MenuItem>
     </TextField>
     {value.mode === "category" ? (
@@ -517,7 +518,7 @@ function ProductFields({ value, onChange }: { value: NonNullable<HomeSectionConf
         {(state.categories ?? []).filter(category => category.published && !category.archived).map(category =>
           <MenuItem value={category.id} key={category.id}>{category.name}</MenuItem>)}
       </TextField>
-    ) : <>
+    ) : value.mode === "manual" && <>
       <TextField label="جست‌وجوی کالای منتشرشده" value={search} onChange={e => setSearch(e.target.value)} />
       {normalizedSearch && (results.length ? <Stack alignItems="start">
         {results.map(product => <Button key={product.id} onClick={() => {
@@ -542,8 +543,9 @@ function ProductFields({ value, onChange }: { value: NonNullable<HomeSectionConf
     </>}
     <TextField required type="number" label="تعداد نمایش در صفحهٔ اصلی" value={value.limit || ""}
       slotProps={{ htmlInput: { min: 1, max: 100 } }} onChange={e => onChange({ ...value, limit: Number(e.target.value) })} />
-    <TextField label="لینک مشاهدهٔ بیشتر" dir="ltr" value={value.more_url}
-      helperText={value.mode === "manual" ? "برای نمونه /search?section=mobile-picks" : "نشانی صفحهٔ محصولات دستهٔ انتخاب‌شده"}
+    <TextField label={value.mode === "seller" ? "نشانی صفحهٔ فروشنده" : "لینک مشاهدهٔ بیشتر"} dir="ltr" value={value.more_url}
+      required={value.mode === "seller"}
+      helperText={value.mode === "seller" ? "برای نمونه /seller/نیلز-گجت. محصولات موجود آن فروشنده خودکار نمایش داده می‌شوند." : value.mode === "manual" ? "برای نمونه /search?section=mobile-picks" : "نشانی صفحهٔ محصولات دستهٔ انتخاب‌شده"}
       onChange={e => onChange({ ...value, more_url: e.target.value })} />
   </>;
 }

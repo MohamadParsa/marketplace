@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
@@ -228,6 +229,81 @@ func TestPublicHomeOmitsEmptyManagedSections(t *testing.T) {
 	}
 	if len(w.HomeSections.Order) != 4 {
 		t.Fatal("filtering the public response changed the stored layout")
+	}
+}
+
+func TestSellerHomeSectionUsesOnlyTheLinkedSellersOffers(t *testing.T) {
+	ctx := context.Background()
+	service, repo := toleranceService(t, 0, 0)
+	if err := repo.Update(ctx, func(w *backoffice.Workspace) error {
+		for i := range w.Products {
+			if w.Products[i].ID == "mobile-sample" {
+				w.Products[i].ImageID = "rail-image"
+			}
+		}
+		w.IconMedia = append(w.IconMedia, catalog.IconMedia{ID: "rail-image", Data: []byte{1}})
+		for i := range w.Stores {
+			if w.Stores[i].ID == "s1" {
+				w.Stores[i].Slug = "test-seller"
+			}
+		}
+		for i := range w.Offers {
+			if w.Offers[i].ID == "mob-a-black" {
+				w.Offers[i].Price = 12000
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	editor := actor(identity.RoleOperations)
+	cfg := backoffice.HomeSectionConfig{Kind: backoffice.HomeProducts, Title: "فروشندهٔ نمونه", Description: "کالاهای موجود",
+		Products: &backoffice.HomeProductSource{Mode: "seller", Limit: 5, MoreURL: "https://www.cherriva.ir/seller/test-seller"}}
+	save := backoffice.Command{Action: "home-section.save", HomeSection: &cfg, IdempotencyKey: "create-seller-rail"}
+	if err := service.Execute(ctx, editor, save); err != nil {
+		t.Fatal(err)
+	}
+	state, err := service.ReadHomeSections(ctx, editor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := state.Items[0]
+	publish := backoffice.Command{Action: "home-section.publish", Target: row.ID, Version: row.Version, Value: "publish", IdempotencyKey: "publish-seller-rail"}
+	if err := service.Execute(ctx, editor, publish); err != nil {
+		t.Fatal(err)
+	}
+	order := []string{row.ID}
+	if err := service.Execute(ctx, editor, backoffice.Command{Action: "home-section.layout", Version: state.LayoutVersion, HomeOrder: &order, IdempotencyKey: "place-seller-rail"}); err != nil {
+		t.Fatal(err)
+	}
+	workspace, _ := repo.Snapshot(ctx)
+	home := backoffice.BuildHome(workspace)
+	if home.Managed == nil || len(*home.Managed) != 1 {
+		t.Fatalf("seller rail missing: %+v", home.Managed)
+	}
+	rail := (*home.Managed)[0].Rail
+	if rail.URL != "/seller/test-seller" || len(rail.Products) != 1 || rail.Products[0].OfferID != "mob-a-black" || rail.Products[0].Price != 12000 {
+		t.Fatalf("rail used another seller or a wrong link: %+v", rail)
+	}
+	if err := repo.Update(ctx, func(w *backoffice.Workspace) error {
+		for i := range w.Offers {
+			if w.Offers[i].StoreID == "s1" {
+				w.Offers[i].Stock = w.Offers[i].Reserved
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	workspace, _ = repo.Snapshot(ctx)
+	home = backoffice.BuildHome(workspace)
+	if home.Managed == nil || len(*home.Managed) != 0 {
+		t.Fatal("out-of-stock seller rail must be hidden")
+	}
+	cfg.Products.MoreURL = "https://example.test/seller/test-seller"
+	save.IdempotencyKey = "external-seller-rail"
+	if err := service.Execute(ctx, editor, save); !errors.Is(err, backoffice.ErrInvalid) {
+		t.Fatalf("external seller URL accepted: %v", err)
 	}
 }
 

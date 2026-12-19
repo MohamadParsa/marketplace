@@ -461,7 +461,7 @@ export type HomeSectionConfig = {
   description: string;
   banners?: { desktop_id: string; mobile_id: string; link: string; alt?: string; appearance?: HomePalette }[];
   interval_seconds?: number;
-  products?: { mode: "category" | "manual" | "special"; category_id?: string; product_ids?: string[]; limit: number; more_url: string; product_styles?: Record<string, HomePalette> };
+  products?: { mode: "category" | "manual" | "seller" | "special"; category_id?: string; product_ids?: string[]; limit: number; more_url: string; product_styles?: Record<string, HomePalette> };
   circles?: { title: string; asset_id: string; link: string; icon?: string; appearance?: HomePalette }[];
   appearance?: HomePalette;
   item_appearance?: HomePalette;
