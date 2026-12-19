@@ -1713,7 +1713,7 @@ function IntegrationSettingsDirectory({ token }: { token: string }) {
       <Button component={Link} to="?tab=integrations" variant="outlined">فهرست سرویس‌ها</Button>
     </div>
     <WorkNavigation label="بخش‌های پیامک" items={[
-      { to: "?tab=integrations&service=sms", label: "اتصال و سرشماره", current: params.get("sms_view") !== "templates" },
+      { to: "?tab=integrations&service=sms", label: "اتصال و OTP", current: params.get("sms_view") !== "templates" },
       { to: "?tab=integrations&service=sms&sms_view=templates", label: "الگوهای پیامک", current: params.get("sms_view") === "templates" },
     ]}/>
     {params.get("sms_view") === "templates" ? <SMSTemplatesPanel token={token}/> : <SMSSettingsPanel token={token}/>}
@@ -1731,7 +1731,7 @@ function IntegrationSettingsDirectory({ token }: { token: string }) {
         next.set("service", "bale");
         setParams(next);
       }}>تنظیم بله</Button>}/>
-    <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="پیامک و OTP" description="قالب پیامک ورود، سرشمارهٔ سفارش و سابقهٔ اعلان‌ها"
+    <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="پیامک و OTP" description="قالب‌های پیامک ورود و سفارش، و سابقهٔ اعلان‌ها"
       action={role === "super-admin" ? <Button component={Link} to="?tab=integrations&service=sms" size="small" variant="outlined">تنظیم پیامک</Button>
         : <Button component={Link} to="/notifications" size="small" variant="outlined">مشاهدهٔ اعلان‌ها</Button>}/>
     <WorkQueueRow icon={<MapOutlined/>} title="سرویس نقشه" description="کلید اتصال و وضعیت سرویس نشانی"

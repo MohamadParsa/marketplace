@@ -3,9 +3,9 @@ package backoffice
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
@@ -56,7 +56,7 @@ func (s *Service) storeOrderAlertView(w Workspace, actor identity.User, storeID 
 	result := StoreOrderAlertView{
 		StoreOrderAlertSettings: commerce.StoreOrderAlertSettings{Version: policy.Version, Recipients: []commerce.StoreOrderAlertRecipient{}},
 		Members:                 []StoreOrderAlertMember{}, CanWrite: allowsAction(actor, StoresWrite),
-		SMSAvailable: smsErr == nil && sms.OrdersConfigured(),
+		SMSAvailable: smsErr == nil && sms.APIKey != "" && orderSMSBinding(storedOrderSMSTemplates(w), sellerRegistrationSMS).TemplateID > 0,
 	}
 	members := make(map[string]bool)
 	for _, membership := range w.StoreMemberships {
@@ -152,7 +152,9 @@ func enqueueSellerOrderAlerts(w *Workspace, p commerce.Purchase, event commerce.
 				}
 			}
 		}
-		text := fmt.Sprintf("چریوا؛ سفارش جدید %d برای فروشگاه %s ثبت شد. وضعیت پرداخت و اقلام در پنل فروشنده.", p.Number, name)
+		snapshot := orderSMSSnapshot(sellerRegistrationSMS, map[string]string{
+			"site_name": smsSiteName(p), "order_number": strconv.FormatInt(p.Number, 10), "store_name": name,
+		})
 		seenPhones := make(map[string]bool)
 		for _, member := range w.StoreMemberships {
 			if member.StoreID != order.StoreID || !storeAlertIncludes(policy, member.UserID) {
@@ -170,7 +172,7 @@ func enqueueSellerOrderAlerts(w *Workspace, p commerce.Purchase, event commerce.
 				enqueueMessage(w, commerce.Message{
 					ID: hashToken(p.ID + ":accepted:seller:" + order.StoreID + ":" + user.ID), Event: event.Action,
 					PurchaseNumber: p.Number, Channel: commerce.OrderAlertSMS, Recipient: phone,
-					RecipientUserID: user.ID, StoreID: order.StoreID, StoreOrderAlert: true, Text: text, CreatedAt: now,
+					RecipientUserID: user.ID, StoreID: order.StoreID, StoreOrderAlert: true, SMS: snapshot, CreatedAt: now,
 				})
 				break
 			}

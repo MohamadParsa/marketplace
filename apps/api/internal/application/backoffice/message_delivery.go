@@ -26,6 +26,7 @@ type MessageSender interface {
 type MessageView struct {
 	ID               string                    `json:"id"`
 	Event            string                    `json:"event"`
+	SMSTemplateKey   string                    `json:"sms_template_key,omitempty"`
 	Channel          string                    `json:"channel"`
 	FallbackFromBale bool                      `json:"fallback_from_bale,omitempty"`
 	PurchaseNumber   int64                     `json:"purchase_number"`
@@ -53,7 +54,11 @@ func (s *Service) ReadMessages(ctx context.Context, a identity.User) ([]MessageV
 	}
 	for i := len(w.Commerce.Messages) - 1; i >= 0 && len(result) < 200; i-- {
 		m := w.Commerce.Messages[i]
-		result = append(result, MessageView{ID: m.ID, Event: m.Event, Channel: m.Channel, FallbackFromBale: m.FallbackFromBale,
+		var templateKey string
+		if m.SMS != nil {
+			templateKey = m.SMS.TemplateKey
+		}
+		result = append(result, MessageView{ID: m.ID, Event: m.Event, SMSTemplateKey: templateKey, Channel: m.Channel, FallbackFromBale: m.FallbackFromBale,
 			PurchaseNumber: m.PurchaseNumber, Status: m.Status, Attempts: m.Attempts, DueAt: m.DueAt, History: m.History})
 	}
 	if source, ok := s.repository.(interface {
@@ -92,6 +97,9 @@ func enqueueMessage(w *Workspace, m commerce.Message) {
 		}
 	}
 	m.Status = "pending"
+	if m.Channel == commerce.OrderAlertSMS && m.SMS != nil && orderSMSBinding(storedOrderSMSTemplates(*w), m.SMS.TemplateKey).TemplateID == 0 {
+		m.Status = commerce.MessageAwaitingSMSTemplate
+	}
 	m.DueAt = m.CreatedAt
 	m.History = []commerce.MessageAttempt{}
 	w.Commerce.Messages = append(w.Commerce.Messages, m)
@@ -162,8 +170,8 @@ func enqueueCustomerOrderSMS(w *Workspace, p commerce.Purchase, event commerce.O
 	}
 	for _, u := range w.Users {
 		if u.ID == p.UserID && u.Active && u.Phone != "" {
-			text := renderOrderSMS(*w, p, event, u)
-			enqueueMessage(w, commerce.Message{ID: hashToken(event.ID + ":sms:" + u.ID), Event: event.Action, PurchaseNumber: p.Number, Channel: "sms", Recipient: u.Phone, RecipientUserID: u.ID, Text: text, CreatedAt: now})
+			snapshot := orderSMSSnapshot(event.Action, orderSMSFields(*w, p, event, u))
+			enqueueMessage(w, commerce.Message{ID: hashToken(event.ID + ":sms:" + u.ID), Event: event.Action, PurchaseNumber: p.Number, Channel: commerce.OrderAlertSMS, Recipient: u.Phone, RecipientUserID: u.ID, SMS: snapshot, CreatedAt: now})
 			return
 		}
 	}
@@ -194,6 +202,7 @@ func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender
 				return errMessageWorkerIdle
 			}
 			changed := false
+			templates := storedOrderSMSTemplates(*w)
 			for i := range w.Commerce.Messages {
 				m := &w.Commerce.Messages[i]
 				if m.Status == "sending" && !now.Before(m.LeaseUntil) {
@@ -231,11 +240,31 @@ func (s *Service) RunMessageWorkerOnce(ctx context.Context, sender MessageSender
 						continue
 					}
 				}
+				var delivery *commerce.SMSDelivery
+				if m.Channel == commerce.OrderAlertSMS {
+					if m.SMS == nil {
+						m.Status = "cancelled"
+						m.History = append(m.History, commerce.MessageAttempt{At: now, Outcome: "legacy-sms-format"})
+						changed = true
+						continue
+					}
+					delivery = orderSMSDelivery(templates, m.SMS)
+					if delivery == nil {
+						m.Status = commerce.MessageAwaitingSMSTemplate
+						changed = true
+						continue
+					}
+				}
 				m.Status = "sending"
 				m.Attempts++
 				m.Lease = lease
 				m.LeaseUntil = now.Add(time.Minute)
 				v := *m
+				if delivery != nil {
+					sms := *m.SMS
+					sms.Delivery = delivery
+					v.SMS = &sms
+				}
 				chosen = &v
 				changed = true
 			}

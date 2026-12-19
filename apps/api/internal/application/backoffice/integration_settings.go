@@ -272,11 +272,13 @@ func enqueueCaseMessages(w *Workspace, before map[string]bool, now time.Time) {
 			}
 			eventID := "case:" + c.ID
 			enqueueBaleEvent(w, *p, eventID, "supply.exception", o.StoreID, now)
-			enqueueCustomerOrderSMS(w, *p, commerce.OrderEvent{ID: eventID, Action: "supply.exception"}, now)
+			enqueueCustomerOrderSMS(w, *p, commerce.OrderEvent{ID: eventID, OrderID: o.ID, Action: "supply.exception"}, now)
 			for _, u := range w.Users {
 				a, ok := w.BackofficeIdentity(u)
 				if ok && u.Active && u.Phone != "" && allowsAction(a, OrdersRequestsReview) {
-					enqueueMessage(w, commerce.Message{ID: hashToken(eventID + ":support-sms:" + u.ID), Event: "supply.exception", PurchaseNumber: p.Number, Channel: "sms", Recipient: u.Phone, RecipientUserID: u.ID, Text: fmt.Sprintf("چریوا؛ سفارش %d؛ مشکل تأمین در فروشگاه %s. پرونده را در پنل پشتیبانی بررسی کنید.", p.Number, o.StoreID), CreatedAt: now})
+					enqueueMessage(w, commerce.Message{ID: hashToken(eventID + ":support-sms:" + u.ID), Event: "supply.exception", PurchaseNumber: p.Number, Channel: commerce.OrderAlertSMS, Recipient: u.Phone, RecipientUserID: u.ID, SMS: orderSMSSnapshot(supportSupplySMS, map[string]string{
+						"site_name": smsSiteName(*p), "order_number": fmt.Sprint(p.Number), "store_name": o.StoreDisplayName,
+					}), CreatedAt: now})
 				}
 			}
 		}

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { ApiError, apiRequest } from "../../shared/api";
 import { SectionHelp } from "../../shared/section-help";
 
-type SMSFields = { api_key: string; template_id: string; otp_parameter: string; transactional_line: string };
+type SMSFields = { api_key: string; template_id: string; otp_parameter: string };
 type SMSSettings = Omit<SMSFields, "api_key"> & {
   version: number;
   otp_configured: boolean;
@@ -22,7 +22,6 @@ const fieldsFrom = (settings: EditorSettings): SMSFields => ({
   api_key: settings.api_key ?? "",
   template_id: settings.template_id,
   otp_parameter: settings.otp_parameter || "CODE",
-  transactional_line: settings.transactional_line,
 });
 
 export function SMSSettingsPanel({ token }: { token: string }) {
@@ -56,17 +55,15 @@ export function SMSSettingsPanel({ token }: { token: string }) {
   }
 
   const template = digits(fields?.template_id ?? "");
-  const line = digits(fields?.transactional_line ?? "");
   const parameter = fields?.otp_parameter.trim() ?? "";
   const key = fields?.api_key.trim() ?? "";
-  const activeInputs = { api_key: key, template_id: template, otp_parameter: parameter, transactional_line: line };
+  const activeInputs = { api_key: key, template_id: template, otp_parameter: parameter };
   const changed = !!settings && (!settings.from_panel || JSON.stringify(fieldsFrom(settings)) !== JSON.stringify(activeInputs));
   const invalidTemplate = template !== "" && (!/^[0-9]+$/.test(template) || +template < 1 || +template > 2147483647);
   const invalidParameter = parameter !== "" && !/^[A-Za-z0-9_]{1,64}$/.test(parameter);
-  const invalidLine = line !== "" && (!/^[0-9]{1,19}$/.test(line) || /^0+$/.test(line) || BigInt(line) > 9223372036854775807n);
   const invalidKey = key !== "" && /\s/.test(key);
   const canSave = settings?.credentials_writable && changed && !busy && !!key && !!template && !!parameter
-    && !invalidTemplate && !invalidParameter && !invalidLine && !invalidKey;
+    && !invalidTemplate && !invalidParameter && !invalidKey;
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -128,11 +125,10 @@ export function SMSSettingsPanel({ token }: { token: string }) {
           </section>
           <section className="compact-editor-box compact-editor-stack">
             <h3>پیامک سفارش و اعلان‌ها</h3>
-            <TextField label="سرشمارهٔ خدماتی ارسال" value={fields.transactional_line} disabled={busy || !settings.credentials_writable}
-              inputProps={{ dir: "ltr", inputMode: "numeric", maxLength: 19 }} error={invalidLine}
-              helperText={invalidLine ? "سرشماره را به‌صورت عدد معتبر وارد کنید." : "خط خدماتی مجاز برای ثبت سفارش، تغییر وضعیت و سایر اعلان‌ها"}
-              onChange={event => change("transactional_line", event.target.value)} />
-            <small>{settings.orders_configured ? "سرشمارهٔ ارسال و کلید وب‌سرویس تنظیم شده‌اند." : "سرشمارهٔ ارسال هنوز تنظیم نشده است."}</small>
+            <small>{settings.orders_configured ? "کلید وب‌سرویس و دست‌کم یک قالب سفارش ثبت شده‌اند." : "برای ارسال پیامک سفارش، کلید وب‌سرویس و قالب تأییدشده را ثبت کنید."}</small>
+            <div className="work-row-actions">
+              <Button variant="outlined" component={Link} to="?tab=integrations&service=sms&sms_view=templates">تنظیم الگوهای سفارش</Button>
+            </div>
           </section>
           <div className="work-row-actions">
             <Button variant="contained" type="submit" disabled={!canSave}>{busy ? "در حال ذخیره…" : "ذخیرهٔ تنظیمات پیامک"}</Button>

@@ -7,6 +7,7 @@ import { dateTime, number } from "../../shared/format";
 import { baleEventName } from "../commerce/bale-events";
 
 type Item = {
+  sms_template_key?: string;
   id: string;
   event: string;
   channel: string;
@@ -20,12 +21,14 @@ type Item = {
 
 const states: Record<string, string> = {
   accepted: "پذیرش سرویس", temporary: "خطای موقت", permanent: "خطای دائمی",
-  cancelled: "لغو ارسال؛ مقصد غیرفعال یا تغییرکرده", pending: "در صف",
+  cancelled: "لغو ارسال", pending: "در صف",
+  "awaiting-sms-template": "در انتظار تنظیم الگوی پیامک",
+  "legacy-sms-format": "پیام ثبت‌شده با روش قبلی ارسال پیامک",
   retry: "در انتظار تلاش بعد", sending: "در حال ارسال",
   sent: "پذیرفته‌شده توسط سرویس", delivered: "تحویل‌شده", failed: "شکست نهایی",
   unknown: "نتیجه نامشخص؛ نیازمند پیگیری", blocked: "پیکربندی ناقص",
 };
-const statusOptions = ["pending", "retry", "sending", "sent", "delivered", "failed", "unknown", "blocked", "cancelled"];
+const statusOptions = ["pending", "awaiting-sms-template", "retry", "sending", "sent", "delivered", "failed", "unknown", "blocked", "cancelled"];
 
 export function MessageDeliveryPanel({ search = "" }: { search?: string }) {
   const { authToken } = useWorkspace();
@@ -74,7 +77,9 @@ export function MessageDeliveryPanel({ search = "" }: { search?: string }) {
         columns={[
           { title: "سفارش", render: row => row.purchase_number
             ? <Link to={"/orders?q=" + encodeURIComponent(row.purchase_number)}>{number(row.purchase_number)}</Link> : "—" },
-          { title: "رویداد", render: row => row.event === "product.alert" ? "اعلان کالا"
+          { title: "رویداد", render: row => row.sms_template_key === "seller.order.accepted" ? "ثبت سفارش برای فروشنده"
+            : row.sms_template_key === "staff.supply.exception" ? "مشکل تأمین برای تیم پشتیبانی"
+            : row.event === "product.alert" ? "اعلان کالا"
             : row.event === "product.email-verification" ? "تأیید ایمیل اعلان" : baleEventName(row.event) },
           { title: "کانال", render: row => row.channel === "email" ? "ایمیل" :
             row.fallback_from_bale ? "پیامک جایگزین بله" : row.channel === "sms" ? "پیامک" :

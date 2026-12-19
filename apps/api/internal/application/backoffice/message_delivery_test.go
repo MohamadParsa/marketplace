@@ -65,7 +65,7 @@ func TestMessageRetryScheduleAndUnknownLease(t *testing.T) {
 	h := newCommerceHarness(t)
 	ctx := context.Background()
 	h.repo.Update(ctx, func(w *backoffice.Workspace) error {
-		w.Commerce.Messages = []commerce.Message{{ID: "message", Status: "pending", CreatedAt: h.clock.Now(), DueAt: h.clock.Now(), Channel: "sms", Recipient: "09000000001", Text: "fixture"}}
+		w.Commerce.Messages = []commerce.Message{{ID: "message", Status: "pending", CreatedAt: h.clock.Now(), DueAt: h.clock.Now(), Channel: "bale", Recipient: "fixture", Text: "fixture"}}
 		return nil
 	})
 	sender := messageSenderFunc(func(context.Context, commerce.Message) backoffice.MessageResult {

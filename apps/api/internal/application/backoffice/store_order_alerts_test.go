@@ -38,8 +38,15 @@ func TestStoreOrderAlertsOnlySendRegistrationSMSToSelectedMembers(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
+	h.s.ConfigureSMS(backoffice.SMSRuntime{APIKey: "fixture", TemplateID: 31})
+	if _, err := h.s.SaveOrderSMSTemplate(ctx, h.admin, backoffice.OrderSMSTemplateInput{
+		Event: "seller.order.accepted", TemplateID: "34",
+		Parameters: []commerce.OrderSMSParameter{{Name: "ORDERID", Field: "order_number"}, {Name: "STORE", Field: "store_name"}},
+	}, h.key()); err != nil {
+		t.Fatal(err)
+	}
 	current, err := h.s.ReadStoreOrderAlerts(ctx, h.admin, "store1")
-	if err != nil || len(current.Members) != 3 || len(current.Recipients) != 3 || current.Version != 0 {
+	if err != nil || len(current.Members) != 3 || len(current.Recipients) != 3 || current.Version != 0 || !current.SMSAvailable {
 		t.Fatalf("expected only members of this store: %#v %v", current.Members, err)
 	}
 	if _, err := h.s.ReadStoreOrderAlerts(ctx, h.buyer, "store1"); !errors.Is(err, backoffice.ErrForbidden) {
@@ -87,7 +94,7 @@ func TestStoreOrderAlertsOnlySendRegistrationSMSToSelectedMembers(t *testing.T) 
 		if m.StoreID == "" {
 			continue
 		}
-		if !m.StoreOrderAlert || m.StoreID != "store1" || !want[m.RecipientUserID] || m.Channel != commerce.OrderAlertSMS || strings.Contains(m.Text, h.buyer.ID) {
+		if !m.StoreOrderAlert || m.StoreID != "store1" || !want[m.RecipientUserID] || m.Channel != commerce.OrderAlertSMS || m.SMS == nil || m.SMS.Values["customer_name"] != "" || m.SMS.Values["order_number"] != p.Number {
 			t.Fatal("unexpected seller destination or data", m.Channel, m.RecipientUserID, m.StoreID)
 		}
 		totals[m.Event]++
@@ -142,6 +149,13 @@ func TestStoreOrderAlertsUseSMSForExistingRecipientsAndCancelObsoleteQueue(t *te
 	}); err != nil {
 		t.Fatal(err)
 	}
+	h.s.ConfigureSMS(backoffice.SMSRuntime{APIKey: "fixture", TemplateID: 31})
+	if _, err := h.s.SaveOrderSMSTemplate(ctx, h.admin, backoffice.OrderSMSTemplateInput{
+		Event: "seller.order.accepted", TemplateID: "34",
+		Parameters: []commerce.OrderSMSParameter{{Name: "ORDERID", Field: "order_number"}, {Name: "STORE", Field: "store_name"}},
+	}, h.key()); err != nil {
+		t.Fatal(err)
+	}
 	h.add(t, h.buyer, "offer1", 1)
 	p := h.accept(t, h.buyer, h.quote(t, h.buyer, "card-transfer"))
 	var sent int
@@ -149,6 +163,9 @@ func TestStoreOrderAlertsUseSMSForExistingRecipientsAndCancelObsoleteQueue(t *te
 		if m.StoreID != "" {
 			if strconv.FormatInt(m.PurchaseNumber, 10) != p.Number || m.Event != "order.accepted" || m.Channel != commerce.OrderAlertSMS || m.RecipientUserID != h.ops.ID {
 				t.Fatal("sent obsolete seller alert", m.ID)
+			}
+			if m.SMS == nil || m.SMS.Delivery == nil || m.SMS.Delivery.TemplateID != 34 {
+				t.Fatal("seller template not used", m)
 			}
 			sent++
 		}

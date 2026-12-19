@@ -5,22 +5,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/orders"
 )
 
-const smsTemplateLimit = 500
-const smsMessageLimit = 700
-
-var smsPlaceholder = regexp.MustCompile(`\{\{([a-z_]+)\}\}`)
+const (
+	customerDefaultSMS    = "customer.default"
+	sellerRegistrationSMS = "seller.order.accepted"
+	supportSupplySMS      = "staff.supply.exception"
+	smsValueLimit         = 25
+)
 
 type SMSPlaceholder struct {
 	Name    string `json:"name"`
@@ -36,10 +36,10 @@ var orderSMSPlaceholders = []SMSPlaceholder{
 	{"item_count", "تعداد واحد کالا", "3"},
 	{"total_toman", "مبلغ سفارش به تومان", "750000"},
 	{"store_name", "نام فروشگاه", "فروشگاه نمونه"},
+	{"status", "وضعیت سفارش", "آماده‌سازی آغاز شد"},
 	{"shipping_method", "روش ارسال", "پست پیشتاز"},
 	{"shipping_city", "شهر مقصد", "تهران"},
 	{"tracking_code", "کد رهگیری قابل اشتراک", "123456789012345678901234"},
-	{"tracking_detail", "عبارت رهگیری، در صورت وجود کد", " رهگیری: 123456789012345678901234"},
 }
 
 var smsEventOrder = []string{
@@ -53,25 +53,26 @@ var smsEventOrder = []string{
 }
 
 type OrderSMSTemplateView struct {
-	Event      string `json:"event"`
-	Label      string `json:"label"`
-	Text       string `json:"text"`
-	Default    string `json:"default"`
-	Customized bool   `json:"customized"`
+	Event        string                       `json:"event"`
+	Label        string                       `json:"label"`
+	Sample       string                       `json:"sample"`
+	PreviousText string                       `json:"previous_text,omitempty"`
+	TemplateID   string                       `json:"template_id"`
+	Parameters   []commerce.OrderSMSParameter `json:"parameters"`
+	Suggested    []commerce.OrderSMSParameter `json:"suggested_parameters"`
+	Fields       []SMSPlaceholder             `json:"fields"`
 }
 
 type OrderSMSTemplatesView struct {
-	Version      int                    `json:"version"`
-	MaxLength    int                    `json:"max_length"`
-	MessageLimit int                    `json:"message_limit"`
-	Templates    []OrderSMSTemplateView `json:"templates"`
-	Placeholders []SMSPlaceholder       `json:"placeholders"`
+	Version   int                    `json:"version"`
+	Templates []OrderSMSTemplateView `json:"templates"`
 }
 
 type OrderSMSTemplateInput struct {
-	Version int    `json:"version"`
-	Event   string `json:"event"`
-	Text    string `json:"text"`
+	Version    int                          `json:"version"`
+	Event      string                       `json:"event"`
+	TemplateID string                       `json:"template_id"`
+	Parameters []commerce.OrderSMSParameter `json:"parameters"`
 }
 
 var ErrSMSTemplate = errors.New("invalid_sms_template")
@@ -85,12 +86,21 @@ func storedOrderSMSTemplates(w Workspace) commerce.OrderSMSTemplates {
 
 func smsTemplateDefinition(event string, stored commerce.OrderSMSTemplates) OrderSMSTemplateView {
 	label := customerOrderSMS[event]
-	view := OrderSMSTemplateView{Event: event, Label: label}
-	if label == "" {
-		return view
-	}
-	view.Default = "{{site_name}}؛ سفارش {{order_number}}؛ " + label + ". جزئیات در حساب کاربری شما."
+	view := OrderSMSTemplateView{Event: event, Label: label, PreviousText: stored.Texts[event],
+		Suggested: []commerce.OrderSMSParameter{{Name: "ORDERID", Field: "order_number"}}}
 	switch event {
+	case customerDefaultSMS:
+		view.Label = "قالب عمومی وضعیت سفارش مشتری"
+		view.Sample = "چریوا | سفارش #ORDERID#: #STATUS#. جزئیات در حساب کاربری."
+		view.Suggested = append(view.Suggested, commerce.OrderSMSParameter{Name: "STATUS", Field: "status"})
+	case sellerRegistrationSMS:
+		view.Label = "ثبت سفارش برای فروشنده"
+		view.Sample = "چریوا | سفارش #ORDERID# برای فروشگاه #STORE# ثبت شد. جزئیات در پنل فروشنده."
+		view.Suggested = append(view.Suggested, commerce.OrderSMSParameter{Name: "STORE", Field: "store_name"})
+	case supportSupplySMS:
+		view.Label = "مشکل تأمین برای تیم پشتیبانی"
+		view.Sample = "چریوا | سفارش #ORDERID# در فروشگاه #STORE# با مشکل تأمین روبه‌رو شد."
+		view.Suggested = append(view.Suggested, commerce.OrderSMSParameter{Name: "STORE", Field: "store_name"})
 	case "request.receive":
 		view.Label = "دریافت مرجوعی در پرونده"
 	case "request.inspect":
@@ -100,13 +110,24 @@ func smsTemplateDefinition(event string, stored commerce.OrderSMSTemplates) Orde
 	case "return.inspect":
 		view.Label = "نتیجهٔ بررسی قلم مرجوعی"
 	}
-	if event == "fulfillment.ship" {
-		view.Default += "{{tracking_detail}}"
+	if view.Label == "" {
+		return view
 	}
-	view.Text = stored.Texts[event]
-	view.Customized = view.Text != ""
-	if !view.Customized {
-		view.Text = view.Default
+	if view.Sample == "" {
+		view.Sample = "چریوا | سفارش #ORDERID#؛ " + label + ". جزئیات در حساب کاربری."
+		if event == "fulfillment.ship" {
+			view.Sample += " رهگیری: #TRACKING#"
+			view.Suggested = append(view.Suggested, commerce.OrderSMSParameter{Name: "TRACKING", Field: "tracking_code"})
+		}
+	}
+	view.Fields = orderSMSPlaceholders
+	if event == sellerRegistrationSMS || event == supportSupplySMS {
+		view.Fields = []SMSPlaceholder{orderSMSPlaceholders[0], orderSMSPlaceholders[1], {Name: "store_name", Label: "نام فروشگاه", Example: "فروشگاه نمونه"}}
+	}
+	view.Parameters = []commerce.OrderSMSParameter{}
+	if binding, ok := stored.Bindings[event]; ok {
+		view.TemplateID = strconv.FormatInt(int64(binding.TemplateID), 10)
+		view.Parameters = append(view.Parameters, binding.Parameters...)
 	}
 	return view
 }
@@ -120,8 +141,8 @@ func (s *Service) ReadOrderSMSTemplates(ctx context.Context, a identity.User) (O
 		return OrderSMSTemplatesView{}, err
 	}
 	stored := storedOrderSMSTemplates(w)
-	view := OrderSMSTemplatesView{Version: stored.Version, MaxLength: smsTemplateLimit, MessageLimit: smsMessageLimit, Placeholders: orderSMSPlaceholders}
-	for _, event := range smsEventOrder {
+	view := OrderSMSTemplatesView{Version: stored.Version}
+	for _, event := range append([]string{sellerRegistrationSMS, customerDefaultSMS, supportSupplySMS}, smsEventOrder...) {
 		view.Templates = append(view.Templates, smsTemplateDefinition(event, stored))
 	}
 	return view, nil
@@ -136,25 +157,29 @@ func (s *Service) SaveOrderSMSTemplate(ctx context.Context, a identity.User, in 
 			return nil, ErrConflict
 		}
 		definition := smsTemplateDefinition(in.Event, stored)
-		text := strings.TrimSpace(in.Text)
-		if definition.Label == "" || !validOrderSMSTemplate(text) {
+		if definition.Label == "" {
 			return nil, ErrSMSTemplate
 		}
-		if text == definition.Default {
-			text = ""
+		binding, err := validateOrderSMSBinding(*w, s.smsEnv.TemplateID, definition, in)
+		if err != nil {
+			return nil, err
 		}
-		if stored.Texts[in.Event] != text {
-			if stored.Texts == nil {
-				stored.Texts = map[string]string{}
-			}
-			if text == "" {
-				delete(stored.Texts, in.Event)
+		current := stored.Bindings[in.Event]
+		if current.TemplateID != binding.TemplateID || !slices.Equal(current.Parameters, binding.Parameters) {
+			if binding.TemplateID == 0 {
+				delete(stored.Bindings, in.Event)
 			} else {
-				stored.Texts[in.Event] = text
+				if stored.Bindings == nil {
+					stored.Bindings = map[string]commerce.OrderSMSBinding{}
+				}
+				stored.Bindings[in.Event] = binding
 			}
 			stored.Version++
 			integrations(w).OrderSMSTemplates = &stored
 			w.Audit = append(w.Audit, Audit{ID: id, Actor: a.ID, Action: "integrations.sms.template", Target: in.Event, At: now})
+			if binding.TemplateID > 0 {
+				resumeWaitingOrderSMS(w, stored, now)
+			}
 		}
 		return struct {
 			Version  int                  `json:"version"`
@@ -163,26 +188,73 @@ func (s *Service) SaveOrderSMSTemplate(ctx context.Context, a identity.User, in 
 	}, nil, false)
 }
 
-func validOrderSMSTemplate(text string) bool {
-	if !textBound(text, smsTemplateLimit) {
-		return false
+func validateOrderSMSBinding(w Workspace, otpTemplate int32, definition OrderSMSTemplateView, in OrderSMSTemplateInput) (commerce.OrderSMSBinding, error) {
+	raw := normalizeDigits(in.TemplateID)
+	if raw == "" {
+		return commerce.OrderSMSBinding{}, nil
 	}
-	for _, match := range smsPlaceholder.FindAllStringSubmatch(text, -1) {
-		if !slices.ContainsFunc(orderSMSPlaceholders, func(field SMSPlaceholder) bool { return field.Name == match[1] }) {
-			return false
+	if saved := smsSettings(w); saved != nil {
+		otpTemplate = saved.TemplateID
+	}
+	id, err := strconv.ParseUint(raw, 10, 31)
+	if err != nil || id == 0 || int32(id) == otpTemplate || len(in.Parameters) == 0 || len(in.Parameters) > len(definition.Fields) {
+		return commerce.OrderSMSBinding{}, ErrSMSTemplate
+	}
+	binding := commerce.OrderSMSBinding{TemplateID: int32(id), Parameters: make([]commerce.OrderSMSParameter, 0, len(in.Parameters))}
+	seen := map[string]bool{}
+	for _, parameter := range in.Parameters {
+		parameter.Name, parameter.Field = strings.TrimSpace(parameter.Name), strings.TrimSpace(parameter.Field)
+		name := strings.ToUpper(parameter.Name)
+		if len(parameter.Name) > 40 || !smsOTPParameter.MatchString(parameter.Name) || seen[name] ||
+			!slices.ContainsFunc(definition.Fields, func(field SMSPlaceholder) bool { return field.Name == parameter.Field }) {
+			return commerce.OrderSMSBinding{}, ErrSMSTemplate
 		}
+		seen[name] = true
+		binding.Parameters = append(binding.Parameters, parameter)
 	}
-	literal := smsPlaceholder.ReplaceAllString(text, "")
-	return !strings.Contains(literal, "{{") && !strings.Contains(literal, "}}")
+	return binding, nil
 }
 
-func renderOrderSMS(w Workspace, p commerce.Purchase, event commerce.OrderEvent, customer User) string {
-	template := smsTemplateDefinition(event.Action, storedOrderSMSTemplates(w))
-	values := map[string]string{
-		"site_name": p.VitrineName, "order_number": strconv.FormatInt(p.Number, 10), "customer_name": customer.Name,
+func orderSMSBinding(stored commerce.OrderSMSTemplates, key string) commerce.OrderSMSBinding {
+	if binding := stored.Bindings[key]; binding.TemplateID > 0 {
+		return binding
 	}
-	if values["site_name"] == "" {
-		values["site_name"] = "چریوا"
+	if customerOrderSMS[key] != "" {
+		return stored.Bindings[customerDefaultSMS]
+	}
+	return commerce.OrderSMSBinding{}
+}
+
+func resumeWaitingOrderSMS(w *Workspace, stored commerce.OrderSMSTemplates, now time.Time) {
+	for i := range w.Commerce.Messages {
+		m := &w.Commerce.Messages[i]
+		if m.Channel == commerce.OrderAlertSMS && m.Status == commerce.MessageAwaitingSMSTemplate &&
+			m.SMS != nil && orderSMSBinding(stored, m.SMS.TemplateKey).TemplateID > 0 {
+			m.Status, m.DueAt = "pending", now
+		}
+	}
+}
+
+func orderSMSDelivery(stored commerce.OrderSMSTemplates, msg *commerce.OrderSMSMessage) *commerce.SMSDelivery {
+	binding := orderSMSBinding(stored, msg.TemplateKey)
+	if binding.TemplateID == 0 {
+		return nil
+	}
+	out := &commerce.SMSDelivery{TemplateID: binding.TemplateID, Parameters: make([]commerce.SMSValue, 0, len(binding.Parameters))}
+	for _, p := range binding.Parameters {
+		value := msg.Values[p.Field]
+		if value == "" {
+			value = "—"
+		}
+		out.Parameters = append(out.Parameters, commerce.SMSValue{Name: p.Name, Value: value})
+	}
+	return out
+}
+
+func orderSMSFields(w Workspace, p commerce.Purchase, event commerce.OrderEvent, customer User) map[string]string {
+	values := map[string]string{
+		"site_name": smsSiteName(p), "order_number": strconv.FormatInt(p.Number, 10), "customer_name": customer.Name,
+		"status": orderSMSStatus(event.Action),
 	}
 	var order *orders.Order
 	for i := range w.Orders {
@@ -193,8 +265,12 @@ func renderOrderSMS(w Workspace, p commerce.Purchase, event commerce.OrderEvent,
 		}
 	}
 	if order != nil && order.DispatchIdentifier == "tracking" && len(order.DispatchIdentifiers) > 0 {
-		values["tracking_code"] = strings.Join(order.DispatchIdentifiers, "، ")
-		values["tracking_detail"] = " رهگیری: " + values["tracking_code"]
+		code := strings.Join(order.DispatchIdentifiers, "، ")
+		if limitSMSParameter(code) == code {
+			values["tracking_code"] = code
+		} else {
+			values["tracking_code"] = "در حساب کاربری"
+		}
 	}
 	if q := findQuote(w.Commerce, p.QuoteID); q != nil {
 		values["total_toman"] = commerce.Toman(q.Total)
@@ -217,22 +293,81 @@ func renderOrderSMS(w Workspace, p commerce.Purchase, event commerce.OrderEvent,
 				}
 			}
 		}
-		values["items"], values["item_count"] = limitSMS(strings.Join(items, "، "), 250), strconv.Itoa(count)
+		values["items"], values["item_count"] = strings.Join(items, "، "), strconv.Itoa(count)
 		values["store_name"], values["shipping_method"] = strings.Join(stores, "، "), strings.Join(methods, "، ")
 	}
-	out := smsPlaceholder.ReplaceAllStringFunc(template.Text, func(token string) string {
-		return values[token[2:len(token)-2]]
-	})
-	out = strings.TrimSpace(out)
-	if out == "" {
-		out = values["site_name"] + "؛ سفارش " + values["order_number"] + "؛ " + template.Label + "."
-	}
-	return limitSMS(out, smsMessageLimit)
+	return values
 }
 
-func limitSMS(text string, limit int) string {
-	if utf8.RuneCountInString(text) <= limit {
-		return text
+// Keep statuses that exceed the provider's limit complete and unambiguous in the generic template.
+func orderSMSStatus(event string) string {
+	switch event {
+	case "order.payment-declined":
+		return "پرداخت ناموفق"
+	case "order.reconfirmation-required":
+		return "نیازمند تأیید شما"
+	case "reservation.expired":
+		return "پایان مهلت رزرو"
+	case "fulfillment.supply":
+		return "تأمین اقلام انجام شد"
+	case "fulfillment.pack":
+		return "در حال بسته‌بندی"
+	case "fulfillment.items-cancelled":
+		return "اقلام سفارش لغو شد"
+	case "supply.exception":
+		return "نیاز به پیگیری تأمین"
+	case "request.created":
+		return "درخواست ثبت شد"
+	case "request.receive", "return.receive":
+		return "مرجوعی دریافت شد"
+	case "request.inspect", "return.inspect":
+		return "مرجوعی بررسی شد"
+	case "return.seller-replace":
+		return "کالای جایگزین ارسال شد"
+	case "return.seller-refund":
+		return "بازپرداخت فروشنده"
+	case "refund.wallet":
+		return "واریز به کیف پول"
+	case "refund.bank":
+		return "درخواست بازپرداخت"
+	case "refund.bank-completed":
+		return "بازپرداخت بانکی انجام شد"
+	case "refund.bank-rejected":
+		return "بازپرداخت بانکی رد شد"
+	default:
+		return customerOrderSMS[event]
 	}
-	return string([]rune(text)[:limit-1]) + "…"
+}
+
+func smsSiteName(p commerce.Purchase) string {
+	if p.VitrineName != "" {
+		return p.VitrineName
+	}
+	return "چریوا"
+}
+
+func orderSMSSnapshot(key string, fields map[string]string) *commerce.OrderSMSMessage {
+	for field, text := range fields {
+		fields[field] = limitSMSParameter(strings.Join(strings.Fields(text), " "))
+	}
+	return &commerce.OrderSMSMessage{TemplateKey: key, Values: fields}
+}
+
+// SMS.ir rejects parameter values beyond 25 characters. Count UTF-16 code
+// units to keep non-BMP characters within the provider's limit as well.
+func limitSMSParameter(text string) string {
+	units, cut := 0, 0
+	for index, r := range text {
+		if units < smsValueLimit {
+			cut = index
+		}
+		units++
+		if r > 0xffff {
+			units++
+		}
+		if units > smsValueLimit {
+			return text[:cut] + "…"
+		}
+	}
+	return text
 }

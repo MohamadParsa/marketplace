@@ -85,8 +85,8 @@ export function StoreOrderAlerts({ token, storeID, enabled, onBusyChange }: {
           options={view.members.map(member => ({ id: member.user_id, name: member.name + " · " + member.phone }))}
           onChange={ids => choose(ids.map(user_id => ({ user_id, channel: "sms" })))} />}
       {!view.sms_available && recipients.length > 0 && <Alert severity="warning" action={role === "super-admin" &&
-        <Button component={Link} to="/commerce-settings?tab=integrations&service=sms" size="small">تنظیم پیامک</Button>}>
-        برای ارسال پیامک سفارش، اتصال پیامک و سرشمارهٔ خدماتی را ثبت کنید.
+        <Button component={Link} to="/commerce-settings?tab=integrations&service=sms&sms_view=templates" size="small">تنظیم قالب ثبت سفارش</Button>}>
+        برای ارسال به فروشنده، کلید وب‌سرویس پیامک و قالب تأییدشدهٔ ثبت سفارش فروشنده را ثبت کنید.
       </Alert>}
       {view.can_write && <>
         <small>برای غیرفعال‌کردن اعلان‌های این فروشگاه، فهرست را خالی ذخیره کنید.</small>

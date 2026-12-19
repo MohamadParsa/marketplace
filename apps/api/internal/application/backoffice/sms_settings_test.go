@@ -25,14 +25,14 @@ func TestSMSSettingsOverrideEnvironmentAndKeepCredentialsPrivate(t *testing.T) {
 		}
 	}
 	in := backoffice.SMSSettingsInput{
-		TemplateID: "۴۰", OTPParameter: "LOGIN_CODE", TransactionalLine: "۳۰۰۰۲۱۰۰۰۰۰۱",
+		TemplateID: "۴۰", OTPParameter: "LOGIN_CODE",
 	}
 	saved, err := h.s.SaveSMSSettings(ctx, h.admin, in, "sms-first")
 	if err != nil || strings.Contains(string(saved), "env-fixture-key") || strings.Contains(string(saved), "\"api_key\"") {
 		t.Fatal("save response exposed a key or failed", err)
 	}
 	current, err := h.s.ReadSMSRuntime(ctx)
-	if err != nil || current.APIKey != "env-fixture-key" || current.TemplateID != 40 || current.OTPParameter != "LOGIN_CODE" || current.TransactionalLine != 300021000001 {
+	if err != nil || current.APIKey != "env-fixture-key" || current.TemplateID != 40 || current.OTPParameter != "LOGIN_CODE" {
 		t.Fatal("runtime did not pick up the saved settings", err)
 	}
 	w, err := h.repo.Snapshot(ctx)
@@ -49,7 +49,7 @@ func TestSMSSettingsOverrideEnvironmentAndKeepCredentialsPrivate(t *testing.T) {
 	if _, err = h.s.SaveSMSSettings(ctx, h.admin, in, "sms-stale"); !errors.Is(err, backoffice.ErrConflict) {
 		t.Fatal("stale editor could write", err)
 	}
-	in.Version, in.APIKey, in.TransactionalLine = 1, "next-fixture-key", ""
+	in.Version, in.APIKey = 1, "next-fixture-key"
 	if _, err = h.s.SaveSMSSettings(ctx, h.ops, in, "sms-forbidden"); !errors.Is(err, backoffice.ErrForbidden) {
 		t.Fatal("non-admin could write", err)
 	}

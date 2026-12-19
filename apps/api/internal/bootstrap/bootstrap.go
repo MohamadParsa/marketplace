@@ -66,7 +66,7 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	}
 	workspace.ConfigureSMS(backoffice.SMSRuntime{
 		APIKey: cfg.SMSIRAPIKey, TemplateID: cfg.SMSIRTemplateID,
-		OTPParameter: cfg.SMSIROTPParameter, TransactionalLine: cfg.SMSIRTransactionalLine,
+		OTPParameter: cfg.SMSIROTPParameter,
 	})
 	sender := &runtimeOTPNotifier{service: workspace}
 	if testData {
