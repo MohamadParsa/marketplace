@@ -1,3 +1,4 @@
+import { productLink } from "../../shared/catalog-links";
 import { useState } from "react";
 import { Alert, Button, TextField } from "@mui/material";
 import { Link } from "react-router-dom";
@@ -174,7 +175,7 @@ export function SellerOfferReviewPanel({
             title: "محصول / فروشگاه",
             render: (r) => (
               <>
-                <Link to={`/products/${r.product_id}`}>
+                <Link to={productLink({ id: r.product_id })}>
                   {state.products?.find((p) => p.id === r.product_id)?.name ??
                     product?.product.name ??
                     "جزئیات محصول"}

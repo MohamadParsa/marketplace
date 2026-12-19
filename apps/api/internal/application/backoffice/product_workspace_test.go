@@ -23,6 +23,40 @@ func selection(color, warranty string) []catalog.AttributeValue {
 	return []catalog.AttributeValue{{AttributeID: "color", Value: color}, {AttributeID: "warranty", Value: warranty}}
 }
 
+func TestProductWorkspacePublicReferencesPreserveSellerScope(t *testing.T) {
+	s, repo := testService()
+	ctx := context.Background()
+	if err := repo.Update(ctx, func(w *backoffice.Workspace) error {
+		for i := range w.Products {
+			switch w.Products[i].ID {
+			case "mobile-sample":
+				w.Products[i].PublicCode = "chr-3030"
+			case "p2":
+				w.Products[i].PublicCode = "chr-3031"
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, reference := range []string{"mobile-sample", "chr-3030", backoffice.PublicReference("p", "mobile-sample")} {
+		w, err := s.ReadProductWorkspace(ctx, sellerActor(), reference)
+		if err != nil || w.Product.ID != "mobile-sample" || len(w.Variants) == 0 || len(w.Offers) != 2 {
+			t.Fatalf("%q: unexpected workspace: %v", reference, err)
+		}
+		for _, offer := range w.Offers {
+			if offer.StoreID != "s1" {
+				t.Fatalf("%q: unexpected store %q", reference, offer.StoreID)
+			}
+		}
+	}
+	for _, reference := range []string{"chr-3031", backoffice.PublicReference("p", "p2")} {
+		if _, err := s.ReadProductWorkspace(ctx, sellerActor(), reference); !errors.Is(err, backoffice.ErrForbidden) {
+			t.Fatalf("%q: expected forbidden, got %v", reference, err)
+		}
+	}
+}
+
 func TestProductWorkspaceOfferUpdatesPreserveContentAndHistory(t *testing.T) {
 	s, repo := testService()
 	ctx := context.Background()

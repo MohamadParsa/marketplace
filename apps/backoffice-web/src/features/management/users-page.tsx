@@ -1,3 +1,4 @@
+import { catalogID } from "../../shared/catalog-links";
 import { GuidedFormTitle } from "../../shared/section-help";
 import { CreateButton } from "../../shared/create-button";
 import { EditorTabs } from "../../shared/editor-tabs";
@@ -146,7 +147,7 @@ export function UsersPage() {
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
   const linkedUser = params.get("user");
-  const linkedStore = params.get("new-for-store") ?? "";
+  const linkedStore = catalogID("s", params.get("new-for-store") ?? "");
   const linkedOpened = useRef("");
   const [draft, setDraft] = useState<Filter>({
       ...defaults,

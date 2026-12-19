@@ -1,3 +1,4 @@
+import { catalogID } from "../../shared/catalog-links";
 import { ModerationFilters } from "./moderation-filters";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -11,9 +12,9 @@ import { QuestionEditor } from "./product-qa";
 export function ProductQuestionsPage() {
   const { authToken } = useWorkspace();
   const [params, setParams] = useSearchParams();
-  const product = params.get("product") ?? "";
+  const product = catalogID("p", params.get("product") ?? "");
   const status = params.get("status") ?? "pending";
-  const filters = { q: params.get("q") ?? "", category: params.get("category") ?? "" };
+  const filters = { q: params.get("q") ?? "", category: catalogID("c", params.get("category") ?? "") };
   const [cursors, setCursors] = useState([0]);
   const after = cursors[cursors.length - 1];
   const query = useQuery({

@@ -359,6 +359,7 @@ export function StoreShippingPanel({
               .filter(
                 (row) =>
                   (!methodID || row.base.id === methodID) &&
+                  (!storeID || row.base.active) &&
                   (bulk || !status || stateOf(row) === status) &&
                   row.base.name.includes(methodSearch),
               )

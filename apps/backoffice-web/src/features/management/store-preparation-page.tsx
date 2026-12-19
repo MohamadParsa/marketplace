@@ -1,3 +1,4 @@
+import { catalogID, catalogReference } from "../../shared/catalog-links";
 import { ScheduleOutlined } from "@mui/icons-material";
 import { WorkQueueRow } from "../../shared/workspace-layout";
 import { GuidedFormTitle } from "../../shared/section-help";
@@ -86,7 +87,7 @@ export function StorePreparationPage({
   const { authToken, surface } = useWorkspace();
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const selected = storeID ?? params.get("store") ?? "";
+  const selected = storeID ?? catalogID("s", params.get("store") ?? "");
   const [editing, setEditing] = useState(false);
   const editorTarget = useRef<HTMLDivElement>(null);
   const scrollToEditor = useRef(false);
@@ -131,7 +132,7 @@ export function StorePreparationPage({
   function selectCalendar(id: string) {
     if (id === selected) { editorTarget.current?.focus(); return; }
     const next = new URLSearchParams(params);
-    next.set("store", id);
+    next.set("store", catalogReference("s", id));
     scrollToEditor.current = true;
     setParams(next, { replace: true });
     setNotice("");
