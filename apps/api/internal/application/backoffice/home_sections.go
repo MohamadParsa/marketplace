@@ -279,6 +279,14 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 			}
 			break
 		}
+		if p.Mode == "seller" {
+			slug := homeSellerSlug(p.MoreURL)
+			if slug == "" || p.Limit < 1 || p.Limit > 100 || p.CategoryID != "" || len(p.ProductIDs) != 0 || len(p.ProductStyles) != 0 {
+				return in, ErrInvalid
+			}
+			p.MoreURL = "/seller/" + url.PathEscape(slug)
+			break
+		}
 		if (p.Mode != "category" && p.Mode != "manual") || p.Limit < 1 || p.Limit > 100 || !validBannerLink(p.MoreURL) ||
 			(p.Mode == "category" && len(p.ProductIDs) != 0) || (p.Mode == "manual" && p.CategoryID != "") {
 			return in, ErrInvalid
@@ -369,7 +377,40 @@ func homeCollectionKey(link string) string {
 	return query.Get("section")
 }
 
+func homeSellerSlug(link string) string {
+	u, err := url.Parse(link)
+	if err != nil || u.Opaque != "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return ""
+	}
+	if u.Host != "" || u.Scheme != "" {
+		host := strings.ToLower(u.Host)
+		if u.Scheme != "https" || (host != "www.cherriva.ir" && host != "cherriva.ir") {
+			return ""
+		}
+	}
+	slug, ok := strings.CutPrefix(u.Path, "/seller/")
+	if !ok || !ValidPublicSellerSlug(slug) {
+		return ""
+	}
+	return slug
+}
+
+func homeSellerID(w Workspace, link string) string {
+	index := sellerFacetIndex(w)
+	id := index.bySlug[homeSellerSlug(link)]
+	if !index.active[id] {
+		return ""
+	}
+	return id
+}
+
 func validateHomeProducts(w Workspace, id string, source HomeProductSource) error {
+	if source.Mode == "seller" {
+		if homeSellerID(w, source.MoreURL) == "" {
+			return ErrInvalid
+		}
+		return nil
+	}
 	if source.Mode == "category" {
 		category := publicCategory(w, source.CategoryID)
 		u, err := url.Parse(source.MoreURL)

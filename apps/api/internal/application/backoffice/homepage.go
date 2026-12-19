@@ -6,6 +6,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/content"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -516,6 +517,19 @@ func buildManagedProductRail(w Workspace, id string, config HomeSectionConfig) H
 	w = indexedCatalog(w)
 	source := config.Products
 	rail := HomeSection{Key: id, Title: config.Title, Description: config.Description, CategoryID: source.CategoryID, URL: source.MoreURL, Products: []HomeCard{}}
+	sellerID := ""
+	sellerProducts := map[string]bool{}
+	if source.Mode == "seller" {
+		sellerID = homeSellerID(w, source.MoreURL)
+		if sellerID == "" {
+			return rail
+		}
+		for _, offer := range w.Offers {
+			if offer.StoreID == sellerID && offer.Stock > offer.Reserved {
+				sellerProducts[offer.ProductID] = true
+			}
+		}
+	}
 	products := append([]catalog.Product{}, w.Products...)
 	if source.Mode == "manual" {
 		byID := make(map[string]catalog.Product, len(products))
@@ -535,14 +549,18 @@ func buildManagedProductRail(w Workspace, id string, config HomeSectionConfig) H
 		if len(rail.Products) >= source.Limit {
 			break
 		}
-		if source.Mode == "category" && p.CategoryID != source.CategoryID {
+		if source.Mode == "category" && p.CategoryID != source.CategoryID || sellerID != "" && !sellerProducts[p.ID] {
 			continue
 		}
 		cat := publicCategory(w, p.CategoryID)
 		if cat == nil || p.Status != "published" || !validBrand(w, p.BrandID) || !imageAttached(w, p.ImageID) {
 			continue
 		}
-		if offers := publicOffers(w, p); len(offers) != 0 {
+		offers := publicOffers(w, p)
+		if sellerID != "" {
+			offers = slices.DeleteFunc(offers, func(o PublicOffer) bool { return o.listingStoreID != sellerID })
+		}
+		if len(offers) != 0 {
 			card := makeHomeCard(w, p, *cat, offers[0])
 			card.Appearance = source.ProductStyles[p.ID]
 			rail.Products = append(rail.Products, card)
