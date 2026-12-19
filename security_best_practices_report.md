@@ -179,7 +179,7 @@ workflow انتشار از `npm install --legacy-peer-deps` استفاده می�
 
 ## gate پیش از publish
 
-workflowهای deploy API و backoffice اکنون به [a01-security-gate.yml](/Users/mohammad/marketplace_projects/marketplace/.github/workflows/a01-security-gate.yml) وابسته‌اند. این gate تست black-box را روی `PENTEST_STAGING_URL` اجرا می‌کند و بدون tokenها و شناسه‌های کامل یا در صورت شکست تست، job deploy اجرا نمی‌شود.
+workflowهای deploy API و backoffice اکنون به [a01-security-gate.yml](/Users/mohammad/marketplace_projects/marketplace/.github/workflows/a01-security-gate.yml) وابسته‌اند. این gate همان image و همان commit را در کانتینر ایزوله با fixture تست اجرا می‌کند و سپس تست black-box را روی HTTP واقعی image اجرا می‌کند. در صورت شکست gate، job deploy اجرا نمی‌شود.
 
-متغیرهای repository لازم عبارت‌اند از `PENTEST_STAGING_URL`، `PENTEST_STORE_ID`، `PENTEST_FOREIGN_STORE_ID`، `PENTEST_FOREIGN_OFFER_ID`، `PENTEST_FOREIGN_ORDER_ID` و `PENTEST_FOREIGN_RECEIPT_ID`. secretهای لازم عبارت‌اند از tokenهای backoffice، viewer، seller، finance، دو customer و `PENTEST_SESSION_COOKIE`.
+این فرایند به staging، production data یا secret واقعی نیاز ندارد. fixture تست فقط برای gate CI استفاده می‌شود و پیش از publish هر دو surface `backoffice` و `storefront` را بررسی می‌کند.
 

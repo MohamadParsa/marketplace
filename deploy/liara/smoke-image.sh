@@ -9,6 +9,7 @@ container=$(docker run --detach --rm --publish 127.0.0.1::8080 --env APP_ENV=tes
 trap 'docker stop "$container" >/dev/null' EXIT
 port=$(docker port "$container" 8080/tcp)
 node "$script_dir/verify-release.mjs" "http://$port" "$surface" "$commit"
+python3 "$script_dir/../../tests/security/a01_local_fixture_gate.py" "http://$port"
 # لاگ رفتاری مشاهده‌شده باید در مسیر خصوصی و قابل نوشتن ثبت شده باشد.
 docker exec "$container" sh -c 'test -w "$OPERATION_LOG_DIR" && test -x /usr/local/bin/geography-import && test -d /app/migrations'
 docker exec "$container" geography-import -file /app/data/iran-provinces-cities.json -validate-only

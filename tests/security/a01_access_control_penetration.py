@@ -2,8 +2,8 @@
 """Black-box A01 access-control penetration checks.
 
 The test intentionally knows only HTTP contracts. It does not import application
-packages or use the review database. Supply tokens and resource IDs from a
-staging environment through environment variables before running it.
+packages or use the review database. Supply tokens and resource IDs from an
+isolated test environment through environment variables before running it.
 """
 
 from __future__ import annotations
@@ -226,7 +226,12 @@ def load_values() -> dict[str, str]:
         "SESSION_COOKIE",
         "STORE_ID",
     )
-    return {name: os.environ[name] for name in names if os.environ.get(name)}
+    values = {}
+    for name in names:
+        value = os.environ.get(f"PENTEST_{name}") or os.environ.get(name)
+        if value:
+            values[name] = value
+    return values
 
 
 def main() -> int:

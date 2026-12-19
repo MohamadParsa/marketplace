@@ -4,10 +4,10 @@
 
 ## اجرا
 
-ابتدا یک staging یا local environment را با tokenهای جداگانه آماده کنید. tokenها و شناسه‌ها را از همان محیط در متغیرهای زیر قرار دهید:
+برای اجرای دستی، تست را فقط روی یک محیط محلی یا محیط آزمون ایزوله با tokenهای جداگانه اجرا کنید. gate پیش از publish همین تست را داخل image انتشار و با fixture ساختگی اجرا می‌کند و به staging نیاز ندارد. tokenها و شناسه‌ها را از همان محیط در متغیرهای زیر قرار دهید:
 
 ```bash
-export PENTEST_BASE_URL=https://staging.example.test
+export PENTEST_BASE_URL=http://127.0.0.1:8080
 export PENTEST_BACKOFFICE_TOKEN='...'
 export PENTEST_VIEWER_TOKEN='...'
 export PENTEST_SELLER_TOKEN='...'
