@@ -1,5 +1,6 @@
 .lh-managed-section { margin-block: clamp(24px, 5vw, 56px); }
 .lh-managed-section h2 { margin: 0; }
+.lh-managed-section > h2 + :not(.lh-section-description) { margin-block-start: 14px; }
 .lh-section-description { margin: 6px 0 16px; }
 .lh-managed-banners {
   display: grid;
