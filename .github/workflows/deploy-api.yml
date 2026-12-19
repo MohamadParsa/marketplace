@@ -45,11 +45,20 @@ jobs:
       - name: Deploy API
         env:
           LIARA_API_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
-        run: >-
-          liara deploy
-          --app="${{ vars.LIARA_API_APP }}"
-          --path=apps/api
-          --platform=go
-          --liara-json=apps/api/liara.json
-          --api-token="$LIARA_API_TOKEN"
-          --no-app-logs
+          LIARA_API_APP: ${{ vars.LIARA_API_APP }}
+        run: |
+          if [ -z "$LIARA_API_TOKEN" ]; then
+            echo '::error::LIARA_API_TOKEN secret is missing'
+            exit 1
+          fi
+          if [ -z "$LIARA_API_APP" ]; then
+            echo '::error::LIARA_API_APP repository variable is missing'
+            exit 1
+          fi
+          liara deploy \
+            --app="$LIARA_API_APP" \
+            --path=apps/api \
+            --platform=go \
+            --liara-json=apps/api/liara.json \
+            --api-token="$LIARA_API_TOKEN" \
+            --no-app-logs
