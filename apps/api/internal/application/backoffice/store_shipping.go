@@ -21,13 +21,14 @@ type StoreShippingTarget struct {
 	Version int    `json:"version"`
 }
 type StoreShippingCommand struct {
-	Action      string                `json:"action"`
-	MethodID    string                `json:"method_id"`
-	BaseVersion int                   `json:"base_version"`
-	All         bool                  `json:"all"`
-	Stores      []StoreShippingTarget `json:"stores"`
-	Method      *ShippingMethodInput  `json:"method,omitempty"`
-	Reason      string                `json:"reason"`
+	PackagingFeeToman *string               `json:"packaging_fee_toman,omitempty"`
+	Action            string                `json:"action"`
+	MethodID          string                `json:"method_id"`
+	BaseVersion       int                   `json:"base_version"`
+	All               bool                  `json:"all"`
+	Stores            []StoreShippingTarget `json:"stores"`
+	Method            *ShippingMethodInput  `json:"method,omitempty"`
+	Reason            string                `json:"reason"`
 }
 type StoreShippingRevisionView struct {
 	Number int                 `json:"number"`
@@ -50,16 +51,18 @@ type StoreShippingMethodView struct {
 	BaseChanged       bool                        `json:"base_changed"`
 }
 type StoreShippingView struct {
-	ID        string                    `json:"id"`
-	Name      string                    `json:"name"`
-	Version   int                       `json:"version"`
-	CanWrite  bool                      `json:"can_write"`
-	CanReview bool                      `json:"can_review"`
-	Methods   []StoreShippingMethodView `json:"methods"`
+	PackagingFeeToman *string                   `json:"packaging_fee_toman,omitempty"`
+	ID                string                    `json:"id"`
+	Name              string                    `json:"name"`
+	Version           int                       `json:"version"`
+	CanWrite          bool                      `json:"can_write"`
+	CanReview         bool                      `json:"can_review"`
+	Methods           []StoreShippingMethodView `json:"methods"`
 }
 type StoreShippingDirectory struct {
-	Stores    []StoreShippingView `json:"stores"`
-	Geography []commerce.Province `json:"geography"`
+	PackagingFeeToman string              `json:"packaging_fee_toman"`
+	Stores            []StoreShippingView `json:"stores"`
+	Geography         []commerce.Province `json:"geography"`
 }
 
 func storeShippingPolicy(w Workspace, id string) commerce.StoreShippingPolicy {
@@ -137,14 +140,20 @@ func (s *Service) ReadStoreShipping(ctx context.Context, a identity.User) (Store
 	if actor.Surface == identity.SurfaceBackoffice && !storeShippingAllowed(w, actor, "", StoresShippingRead) {
 		return out, ErrForbidden
 	}
-	out.Geography = publicGeography(preparationSettings(w).Geography)
+	settings := preparationSettings(w)
+	out.PackagingFeeToman = commerce.Toman(settings.PackagingFee)
+	out.Geography = publicGeography(settings.Geography)
 	for _, st := range w.Stores {
 		if !storeShippingAllowed(w, actor, st.ID, StoresShippingRead) {
 			continue
 		}
 		p := storeShippingPolicy(w, st.ID)
 		row := StoreShippingView{ID: st.ID, Name: st.Name, Version: p.Version, CanWrite: storeShippingAllowed(w, actor, st.ID, StoresShippingWrite), CanReview: storeShippingAllowed(w, actor, st.ID, StoresShippingReview), Methods: []StoreShippingMethodView{}}
-		for _, base := range preparationSettings(w).Shipping {
+		if p.PackagingFee != nil {
+			amount := commerce.Toman(*p.PackagingFee)
+			row.PackagingFeeToman = &amount
+		}
+		for _, base := range settings.Shipping {
 			b := storeShippingBinding(p, base.ID)
 			v := StoreShippingMethodView{Base: shippingMethodInput(base), Enabled: b.Enabled, Mode: b.Mode, Live: shippingRevisionView(b.Live), Draft: shippingRevisionView(b.Draft), History: []StoreShippingRevisionView{}}
 			if b.Draft != nil && b.Draft.Status != "approved" {
@@ -224,7 +233,10 @@ func (s *Service) SaveStoreShipping(ctx context.Context, a identity.User, in Sto
 	if strings.TrimSpace(key) == "" || len(key) > 128 || len(in.Stores) == 0 || len(in.Stores) > 10000 || in.BaseVersion < 0 {
 		return StoreShippingDirectory{}, ErrInvalid
 	}
-	if !slices.Contains([]string{"public", "enable", "disable", "draft", "submit", "approve", "reject"}, in.Action) {
+	if in.Action == "packaging-fee" {
+		return s.saveStorePackagingFee(ctx, a, in, key)
+	}
+	if in.PackagingFeeToman != nil || !slices.Contains([]string{"public", "enable", "disable", "draft", "submit", "approve", "reject"}, in.Action) {
 		return StoreShippingDirectory{}, ErrInvalid
 	}
 	if (in.Action == "draft") != (in.Method != nil) {
@@ -369,15 +381,7 @@ func (s *Service) SaveStoreShipping(ctx context.Context, a identity.User, in Sto
 				p.Bindings[index] = b
 			}
 			p.Version++
-			if w.Commerce == nil {
-				w.Commerce = &commerce.State{Settings: commerce.DefaultSettings()}
-			}
-			index = slices.IndexFunc(w.Commerce.StoreShipping, func(v commerce.StoreShippingPolicy) bool { return v.StoreID == st.ID })
-			if index < 0 {
-				w.Commerce.StoreShipping = append(w.Commerce.StoreShipping, p)
-			} else {
-				w.Commerce.StoreShipping[index] = p
-			}
+			putStoreShippingPolicy(w, p)
 		}
 		w.Audit = append(w.Audit, Audit{ID: key, Actor: actor.ID, Action: "stores.shipping." + in.Action, Target: in.MethodID, Fingerprint: fingerprint, Reason: in.Reason, At: s.clock.Now()})
 		return nil

@@ -21,7 +21,7 @@ import {
   MethodError,
   type Method,
 } from "./shipping-methods-page";
-import type { Province } from "../../../../../packages/commerce-client/types";
+import { money, type Province } from "../../../../../packages/commerce-client/types";
 
 type Revision = {
   number: number;
@@ -44,6 +44,7 @@ type Binding = {
   base_changed: boolean;
 };
 type StoreRow = {
+  packaging_fee_toman?: string;
   id: string;
   name: string;
   version: number;
@@ -52,11 +53,13 @@ type StoreRow = {
   methods: Binding[];
 };
 export type StoreShippingDirectory = {
+  packaging_fee_toman?: string;
   stores: StoreRow[];
   geography: Province[];
 };
 type Target = { id: string; version: number };
 type Command = {
+  packaging_fee_toman?: string;
   action: string;
   method_id: string;
   base_version: number;
@@ -135,6 +138,42 @@ export function useStoreShippingDirectory(enabled = true) {
     refetchOnWindowFocus: false,
   });
   return { query, request, queryKey };
+}
+
+function PackagingFeeEditor({ store, defaultFee, disabled, save }: {
+  store: StoreRow;
+  defaultFee: string;
+  disabled: boolean;
+  save: (amount: string) => Promise<void>;
+}) {
+  const [amount, setAmount] = useState(store.packaging_fee_toman ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function submit() {
+    setSaving(true);
+    setError("");
+    try {
+      await save(amount.trim());
+    } catch (error) {
+      setError(error instanceof MethodError && error.status === 409
+        ? "تنظیمات فروشگاه تغییر کرده است. فهرست را به‌روز کنید و دوباره تلاش کنید."
+        : "ذخیره انجام نشد. مبلغ را به تومان وارد کنید.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  return <section className="compact-editor-box work-content-body compact-editor-stack" aria-label="هزینه بسته‌بندی و عملیات فروشگاه">
+    <h3>هزینه بسته‌بندی و عملیات</h3>
+    <p>پیش‌فرض چریوا {money(defaultFee)} است. فیلد خالی یعنی استفاده از پیش‌فرض. برای بسته‌بندی رایگان، صفر وارد کنید.</p>
+    <div className="toolbar">
+      <TextField size="small" label="هزینه هر سفارش این فروشگاه (تومان)" value={amount}
+        disabled={disabled || saving || !store.can_write} inputProps={{ inputMode: "decimal" }}
+        onChange={event => setAmount(event.target.value)} />
+      <Button variant="contained" disabled={disabled || saving || !store.can_write || amount.trim() === (store.packaging_fee_toman ?? "")}
+        onClick={() => void submit()}>ذخیره هزینه</Button>
+    </div>
+    {error && <Alert severity="error">{error}</Alert>}
+  </section>;
 }
 
 export function StoreShippingPanel({
@@ -286,6 +325,14 @@ export function StoreShippingPanel({
               : "برای هر روش، تنظیمات عمومی را بپذیرید یا اصلاحات اختصاصی پیشنهاد دهید. اصلاحات پس از تأیید قابل استفاده می‌شوند."}
           </Alert>}
 
+          {!methodID && !bulk && <PackagingFeeEditor key={store.id + ":" + (store.packaging_fee_toman ?? "")}
+            store={store} defaultFee={directory?.packaging_fee_toman ?? "0"} disabled={busy}
+            save={async amount => {
+              const next = await request({ action: "packaging-fee", method_id: "", base_version: 0,
+                all: false, stores: [{ id: store.id, version: store.version }], reason: "", packaging_fee_toman: amount });
+              await refresh(next);
+              setNotice("هزینه بسته‌بندی و عملیات ذخیره شد.");
+            }} />}
           <DataTable
             key={store.id + ":" + status + ":" + methodSearch + ":" + bulk}
             intro={surface === "seller" && <div className="dashboard-queue-heading"><div>

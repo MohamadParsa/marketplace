@@ -80,15 +80,17 @@ func (s *Service) ReadReturnFinance(ctx context.Context, a identity.User, number
 			ref = summary.Withdrawal.Reference
 		}
 		for i, line := range refund.Adjustments {
-			if line.ItemID == "" {
+			if line.ItemID == "" && line.Kind != "packaging" {
 				continue
 			}
-			itemName := "قلم سفارش"
-			if _, item, err := sourceOrderItem(&w, line.OrderID, line.ItemID); err == nil && item.Name != "" {
+			itemName, quantity := "قلم سفارش", len(line.UnitIndices)
+			if line.Kind == "packaging" {
+				itemName, quantity = "هزینه بسته‌بندی و عملیات", 1
+			} else if _, item, err := sourceOrderItem(&w, line.OrderID, line.ItemID); err == nil && item.Name != "" {
 				itemName = item.Name
 			}
 			row := ReturnFinanceRow{ID: fmt.Sprintf("%s:%d", refund.ID, i), PurchaseNumber: parent, RequestNumber: requestNumbers[refund.RequestID],
-				StoreID: line.StoreID, StoreName: stores[line.StoreID], Item: itemName, Quantity: len(line.UnitIndices), Kind: refund.Method,
+				StoreID: line.StoreID, StoreName: stores[line.StoreID], Item: itemName, Quantity: quantity, Kind: refund.Method,
 				Status: summary.Status, SettlementStatus: refund.SettlementStatus, CustomerRefundToman: commerce.Toman(line.Net),
 				PlatformDiscountToman: commerce.Toman(line.DiscountPlatform), SellerDiscountToman: commerce.Toman(line.DiscountSeller),
 				Reference: ref, At: summary.At, ShippingPayer: line.ReturnShippingPayer}

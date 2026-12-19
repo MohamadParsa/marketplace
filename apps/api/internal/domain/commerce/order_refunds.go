@@ -4,6 +4,7 @@ import "time"
 
 // Immutable adjustment for reconciliation. Commission is deliberately not inferred.
 type RefundAdjustment struct {
+	Kind                string  `json:"kind,omitempty"`
 	OrderID             string  `json:"order_id"`
 	ItemID              string  `json:"item_id,omitempty"`
 	StoreID             string  `json:"store_id"`
@@ -16,6 +17,7 @@ type RefundAdjustment struct {
 	ReturnShippingPayer string  `json:"return_shipping_payer,omitempty"`
 }
 type OrderRefund struct {
+	Packaging         Amount             `json:"packaging,omitempty"`
 	ExternalReference string             `json:"external_reference,omitempty"`
 	ExternalPaidAt    time.Time          `json:"external_paid_at,omitempty"`
 	ID                string             `json:"id"`

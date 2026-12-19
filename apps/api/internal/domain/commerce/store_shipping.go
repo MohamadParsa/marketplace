@@ -3,9 +3,10 @@ package commerce
 import "time"
 
 type StoreShippingPolicy struct {
-	StoreID  string                 `json:"store_id"`
-	Version  int                    `json:"version"`
-	Bindings []StoreShippingBinding `json:"bindings"`
+	PackagingFee *Amount                `json:"packaging_fee,omitempty"`
+	StoreID      string                 `json:"store_id"`
+	Version      int                    `json:"version"`
+	Bindings     []StoreShippingBinding `json:"bindings"`
 }
 
 type StoreShippingBinding struct {

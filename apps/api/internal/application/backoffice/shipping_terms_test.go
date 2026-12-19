@@ -13,8 +13,9 @@ import (
 
 func TestShippingTermsRequireNewConsentBeforeAcceptAndPayment(t *testing.T) {
 	changes := map[string]func(*backoffice.Workspace){
-		"fee":  func(w *backoffice.Workspace) { w.Commerce.Settings.Shipping[0].Fee++ },
-		"name": func(w *backoffice.Workspace) { w.Commerce.Settings.Shipping[0].Name = "نام تازه" },
+		"packaging-fee": func(w *backoffice.Workspace) { w.Commerce.Settings.PackagingFee++ },
+		"fee":           func(w *backoffice.Workspace) { w.Commerce.Settings.Shipping[0].Fee++ },
+		"name":          func(w *backoffice.Workspace) { w.Commerce.Settings.Shipping[0].Name = "نام تازه" },
 		"collect": func(w *backoffice.Workspace) {
 			w.Commerce.Settings.Shipping[0].CollectionMode = "collect"
 			w.Commerce.Settings.Shipping[0].Fee = 0

@@ -1,3 +1,4 @@
+import { money } from "../../../packages/commerce-client/types";
 import type {
   ShippingAvailability,
   DeliverySelection,
@@ -33,6 +34,9 @@ export function ShippingChoiceCards({
   return (
     <fieldset className="buy-shipping-group" disabled={disabled}>
       <legend>{row.store_name}</legend>
+      {Number(row.packaging_fee_toman) > 0 && <p className="buy-note">
+        بسته‌بندی و عملیات این فروشگاه · {money(row.packaging_fee_toman ?? "0")}
+      </p>}
       <div className="buy-shipment-thumbnails" aria-label="اقلام این مرسوله">
         {items.map((item) => (
           <span className="buy-shipment-product" key={item.offer_id}>

@@ -75,13 +75,15 @@ type ShippingSettingsInput struct {
 	Holidays       []string               `json:"holidays"`
 }
 type CommerceSettingsInput struct {
-	Geography *[]commerce.Province   `json:"geography,omitempty"`
-	Version   int                    `json:"version"`
-	Payment   *PaymentSettingsInput  `json:"payment,omitempty"`
-	Shipping  *ShippingSettingsInput `json:"shipping,omitempty"`
-	Business  *commerce.Business     `json:"business,omitempty"`
+	PackagingFeeToman *string                `json:"packaging_fee_toman,omitempty"`
+	Geography         *[]commerce.Province   `json:"geography,omitempty"`
+	Version           int                    `json:"version"`
+	Payment           *PaymentSettingsInput  `json:"payment,omitempty"`
+	Shipping          *ShippingSettingsInput `json:"shipping,omitempty"`
+	Business          *commerce.Business     `json:"business,omitempty"`
 }
 type CommerceSettingsView struct {
+	PackagingFeeToman  string                `json:"packaging_fee_toman"`
 	ShippingTiming     shipping.TimingPolicy `json:"shipping_timing"`
 	Geography          []commerce.Province   `json:"geography"`
 	Version            int                   `json:"version"`
@@ -109,7 +111,7 @@ func methodInput(m commerce.PaymentMethod) PaymentMethodInput {
 		Instructions: m.Instructions, LogoID: m.LogoID, LogoURL: paymentLogoURL(fallback, m.LogoID), ShippingMethodIDs: append([]string{}, m.ShippingMethodIDs...)}
 }
 func settingsView(s commerce.Settings) CommerceSettingsView {
-	v := CommerceSettingsView{ShippingTiming: shippingTiming(s), Geography: append([]commerce.Province{}, s.Geography...), Version: s.Version, Methods: []PaymentMethodInput{}, Shipping: []ShippingMethodInput{}, ClosedWeekdays: s.ClosedWeekdays, Holidays: s.Holidays, Destination: s.Destination, Business: s.Business, Currency: "toman", ReservationMinutes: commerce.ReservationMinutes}
+	v := CommerceSettingsView{PackagingFeeToman: commerce.Toman(s.PackagingFee), ShippingTiming: shippingTiming(s), Geography: append([]commerce.Province{}, s.Geography...), Version: s.Version, Methods: []PaymentMethodInput{}, Shipping: []ShippingMethodInput{}, ClosedWeekdays: s.ClosedWeekdays, Holidays: s.Holidays, Destination: s.Destination, Business: s.Business, Currency: "toman", ReservationMinutes: commerce.ReservationMinutes}
 	for _, m := range s.Methods {
 		if m.Kind != "wallet" {
 			v.Methods = append(v.Methods, methodInput(m))
@@ -282,13 +284,13 @@ func parseMethods(w Workspace, inputs []PaymentMethodInput, d commerce.Destinati
 }
 func (s *Service) SaveCommerceSettings(ctx context.Context, a identity.User, in CommerceSettingsInput, key string) (json.RawMessage, error) {
 	guard := func(w Workspace) error {
-		if in.Payment == nil && in.Shipping == nil && in.Business == nil && in.Geography == nil {
+		if in.Payment == nil && in.Shipping == nil && in.Business == nil && in.Geography == nil && in.PackagingFeeToman == nil {
 			return ErrInvalid
 		}
 		for _, v := range []struct {
 			yes        bool
 			permission string
-		}{{in.Payment != nil, CommercePaymentWrite}, {in.Shipping != nil, CommerceShippingWrite}, {in.Geography != nil, CommerceGeographyWrite}, {in.Business != nil, CommerceBusinessWrite}} {
+		}{{in.Payment != nil, CommercePaymentWrite}, {in.Shipping != nil || in.PackagingFeeToman != nil, CommerceShippingWrite}, {in.Geography != nil, CommerceGeographyWrite}, {in.Business != nil, CommerceBusinessWrite}} {
 			if v.yes {
 				if e := requireCommerceAdmin(w, a, v.permission); e != nil {
 					return e
@@ -340,6 +342,13 @@ func (s *Service) SaveCommerceSettings(ctx context.Context, a identity.User, in 
 					return nil, err
 				}
 			}
+		}
+		if in.PackagingFeeToman != nil {
+			amount, err := parsePackagingFee(*in.PackagingFeeToman)
+			if err != nil {
+				return nil, err
+			}
+			c.Settings.PackagingFee = amount
 		}
 		if in.Shipping != nil {
 			v := in.Shipping
