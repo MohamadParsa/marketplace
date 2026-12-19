@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Alert, Button, LinearProgress, TextField } from "@mui/material";
+import { AddOutlined } from "@mui/icons-material";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, TextField } from "@mui/material";
 import { ApiError, apiRequest } from "../../shared/api";
 import { ChoiceField } from "../../shared/option-select";
 import { SectionHelp } from "../../shared/section-help";
@@ -16,6 +17,7 @@ type Template = Draft & {
 };
 type Directory = { version: number; templates: Template[] };
 type SaveResult = { version: number; template: Template };
+type DialogMode = "new" | "edit" | "delete";
 const endpoint = "/backoffice/integrations/sms/templates";
 const independentEvents = new Set(["seller.order.accepted", "customer.default", "staff.supply.exception"]);
 const digits = (value: string) => value.trim()
@@ -24,29 +26,30 @@ const digits = (value: string) => value.trim()
 
 export function SMSTemplatesPanel({ token }: { token: string }) {
   const [directory, setDirectory] = useState<Directory>();
-  const [selected, setSelected] = useState("seller.order.accepted");
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [dialog, setDialog] = useState<DialogMode>();
+  const [selected, setSelected] = useState("");
+  const [draft, setDraft] = useState<Draft>({ template_id: "", parameters: [] });
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [attempt, setAttempt] = useState(0);
   const operation = useRef<{ signature: string; key: string }>();
+
   useEffect(() => {
     let current = true;
-    setError("");
+    setLoadError("");
     void apiRequest<Directory>(endpoint, token).then(result => {
       if (current) setDirectory(result);
-    }).catch(error => {
-      if (current) setError(error instanceof Error ? error.message : "دریافت الگوها انجام نشد.");
+    }).catch(problem => {
+      if (current) setLoadError(problem instanceof Error ? problem.message : "دریافت الگوها انجام نشد.");
     });
     return () => { current = false; };
   }, [token, attempt]);
 
+  const configured = directory?.templates.filter(item => item.template_id) ?? [];
+  const available = directory?.templates.filter(item => !item.template_id) ?? [];
   const template = directory?.templates.find(item => item.event === selected);
-  const draft = drafts[selected] ?? {
-    template_id: template?.template_id ?? "",
-    parameters: template?.template_id ? template.parameters : template?.suggested_parameters ?? [],
-  };
   const id = digits(draft.template_id);
   const invalidID = !!id && (!/^[0-9]+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647);
   const parameters = draft.parameters.map(row => ({ ...row, name: row.name.trim() }));
@@ -54,110 +57,146 @@ export function SMSTemplatesPanel({ token }: { token: string }) {
     parameters.some(row => !/^[A-Za-z0-9_]{1,40}$/.test(row.name) || !template?.fields.some(field => field.name === row.field)) ||
     new Set(parameters.map(row => row.name.toUpperCase())).size !== parameters.length;
   const changed = id !== template?.template_id || JSON.stringify(parameters) !== JSON.stringify(template?.parameters);
-  const canSave = !busy && changed && !!id && !invalidID && !invalidParameters;
-  const inherited = !independentEvents.has(selected);
-  const hasDefault = directory?.templates.some(item => item.event === "customer.default" && !!item.template_id);
+  const canSave = !!template && !busy && changed && !!id && !invalidID && !invalidParameters;
+  const hasDefault = configured.some(item => item.event === "customer.default");
 
-  function change(next: Draft) {
-    setDrafts(previous => ({ ...previous, [selected]: next }));
+  function select(event: string) {
+    const next = directory?.templates.find(item => item.event === event);
+    setSelected(event);
+    setDraft({ template_id: next?.template_id ?? "", parameters: next?.template_id ? next.parameters : next?.suggested_parameters ?? [] });
     setError("");
+  }
+
+  function open(mode: DialogMode, item?: Template) {
+    select(item?.event ?? "");
     setNotice("");
+    setDialog(mode);
+    operation.current = undefined;
+  }
+
+  function close() {
+    if (busy) return;
+    setDialog(undefined);
+    setError("");
   }
 
   function changeParameter(index: number, patch: Partial<Parameter>) {
-    change({ ...draft, parameters: draft.parameters.map((row, i) => i === index ? { ...row, ...patch } : row) });
+    setDraft({ ...draft, parameters: draft.parameters.map((row, i) => i === index ? { ...row, ...patch } : row) });
+    setError("");
   }
 
-  async function save(clear: boolean) {
-    if (!template || !directory || busy || (clear ? !template.template_id : !canSave)) return;
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const removing = dialog === "delete";
+    if (!template || !directory || busy || (removing ? !template.template_id : !canSave)) return;
     const input = {
       version: directory.version,
-      event: selected,
-      template_id: clear ? "" : id,
-      parameters: clear ? [] : parameters,
+      event: template.event,
+      template_id: removing ? "" : id,
+      parameters: removing ? [] : parameters,
     };
     const signature = JSON.stringify(input);
     if (operation.current?.signature !== signature) operation.current = { signature, key: crypto.randomUUID() };
     setBusy(true);
     setError("");
-    setNotice("");
     try {
       const result = await apiRequest<SaveResult>(endpoint, token, input, operation.current.key);
       setDirectory({ ...directory, version: result.version, templates: directory.templates.map(item => item.event === selected ? result.template : item) });
-      setDrafts(previous => {
-        const next = { ...previous };
-        delete next[selected];
-        return next;
-      });
       operation.current = undefined;
-      setNotice(clear ? "اتصال این الگو حذف شد." : "اتصال الگو ذخیره شد.");
-    } catch (error) {
-      setError(error instanceof ApiError && error.code === "invalid_sms_template"
+      setDialog(undefined);
+      setNotice(removing ? "اتصال این الگو حذف شد." : "اتصال الگو ذخیره شد.");
+    } catch (problem) {
+      setError(problem instanceof ApiError && problem.code === "invalid_sms_template"
         ? "شناسه یا پارامترها معتبر نیستند. قالب سفارش باید شناسه‌ای جدا از قالب ورود داشته باشد."
-        : error instanceof Error ? error.message : "ذخیرهٔ الگو انجام نشد.");
+        : problem instanceof Error ? problem.message : "ذخیرهٔ الگو انجام نشد.");
     } finally {
       setBusy(false);
     }
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    void save(false);
-  }
-
   return <section className="work-queue" aria-label="الگوهای پیامک سفارش">
     <div className="dashboard-queue-heading">
-      <div><h2>الگوهای پیامک سفارش</h2><p>قالب تأییدشدهٔ SMS.ir را به رخداد سفارش وصل کنید.</p></div>
-      <SectionHelp section="sms-templates" label="راهنمای الگوی پیامک" />
+      <div><h2>الگوهای پیامک سفارش</h2><p>اتصال قالب‌های تأییدشدهٔ SMS.ir به رخدادهای سفارش</p></div>
+      <div className="work-row-actions">
+        <SectionHelp section="sms-templates" label="راهنمای الگوی پیامک" />
+        <Button size="small" variant="contained" startIcon={<AddOutlined />} disabled={!available.length || busy}
+          onClick={() => open("new")}>الگوی جدید</Button>
+      </div>
     </div>
-    {!directory && !error && <LinearProgress aria-label="دریافت الگوهای پیامک" />}
+    {!directory && !loadError && <LinearProgress aria-label="دریافت الگوهای پیامک" />}
     <div className="work-content-body compact-editor-stack">
-      {error && <Alert severity="error" action={<Button disabled={busy} onClick={() => setAttempt(n => n + 1)}>خواندن دوباره</Button>}>{error}</Alert>}
+      {loadError && <Alert severity="error" action={<Button onClick={() => setAttempt(n => n + 1)}>خواندن دوباره</Button>}>{loadError}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
-      {directory && template && <form className="compact-editor-stack" onSubmit={submit}>
-        <ChoiceField label="رخداد سفارش" options={directory.templates.map(item => ({ id: item.event, name: item.label }))}
-          value={selected} disabled={busy} onChange={value => { setSelected(value); setError(""); setNotice(""); }} />
-        {inherited && !template.template_id && <Alert severity={hasDefault ? "info" : "warning"}>{hasDefault
-          ? "این رخداد اکنون از قالب عمومی مشتری استفاده می‌کند."
-          : "پیام‌های این رخداد تا ثبت قالب عمومی مشتری یا قالب اختصاصی در صف می‌مانند."}</Alert>}
-        {!inherited && !template.template_id && <Alert severity="info">پیام‌ها تا ثبت شناسهٔ قالب در صف می‌مانند.</Alert>}
-        <div className="compact-editor-grid">
-          <TextField size="small" label="شناسهٔ قالب تأییدشده" value={draft.template_id} required disabled={busy}
-            inputProps={{ dir: "ltr", inputMode: "numeric", maxLength: 10 }} error={invalidID}
-            helperText={invalidID ? "شناسه باید یک عدد صحیح مثبت باشد." : "شناسه را از بخش قالب‌ها در پنل SMS.ir بردارید."}
-            onChange={event => change({ ...draft, template_id: event.target.value })} />
-        </div>
-        <section className="compact-editor-box compact-editor-stack">
-          <h3>پارامترهای قالب</h3>
-          <p>نام پارامتر را مطابق قالب تأییدشده و بدون علامت # وارد کنید. هر مقدار ارسالی حداکثر ۲۵ نویسه است.</p>
-          {draft.parameters.map((parameter, index) => <div key={index} className="compact-editor-grid">
-            <TextField size="small" label="نام پارامتر در SMS.ir" required disabled={busy} value={parameter.name}
-              inputProps={{ dir: "ltr", maxLength: 40, spellCheck: false }}
-              error={!!parameter.name && !/^[A-Za-z0-9_]{1,40}$/.test(parameter.name.trim())}
-              onChange={event => changeParameter(index, { name: event.target.value })} />
-            <ChoiceField label="مقدار از چریوا" required disabled={busy} value={parameter.field}
-              helperText={template.fields.find(field => field.name === parameter.field)?.example}
-              options={template.fields.map(field => ({ id: field.name, name: field.label }))}
-              onChange={field => changeParameter(index, { field })} />
-            <div className="work-row-actions">
-              <Button size="small" disabled={busy} onClick={() => change({ ...draft, parameters: draft.parameters.filter((_, i) => i !== index) })}>حذف پارامتر</Button>
-            </div>
-          </div>)}
-          <div className="work-row-actions">
-            <Button size="small" variant="outlined" disabled={busy || draft.parameters.length >= template.fields.length}
-              onClick={() => change({ ...draft, parameters: [...draft.parameters, { name: "", field: "" }] })}>افزودن پارامتر</Button>
-          </div>
-        </section>
-        <section className="compact-editor-box">
-          <h3>متن پیشنهادی برای ثبت در SMS.ir</h3>
-          <p style={{ overflowWrap: "anywhere" }}>{template.sample}</p>
-          {template.previous_text && <details><summary>متن ذخیره‌شده در روش قبلی</summary><p>{template.previous_text}</p></details>}
-        </section>
-        <div className="work-row-actions">
-          <Button type="submit" variant="contained" disabled={!canSave}>{busy ? "در حال ذخیره…" : "ذخیرهٔ اتصال الگو"}</Button>
-          {template.template_id && <Button variant="outlined" disabled={busy} onClick={() => void save(true)}>حذف اتصال الگو</Button>}
-        </div>
-      </form>}
+      {directory && (configured.length ? <div className="table-scroll sms-template-table">
+        <table aria-label="الگوهای تعریف‌شده">
+          <thead><tr><th scope="col">رخداد سفارش</th><th scope="col">شناسهٔ SMS.ir</th>
+            <th scope="col">پارامترها</th><th scope="col">عملیات</th></tr></thead>
+          <tbody>{configured.map(item => <tr key={item.event}>
+            <td><strong>{item.label}</strong></td>
+            <td><bdi>{Number(item.template_id).toLocaleString("fa-IR", { useGrouping: false })}</bdi></td>
+            <td>{item.parameters.map(parameter => <bdi className="sms-template-parameter" key={parameter.name}>{parameter.name}</bdi>)}</td>
+            <td><div className="work-row-actions">
+              <Button size="small" variant="outlined" aria-label={"ویرایش " + item.label} onClick={() => open("edit", item)}>ویرایش</Button>
+              <Button size="small" color="error" aria-label={"حذف " + item.label} onClick={() => open("delete", item)}>حذف</Button>
+            </div></td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <Alert severity="info">هنوز قالبی به رخدادهای سفارش وصل نشده است. برای شروع «الگوی جدید» را بزنید.</Alert>)}
     </div>
+    <Dialog open={!!dialog} onClose={close} maxWidth={dialog === "delete" ? "xs" : "md"} fullWidth
+      aria-labelledby="sms-template-dialog-title" PaperProps={{ component: "form", onSubmit: save }}>
+      <DialogTitle id="sms-template-dialog-title">{dialog === "delete" ? "حذف اتصال الگو"
+        : dialog === "edit" ? "ویرایش الگوی پیامک" : "الگوی پیامک جدید"}</DialogTitle>
+      <DialogContent dividers className="compact-editor-stack">
+        {error && <Alert severity="error">{error}</Alert>}
+        {dialog === "delete" ? <div className="compact-editor-stack">
+          <p>اتصال «{template?.label}» از چریوا حذف شود؟</p>
+          <small>{template && !independentEvents.has(template.event) && hasDefault
+            ? "پس از حذف، پیام‌های این رخداد از قالب عمومی مشتری استفاده می‌کنند."
+            : "پیام‌هایی که به این قالب نیاز دارند تا ثبت یک قالب قابل‌استفاده در صف می‌مانند."}</small>
+        </div> : <>
+          {dialog === "new" && <ChoiceField label="رخداد سفارش" options={available.map(item => ({ id: item.event, name: item.label }))}
+            value={selected} disabled={busy} onChange={select} />}
+          {dialog === "edit" && <p><strong>{template?.label}</strong></p>}
+          {template && <>
+            <TextField size="small" label="شناسهٔ قالب تأییدشده" value={draft.template_id} required disabled={busy}
+              inputProps={{ dir: "ltr", inputMode: "numeric", maxLength: 10 }} error={invalidID}
+              helperText={invalidID ? "شناسه باید یک عدد صحیح مثبت باشد." : "شناسه را از بخش قالب‌ها در پنل SMS.ir بردارید."}
+              onChange={event => { setDraft({ ...draft, template_id: event.target.value }); setError(""); }} />
+            <section className="compact-editor-box compact-editor-stack">
+              <h3>پارامترهای قالب</h3>
+              <p>نام پارامتر را مطابق قالب تأییدشده و بدون علامت # وارد کنید. هر مقدار ارسالی حداکثر ۲۵ نویسه است.</p>
+              {draft.parameters.map((parameter, index) => <div key={index} className="compact-editor-grid">
+                <TextField size="small" label="نام پارامتر در SMS.ir" required disabled={busy} value={parameter.name}
+                  inputProps={{ dir: "ltr", maxLength: 40, spellCheck: false }}
+                  error={!!parameter.name && !/^[A-Za-z0-9_]{1,40}$/.test(parameter.name.trim())}
+                  onChange={event => changeParameter(index, { name: event.target.value })} />
+                <ChoiceField label="مقدار از چریوا" required disabled={busy} value={parameter.field}
+                  helperText={template.fields.find(field => field.name === parameter.field)?.example}
+                  options={template.fields.map(field => ({ id: field.name, name: field.label }))}
+                  onChange={field => changeParameter(index, { field })} />
+                <Button size="small" disabled={busy} onClick={() => setDraft({ ...draft, parameters: draft.parameters.filter((_, i) => i !== index) })}>حذف پارامتر</Button>
+              </div>)}
+              <div className="work-row-actions">
+                <Button size="small" variant="outlined" disabled={busy || draft.parameters.length >= template.fields.length}
+                  onClick={() => setDraft({ ...draft, parameters: [...draft.parameters, { name: "", field: "" }] })}>افزودن پارامتر</Button>
+              </div>
+            </section>
+            <section className="compact-editor-box">
+              <h3>متن پیشنهادی برای ثبت در SMS.ir</h3>
+              <p style={{ overflowWrap: "anywhere" }}>{template.sample}</p>
+              {template.previous_text && <details><summary>متن ذخیره‌شده در روش قبلی</summary><p>{template.previous_text}</p></details>}
+            </section>
+          </>}
+        </>}
+      </DialogContent>
+      <DialogActions>
+        <Button disabled={busy} onClick={close}>انصراف</Button>
+        <Button type="submit" variant="contained" color={dialog === "delete" ? "error" : "primary"}
+          disabled={dialog === "delete" ? busy || !template?.template_id : !canSave}>
+          {busy ? "در حال ذخیره…" : dialog === "delete" ? "حذف اتصال" : "ذخیرهٔ اتصال الگو"}
+        </Button>
+      </DialogActions>
+    </Dialog>
   </section>;
 }

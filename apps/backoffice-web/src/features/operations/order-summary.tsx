@@ -17,9 +17,9 @@ function Fact({ label, children, wide = false }: { label: string; children: Reac
   return <div className={wide ? "order-summary-fact is-wide" : "order-summary-fact"}><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
-function ProductImage({ src, name }: { src: string; name: string }) {
+export function OrderProductImage({ src, name, className = "order-summary-image" }: { src?: string; name: string; className?: string }) {
   const [failed, setFailed] = useState(false);
-  return <div className="order-summary-image">{src && !failed
+  return <div className={className}>{src && !failed
     ? <img src={src} alt={name} loading="lazy" onError={() => setFailed(true)} />
     : <ImageOutlined aria-label="تصویر موجود نیست" />}</div>;
 }
@@ -62,7 +62,7 @@ export function OrderSummary({ purchase: p }: { purchase: SummaryPurchase }) {
         const store = shipments.find(shipment => shipment.store_id === line.store_id);
         const image = snapshotImageURL(line.image_url,base)??"";
         return <article key={line.offer_id} className="order-summary-line">
-          <ProductImage key={image} src={image} name={line.name} />
+          <OrderProductImage key={image} src={image} name={line.name} />
           <div className="order-summary-product"><h3>{text(line.name)}</h3>{line.variant_label && <p>{persianText(text(line.variant_label))}</p>}{line.display_variant_label && <small>نمایش در سایت · {persianText(text(line.display_variant_label))}</small>}{store?.store_name && <span>فروشگاه: {text(store.store_name)}</span>}</div>
           <dl className="order-summary-line-totals">
             <Fact label="تعداد">{number(line.quantity)} عدد</Fact>

@@ -31,6 +31,25 @@
   background: var(--panel-rail);
   border-color: var(--panel-rail-line);
 }
+.sidebar .sidebar-bottom > div:nth-child(2) { min-inline-size:0; overflow-wrap:anywhere; }
+.sidebar .sidebar-logout {
+  display:inline-grid;
+  place-items:center;
+  inline-size:38px;
+  block-size:38px;
+  flex:0 0 38px;
+  padding:0;
+  margin-inline-start:auto;
+  border:1px solid var(--panel-rail-line);
+  border-radius:50%;
+  color:var(--panel-rail-text);
+  background:transparent;
+  cursor:pointer;
+  transition:background-color .15s, border-color .15s;
+}
+.sidebar .sidebar-logout svg { font-size:19px; }
+.sidebar .sidebar-logout:hover { background:#433347; border-color:#74556a; }
+.sidebar .sidebar-logout:focus-visible { outline:2px solid #f5bdd4; outline-offset:2px; }
 .workspace-rail-nav { padding-bottom: 12px; }
 .workspace-rail-nav section + section { margin-top: 10px; }
 .workspace-rail-nav h2 {
