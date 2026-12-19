@@ -140,3 +140,40 @@
 - secret manager، rotation و least privilege زیرساخت
 - antivirus scanner و quarantine storage عملیاتی
 
+## بررسی OWASP Top 10 نسخهٔ ۲۰۲۵
+
+مرجع دسته‌بندی [OWASP Top 10:2025](https://top10.owasp.org/2025/) است.
+
+| دسته | وضعیت | نتیجهٔ بررسی |
+| --- | --- | --- |
+| A01 Broken Access Control | مناسب در مسیرهای بررسی‌شده | مجوزها سمت سرور، scope فروشگاه و negative testها وجود دارد. ارزیابی کامل همهٔ resourceها جایگزین آزمون نفوذ نیست |
+| A02 Security Misconfiguration | جزئی | CSP، HSTS production، nosniff، Referrer-Policy، MaxHeaderBytes و static path blocking وجود دارد. CORS، TLS termination و trusted proxy در production تأیید نشده‌اند |
+| A03 Software Supply Chain Failures | نیازمند اصلاح | lockfile و `npm ci` در CI وجود دارد، اما workflow انتشار backoffice از `npm install` استفاده می‌کند و CI اجرای `npm audit` یا `govulncheck` ندارد |
+| A04 Cryptographic Failures | مناسب در کد، جزئی در عملیات | bcrypt، AES-GCM و CSPRNG استفاده می‌شوند. inventory، rotation و مدیریت چرخهٔ کلیدها از repository قابل تأیید نیست |
+| A05 Injection | مناسب در بررسی کد | SQLهای user-facing پارامتری هستند، HTML sanitize می‌شود، خروجی order print با `html/template` ساخته می‌شود و outbound URLها allowlist دارند |
+| A06 Insecure Design | جزئی | idempotency، version checks، approval و re-authentication برای بعضی عملیات مالی و مدیریتی وجود دارد. threat model رسمی و کنترل edge ضد DDoS در repository نیست |
+| A07 Authentication Failures | جزئی | OTP throttling، password failure limit، common-password block، idle timeout و session revocation وجود دارد. MFA سراسری برای سطح L2 و cookie-only session کامل نیست |
+| A08 Software or Data Integrity Failures | مناسب در release code | release verification با commit/surface، migration checksum و lockfile وجود دارد. امضای artifact و provenance مستقل تأیید نشده‌اند |
+| A09 Security Logging and Alerting Failures | نیازمند اصلاح | operation log، redaction و retention وجود دارد، اما storage failure فقط به وضعیت داخلی تبدیل می‌شود و alerting امنیتی یا اتصال به incident channel دیده نشد |
+| A10 Mishandling of Exceptional Conditions | مناسب در بررسی کد | خطاهای ورودی و providerها عموماً fail closed و generic هستند و timeout و body bound وجود دارد. آزمون chaos و سناریوهای production خارج از scope این بررسی‌اند |
+
+### یافته‌های Top 10 قابل اقدام
+
+#### [P2] نصب غیرقابل تکرار dependency در workflow انتشار backoffice
+
+workflow انتشار از `npm install --legacy-peer-deps` استفاده می‌کند، در حالی که CI از `npm ci` استفاده می‌کند. این تفاوت می‌تواند build production را با نسخه‌ای غیر از lockfile تولید کند.
+
+شاهد در [deploy-backoffice.yml](/Users/mohammad/marketplace_projects/marketplace/.github/workflows/deploy-backoffice.yml:25) و مقایسه با [ci.yml](/Users/mohammad/marketplace_projects/marketplace/.github/workflows/ci.yml:80) قرار دارد.
+
+#### [P2] نبود alerting برای شکست ذخیرهٔ security log
+
+وقتی `OperationLogDir` یا storage لاگ در دسترس نباشد، سیستم recorder جایگزین با وضعیت `storage-unavailable` می‌سازد، اما alert یا توقف انتشار رویداد امنیتی ندارد. این وضعیت می‌تواند شکست logging را بدون اطلاع تیم پنهان کند.
+
+شاهد در [operation_logging.go](/Users/mohammad/marketplace_projects/marketplace/apps/api/internal/bootstrap/operation_logging.go:28) قرار دارد.
+
+## تست نفوذ مستقل A01
+
+برای A01 یک تست black-box مستقل اضافه شد که از طریق HTTP موارد anonymous access، surface confusion، privilege escalation، cross-store IDOR، foreign customer resource access و cookie-only mutation را بررسی می‌کند. این تست به packageهای داخلی و fixture دیتابیس وابسته نیست و credentialها و شناسه‌ها را از متغیر محیطی می‌گیرد.
+
+راهنمای اجرا در [tests/security/README-fa.md](/Users/mohammad/marketplace_projects/marketplace/tests/security/README-fa.md) و تست در [a01_access_control_penetration.py](/Users/mohammad/marketplace_projects/marketplace/tests/security/a01_access_control_penetration.py) قرار دارد.
+
