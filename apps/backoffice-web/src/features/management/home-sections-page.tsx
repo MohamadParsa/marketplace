@@ -208,7 +208,7 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme, initialAction}:
             </Stack>
           }
           refresh={() => query.refetch({ throwOnError: true })} rows={list.items} empty="هنوز سکشنی تعریف نشده است." columns={[
-      { title: "عنوان", render: row => <b>{row.draft.title}</b> },
+      { title: "عنوان", render: row => <b>{row.draft.title || "بدون عنوان"}</b> },
       { title: "نوع", render: row => sectionKinds[row.draft.kind] },
       { title: "انتشار", render: row => <Chip size="small" color={row.published ? "success" : "default"} label={row.published ? "منتشرشده" : "پیش‌نویس"} /> },
       ...(vitrineEndpoint ? [{ title: "چینش", render: (row:Section) => <Chip size="small" variant="outlined" label={list.order.includes(row.id) ? "در صفحهٔ اصلی" : "خارج از چینش"} /> }] : []),
@@ -258,7 +258,7 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme, initialAction}:
             {error && <Alert severity="error">{error}</Alert>}
             {list?.copy_sources?.length ? <ChoiceField label="سکشن منتشرشده" value={copySource}
               disabled={busy} onChange={setCopySource}
-              options={list.copy_sources.map(row => ({ id: row.id, name: row.title + " · " + sectionKinds[row.kind] }))}/>
+              options={list.copy_sources.map(row => ({ id: row.id, name: (row.title || "بدون عنوان") + " · " + sectionKinds[row.kind] }))}/>
               : <Alert severity="info">سکشن منتشرشده‌ای در سایت اصلی وجود ندارد.</Alert>}
             <p>تنظیمات و تصاویر به پیش‌نویس مستقل ویترین منتقل می‌شوند. دسته‌ها و محصولات کروسل باید در محدودهٔ ویترین باشند.</p>
           </Stack>
@@ -282,8 +282,8 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme, initialAction}:
             <TextField select label="نوع سکشن" disabled={Boolean(edit.id)} value={edit.draft.kind} onChange={e => change(sectionDraft(e.target.value as HomeSectionKind, edit.draft.title, edit.draft.description))}>
               {Object.entries(sectionKinds).map(([id, title]) => <MenuItem key={id} value={id}>{title}</MenuItem>)}
             </TextField>
-            <TextField required label="عنوان" value={edit.draft.title} onChange={e => change({ ...edit.draft, title: e.target.value })} />
-            <TextField className="settings-full-width" required multiline minRows={2} label="شرح" value={edit.draft.description} onChange={e => change({ ...edit.draft, description: e.target.value })} />
+            <TextField label="عنوان (اختیاری)" value={edit.draft.title} onChange={e => change({ ...edit.draft, title: e.target.value })} />
+            <TextField className="settings-full-width" multiline minRows={2} label="شرح (اختیاری)" value={edit.draft.description} onChange={e => change({ ...edit.draft, description: e.target.value })} />
             </div>
             </section>},
             {id:"appearance",label:"ظاهر و رنگ",content:!edit.draft.legacy_source ? <section className="settings-form-group">
@@ -373,15 +373,13 @@ function HomeSectionFields({ draft, change, upload, saved }: { draft: HomeSectio
           onChange={e => change({ ...draft, banners: banners.map((item, i) => i === index ? { ...item, link: e.target.value } : item) })} />
         <PaletteFields title="ظاهر این آیتم" value={banner.appearance} onChange={appearance =>
           change({ ...draft, banners: banners.map((item, i) => i === index ? { ...item, appearance } : item) })} />
-        {slideshow && <>
-          <TextField label={`توضیح جایگزین تصویر ${index + 1}`} value={banner.alt ?? ""}
-            onChange={e => change({ ...draft, banners: banners.map((item, i) => i === index ? { ...item, alt: e.target.value } : item) })} />
-          <Stack direction="row">
+        <TextField label={`توضیح جایگزین تصویر ${index + 1}`} value={banner.alt ?? ""}
+          onChange={e => change({ ...draft, banners: banners.map((item, i) => i === index ? { ...item, alt: e.target.value } : item) })} />
+        {slideshow && <Stack direction="row">
             <Button aria-label={`انتقال اسلاید ${index + 1} به بالا`} disabled={index === 0} onClick={() => move(index, -1)}>بالا</Button>
             <Button aria-label={`انتقال اسلاید ${index + 1} به پایین`} disabled={index === banners.length - 1} onClick={() => move(index, 1)}>پایین</Button>
             <Button aria-label={`حذف اسلاید ${index + 1}`} onClick={() => change({ ...draft, banners: banners.filter((_, i) => i !== index) })}>حذف</Button>
-          </Stack>
-        </>}
+        </Stack>}
       </Stack>)}
       {slideshow && <Button onClick={() => change({ ...draft, banners: [...banners, { desktop_id: "", mobile_id: "", link: "" }] })}>افزودن اسلاید</Button>}
     </>;

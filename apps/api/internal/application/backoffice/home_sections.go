@@ -229,7 +229,7 @@ func homeBannerSlots(kind HomeSectionKind) int {
 
 func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 	in.Title, in.Description = strings.TrimSpace(in.Title), strings.TrimSpace(in.Description)
-	if in.Title == "" || in.Description == "" || !textBound(in.Title, 160) || !textBound(in.Description, 2000) {
+	if !textBound(in.Title, 160) || !textBound(in.Description, 2000) {
 		return in, ErrInvalid
 	}
 	if !validHomePalette(in.Appearance) || !validHomePalette(in.ItemAppearance) {
@@ -259,8 +259,11 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 		if len(in.Banners) != slots || in.Products != nil || len(in.Circles) != 0 {
 			return in, ErrInvalid
 		}
-		for _, banner := range in.Banners {
-			if !validBannerLink(banner.Link) || !validHomePalette(banner.Appearance) {
+		in.Banners = slices.Clone(in.Banners)
+		for i := range in.Banners {
+			banner := &in.Banners[i]
+			banner.Alt = strings.TrimSpace(banner.Alt)
+			if !validBannerLink(banner.Link) || !validHomePalette(banner.Appearance) || !textBound(banner.Alt, 160) || strings.ContainsAny(banner.Alt, "\r\n\x00") {
 				return in, ErrInvalid
 			}
 		}

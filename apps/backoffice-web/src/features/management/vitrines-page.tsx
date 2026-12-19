@@ -125,8 +125,8 @@ function VitrinePreviewDialog({ site, endpoint, token, onClose }: { site: Site; 
         </Stack>
         <Stack gap={1.5} p={1.5}>
           {query.data?.home.managed_sections?.map(section=><Box key={section.id} sx={{p:1,borderRadius:2,background:"white",border:"1px solid #0002"}}>
-            {!section.hide_heading&&<><b>{section.title}</b><p>{section.description}</p></>}
-            {!!section.banners?.length&&<Box sx={{display:"grid",gridTemplateColumns:"repeat("+(!mobile&&section.kind==="banner-pair"?2:1)+", minmax(0, 1fr))",gap:1}}>
+            {!section.hide_heading&&<>{section.title && <b>{section.title}</b>}{section.description && <p>{section.description}</p>}</>}
+            {!!section.banners?.length&&<Box sx={{display:"grid",gridTemplateColumns:"repeat("+(section.kind==="banner-four-row"?4:section.kind==="banner-pair"||section.kind==="banner-four-grid"?2:1)+", minmax(0, 1fr))",gap:1}}>
               {(section.kind==="slideshow"?section.banners.slice(0,1):section.banners).map((b,i)=>
                 <Media key={i} endpoint={endpoint} token={token} id={mediaID(mobile?b.mobile_url:b.desktop_url)} alt={b.alt ?? section.title} />)}
             </Box>}

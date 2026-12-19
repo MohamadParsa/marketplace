@@ -17,15 +17,16 @@ export function ManagedBanners({ id, title, description, kind, banners, appearan
   banners: ManagedBannerItem[];
 } & HomePresentation) {
   if (!banners?.length) return null;
+  const heading = !hide_heading && title;
   return <section className="lh-managed-section" data-home-section={id} data-hidden-heading={hide_heading} data-home-tone={appearance?.tone}
-    data-decorated={Boolean(appearance?.background || appearance?.background_end || appearance?.accent)} style={paletteStyle(appearance)} aria-labelledby={`section-${id}`}>
-    <h2 id={`section-${id}`}>{title}</h2>
-    <p className="lh-section-description">{description}</p>
+    data-decorated={Boolean(appearance?.background || appearance?.background_end || appearance?.accent)} style={paletteStyle(appearance)} aria-labelledby={heading ? `section-${id}` : undefined} aria-label={heading ? undefined : title || "بنرهای صفحهٔ اصلی"}>
+    {heading && <h2 id={`section-${id}`}>{title}</h2>}
+    {!hide_heading && description && <p className="lh-section-description">{description}</p>}
     <div className={`lh-managed-banners lh-${kind}`}>
       {banners.map((banner, index) => <a key={index} href={banner.link} style={paletteStyle(itemPalette(item_appearance, banner.appearance), "item")}>
         <picture>
           <source media="(max-width: 767px)" srcSet={api + banner.mobile_url} />
-          <img src={api + banner.desktop_url} alt={banner.alt || (banners.length === 1 ? title : `${title}، بنر ${index + 1}`)}
+          <img src={api + banner.desktop_url} alt={banner.alt || (banners.length === 1 && title ? title : `بنر ${index + 1}`)}
             loading="lazy" decoding="async" />
         </picture>
       </a>)}
@@ -72,12 +73,13 @@ export function ManagedSlideshow({ id, title, description, banners, interval_sec
   }, [current]);
 
   if (!slide) return null;
+  const heading = !hide_heading && title;
   return <section className={`lh-managed-section lh-slideshow${eager ? " lh-slideshow-hero" : ""}`}
     data-home-section={id} data-hidden-heading={hide_heading} data-home-tone={appearance?.tone}
-    data-decorated={Boolean(appearance?.background || appearance?.background_end || appearance?.accent)} style={paletteStyle(appearance)} aria-labelledby={`section-${id}`}
+    data-decorated={Boolean(appearance?.background || appearance?.background_end || appearance?.accent)} style={paletteStyle(appearance)} aria-labelledby={heading ? `section-${id}` : undefined} aria-label={heading ? undefined : title || "اسلایدشو"}
     aria-roledescription="اسلایدشو">
-    <h2 id={`section-${id}`}>{title}</h2>
-    <p className="lh-section-description">{description}</p>
+    {heading && <h2 id={`section-${id}`}>{title}</h2>}
+    {!hide_heading && description && <p className="lh-section-description">{description}</p>}
     <div className="lh-slideshow-frame">
       {count > 1 && <div className="lh-slideshow-controls" role="group" aria-label="کنترل اسلایدها">
         <div className="lh-slideshow-dots" ref={dots}>
@@ -95,7 +97,7 @@ export function ManagedSlideshow({ id, title, description, banners, interval_sec
         <a className="lh-slideshow-link" href={slide.link} style={paletteStyle(itemPalette(item_appearance, slide.appearance), "item")}>
           <picture key={current + `${slide.desktop_url}|${slide.mobile_url}`}>
             <source media="(max-width: 767px)" srcSet={api + slide.mobile_url} />
-            <img src={api + slide.desktop_url} alt={slide.alt || `${title}، اسلاید ${slideNumber.format(current + 1)}`}
+            <img src={api + slide.desktop_url} alt={slide.alt || `${title ? title + "، " : ""}اسلاید ${slideNumber.format(current + 1)}`}
               loading={eager && current === 0 ? "eager" : "lazy"} fetchPriority={eager && current === 0 && !previous ? "high" : "auto"} decoding="async"
               onLoad={previous ? () => setReady(selection) : undefined}
               onError={previous ? () => setSelection(value => value === selection ? { index: current } : value) : undefined} />
@@ -116,14 +118,16 @@ export function ManagedCircles({ id, title, description, circles, appearance, it
   renderIcon: (name: string) => ReactNode;
 } & HomePresentation) {
   if (!circles?.length) return null;
+  const heading = !hide_heading && title;
+  const sectionName = title || "دسته‌بندی‌ها";
   return <section className={`lh-managed-section${rectangular ? " lh-category-block lh-category-tiles" : ""}`}
     id={anchorId} data-home-section={id} data-hidden-heading={hide_heading} data-home-tone={appearance?.tone}
     data-decorated={Boolean(appearance?.background || appearance?.background_end || appearance?.accent)}
-    style={paletteStyle(appearance)} aria-labelledby={`section-${id}`}>
-    <h2 id={`section-${id}`}>{title}</h2>
-    <p className="lh-section-description">{description}</p>
-    {rectangular ? <HomeCategoryTiles title={title} items={circles} itemAppearance={item_appearance} renderIcon={renderIcon} />
-    : <ul className="lh-managed-circles" tabIndex={0} aria-label={title}>
+    style={paletteStyle(appearance)} aria-labelledby={heading ? `section-${id}` : undefined} aria-label={heading ? undefined : sectionName}>
+    {heading && <h2 id={`section-${id}`}>{title}</h2>}
+    {!hide_heading && description && <p className="lh-section-description">{description}</p>}
+    {rectangular ? <HomeCategoryTiles title={sectionName} items={circles} itemAppearance={item_appearance} renderIcon={renderIcon} />
+    : <ul className="lh-managed-circles" tabIndex={0} aria-label={sectionName}>
       {circles.map((item, index) => <li key={index}>
         <a href={item.link} style={paletteStyle(itemPalette(item_appearance, item.appearance), "item")}>
           <span className="lh-managed-item-icon">{item.image_url
