@@ -8,19 +8,23 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cherriva/marketplace/apps/api/internal/domain/finance"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
 type FinanceAccountInput struct {
-	Name        string `json:"name"`
-	Kind        string `json:"kind"`
-	Currency    string `json:"currency"`
-	PartyID     string `json:"party_id,omitempty"`
-	BankName    string `json:"bank_name,omitempty"`
-	BankRef     string `json:"bank_ref,omitempty"`
-	Description string `json:"description,omitempty"`
+	Name          string `json:"name"`
+	Kind          string `json:"kind"`
+	Currency      string `json:"currency"`
+	PartyID       string `json:"party_id,omitempty"`
+	BankName      string `json:"bank_name,omitempty"`
+	BankRef       string `json:"bank_ref,omitempty"`
+	IBAN          string `json:"iban,omitempty"`
+	CardNumber    string `json:"card_number,omitempty"`
+	AccountNumber string `json:"account_number,omitempty"`
+	Description   string `json:"description,omitempty"`
 }
 
 type FinanceBookEntryInput struct {
@@ -72,6 +76,9 @@ func (s *Service) CreateFinanceAccount(ctx context.Context, actor identity.User,
 		return finance.Account{}, err
 	}
 	account := finance.Account{ID: id, Name: input.Name, Kind: input.Kind, Currency: input.Currency, PartyID: strings.TrimSpace(input.PartyID), BankName: strings.TrimSpace(input.BankName), BankRef: strings.TrimSpace(input.BankRef), Description: strings.TrimSpace(input.Description), Active: true, Version: 1, CreatedBy: actor.ID}
+	if err = setFinanceBankDetails(&account, input.IBAN, input.CardNumber, input.AccountNumber); err != nil {
+		return finance.Account{}, err
+	}
 	err = s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceRecord) {
@@ -87,6 +94,49 @@ func (s *Service) CreateFinanceAccount(ctx context.Context, actor identity.User,
 		return nil
 	})
 	return account, err
+}
+
+func setFinanceBankDetails(account *finance.Account, iban, card, number string) error {
+	if !textBound(iban, 80) || !textBound(card, 80) || !textBound(number, 80) {
+		return ErrInvalid
+	}
+	compact := func(value string, stripHyphens bool) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsSpace(r) || (stripHyphens && r == '-') {
+				return -1
+			}
+			return r
+		}, normalizeDigits(value))
+	}
+	iban = strings.ToUpper(compact(iban, true))
+	card = compact(card, true)
+	number = compact(number, false)
+	if iban == "" && card == "" && number == "" {
+		account.IBAN, account.CardNumber, account.AccountNumber = "", "", ""
+		return nil
+	}
+	if account.Kind != finance.AccountBank {
+		return ErrInvalid
+	}
+
+	isDigits := func(value string) bool {
+		return strings.IndexFunc(value, func(r rune) bool { return r < '0' || r > '9' }) == -1
+	}
+	if len(iban) == 24 && isDigits(iban) {
+		iban = "IR" + iban
+	}
+	if iban != "" && (len(iban) != 26 || !strings.HasPrefix(iban, "IR") || !isDigits(iban[2:])) {
+		return ErrInvalid
+	}
+	if card != "" && (len(card) != 16 || !isDigits(card)) {
+		return ErrInvalid
+	}
+	if number != "" && (len(number) > 40 || !isDigits(number[:1]) || !isDigits(number[len(number)-1:]) ||
+		strings.IndexFunc(number, func(r rune) bool { return (r < '0' || r > '9') && r != '-' && r != '.' }) != -1) {
+		return ErrInvalid
+	}
+	account.IBAN, account.CardNumber, account.AccountNumber = iban, card, number
+	return nil
 }
 
 func (s *Service) ReadFinanceBook(ctx context.Context, actor identity.User) (FinanceBookView, error) {

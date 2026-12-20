@@ -192,15 +192,24 @@ export function FinanceAdminPage({ tab, preselectedStore = "" }: { tab: FinanceT
   }
 
   function editBookAccount(row?: FinanceRow) {
+    const isBank = (values: FormValues) => (row ? row.kind : values.kind) === "bank";
     setEditor({ title: row ? "ویرایش حساب · " + value(row, "name") : "حساب جدید دفتر وجوه",
       initial: row ? { name: value(row, "name"), bank_name: value(row, "bank_name"), bank_ref: value(row, "bank_ref"),
+        iban: value(row, "iban"), card_number: value(row, "card_number"), account_number: value(row, "account_number"),
         description: value(row, "description"), active: String(!!row.active) } : { kind: "bank" },
       fields: [field("name", "نام حساب", true), ...(row ? [] : [choice("kind", "نوع حساب", bankTypes), field("party_id", "شناسهٔ شریک")]),
-        field("bank_name", "نام بانک"), field("bank_ref", "مرجع حساب"), field("description", "توضیحات"),
-        ...(row ? [toggle("active", "پذیرش اسناد جدید برای این حساب")] : [])],
-      submit: v => row
-        ? post("books/accounts/" + encodeURIComponent(row.id) + "/edit", { ...v, active: v.active === "true", version: row.version })
-        : post("books/accounts", { ...v, currency: "IRR" }) });
+        field("bank_name", "نام بانک"), field("bank_ref", "مرجع حساب"),
+        { ...field("iban", "شماره شبا"), inputDirection: "ltr", showWhen: isBank, helper: "IR و ۲۴ رقم" },
+        { ...field("card_number", "شماره کارت"), kind: "number", inputDirection: "ltr", showWhen: isBank, helper: "۱۶ رقم" },
+        { ...field("account_number", "شماره‌حساب"), inputDirection: "ltr", showWhen: isBank },
+        field("description", "توضیحات"), ...(row ? [toggle("active", "پذیرش اسناد جدید برای این حساب")] : [])],
+      submit: v => {
+        const { iban, card_number, account_number, ...rest } = v;
+        const values = isBank(v) ? { ...rest, iban, card_number, account_number } : rest;
+        return row
+          ? post("books/accounts/" + encodeURIComponent(row.id) + "/edit", { ...values, active: v.active === "true", version: row.version })
+          : post("books/accounts", { ...values, currency: "IRR" });
+      } });
   }
 
   const bookEntryTypes = [

@@ -52,6 +52,51 @@ func TestFinanceBookDraftPostAndReverseKeepHistory(t *testing.T) {
 	}
 }
 
+func TestFinanceAccountBankDetails(t *testing.T) {
+	service, _ := testService()
+	ctx := context.Background()
+	operator := actor(identity.RoleFinance)
+	input := backoffice.FinanceAccountInput{
+		Name: "حساب آزمون", Kind: finance.AccountBank, Currency: "IRR",
+		IBAN: "ir۰۰۰۰ ۰۰۰۰ ۰۰۰۰ ۰۰۰۰ ۰۰۰۰ ۰۰۰۱", CardNumber: "۰۰۰۰-۰۰۰۰-۰۰۰۰-۰۰۰۱", AccountNumber: "۰۰۱-۰۲",
+	}
+	account, err := service.CreateFinanceAccount(ctx, operator, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if account.IBAN != "IR000000000000000000000001" || account.CardNumber != "0000000000000001" || account.AccountNumber != "001-02" {
+		t.Fatal("account identifiers were not normalized as text")
+	}
+
+	clear := ""
+	change := backoffice.FinanceAccountChange{Version: account.Version, Name: account.Name, Active: true, CardNumber: &clear}
+	edited, err := service.EditFinanceAccount(ctx, operator, account.ID, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := service.ReadFinanceBook(ctx, operator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Accounts) != 1 || view.Accounts[0] != edited || edited.CardNumber != "" ||
+		edited.IBAN != account.IBAN || edited.AccountNumber != account.AccountNumber || edited.Version != account.Version+1 {
+		t.Fatal("account edit did not persist or preserve the expected identifiers")
+	}
+
+	invalidIBAN := "IR123"
+	change.IBAN, change.Version = &invalidIBAN, edited.Version
+	if _, err := service.EditFinanceAccount(ctx, operator, account.ID, change); !errors.Is(err, backoffice.ErrInvalid) {
+		t.Fatalf("invalid IBAN update: %v", err)
+	}
+	input.Kind = finance.AccountCash
+	if _, err := service.CreateFinanceAccount(ctx, operator, input); !errors.Is(err, backoffice.ErrInvalid) {
+		t.Fatalf("cash account with bank details: %v", err)
+	}
+	if _, err := service.ReadFinanceBook(ctx, actor(identity.RoleViewer)); !errors.Is(err, backoffice.ErrForbidden) {
+		t.Fatalf("unauthorized bank account read: %v", err)
+	}
+}
+
 func balance(view backoffice.FinanceBookView, accountID string) int64 {
 	for _, item := range view.Balances {
 		if item.Account.ID == accountID {

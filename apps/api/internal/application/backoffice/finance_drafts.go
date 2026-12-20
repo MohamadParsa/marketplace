@@ -13,12 +13,15 @@ import (
 )
 
 type FinanceAccountChange struct {
-	Version     int    `json:"version"`
-	Name        string `json:"name"`
-	BankName    string `json:"bank_name"`
-	BankRef     string `json:"bank_ref"`
-	Description string `json:"description"`
-	Active      bool   `json:"active"`
+	Version       int     `json:"version"`
+	Name          string  `json:"name"`
+	BankName      string  `json:"bank_name"`
+	BankRef       string  `json:"bank_ref"`
+	IBAN          *string `json:"iban"`
+	CardNumber    *string `json:"card_number"`
+	AccountNumber *string `json:"account_number"`
+	Description   string  `json:"description"`
+	Active        bool    `json:"active"`
 }
 
 type FinanceBookDraftChange struct {
@@ -72,6 +75,21 @@ func (s *Service) EditFinanceAccount(ctx context.Context, actor identity.User, i
 			return ErrConflict
 		}
 		previous := *account
+		if input.IBAN != nil || input.CardNumber != nil || input.AccountNumber != nil {
+			iban, card, number := account.IBAN, account.CardNumber, account.AccountNumber
+			if input.IBAN != nil {
+				iban = *input.IBAN
+			}
+			if input.CardNumber != nil {
+				card = *input.CardNumber
+			}
+			if input.AccountNumber != nil {
+				number = *input.AccountNumber
+			}
+			if err := setFinanceBankDetails(account, iban, card, number); err != nil {
+				return err
+			}
+		}
 		account.Name, account.BankName, account.BankRef, account.Description, account.Active =
 			input.Name, strings.TrimSpace(input.BankName), strings.TrimSpace(input.BankRef), strings.TrimSpace(input.Description), input.Active
 		if *account != previous {

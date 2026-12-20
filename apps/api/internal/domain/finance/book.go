@@ -21,18 +21,21 @@ const (
 )
 
 type Account struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Kind        string    `json:"kind"`
-	Currency    string    `json:"currency"`
-	PartyID     string    `json:"party_id,omitempty"`
-	BankName    string    `json:"bank_name,omitempty"`
-	BankRef     string    `json:"bank_ref,omitempty"`
-	Description string    `json:"description,omitempty"`
-	Active      bool      `json:"active"`
-	Version     int       `json:"version"`
-	CreatedAt   time.Time `json:"created_at"`
-	CreatedBy   string    `json:"created_by"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	Kind          string    `json:"kind"`
+	Currency      string    `json:"currency"`
+	PartyID       string    `json:"party_id,omitempty"`
+	BankName      string    `json:"bank_name,omitempty"`
+	BankRef       string    `json:"bank_ref,omitempty"`
+	IBAN          string    `json:"iban,omitempty"`
+	CardNumber    string    `json:"card_number,omitempty"`
+	AccountNumber string    `json:"account_number,omitempty"`
+	Description   string    `json:"description,omitempty"`
+	Active        bool      `json:"active"`
+	Version       int       `json:"version"`
+	CreatedAt     time.Time `json:"created_at"`
+	CreatedBy     string    `json:"created_by"`
 }
 
 type BookEntry struct {

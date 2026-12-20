@@ -12,6 +12,7 @@ export type FinanceField = {
   options?: FinanceOption[] | ((values: FormValues) => FinanceOption[]);
   required?: boolean;
   helper?: string;
+  inputDirection?: "ltr";
   disabled?: boolean;
   clearOnChange?: string;
   wide?: boolean;
@@ -107,7 +108,7 @@ export function FinanceForm({ editor, close }: { editor: FinanceEditor; close: (
                     className={field.wide || field.kind === "multiline" ? "finance-editor-wide" : undefined}
                     slotProps={field.displayEmpty ? { select: { displayEmpty: true }, inputLabel: { shrink: true } } : undefined}
                     minRows={field.kind === "multiline" ? 3 : undefined} value={values[field.key] ?? ""} helperText={field.helper}
-                    inputProps={field.kind === "number" ? { inputMode: "numeric" } : undefined} onChange={event => change(field, event.target.value)}>
+                    inputProps={{ inputMode: field.kind === "number" ? "numeric" : undefined, dir: field.inputDirection }} onChange={event => change(field, event.target.value)}>
                     {(typeof field.options === "function" ? field.options(values) : field.options)?.map(option => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
                   </TextField>)}
           </div>
