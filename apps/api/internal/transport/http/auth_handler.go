@@ -95,7 +95,7 @@ func (h *AuthHandler) VerifyOTP(surface identity.Surface) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "invalid_or_expired_otp")
 			return
 		}
-		setSessionCookie(w, r, session.Token, session.Expires)
+		setSessionCookie(w, r, surface, session.Token, session.Expires)
 		writeJSON(w, http.StatusOK, map[string]any{"token": session.Token, "expires_at": session.Expires, "user": session.User})
 	}
 }
@@ -115,14 +115,14 @@ func (h *AuthHandler) PasswordLogin(surface identity.Surface) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "invalid_credentials")
 			return
 		}
-		setSessionCookie(w, r, session.Token, session.Expires)
+		setSessionCookie(w, r, surface, session.Token, session.Expires)
 		writeJSON(w, http.StatusOK, map[string]any{"token": session.Token, "expires_at": session.Expires, "user": session.User})
 	}
 }
 func (h *AuthHandler) Profile(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
-		session, err := h.service.Authenticate(r.Context(), h.token(r), surface)
+		session, err := h.service.Authenticate(r.Context(), h.token(r, surface), surface)
 		if err != nil {
 			writeSessionError(w, err)
 			return
@@ -133,12 +133,12 @@ func (h *AuthHandler) Profile(surface identity.Surface) http.HandlerFunc {
 func (h *AuthHandler) Session(surface identity.Surface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
-		session, err := h.service.ResumeSession(r.Context(), h.token(r), surface)
+		session, err := h.service.ResumeSession(r.Context(), h.token(r, surface), surface)
 		if err != nil {
 			writeSessionError(w, err)
 			return
 		}
-		setSessionCookie(w, r, session.Token, session.Expires)
+		setSessionCookie(w, r, surface, session.Token, session.Expires)
 		writeJSON(w, http.StatusOK, map[string]any{"token": session.Token, "expires_at": session.Expires, "user": session.User})
 	}
 }
@@ -260,16 +260,19 @@ func (h *AuthHandler) RequestAdminOTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, out)
 	}
 }
-func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	if token := bearer(r.Header.Get("Authorization")); token != "" {
-		if err := h.service.Logout(r.Context(), token); err != nil {
-			writeError(w, http.StatusServiceUnavailable, "auth_unavailable")
-			return
+func (h *AuthHandler) Logout(surface identity.Surface) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		token := bearer(r.Header.Get("Authorization"))
+		if token != "" {
+			if err := h.service.Logout(r.Context(), token); err != nil {
+				writeError(w, http.StatusServiceUnavailable, "auth_unavailable")
+				return
+			}
 		}
+		clearSessionCookie(w, r, surface, token)
+		w.WriteHeader(http.StatusNoContent)
 	}
-	clearSessionCookie(w, r)
-	w.WriteHeader(http.StatusNoContent)
 }
 func (h *AuthHandler) Require(surface identity.Surface, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -296,11 +299,12 @@ func requestPeer(r *http.Request) string {
 	return peer
 }
 
-func (h *AuthHandler) token(r *http.Request) string {
+func (h *AuthHandler) token(r *http.Request, surface identity.Surface) string {
 	if token := bearer(r.Header.Get("Authorization")); token != "" {
 		return token
 	}
-	for _, name := range []string{sessionCookieNameFor(r), secureSessionCookieName, sessionCookieName} {
+	// The shared cookie is still accepted for users who signed in before staff cookies were separated.
+	for _, name := range []string{sessionCookieNameFor(r, surface), sessionCookieNameFor(r, "")} {
 		if cookie, err := r.Cookie(name); err == nil && cookie.Value != "" {
 			return cookie.Value
 		}
@@ -323,21 +327,33 @@ func sessionCookieSecure(r *http.Request) bool {
 	return true
 }
 
-func sessionCookieNameFor(r *http.Request) string {
+func sessionCookieNameFor(r *http.Request, surface identity.Surface) string {
+	name := sessionCookieName
 	if sessionCookieSecure(r) {
-		return secureSessionCookieName
+		name = secureSessionCookieName
 	}
-	return sessionCookieName
+	if surface == identity.SurfaceBackoffice || surface == identity.SurfaceSeller {
+		name += "-" + string(surface)
+	}
+	return name
 }
 
-func setSessionCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookieNameFor(r), Value: token, Path: "/", HttpOnly: true,
+func setSessionCookie(w http.ResponseWriter, r *http.Request, surface identity.Surface, token string, expires time.Time) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookieNameFor(r, surface), Value: token, Path: "/", HttpOnly: true,
 		Secure: sessionCookieSecure(r), SameSite: http.SameSiteLaxMode, Expires: expires,
 		MaxAge: max(0, int(time.Until(expires).Seconds()))})
 }
 
-func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
-	for _, name := range []string{sessionCookieNameFor(r), sessionCookieName, secureSessionCookieName} {
+func clearSessionCookie(w http.ResponseWriter, r *http.Request, surface identity.Surface, token string) {
+	name := sessionCookieNameFor(r, surface)
+	names := []string{name}
+	legacyName := sessionCookieNameFor(r, "")
+	if name != legacyName && token != "" {
+		if cookie, err := r.Cookie(legacyName); err == nil && cookie.Value == token {
+			names = append(names, legacyName)
+		}
+	}
+	for _, name := range names {
 		http.SetCookie(w, &http.Cookie{Name: name, Path: "/", HttpOnly: true,
 			Secure: sessionCookieSecure(r), SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	}
@@ -426,7 +442,7 @@ func (h *AuthHandler) CompleteTemporaryPassword(surface identity.Surface) http.H
 			}
 			return
 		}
-		setSessionCookie(w, r, session.Token, session.Expires)
+		setSessionCookie(w, r, surface, session.Token, session.Expires)
 		writeJSON(w, 200, map[string]any{"token": session.Token, "expires_at": session.Expires, "user": session.User})
 	}
 }

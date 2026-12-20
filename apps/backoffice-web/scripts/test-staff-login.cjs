@@ -32,3 +32,29 @@ test('blocked storage never prevents a login', () => {
   assert.equal(h.readStaffLoginSurface(), 'backoffice');
   assert.doesNotThrow(() => h.saveStaffLoginSurface('seller'));
 });
+
+test('new tabs restore a valid cookie even if the last selected panel no longer has a session', async () => {
+  const calls = [];
+  const h = helpers({ getItem: () => 'seller' });
+  assert.equal(await h.restoreStaffSession('/orders/123', 'seller', async surface => {
+    calls.push(surface);
+    return surface === 'backoffice' ? 'restored' : null;
+  }), 'restored');
+  assert.deepEqual(calls, ['seller', 'backoffice']);
+});
+
+test('panel-specific deep links keep the right session and surface on a network failure', async () => {
+  const calls = [];
+  const h = helpers({ getItem: () => 'seller' });
+  const read = async surface => { calls.push(surface); return null; };
+  assert.equal(h.initialStaffLoginSurface('/finance-settings'), 'backoffice');
+  assert.equal(await h.restoreStaffSession('/finance-settings', 'seller', read), null);
+  assert.equal(await h.restoreStaffSession('/my-stores', 'backoffice', read), null);
+  assert.deepEqual(calls, ['backoffice', 'seller']);
+
+  const failure = new Error('connection lost');
+  await assert.rejects(h.restoreStaffSession('/orders', 'seller', async surface => {
+    assert.equal(surface, 'seller');
+    throw failure;
+  }), failure);
+});

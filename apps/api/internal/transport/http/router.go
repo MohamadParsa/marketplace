@@ -374,7 +374,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /storefront/auth/password-recovery/reset", cfg.Auth.RecoverPassword(identity.SurfaceCustomer))
 		mux.HandleFunc("POST /storefront/auth/recover/request-otp", cfg.Auth.RequestRecoveryOTP(identity.SurfaceCustomer))
 		mux.HandleFunc("POST /storefront/auth/recover/reset", cfg.Auth.RecoverPassword(identity.SurfaceCustomer))
-		mux.HandleFunc("POST /storefront/auth/logout", cfg.Auth.Logout)
+		mux.HandleFunc("POST /storefront/auth/logout", cfg.Auth.Logout(identity.SurfaceCustomer))
 	}
 	root := cfg.StaticRoot
 	if root == "" {
@@ -395,7 +395,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	mux.HandleFunc("POST /backoffice/auth/password-recovery/reset", cfg.Auth.RecoverPassword(identity.SurfaceBackoffice))
 	mux.HandleFunc("POST /backoffice/auth/admin-password-reset", cfg.Auth.AdminResetPassword)
 	mux.HandleFunc("POST /backoffice/auth/request-admin-otp", cfg.Auth.RequestAdminOTP)
-	mux.HandleFunc("POST /backoffice/auth/logout", cfg.Auth.Logout)
+	mux.HandleFunc("POST /backoffice/auth/logout", cfg.Auth.Logout(identity.SurfaceBackoffice))
 	mux.HandleFunc("GET /backoffice/auth/session", cfg.Auth.Session(identity.SurfaceBackoffice))
 	mux.HandleFunc("POST /finance/auth/request-otp", cfg.Auth.RequestOTP(identity.SurfaceFinance))
 	mux.HandleFunc("POST /finance/auth/verify-otp", cfg.Auth.VerifyOTP(identity.SurfaceFinance))
@@ -405,7 +405,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	mux.HandleFunc("PATCH /finance/account/profile", cfg.Auth.UpdateProfile(identity.SurfaceFinance))
 	mux.HandleFunc("POST /finance/auth/password-recovery/request-otp", cfg.Auth.RequestRecoveryOTP(identity.SurfaceFinance))
 	mux.HandleFunc("POST /finance/auth/password-recovery/reset", cfg.Auth.RecoverPassword(identity.SurfaceFinance))
-	mux.HandleFunc("POST /finance/auth/logout", cfg.Auth.Logout)
+	mux.HandleFunc("POST /finance/auth/logout", cfg.Auth.Logout(identity.SurfaceFinance))
 	mux.HandleFunc("GET /finance/auth/session", cfg.Auth.Session(identity.SurfaceFinance))
 	mux.HandleFunc("POST /seller/auth/request-otp", cfg.Auth.RequestOTP(identity.SurfaceSeller))
 	mux.HandleFunc("POST /seller/auth/verify-otp", cfg.Auth.VerifyOTP(identity.SurfaceSeller))
@@ -415,7 +415,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	mux.HandleFunc("PATCH /seller/account/profile", cfg.Auth.UpdateProfile(identity.SurfaceSeller))
 	mux.HandleFunc("POST /seller/auth/password-recovery/request-otp", cfg.Auth.RequestRecoveryOTP(identity.SurfaceSeller))
 	mux.HandleFunc("POST /seller/auth/password-recovery/reset", cfg.Auth.RecoverPassword(identity.SurfaceSeller))
-	mux.HandleFunc("POST /seller/auth/logout", cfg.Auth.Logout)
+	mux.HandleFunc("POST /seller/auth/logout", cfg.Auth.Logout(identity.SurfaceSeller))
 	mux.HandleFunc("GET /seller/auth/session", cfg.Auth.Session(identity.SurfaceSeller))
 	return securityHeaders(publicCORS(mux, cfg.CORSAllowedOrigins), cfg.StrictTransport)
 }

@@ -38,7 +38,7 @@ func TestOTPHTTPFlow(t *testing.T) {
 		t.Fatalf("verify status=%d", verifyResponse.Code)
 	}
 	cookies := verifyResponse.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != secureSessionCookieName || !cookies[0].HttpOnly || !cookies[0].Secure {
+	if len(cookies) != 1 || cookies[0].Name != secureSessionCookieName+"-backoffice" || !cookies[0].HttpOnly || !cookies[0].Secure {
 		t.Fatalf("missing secure session cookie: %#v", cookies)
 	}
 	restore := httptest.NewRequest(http.MethodGet, "/backoffice/auth/session", nil)

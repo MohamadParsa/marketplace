@@ -92,8 +92,7 @@ import { FinanceOperationsPage, FinanceSettingsPage, FinanceToolsRedirect } from
 import { FinanceReportPage } from "../features/finance/finance-report-page";
 import { FinanceDashboardPage } from "../features/finance/finance-dashboard-page";
 import { LoginPage } from "./login-page";
-import { readStaffSession, saveStaffSession } from "../shared/staff-session";
-import { initialStaffLoginSurface, saveStaffLoginSurface, type StaffLoginSurface } from "../shared/staff-login-surface";
+import { initialStaffLoginSurface, restoreStaffSession, saveStaffLoginSurface, type StaffLoginSurface } from "../shared/staff-login-surface";
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
@@ -792,83 +791,57 @@ function SessionApp() {
     navigate = useNavigate();
   const [loginSurface, setLoginSurface] = useState(() => initialStaffLoginSurface(location.pathname));
   const [session, setSession] = useState<Session | null>(null);
-  const [candidate, setCandidate] = useState(() => {
-    const saved = readStaffSession();
-    return location.pathname === "/seller-login" && saved?.surface !== "seller" ? null : saved;
-  });
-  const [restoreError, setRestoreError] = useState("");
-  const [restoreAttempt, setRestoreAttempt] = useState(0);
-  const [cookieRestore, setCookieRestore] = useState<"pending" | "done">("pending");
+  const [restore, setRestore] = useState<"pending" | "done" | "error">("pending");
   useEffect(() => {
-    if (session || candidate || cookieRestore === "done") return;
-    if (location.pathname === "/seller-login") {
-      setLoginSurface("seller");
-      saveStaffLoginSurface("seller");
-    }
-    const surface = location.pathname === "/seller-login" || loginSurface === "seller" ? "seller" : "backoffice";
+    if (restore !== "pending") return;
     let active = true;
-    setRestoreError("");
-    void api.resumeSession("", surface).then(result => {
+    void restoreStaffSession(location.pathname, loginSurface, async surface => {
+      try {
+        return await api.resumeSession("", surface);
+      } catch (error) {
+        if (error instanceof ApiError && error.sessionExpired) return null;
+        throw error;
+      }
+    }).then(result => {
       if (!active) return;
-      queryClient.clear();
-      setSession(result);
-    }).catch(error => {
-      if (!active) return;
-      if (!(error instanceof ApiError && error.status === 401))
-        setRestoreError("بررسی نشست انجام نشد. اتصال را بررسی و دوباره تلاش کنید.");
-    }).finally(() => {
-      if (active) setCookieRestore("done");
+      if (result) {
+        queryClient.clear();
+        setSession(result);
+      }
+      setRestore("done");
+    }).catch(() => {
+      if (active) setRestore("error");
     });
     return () => { active = false; };
-  }, [location.pathname, loginSurface, session, candidate, cookieRestore, restoreAttempt]);
+  }, [location.pathname, loginSurface, restore]);
+
   const changeLoginSurface = (surface: StaffLoginSurface) => {
     setLoginSurface(surface);
-    saveStaffLoginSurface(surface);
-    navigate(surface === "seller" ? "/seller-login" : "/", { replace: true });
+    if (surface === "seller") navigate("/seller-login", { replace: true });
+    else if (location.pathname === "/seller-login") navigate("/", { replace: true });
   };
-  useEffect(() => {
-    if (!candidate || session) return;
-    let active = true;
-    setRestoreError("");
-    void api.resumeSession(candidate.token, candidate.surface).then(result => {
-      if (!active) return;
-      queryClient.clear();
-      saveStaffSession(result);
-      setSession(result);
-    }).catch(error => {
-      if (!active) return;
-      if (error instanceof ApiError && error.sessionExpired) {
-        saveStaffSession(null);
-        setCandidate(null);
-        queryClient.clear();
-      } else setRestoreError("بررسی نشست انجام نشد. اتصال را بررسی و دوباره تلاش کنید.");
-    });
-    return () => { active = false; };
-  }, [candidate, session, restoreAttempt]);
   const acceptSession = (next: Session) => {
     queryClient.clear();
-    saveStaffSession(next);
     saveStaffLoginSurface(next.user.Surface);
     setSession(next);
-    setCookieRestore("done");
+    setRestore("done");
   };
   const logout = () => {
-    const token = session?.token ?? candidate?.token;
-    const surface = session?.user.Surface ?? candidate?.surface;
-    if (token && surface)
-      void api
-        .logout(token, surface)
-        .catch(() => undefined);
+    if (session) void api.logout(session.token, session.user.Surface).catch(() => undefined);
     setSession(null);
-    setCandidate(null);
-    saveStaffSession(null);
     queryClient.clear();
-    setCookieRestore("done");
+    setRestore("done");
   };
-  if (candidate && !session) return <main className="login-form" aria-busy={!restoreError}>
-    {restoreError ? <Alert severity="error" action={<Button onClick={() => setRestoreAttempt(value => value + 1)}>تلاش مجدد</Button>}>{restoreError}</Alert> : <p role="status">در حال بررسی نشست…</p>}
-    {restoreError && <Button onClick={logout}>بازگشت به ورود</Button>}
+
+  if (restore !== "done") return <main className="login-form" aria-busy={restore === "pending"}>
+    {restore === "error" ? (
+      <Alert severity="error" action={<Button onClick={() => setRestore("pending")}>تلاش مجدد</Button>}>
+        بررسی نشست انجام نشد. اتصال را بررسی و دوباره تلاش کنید.
+      </Alert>
+    ) : <p role="status">در حال بررسی نشست…</p>}
+    {restore === "error" && <Button onClick={() => setRestore("done")}>بازگشت به ورود</Button>}
   </main>;
+
   return session?.user.PasswordChangeRequired ? (
     <TemporaryPassword<Session>
       token={session.token}
@@ -878,16 +851,14 @@ function SessionApp() {
       onCancel={logout}
     />
   ) : session ? (
-    <Workspace session={session} logout={logout} />
+    location.pathname === "/seller-login" && session.user.Surface === "seller"
+      ? <Navigate to="/" replace />
+      : <Workspace session={session} logout={logout} />
   ) : (
     <LoginPage
       surface={loginSurface}
       onSurfaceChange={changeLoginSurface}
-      onLogin={(s) => {
-        acceptSession(s);
-        if (s.user.Surface === "seller" && location.pathname === "/seller-login")
-          navigate("/", { replace: true });
-      }}
+      onLogin={acceptSession}
     />
   );
 }
