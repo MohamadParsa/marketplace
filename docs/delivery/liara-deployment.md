@@ -99,53 +99,7 @@ apps/storefront-web/liara.json
 3. push به `main`: پس از موفقیت checkها، deploy production؛ migration production باید در همان مسیر کنترل‌شده اجرا شود.
 4. نتیجه deploy، eventها و logهای Liara بررسی و لینک آن‌ها کنار release ثبت شود.
 
-نمونه workflow backend:
-
-```yaml
-name: deploy-api
-
-on:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/api/**'
-      - 'db/migrations/**'
-      - '.github/workflows/deploy-api.yml'
-
-jobs:
-  verify-and-deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: apps/api/go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Verify API
-        working-directory: apps/api
-        run: |
-          go mod tidy
-          test -z "$(git status --porcelain)"
-          go test ./...
-          go vet ./...
-      - name: Install Liara CLI
-        run: npm install --global @liara/cli@9
-      - name: Deploy API
-        env:
-          LIARA_API_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
-        run: >-
-          liara deploy
-          --app="${{ vars.LIARA_API_APP }}"
-          --path=apps/api
-          --platform=go
-          --liara-json=apps/api/liara.json
-          --api-token="$LIARA_API_TOKEN"
-          --no-app-logs
-```
-
-برای frontend، همین الگو با `npm ci`، lint، test، `npm run build`، `--path=apps/backoffice-web` و `--platform=react` تکرار می‌شود. نام appها و team id باید در GitHub Variables قرار بگیرند؛ token فقط در GitHub Secrets نگهداری شود. token یا connection string نباید در `liara.json`، workflow، log یا commit قرار گیرد.
+workflow واقعی این مخزن در [`deploy-docker.yml`](../../.github/workflows/deploy-docker.yml) است. این workflow پس از gate امنیتی، `deploy/liara/release.sh` را برای storefront و backoffice اجرا می‌کند. اسکریپت با Docker image مشترک، باینری API و رابط همان سطح را هم‌زمان منتشر می‌کند. نام appها در اسکریپت ثابت و secret `LIARA_API_TOKEN` فقط در GitHub Secrets نگهداری می‌شود. token یا connection string نباید در `liara.json`، workflow، log یا commit قرار گیرد.
 
 برای staging و production باید برنامه‌های Liara جدا داشته باشیم. branch به app متناظر map شود؛ یک workflow نباید بر اساس ورودی قابل‌تغییر کاربر، مقصد production را انتخاب کند. در صورت استفاده از تیم Liara، `--team-id` نیز به deploy اضافه شود.
 

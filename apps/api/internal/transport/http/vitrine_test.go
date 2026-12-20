@@ -50,4 +50,20 @@ func TestVerifiedVitrineHostAliasesAndUnknownHost(t *testing.T) {
 			t.Fatalf("%s %s => %d %#v", tc.host, tc.path, w.Code, w.Header())
 		}
 	}
+	for _, tc := range []struct {
+		origin, allow string
+	}{
+		{"https://backoffice.example.test", "https://backoffice.example.test"},
+		{"https://attacker.example.test", ""},
+	} {
+		router := VitrineMiddleware(svc, "www.cherriva.test,localhost", next, "https://backoffice.example.test")
+		req := httptest.NewRequest(http.MethodGet, "/.well-known/cherriva-vitrine", nil)
+		req.Host = "cherrivagold.test"
+		req.Header.Set("Origin", tc.origin)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != tc.allow {
+			t.Fatalf("origin %s => %d %#v", tc.origin, w.Code, w.Header())
+		}
+	}
 }

@@ -18,6 +18,18 @@ export function checkEnvironment(rows, surface) {
   if (Object.hasOwn(env, 'WEB_ROOT') && env.WEB_ROOT !== `/app/${surface}`) errors.push('WEB_ROOT does not match target');
   if (env.PORT && env.PORT !== '8080') errors.push('PORT must be 8080');
   if (env.BIND_HOST && env.BIND_HOST !== '0.0.0.0') errors.push('BIND_HOST must be unset or 0.0.0.0');
+  if (env.CORS_ALLOWED_ORIGINS) {
+    for (const raw of env.CORS_ALLOWED_ORIGINS.split(',')) {
+      const origin = raw.trim();
+      try {
+        const url = new URL(origin);
+        if (url.origin !== origin || url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error();
+      } catch {
+        errors.push('CORS_ALLOWED_ORIGINS must contain only HTTPS origins');
+        break;
+      }
+    }
+  }
   if (env.PAYMENT_GATEWAY_ENCRYPTION_KEY) {
     const key = Buffer.from(env.PAYMENT_GATEWAY_ENCRYPTION_KEY, 'base64');
     if (key.length !== 32 || key.toString('base64') !== env.PAYMENT_GATEWAY_ENCRYPTION_KEY) errors.push('PAYMENT_GATEWAY_ENCRYPTION_KEY must encode 32 bytes');

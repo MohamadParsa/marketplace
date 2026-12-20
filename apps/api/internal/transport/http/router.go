@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 )
 
 type RouterConfig struct {
@@ -37,6 +39,8 @@ type RouterConfig struct {
 	Banners                    *BannerHandler
 	SellerOffers               *SellerOffersHandler
 	CustomerAccount            *CustomerAccountHandler
+	CORSAllowedOrigins         string
+	StrictTransport            bool
 }
 
 func NewRouter(cfg RouterConfig) http.Handler {
@@ -207,6 +211,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	if h := cfg.ProductReviews; h != nil {
 		mux.HandleFunc("GET /storefront/products/{id}/reviews", publicCatalogHandler("p", h.Public))
 		mux.HandleFunc("POST /storefront/products/{id}/reviews", publicCatalogHandler("p", h.Public))
+		mux.HandleFunc("PATCH /storefront/products/{id}/reviews/{review}", publicCatalogHandler("p", h.Public))
 		mux.HandleFunc("GET /backoffice/product-reviews", h.Admin)
 		mux.HandleFunc("POST /backoffice/product-reviews/{id}/decisions", h.Admin)
 	}
@@ -412,7 +417,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	mux.HandleFunc("POST /seller/auth/password-recovery/reset", cfg.Auth.RecoverPassword(identity.SurfaceSeller))
 	mux.HandleFunc("POST /seller/auth/logout", cfg.Auth.Logout)
 	mux.HandleFunc("GET /seller/auth/session", cfg.Auth.Session(identity.SurfaceSeller))
-	return securityHeaders(mux)
+	return securityHeaders(publicCORS(mux, cfg.CORSAllowedOrigins), cfg.StrictTransport)
 }
 func health(status string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
@@ -425,7 +430,7 @@ var fingerprintedAsset = regexp.MustCompile(`^/assets/[a-zA-Z0-9._-]+-[a-zA-Z0-9
 func staticSite(root string) http.Handler {
 	files := http.FileServer(http.Dir(root))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if privateRoute(r.URL.Path) {
+		if privateRoute(r.URL.Path) || blockedStaticPath(r.URL.Path) {
 			http.NotFound(w, r)
 			return
 		}
@@ -459,6 +464,24 @@ func staticSite(root string) http.Handler {
 	})
 }
 
+func blockedStaticPath(path string) bool {
+	for _, segment := range strings.Split(path, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			continue
+		}
+		if strings.HasPrefix(segment, ".") {
+			return true
+		}
+		lower := strings.ToLower(segment)
+		if strings.HasSuffix(lower, ".sql") || strings.HasSuffix(lower, ".bak") ||
+			strings.HasSuffix(lower, ".backup") || strings.HasSuffix(lower, ".map") ||
+			lower == "openapi.json" {
+			return true
+		}
+	}
+	return false
+}
+
 func serveStorefrontShell(w http.ResponseWriter, r *http.Request, root string) {
 	body, err := os.ReadFile(filepath.Join(root, "index.html"))
 	if err != nil {
@@ -472,16 +495,119 @@ func serveStorefrontShell(w http.ResponseWriter, r *http.Request, root string) {
 	writePublicBody(w, http.StatusOK, body, len(body) >= 1024 && acceptsWorkspaceGzip(r.Header))
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+func securityHeaders(next http.Handler, strictTransport bool) http.Handler {
+	limiter := newAPIRateLimiter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://static.neshan.org https://zibal.ir; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://trustseal.enamad.ir https://zibal.ir; font-src 'self' data:; connect-src 'self' https://api.neshan.org https://static.neshan.org")
+		if strictTransport {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		if privateRoute(r.URL.Path) {
 			w.Header().Set("Cache-Control", "no-store")
 		}
+		if limiter.limited(r) {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, http.StatusTooManyRequests, "api_rate_limited")
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func publicCORS(next http.Handler, rawOrigins string) http.Handler {
+	allowed := parseCORSOrigins(rawOrigins)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !publicCORSPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		origin := r.Header.Get("Origin")
+		if !allowed[origin] {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == http.MethodOptions {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type")
+			w.Header().Set("Access-Control-Max-Age", "600")
+			w.Header().Add("Vary", "Origin")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Method == http.MethodGet {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func publicCORSPath(path string) bool {
+	return path == "/storefront/catalog" || path == "/storefront/catalog/compare"
+}
+
+type apiRateWindow struct {
+	started time.Time
+	count   int
+}
+
+type apiRateLimiter struct {
+	mu     sync.Mutex
+	peers  map[string]apiRateWindow
+	global []time.Time
+}
+
+func newAPIRateLimiter() *apiRateLimiter {
+	return &apiRateLimiter{peers: make(map[string]apiRateWindow)}
+}
+
+func (l *apiRateLimiter) limited(r *http.Request) bool {
+	if !rateLimitedPath(r.URL.Path) {
+		return false
+	}
+	now := time.Now()
+	cutoff := now.Add(-time.Minute)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	global := l.global[:0]
+	for _, at := range l.global {
+		if at.After(cutoff) {
+			global = append(global, at)
+		}
+	}
+	if len(global) >= 20000 {
+		l.global = global
+		return true
+	}
+	peer := requestPeer(r)
+	window := l.peers[peer]
+	if now.Sub(window.started) >= time.Minute {
+		window = apiRateWindow{started: now}
+	}
+	if window.count >= 600 {
+		l.peers[peer] = window
+		l.global = global
+		return true
+	}
+	window.count++
+	l.peers[peer] = window
+	if len(l.peers) > 10000 {
+		for key, value := range l.peers {
+			if now.Sub(value.started) >= time.Minute {
+				delete(l.peers, key)
+			}
+		}
+	}
+	l.global = append(global, now)
+	return false
+}
+
+func rateLimitedPath(path string) bool {
+	return privateRoute(path) || strings.HasPrefix(path, "/catalog/") || strings.HasPrefix(path, "/content/")
 }
 
 func privateRoute(path string) bool {

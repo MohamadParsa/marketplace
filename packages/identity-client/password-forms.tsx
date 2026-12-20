@@ -49,7 +49,7 @@ export function readNewPassword(fields: FormData) {
 
 export function PasswordSettings({ hasPassword, savePassword }: {
   hasPassword: boolean;
-  savePassword: (password: string) => Promise<void>;
+  savePassword: (password: string, currentPassword?: string) => Promise<void>;
 }) {
   const title = useId();
   const [editing, setEditing] = useState(false);
@@ -77,9 +77,12 @@ export function PasswordSettings({ hasPassword, savePassword }: {
           if (busy) return;
           setError("");
           try {
-            const password = readNewPassword(new FormData(event.currentTarget));
+            const fields = new FormData(event.currentTarget);
+            const password = readNewPassword(fields);
+            const currentPassword = hasPassword ? String(fields.get("current_password") ?? "") : undefined;
+            if (hasPassword && !currentPassword) throw new Error("رمز عبور فعلی را وارد کنید.");
             setBusy(true);
-            await savePassword(password);
+            await savePassword(password, currentPassword);
             setSaved(true);
             setEditing(false);
           } catch (failure) {
@@ -88,7 +91,10 @@ export function PasswordSettings({ hasPassword, savePassword }: {
             setBusy(false);
           }
         }}>
-          <fieldset disabled={busy} className="identity-fields"><NewPasswordFields /></fieldset>
+          <fieldset disabled={busy} className="identity-fields">
+            {hasPassword && <PasswordField name="current_password" label="رمز عبور فعلی" autoComplete="current-password" />}
+            <NewPasswordFields />
+          </fieldset>
           {error && <p className="identity-feedback identity-error" role="alert">{error}</p>}
           <div className="identity-actions">
             <button type="submit" className="identity-primary" disabled={busy}>

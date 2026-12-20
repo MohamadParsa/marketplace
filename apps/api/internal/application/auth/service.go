@@ -19,47 +19,61 @@ const (
 	otpTTL                  = 90 * time.Second
 	resendAfter             = 60 * time.Second
 	requestWindow           = time.Hour
+	otpPeerWindow           = time.Minute
+	maxOTPRequestsPerPeer   = 20
+	maxOTPRequestsGlobally  = 200
 	maxRequests             = 5
 	maxAttempts             = 5
 	sessionTTL              = 8 * time.Hour
+	sessionIdleTTL          = 30 * time.Minute
 	passwordRecoveryPurpose = "password-recovery"
 )
 
 type Service struct {
-	staffLookups     map[string]staffLookupWindow
-	passwordFailures map[string][]time.Time
-	otpSends         chan struct{}
-	mu               sync.Mutex
-	users            Users
-	challenges       Challenges
-	sessions         Sessions
-	notifier         OTPNotifier
-	clock            Clock
-	random           Random
+	staffLookups      map[string]staffLookupWindow
+	passwordFailures  map[string][]time.Time
+	otpPeerRequests   map[string][]time.Time
+	otpGlobalRequests []time.Time
+	otpSends          chan struct{}
+	mu                sync.Mutex
+	passwordMu        sync.Mutex
+	users             Users
+	challenges        Challenges
+	sessions          Sessions
+	notifier          OTPNotifier
+	clock             Clock
+	random            Random
 }
 
 func NewService(users Users, challenges Challenges, sessions Sessions, notifier OTPNotifier, clock Clock, random Random) *Service {
-	return &Service{otpSends: make(chan struct{}, 32), passwordFailures: map[string][]time.Time{}, users: users, challenges: challenges, sessions: sessions, notifier: notifier, clock: clock, random: random}
+	return &Service{otpSends: make(chan struct{}, 32), passwordFailures: map[string][]time.Time{}, otpPeerRequests: map[string][]time.Time{}, users: users, challenges: challenges, sessions: sessions, notifier: notifier, clock: clock, random: random}
 }
 
 func (s *Service) RequestOTP(ctx context.Context, surface identity.Surface, phone string) (string, error) {
+	return s.RequestOTPFromPeer(ctx, surface, phone, "")
+}
+
+func (s *Service) RequestOTPFromPeer(ctx context.Context, surface identity.Surface, phone, peer string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	phone = identity.NormalizePhone(phone)
 	if len(phone) != 11 || !strings.HasPrefix(phone, "09") || strings.IndexFunc(phone, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
 		return "", identity.ErrInvalidCredentials
 	}
+	if !s.allowOTPRequest(peer, s.clock.Now()) {
+		return "", identity.ErrRateLimit
+	}
 	user, err := s.users.FindByPhone(ctx, surface, phone)
 	_, registration := s.users.(CustomerRegistration)
 	newCustomer := errors.Is(err, identity.ErrUnknown) && surface == identity.SurfaceCustomer && registration
 	if err != nil && !newCustomer {
 		if errors.Is(err, identity.ErrUnknown) {
-			return "", err
+			return s.random.Token()
 		}
 		return "", identity.ErrAuthUnavailable
 	}
 	if !newCustomer && !user.Active {
-		return "", identity.ErrInactive
+		return s.random.Token()
 	}
 	requestID, _, err := s.issueOTP(ctx, identity.Challenge{Phone: phone, Surface: surface})
 	return requestID, err
@@ -179,8 +193,6 @@ func (s *Service) VerifyOTP(ctx context.Context, surface identity.Surface, reque
 
 // PasswordLogin authenticates a phone account without requiring a second OTP.
 func (s *Service) PasswordLogin(ctx context.Context, surface identity.Surface, phone, password string) (identity.Session, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	identifier := strings.TrimSpace(phone)
 	var user identity.User
 	var err error
@@ -192,17 +204,30 @@ func (s *Service) PasswordLogin(ctx context.Context, surface identity.Surface, p
 	if err != nil && !errors.Is(err, identity.ErrUnknown) {
 		return identity.Session{}, identity.ErrAuthUnavailable
 	}
-	now := s.clock.Now()
 	keySource := strings.ToLower(identifier)
 	if err == nil {
 		keySource = user.ID
 	}
 	digest := sha256.Sum256([]byte(keySource))
 	key := hex.EncodeToString(digest[:])
+	now := s.clock.Now()
+	if !s.reservePasswordAttempt(key, now) {
+		return identity.Session{}, identity.ErrRateLimit
+	}
+	if len(identifier) > 254 || len(password) > 72 || err != nil || !user.Active || user.PasswordHash == "" || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
+		return identity.Session{}, identity.ErrInvalidCredentials
+	}
+	s.clearPasswordFailures(key)
+	return s.createSession(ctx, user)
+}
+
+func (s *Service) reservePasswordAttempt(key string, now time.Time) bool {
+	s.passwordMu.Lock()
+	defer s.passwordMu.Unlock()
 	if s.passwordFailures == nil {
 		s.passwordFailures = map[string][]time.Time{}
 	}
-	for k, times := range s.passwordFailures {
+	for candidate, times := range s.passwordFailures {
 		kept := times[:0]
 		for _, at := range times {
 			if now.Sub(at) < requestWindow {
@@ -210,23 +235,37 @@ func (s *Service) PasswordLogin(ctx context.Context, surface identity.Surface, p
 			}
 		}
 		if len(kept) == 0 {
-			delete(s.passwordFailures, k)
+			delete(s.passwordFailures, candidate)
 		} else {
-			s.passwordFailures[k] = kept
+			s.passwordFailures[candidate] = kept
 		}
 	}
-	if len(s.passwordFailures[key]) >= maxAttempts || len(s.passwordFailures) >= 10000 {
-		return identity.Session{}, identity.ErrRateLimit
+	if len(s.passwordFailures[key]) >= maxAttempts {
+		return false
 	}
-	if len(identifier) > 254 || len(password) > 72 || err != nil || !user.Active || user.PasswordHash == "" || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
-		s.passwordFailures[key] = append(s.passwordFailures[key], now)
-		return identity.Session{}, identity.ErrInvalidCredentials
+	if _, exists := s.passwordFailures[key]; !exists && len(s.passwordFailures) >= 10000 {
+		var oldestKey string
+		var oldest time.Time
+		for candidate, times := range s.passwordFailures {
+			if len(times) > 0 && (oldestKey == "" || times[0].Before(oldest)) {
+				oldestKey, oldest = candidate, times[0]
+			}
+		}
+		if oldestKey != "" {
+			delete(s.passwordFailures, oldestKey)
+		}
 	}
-	delete(s.passwordFailures, key)
-	return s.createSession(ctx, user)
+	s.passwordFailures[key] = append(s.passwordFailures[key], now)
+	return true
 }
 
-func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, token, name, email, password string, nationalID ...string) (identity.User, error) {
+func (s *Service) clearPasswordFailures(key string) {
+	s.passwordMu.Lock()
+	defer s.passwordMu.Unlock()
+	delete(s.passwordFailures, key)
+}
+
+func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, token, currentPassword, name, email, password string, nationalID ...string) (identity.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	session, err := s.Authenticate(ctx, token, surface)
@@ -250,6 +289,12 @@ func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, t
 			return identity.User{}, identity.ErrInvalidProfile
 		}
 	}
+	sensitiveChange := password != "" || email != session.User.Email || len(nationalID) > 0
+	if sensitiveChange && session.User.PasswordHash != "" {
+		if currentPassword == "" || bcrypt.CompareHashAndPassword([]byte(session.User.PasswordHash), []byte(currentPassword)) != nil {
+			return identity.User{}, identity.ErrInvalidCredentials
+		}
+	}
 	var nid *string
 	if len(nationalID) > 0 {
 		v := identity.NormalizeNationalID(nationalID[0])
@@ -260,7 +305,7 @@ func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, t
 	}
 	hash := ""
 	if password != "" {
-		if len(password) < 8 || len(password) > 72 {
+		if len(password) < 8 || len(password) > 72 || isCommonPassword(password) {
 			return identity.User{}, identity.ErrInvalidProfile
 		}
 		encoded, e := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -284,26 +329,82 @@ func (s *Service) UpdateProfile(ctx context.Context, surface identity.Surface, t
 }
 
 func (s *Service) RequestRecoveryOTP(ctx context.Context, surface identity.Surface, phone, destination string) (string, string, error) {
+	return s.RequestRecoveryOTPFromPeer(ctx, surface, phone, destination, "")
+}
+
+func (s *Service) RequestRecoveryOTPFromPeer(ctx context.Context, surface identity.Surface, phone, destination, peer string) (string, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	phone = identity.NormalizePhone(phone)
+	if !s.allowOTPRequest(peer, s.clock.Now()) {
+		return "", "", identity.ErrRateLimit
+	}
+	if destination != "" && destination != "mobile" {
+		return "", "", identity.ErrEmailRecoveryUnavailable
+	}
 	user, err := s.users.FindByPhone(ctx, surface, phone)
 	if err != nil && !errors.Is(err, identity.ErrUnknown) {
 		return "", "", identity.ErrAuthUnavailable
 	}
 	if err != nil || !user.Active {
-		return "", "", identity.ErrInvalidCredentials
-	}
-	if destination != "" && destination != "mobile" {
-		return "", "", identity.ErrEmailRecoveryUnavailable
+		id, tokenErr := s.random.Token()
+		return id, "", tokenErr
 	}
 	return s.issueOTP(ctx, identity.Challenge{Phone: phone, Surface: surface, Purpose: passwordRecoveryPurpose})
+}
+
+// allowOTPRequest applies abuse controls before account lookup or provider delivery.
+// The peer bucket limits one source while the global bucket limits provider spend.
+func (s *Service) allowOTPRequest(peer string, now time.Time) bool {
+	cutoff := now.Add(-otpPeerWindow)
+	keptGlobal := s.otpGlobalRequests[:0]
+	for _, at := range s.otpGlobalRequests {
+		if at.After(cutoff) {
+			keptGlobal = append(keptGlobal, at)
+		}
+	}
+	if len(keptGlobal) >= maxOTPRequestsGlobally {
+		s.otpGlobalRequests = keptGlobal
+		return false
+	}
+	if peer != "" {
+		if _, exists := s.otpPeerRequests[peer]; !exists && len(s.otpPeerRequests) >= 10000 {
+			for key, requests := range s.otpPeerRequests {
+				if len(requests) == 0 || !requests[len(requests)-1].After(cutoff) {
+					delete(s.otpPeerRequests, key)
+				}
+			}
+			if len(s.otpPeerRequests) >= 10000 {
+				return false
+			}
+		}
+		keptPeer := s.otpPeerRequests[peer][:0]
+		for _, at := range s.otpPeerRequests[peer] {
+			if at.After(cutoff) {
+				keptPeer = append(keptPeer, at)
+			}
+		}
+		if len(keptPeer) >= maxOTPRequestsPerPeer {
+			s.otpPeerRequests[peer] = keptPeer
+			return false
+		}
+		s.otpPeerRequests[peer] = append(keptPeer, now)
+		if len(s.otpPeerRequests) > 10000 {
+			for key, requests := range s.otpPeerRequests {
+				if len(requests) == 0 || !requests[len(requests)-1].After(cutoff) {
+					delete(s.otpPeerRequests, key)
+				}
+			}
+		}
+	}
+	s.otpGlobalRequests = append(keptGlobal, now)
+	return true
 }
 
 func (s *Service) RecoverPassword(ctx context.Context, surface identity.Surface, requestID, code, password string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(password) < 8 || len(password) > 72 {
+	if len(password) < 8 || len(password) > 72 || isCommonPassword(password) {
 		return identity.ErrInvalidProfile
 	}
 	challenge, err := s.consumeOTP(ctx, surface, "", passwordRecoveryPurpose, requestID, code)
@@ -361,7 +462,8 @@ func (s *Service) createSession(ctx context.Context, user identity.User) (identi
 	if err != nil {
 		return identity.Session{}, err
 	}
-	session := identity.Session{Token: token, User: user, Expires: s.clock.Now().Add(sessionTTL)}
+	now := s.clock.Now()
+	session := identity.Session{Token: token, User: user, Expires: now.Add(sessionTTL), LastActivity: now}
 	if err := s.sessions.Put(ctx, session); err != nil {
 		return identity.Session{}, identity.ErrAuthUnavailable
 	}
@@ -419,7 +521,12 @@ func (s *Service) authenticate(ctx context.Context, token string, surface identi
 	if err != nil && !errors.Is(err, identity.ErrSessionNotFound) {
 		return identity.Session{}, identity.ErrAuthUnavailable
 	}
-	if err != nil || session.User.Surface != surface || !s.clock.Now().Before(session.Expires) {
+	now := s.clock.Now()
+	if err != nil || session.User.Surface != surface || !now.Before(session.Expires) {
+		return identity.Session{}, identity.ErrInvalidOTP
+	}
+	if !session.LastActivity.IsZero() && now.Sub(session.LastActivity) >= sessionIdleTTL {
+		_ = s.sessions.Delete(ctx, token)
 		return identity.Session{}, identity.ErrInvalidOTP
 	}
 	user, err := s.users.FindByPhone(ctx, surface, session.User.Phone)
@@ -433,6 +540,10 @@ func (s *Service) authenticate(ctx context.Context, token string, surface identi
 		return identity.Session{}, identity.ErrPasswordChangeRequired
 	}
 	session.User = user
+	session.LastActivity = now
+	if err := s.sessions.Put(ctx, session); err != nil {
+		return identity.Session{}, identity.ErrAuthUnavailable
+	}
 	operationlog.SetActor(ctx, string(user.Surface), user.ID, "")
 	return session, nil
 }
@@ -448,7 +559,7 @@ func (s *Service) CompleteTemporaryPassword(ctx context.Context, token string, s
 	if e != nil {
 		return identity.Session{}, e
 	}
-	if !session.User.PasswordChangeRequired || len(password) < 8 || len(password) > 72 || bcrypt.CompareHashAndPassword([]byte(session.User.PasswordHash), []byte(password)) == nil {
+	if !session.User.PasswordChangeRequired || len(password) < 8 || len(password) > 72 || isCommonPassword(password) || bcrypt.CompareHashAndPassword([]byte(session.User.PasswordHash), []byte(password)) == nil {
 		return identity.Session{}, identity.ErrInvalidProfile
 	}
 	setter, ok := s.users.(interface {

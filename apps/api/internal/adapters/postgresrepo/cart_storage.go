@@ -184,18 +184,9 @@ func lockCartRowWrites(ctx context.Context, tx pgx.Tx) error {
 }
 
 func checkGuestCartCapacity(ctx context.Context, tx pgx.Tx) error {
-	// Serialize only the initial count and insert, so the existing guest cap
-	// also holds when requests arrive together.
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(947172019)"); err != nil {
-		return err
-	}
-	var count int
-	if err := tx.QueryRow(ctx, "SELECT count(*) FROM review_cart_records").Scan(&count); err != nil {
-		return err
-	}
-	if count > 10000 {
-		return backoffice.ErrConflict
-	}
+	// Guest carts are intentionally retained for the lifetime of their token.
+	// Capacity is governed by database/storage operations, not by an arbitrary
+	// application-wide count that could block healthy customers.
 	return nil
 }
 

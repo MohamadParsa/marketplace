@@ -18,10 +18,11 @@ type vitrineResolver interface {
 
 // Only the Host selected by the storefront ingress is used. An unregistered
 // host cannot receive the main storefront when the host directory is enabled.
-func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Handler) http.Handler {
+func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Handler, corsOrigins ...string) http.Handler {
 	if strings.TrimSpace(mainHosts) == "" {
 		return next
 	}
+	allowedOrigins := parseCORSOrigins(corsOrigins...)
 	main := map[string]bool{}
 	for _, raw := range strings.Split(mainHosts, ",") {
 		if host := backoffice.VitrineHost(raw); host != "" {
@@ -35,7 +36,10 @@ func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Hand
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/.well-known/cherriva-vitrine" {
-			w.Header().Set("Access-Control-Allow-Origin", "*")
+			if origin := r.Header.Get("Origin"); allowedOrigins[origin] {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Add("Vary", "Origin")
+			}
 			w.Header().Set("Cache-Control", "no-store")
 			site, err := service.FindVitrineByHost(r.Context(), host, false)
 			if err != nil || main[host] || host == "" {
@@ -70,6 +74,18 @@ func VitrineMiddleware(service vitrineResolver, mainHosts string, next http.Hand
 		site.RequestHost = host
 		next.ServeHTTP(w, r.WithContext(backoffice.WithVitrine(r.Context(), site)))
 	})
+}
+
+func parseCORSOrigins(values ...string) map[string]bool {
+	allowed := make(map[string]bool)
+	for _, raw := range values {
+		for _, origin := range strings.Split(raw, ",") {
+			if origin = strings.TrimSpace(origin); origin != "" {
+				allowed[origin] = true
+			}
+		}
+	}
+	return allowed
 }
 
 func storefrontVitrine(w http.ResponseWriter, r *http.Request) {

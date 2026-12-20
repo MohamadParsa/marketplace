@@ -18,6 +18,7 @@ export function ProfilePage() {
   };
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -64,7 +65,7 @@ export function ProfilePage() {
                 setBusy(true);
                 setError("");
                 setNotice("");
-                void updateProfile({ name, email })
+                void updateProfile({ name, email, ...(currentPassword ? { current_password: currentPassword } : {}) })
                   .then(() => {
                     setNotice("اطلاعات حساب ذخیره شد.");
                   })
@@ -90,6 +91,14 @@ export function ProfilePage() {
                 autoComplete="email"
                 helperText="ورود با ایمیل فقط با رمز عبور انجام می‌شود."
               />
+              {hasPassword && <TextField
+                label="رمز عبور فعلی برای تغییر اطلاعات حساس"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                type="password"
+                autoComplete="current-password"
+                inputProps={{ dir: "ltr", maxLength: 72 }}
+              />}
               <Button type="submit" variant="contained" disabled={busy}>
                 ذخیره حساب
               </Button>
@@ -104,8 +113,8 @@ export function ProfilePage() {
             <div className="work-row-actions"><Button size="small" variant="outlined" disabled={busy} onClick={() => setTab("security")}>رمز و امنیت</Button></div>
           </div>}
         </aside></div>},
-        {id:"security",label:"رمز و امنیت",content:hasPassword !== null && <PasswordSettings hasPassword={hasPassword} savePassword={async password => {
-          await updateProfile({ password });
+        {id:"security",label:"رمز و امنیت",content:hasPassword !== null && <PasswordSettings hasPassword={hasPassword} savePassword={async (password, currentPassword) => {
+          await updateProfile({ password, ...(currentPassword ? { current_password: currentPassword } : {}) });
           setHasPassword(true);
         }} />},
       ]}/>

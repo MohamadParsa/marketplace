@@ -348,5 +348,5 @@ func TestCommerceVerifiedMobileCreatesOneSharedCustomerOnly(t *testing.T) {
 	commerceHTTP(t, h, token, "", "GET", "/storefront/cart", nil, "", 200)
 	commerceHTTP(t, h, token, "", "GET", "/backoffice/commerce", nil, "", 401)
 	request(t, h, "POST", "/storefront/auth/verify-otp", `{"request_id":"`+challenge["request_id"].(string)+`","code":"`+challenge["test_code"].(string)+`"}`, 401)
-	request(t, h, "POST", "/backoffice/auth/request-otp", `{"phone":"`+phone+`"}`, 401)
+	request(t, h, "POST", "/backoffice/auth/request-otp", `{"phone":"`+phone+`"}`, 202)
 }

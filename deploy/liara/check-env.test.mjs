@@ -8,7 +8,7 @@ test('accepts production image defaults and reports deferred gateway configurati
   assert.equal(checkEnvironment(rows({ WEB_SURFACE: 'finance', WEB_ROOT: '/app/finance' }), 'finance').length, 2);
 });
 test('rejects test data and mismatched surfaces before publishing', () => {
-  for (const change of [{ APP_ENV: 'test' }, { REVIEW_DATABASE_URL: 'private-dsn' }, { WEB_ROOT: '/app/backoffice' }, { WEB_SURFACE: 'backoffice' }, { BIND_HOST: '127.0.0.1' }, { DATABASE_URL: '' }]) {
+  for (const change of [{ APP_ENV: 'test' }, { REVIEW_DATABASE_URL: 'private-dsn' }, { WEB_ROOT: '/app/backoffice' }, { WEB_SURFACE: 'backoffice' }, { BIND_HOST: '127.0.0.1' }, { DATABASE_URL: '' }, { CORS_ALLOWED_ORIGINS: '*' }, { CORS_ALLOWED_ORIGINS: 'http://backoffice.example.test' }]) {
     assert.throws(() => checkEnvironment(rows(change), 'storefront'));
   }
 });
@@ -35,4 +35,5 @@ test('validates keys and origins without including secret values in errors', () 
     assert.throws(() => checkEnvironment(rows(change), 'storefront'), error => !error.message.includes('private-'));
   }
   assert.deepEqual(checkEnvironment(rows({ PAYMENT_GATEWAY_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'), PAYMENT_PUBLIC_BASE_URL: 'https://www.cherriva.ir' }), 'storefront'), []);
+  assert.equal(checkEnvironment(rows({ CORS_ALLOWED_ORIGINS: 'https://backoffice.example.test,https://admin.example.test' }), 'storefront').length, 2);
 });

@@ -33,7 +33,8 @@ func (r *Repository) ReadPublicReviewPage(ctx context.Context, productID, cursor
 				'text', review->'Text',
 				'rating', review->'Rating',
 				'created_at', review->'CreatedAt',
-				'reply', NULLIF(review->>'Reply', '')
+				'reply', NULLIF(review->>'Reply', ''),
+				'verified_buyer', CASE WHEN review->>'VerifiedBuyer' = 'true' THEN true ELSE NULL END
 			)) AS public_review
 			FROM review_rows
 			WHERE review->>'Status' = 'approved'

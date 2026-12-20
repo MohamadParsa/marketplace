@@ -19,12 +19,17 @@ type ProductReviewsHandler struct {
 	service     *backoffice.Service
 	auth        *auth.Service
 	mu          sync.Mutex
-	submissions map[string]guestLimit
+	submissions map[string]reviewLimit
 	lastCleanup time.Time
 }
 
+type reviewLimit struct {
+	At    time.Time
+	Count int
+}
+
 func NewProductReviewsHandler(service *backoffice.Service, authService *auth.Service) *ProductReviewsHandler {
-	return &ProductReviewsHandler{service: service, auth: authService, submissions: make(map[string]guestLimit)}
+	return &ProductReviewsHandler{service: service, auth: authService, submissions: make(map[string]reviewLimit)}
 }
 
 func (h *ProductReviewsHandler) Public(w http.ResponseWriter, r *http.Request) {
@@ -38,16 +43,31 @@ func (h *ProductReviewsHandler) Public(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, page)
 		return
 	}
+	if r.Method != http.MethodPost && r.Method != http.MethodPatch {
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+		return
+	}
 	var input backoffice.ProductReviewInput
 	if !decodeReviewRequest(w, r, &input) {
 		return
 	}
-	if !h.allowSubmission(r) {
+	session, err := h.auth.Authenticate(r.Context(), bearer(r.Header.Get("Authorization")), identity.SurfaceCustomer)
+	if err != nil {
+		writeSessionError(w, err)
+		return
+	}
+	if !h.allowSubmission(r, session.User.ID, r.PathValue("id")) {
 		writeError(w, http.StatusTooManyRequests, "review_rate_limited")
 		return
 	}
-	if err := h.service.SubmitProductReview(r.Context(), r.PathValue("id"), input); err != nil {
-		reviewError(w, err)
+	var submitErr error
+	if r.Method == http.MethodPatch {
+		submitErr = h.service.EditProductReview(r.Context(), session.User, r.PathValue("id"), r.PathValue("review"), input)
+	} else {
+		submitErr = h.service.SubmitProductReview(r.Context(), session.User, r.PathValue("id"), input)
+	}
+	if submitErr != nil {
+		reviewError(w, submitErr)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -120,7 +140,7 @@ func reviewError(w http.ResponseWriter, err error) {
 	}
 }
 
-func (h *ProductReviewsHandler) allowSubmission(r *http.Request) bool {
+func (h *ProductReviewsHandler) allowSubmission(r *http.Request, userID, productID string) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -130,23 +150,30 @@ func (h *ProductReviewsHandler) allowSubmission(r *http.Request) bool {
 	defer h.mu.Unlock()
 	if now.Sub(h.lastCleanup) >= time.Minute {
 		for source, window := range h.submissions {
-			if now.Sub(window.At) >= time.Minute {
+			if now.Sub(window.At) >= time.Hour {
 				delete(h.submissions, source)
 			}
 		}
 		h.lastCleanup = now
 	}
-	window, exists := h.submissions[host]
-	if !exists && len(h.submissions) >= 10000 {
-		return false
+	limits := []struct {
+		key    string
+		max    int
+		window time.Duration
+	}{{"ip:" + host, 20, 10 * time.Minute}, {"user:" + userID, 5, 10 * time.Minute}, {"product:" + productID, 100, time.Hour}}
+	for _, limit := range limits {
+		state := h.submissions[limit.key]
+		if !state.At.IsZero() && now.Sub(state.At) < limit.window && state.Count >= limit.max {
+			return false
+		}
 	}
-	if now.Sub(window.At) >= time.Minute {
-		window = guestLimit{At: now}
+	for _, limit := range limits {
+		state := h.submissions[limit.key]
+		if state.At.IsZero() || now.Sub(state.At) >= limit.window {
+			state = reviewLimit{At: now}
+		}
+		state.Count++
+		h.submissions[limit.key] = state
 	}
-	if window.Count >= 60 {
-		return false
-	}
-	window.Count++
-	h.submissions[host] = window
 	return true
 }

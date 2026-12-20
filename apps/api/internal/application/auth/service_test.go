@@ -3,10 +3,12 @@ package auth_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/authmemory"
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"golang.org/x/crypto/bcrypt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -71,6 +73,23 @@ func TestOTPExpiryAndAttemptLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionIdleTimeoutRefreshesAndThenExpires(t *testing.T) {
+	service, notifier, clk := setup()
+	id, code := challenge(t, service, notifier)
+	session, err := service.VerifyOTP(context.Background(), identity.SurfaceBackoffice, id, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clk.at = clk.at.Add(29 * time.Minute)
+	if _, err := service.Authenticate(context.Background(), session.Token, identity.SurfaceBackoffice); err != nil {
+		t.Fatal("active session was rejected", err)
+	}
+	clk.at = clk.at.Add(30*time.Minute + time.Second)
+	if _, err := service.Authenticate(context.Background(), session.Token, identity.SurfaceBackoffice); !errors.Is(err, identity.ErrInvalidOTP) {
+		t.Fatalf("idle session remained valid: %v", err)
+	}
+}
 func TestOTPSurfaceIsolationAndResend(t *testing.T) {
 	service, notifier, clock := setup()
 	id, code := challenge(t, service, notifier)
@@ -105,6 +124,21 @@ func TestPasswordLoginUsesTheSameUserAndDoesNotRequireOTP(t *testing.T) {
 	}
 }
 
+func TestPasswordFailureCapacityDoesNotBlockAHealthyAccount(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("healthy-password-27"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storage := authmemory.NewStore([]identity.User{{ID: "healthy", Phone: "09000000001", Surface: identity.SurfaceCustomer, Active: true, PasswordHash: string(hash)}})
+	service := auth.NewService(storage, storage, storage, authmemory.NewNotifier(), &clock{at: time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)}, authmemory.Random{})
+	for i := 0; i < 10000; i++ {
+		_, _ = service.PasswordLogin(context.Background(), identity.SurfaceCustomer, fmt.Sprintf("090%08d", i), strings.Repeat("x", 73))
+	}
+	if _, err := service.PasswordLogin(context.Background(), identity.SurfaceCustomer, "09000000001", "healthy-password-27"); err != nil {
+		t.Fatalf("healthy account was blocked by unrelated identifiers: %v", err)
+	}
+}
+
 func TestProfilePasswordAndMobileRecovery(t *testing.T) {
 	hash, _ := bcrypt.GenerateFromPassword([]byte("old-password"), bcrypt.MinCost)
 	storage := authmemory.NewStore([]identity.User{{ID: "user-3", Name: "کاربر آزمون", Email: "customer@example.test", Phone: "09000000003", Surface: identity.SurfaceCustomer, Active: true, PasswordHash: string(hash)}})
@@ -115,9 +149,12 @@ func TestProfilePasswordAndMobileRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated, err := service.UpdateProfile(context.Background(), identity.SurfaceCustomer, session.Token, "", "", "new-password")
+	updated, err := service.UpdateProfile(context.Background(), identity.SurfaceCustomer, session.Token, "old-password", "", "", "new-password")
 	if err != nil || updated.Name != "کاربر آزمون" || updated.Email != "customer@example.test" {
 		t.Fatalf("profile update: %+v %v", updated, err)
+	}
+	if _, err := service.UpdateProfile(context.Background(), identity.SurfaceCustomer, session.Token, "new-password", "", "", "password"); !errors.Is(err, identity.ErrInvalidProfile) {
+		t.Fatalf("common password was accepted: %v", err)
 	}
 	requestID, _, err := service.RequestRecoveryOTP(context.Background(), identity.SurfaceCustomer, "09000000003", "mobile")
 	if err != nil {
@@ -177,7 +214,7 @@ func TestPasswordFailureLimitUsesSameAccountForEmailAndPhone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = service.UpdateProfile(context.Background(), identity.SurfaceBackoffice, session.Token, "مدیر آزمون", "admin@example.test", "test-password-27")
+	_, err = service.UpdateProfile(context.Background(), identity.SurfaceBackoffice, session.Token, "", "مدیر آزمون", "admin@example.test", "test-password-27")
 	if err != nil {
 		t.Fatal(err)
 	}

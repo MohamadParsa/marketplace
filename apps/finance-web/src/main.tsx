@@ -125,6 +125,7 @@ const normalizeIdentifier = (value: string) =>
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
     ...init,
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json", ...init.headers },
   });
   if (!response.ok)
@@ -1097,19 +1098,23 @@ function Dashboard({
 }
 
 function App() {
-  const [session, setSession] = useState<Session | null>(() => {
-    try {
-      const saved = sessionStorage.getItem("cherriva.finance-session.v1");
-      return saved ? (JSON.parse(saved) as Session) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [session, setSession] = useState<Session | null>(null);
+  const [restoring, setRestoring] = useState(true);
+  useEffect(() => {
+    let active = true;
+    void request<Session>("/finance/auth/session", { cache: "no-store" })
+      .then((next) => {
+        if (active) setSession(next);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setRestoring(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   function login(value: Session) {
-    sessionStorage.setItem(
-      "cherriva.finance-session.v1",
-      JSON.stringify(value),
-    );
     setSession(value);
   }
   async function logout() {
@@ -1118,9 +1123,9 @@ function App() {
         method: "POST",
         headers: { Authorization: `Bearer ${session.token}` },
       }).catch(() => undefined);
-    sessionStorage.removeItem("cherriva.finance-session.v1");
     setSession(null);
   }
+  if (restoring) return <main className="login-shell"><p role="status">در حال بررسی نشست…</p></main>;
   return session ? (
     <Dashboard session={session} onLogout={() => void logout()} />
   ) : (

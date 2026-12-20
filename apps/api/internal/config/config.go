@@ -24,6 +24,7 @@ type Config struct {
 	StorefrontPublicBaseURL                                                    string
 	StorefrontVitrineMainHosts                                                 string
 	StorefrontVitrineBaseDomain                                                string
+	CORSAllowedOrigins                                                         string
 	NeshanWebKey                                                               string
 	NeshanServiceKey                                                           string
 	AddressMapDailyLimit                                                       int
@@ -88,6 +89,7 @@ func Load() Config {
 		StorefrontPublicBaseURL:     os.Getenv("STOREFRONT_PUBLIC_BASE_URL"),
 		StorefrontVitrineMainHosts:  os.Getenv("STOREFRONT_VITRINE_MAIN_HOSTS"),
 		StorefrontVitrineBaseDomain: os.Getenv("STOREFRONT_VITRINE_BASE_DOMAIN"),
+		CORSAllowedOrigins:          os.Getenv("CORS_ALLOWED_ORIGINS"),
 		PaymentGatewayKey:           os.Getenv("PAYMENT_GATEWAY_ENCRYPTION_KEY"),
 		ZibalProductionMerchantID:   strings.TrimSpace(os.Getenv("ZIBAL_PRODUCTION_MERCHANT_ID")),
 		TorobPayClientID:            os.Getenv("TOROBPAY_CLIENT_ID"),

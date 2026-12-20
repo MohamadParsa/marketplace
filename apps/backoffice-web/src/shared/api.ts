@@ -16,7 +16,7 @@ import type {
   ReviewAction,
 } from "./types";
 import type { RecoveryChallenge } from "../../../../packages/identity-client/password-forms";
-export type ProfileUpdate = { name: string; email: string } | { password: string };
+export type ProfileUpdate = { name: string; email: string; current_password?: string } | { password: string; current_password?: string };
 const base = import.meta.env.VITE_API_BASE_URL ?? "";
 export const showTestOTP = import.meta.env.DEV || import.meta.env.VITE_BACKOFFICE_REVIEW_LABELS === "true";
 const messages: Record<number, string> = {
@@ -61,6 +61,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(base + path, {
     ...init,
+    credentials: "same-origin",
     headers: {
       ...(init.body instanceof FormData
         ? {}
@@ -103,7 +104,7 @@ export const api = {
       method: "POST", cache: "no-store", body: JSON.stringify({ phone, surface }),
     }),
   resumeSession: (token: string, surface: "backoffice" | "seller") =>
-    request<Session>(`/${surface}/auth/session`, { cache: "no-store", headers: { Authorization: `Bearer ${token}` } }),
+    request<Session>(`/${surface}/auth/session`, { cache: "no-store", headers: token ? { Authorization: `Bearer ${token}` } : {} }),
   readCustomerWallet: (token: string, user: string, key: string) =>
     request<CustomerCreditWallet>(
       "/backoffice/commerce/wallet/credits?" +

@@ -1,0 +1,33 @@
+name: a01-security-gate
+
+on:
+  workflow_call:
+    inputs:
+      release_commit:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  penetration:
+    name: Black-box A01 access-control gate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        surface: [backoffice, storefront]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated release image
+        env:
+          RELEASE_COMMIT: ${{ inputs.release_commit }}
+        run: |
+          docker build \
+            --file deploy/liara/Dockerfile \
+            --build-arg "WEB_SURFACE=${{ matrix.surface }}" \
+            --build-arg "RELEASE_COMMIT=$RELEASE_COMMIT" \
+            --tag "cherriva:a01-${{ matrix.surface }}" .
+      - name: Run release smoke and A01 penetration checks
+        run: bash deploy/liara/smoke-image.sh "cherriva:a01-${{ matrix.surface }}" "${{ matrix.surface }}" "${{ inputs.release_commit }}"
