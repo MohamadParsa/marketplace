@@ -40,6 +40,6 @@ func (h *CommerceHandler) OrderWorkspace(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	result, err := h.service.QueryOrderWorkspace(r.Context(), a, backoffice.OrderWorkspaceQuery{Search: q.Get("q"), Number: q.Get("number"), Vitrine: q.Get("vitrine"), From: q.Get("from"), To: q.Get("to"), Mobile: q.Get("mobile"), Store: q.Get("store"), Order: q.Get("order"), Payment: q.Get("payment"), Fulfillment: q.Get("fulfillment"), Page: page, Size: size})
+	result, err := h.service.QueryOrderWorkspace(r.Context(), a, backoffice.OrderWorkspaceQuery{Search: q.Get("q"), Number: q.Get("number"), Vitrine: q.Get("vitrine"), From: q.Get("from"), To: q.Get("to"), Mobile: q.Get("mobile"), Store: q.Get("store"), Order: q.Get("order"), Payment: q.Get("payment"), Fulfillment: q.Get("fulfillment"), Page: page, Size: size, CountsOnly: q.Get("counts_only") == "true"})
 	commerceResult(w, r, result, err)
 }

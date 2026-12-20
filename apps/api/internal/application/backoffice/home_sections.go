@@ -591,6 +591,13 @@ func applyHomeSection(w *Workspace, c Command, id string) error {
 		return ErrConflict
 	}
 	switch c.Value {
+	case "delete-draft":
+		if row.Published != nil || row.Draft.LegacySource != "" || slices.Contains(w.HomeSections.Order, row.ID) {
+			return ErrConflict
+		}
+		w.HomeSections.Items = slices.DeleteFunc(w.HomeSections.Items, func(item HomeSectionRecord) bool { return item.ID == c.Target })
+		collectBannerAssets(w)
+		return nil
 	case "publish":
 		if err := validateHomeSectionPublication(*w, *row); err != nil {
 			return err

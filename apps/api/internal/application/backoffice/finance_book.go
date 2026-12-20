@@ -72,7 +72,7 @@ func (s *Service) CreateFinanceAccount(ctx context.Context, actor identity.User,
 		return finance.Account{}, err
 	}
 	account := finance.Account{ID: id, Name: input.Name, Kind: input.Kind, Currency: input.Currency, PartyID: strings.TrimSpace(input.PartyID), BankName: strings.TrimSpace(input.BankName), BankRef: strings.TrimSpace(input.BankRef), Description: strings.TrimSpace(input.Description), Active: true, Version: 1, CreatedBy: actor.ID}
-	err = s.repository.Update(ctx, func(state *Workspace) error {
+	err = s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceRecord) {
 			return ErrForbidden
@@ -90,7 +90,7 @@ func (s *Service) CreateFinanceAccount(ctx context.Context, actor identity.User,
 }
 
 func (s *Service) ReadFinanceBook(ctx context.Context, actor identity.User) (FinanceBookView, error) {
-	state, err := s.repository.Snapshot(ctx)
+	state, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return FinanceBookView{}, err
 	}
@@ -106,7 +106,7 @@ func (s *Service) ReadFinanceBook(ctx context.Context, actor identity.User) (Fin
 			balances[posting.AccountID] -= posting.Amount
 		}
 	}
-	view := FinanceBookView{Accounts: slices.Clone(state.FinanceAccounts), Entries: slices.Clone(state.FinanceBookEntries), Postings: slices.Clone(state.FinancePostings), Balances: []FinanceAccountBalance{}}
+	view := FinanceBookView{Accounts: append([]finance.Account{}, state.FinanceAccounts...), Entries: append([]finance.BookEntry{}, state.FinanceBookEntries...), Postings: append([]finance.Posting{}, state.FinancePostings...), Balances: []FinanceAccountBalance{}}
 	for _, account := range state.FinanceAccounts {
 		view.Balances = append(view.Balances, FinanceAccountBalance{Account: account, Balance: balances[account.ID]})
 	}
@@ -133,7 +133,7 @@ func (s *Service) CreateFinanceBookEntry(ctx context.Context, actor identity.Use
 	if entry.EffectiveAt.IsZero() {
 		entry.EffectiveAt = now
 	}
-	err = s.repository.Update(ctx, func(state *Workspace) error {
+	err = s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceRecord) {
 			return ErrForbidden
@@ -187,7 +187,7 @@ func (s *Service) mutateFinanceBookEntry(ctx context.Context, actor identity.Use
 		return finance.BookEntry{}, ErrInvalid
 	}
 	var result finance.BookEntry
-	err := s.repository.Update(ctx, func(state *Workspace) error {
+	err := s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceApprove) {
 			return ErrForbidden
@@ -220,7 +220,7 @@ func (s *Service) createCorrection(ctx context.Context, actor identity.User, inp
 	fingerprintSum := sha256.Sum256(fingerprintBytes)
 	fingerprint := hex.EncodeToString(fingerprintSum[:])
 	var result finance.BookEntry
-	err = s.repository.Update(ctx, func(state *Workspace) error {
+	err = s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceApprove) {
 			return ErrForbidden
@@ -279,6 +279,16 @@ func validateBookAccounts(state *Workspace, entry finance.BookEntry) error {
 	if entry.FromAccountID == "" && entry.ToAccountID == "" {
 		return ErrInvalid
 	}
+	switch entry.EntryType {
+	case finance.BookOperatingExpense, finance.BookFulfillmentExpense, finance.BookTaxExpense:
+		if entry.FromAccountID == "" || entry.ToAccountID != "" {
+			return ErrInvalid
+		}
+	case finance.BookOtherIncome:
+		if entry.FromAccountID != "" || entry.ToAccountID == "" {
+			return ErrInvalid
+		}
+	}
 	var from, to *finance.Account
 	for i := range state.FinanceAccounts {
 		account := &state.FinanceAccounts[i]
@@ -289,7 +299,8 @@ func validateBookAccounts(state *Workspace, entry finance.BookEntry) error {
 			to = account
 		}
 	}
-	if entry.FromAccountID != "" && (from == nil || !from.Active) || entry.ToAccountID != "" && (to == nil || !to.Active) {
+	correction := entry.ReversesEntryID != "" || entry.AdjustsEntryID != ""
+	if entry.FromAccountID != "" && (from == nil || !from.Active && !correction) || entry.ToAccountID != "" && (to == nil || !to.Active && !correction) {
 		return ErrNotFound
 	}
 	if from != nil && from.Currency != entry.Currency || to != nil && to.Currency != entry.Currency {

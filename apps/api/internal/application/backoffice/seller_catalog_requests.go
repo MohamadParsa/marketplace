@@ -26,7 +26,7 @@ type VariantRequest struct {
 }
 
 func isCatalogRequestAction(action string) bool {
-	return action == "product.request.create" || action == "product.request.save" || action == "product.request.link" || strings.HasPrefix(action, "variant.request.")
+	return action == "product.request.create" || action == "product.request.save" || action == "product.request.cancel" || action == "product.request.link" || strings.HasPrefix(action, "variant.request.")
 }
 
 func canRequestCatalog(w Workspace, a identity.User, storeID, category string) bool {
@@ -57,7 +57,7 @@ func sellerCatalogCategory(w Workspace, a identity.User, category string) bool {
 }
 
 func sellerRequestEditable(w Workspace, a identity.User, p catalog.Product) bool {
-	return p.RequestStoreID != "" && p.Status != "published" && p.LinkedProductID == "" && canRequestCatalog(w, a, p.RequestStoreID, p.CategoryID)
+	return p.RequestStoreID != "" && p.Status != "published" && p.Status != "withdrawn" && p.LinkedProductID == "" && canRequestCatalog(w, a, p.RequestStoreID, p.CategoryID)
 }
 
 func authorizeCatalogRequest(w Workspace, a identity.User, c Command) error {
@@ -72,6 +72,13 @@ func authorizeCatalogRequest(w Workspace, a identity.User, c Command) error {
 	}
 	if c.Action == "product.request.save" {
 		return authorizeContentSubmission(w, a, c.Target)
+	}
+	if c.Action == "product.request.cancel" {
+		p, err := findProduct(&w, c.Target)
+		if err != nil || p.RequestStoreID == "" || !canRequestCatalog(w, a, p.RequestStoreID, p.CategoryID) {
+			return ErrForbidden
+		}
+		return nil
 	}
 	if c.Action == "product.request.create" {
 		if c.Catalog == nil {
@@ -105,12 +112,34 @@ func authorizeCatalogRequest(w Workspace, a identity.User, c Command) error {
 
 func applyCatalogRequest(w *Workspace, a identity.User, c Command, id string, now time.Time) error {
 	switch c.Action {
+	case "product.request.cancel":
+		p, err := findProduct(w, c.Target)
+		if err != nil {
+			return err
+		}
+		if p.Version != c.Version || p.RequestStoreID == "" || p.LinkedProductID != "" ||
+			(p.Status != "draft" && p.Status != "pending" && p.Status != "rejected") {
+			return ErrConflict
+		}
+		if p.Status == "pending" {
+			p.Status = "draft"
+			if p.ContentRevision != nil {
+				p.ContentRevision.State = "draft"
+			}
+		} else {
+			p.Status = "withdrawn"
+			if p.ContentRevision != nil {
+				p.ContentRevision.State = "withdrawn"
+			}
+		}
+		p.Version++
+		return nil
 	case "product.request.save":
 		p, err := findProduct(w, c.Target)
 		if err != nil {
 			return err
 		}
-		if p.RequestStoreID == "" || p.Status == "published" || p.LinkedProductID != "" {
+		if p.RequestStoreID == "" || p.Status == "published" || p.Status == "withdrawn" || p.LinkedProductID != "" {
 			return ErrForbidden
 		}
 		if err := submitProductContent(w, c, id, a.ID, now); err != nil {
@@ -137,7 +166,7 @@ func applyCatalogRequest(w *Workspace, a identity.User, c Command, id string, no
 		if err != nil {
 			return err
 		}
-		if p.Version != c.Version || p.RequestStoreID == "" || p.Status == "published" || p.LinkedProductID != "" {
+		if p.Version != c.Version || p.RequestStoreID == "" || p.Status == "published" || p.Status == "withdrawn" || p.LinkedProductID != "" {
 			return ErrConflict
 		}
 		dest, err := findProduct(w, c.Value)
@@ -159,7 +188,7 @@ func applyCatalogRequest(w *Workspace, a identity.User, c Command, id string, no
 		if err != nil {
 			return err
 		}
-		if c.Variant == nil || c.Variant.ProductID != p.ID || c.Version != p.VariantVersion || p.LinkedProductID != "" {
+		if c.Variant == nil || c.Variant.ProductID != p.ID || c.Version != p.VariantVersion || p.LinkedProductID != "" || p.Status == "withdrawn" {
 			return ErrConflict
 		}
 		if _, err := canonicalSelection(productAxes(*w, *p), c.Variant.Values); err != nil {
@@ -187,6 +216,15 @@ func applyCatalogRequest(w *Workspace, a identity.User, c Command, id string, no
 			return err
 		}
 		switch c.Action {
+		case "variant.request.cancel":
+			switch r.State {
+			case "pending":
+				r.State = "draft"
+			case "draft", "rejected":
+				r.State = "withdrawn"
+			default:
+				return ErrConflict
+			}
 		case "variant.request.submit":
 			if r.State != "draft" && r.State != "rejected" {
 				return ErrConflict

@@ -19,6 +19,10 @@ type GatewayContract struct {
 	Currency            string     `json:"currency"`
 	GatewayFeeBPS       int64      `json:"gateway_fee_bps"`
 	GatewayFixedFee     int64      `json:"gateway_fixed_fee"`
+	GatewayMinFee       int64      `json:"gateway_min_fee,omitempty"`
+	GatewayMaxFee       int64      `json:"gateway_max_fee,omitempty"`
+	MaximumTransaction  int64      `json:"maximum_transaction,omitempty"`
+	SettlementMode      string     `json:"settlement_mode,omitempty"`
 	FinancingFeeBPS     int64      `json:"financing_fee_bps"`
 	FinancingFixedFee   int64      `json:"financing_fixed_fee"`
 	OtherDeductionBPS   int64      `json:"other_deduction_bps"`

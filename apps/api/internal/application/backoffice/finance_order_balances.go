@@ -11,6 +11,7 @@ import (
 
 type FinanceOrderBalance struct {
 	purchaseID          string
+	ConfirmedAt         *time.Time `json:"-"`
 	ID                  string     `json:"id"`
 	OrderID             string     `json:"order_id"`
 	OrderNumber         string     `json:"order_number,omitempty"`
@@ -93,6 +94,9 @@ func newFinanceOrderIndex(state Workspace, asOf time.Time) financeOrderIndex {
 		statementDates[row.ID] = row.EffectiveAt
 	}
 	for _, allocation := range state.FinanceReconciliationAllocations {
+		if allocation.CancelledAt != nil && allocation.CancelledAt.Before(asOf) {
+			continue
+		}
 		day := statementDates[allocation.StatementRowID]
 		if !day.IsZero() && day.Before(asOf) {
 			index.reconciled[allocation.ReceivableID] += allocation.Amount
@@ -106,7 +110,8 @@ func newFinanceOrderIndex(state Workspace, asOf time.Time) financeOrderIndex {
 	}
 	lines := map[string]finance.SettlementLine{}
 	for _, document := range state.FinanceSettlementDocuments {
-		if !sellerBalanceSettlement(document.Kind) || !document.CreatedAt.Before(asOf) {
+		if !sellerBalanceSettlement(document.Kind) || !document.CreatedAt.Before(asOf) ||
+			(document.CancelledAt != nil && document.CancelledAt.Before(asOf)) {
 			continue
 		}
 		for _, line := range document.Lines {
@@ -138,6 +143,13 @@ func newFinanceOrderIndex(state Workspace, asOf time.Time) financeOrderIndex {
 	return index
 }
 
+func firstFinanceName(preferred, fallback string) string {
+	if preferred != "" {
+		return preferred
+	}
+	return fallback
+}
+
 func settlementPaymentDate(payment finance.SettlementPayment) time.Time {
 	if !payment.EffectiveAt.IsZero() {
 		return payment.EffectiveAt
@@ -154,11 +166,53 @@ func financeOrderQuoteLine(quote commerce.Quote, order orders.Order, item orders
 	return commerce.LineSnapshot{}, false
 }
 
+func financeOrderItemAmounts(row *FinanceOrderBalance, quote commerce.Quote, line commerce.LineSnapshot, refunds []commerce.RefundAdjustment) bool {
+	unit := line.UnitPrice
+	if line.CashUnitPrice != nil {
+		unit = *line.CashUnitPrice
+	}
+	gross, grossOK := commissionProduct(int64(unit), line.Quantity)
+	charged, chargedOK := commissionProduct(int64(line.UnitPrice), line.Quantity)
+	if !grossOK || !chargedOK {
+		return false
+	}
+	row.Gross, row.CustomerPaidForItem = gross, charged
+	units := make([]int64, line.Quantity)
+	for index := range units {
+		_, platform, seller := refundDiscount(&quote, fmt.Sprintf("item:%s:%03d", line.OfferID, index))
+		row.SellerDiscount += int64(seller)
+		row.MarketplaceDiscount += int64(platform)
+		row.CustomerPaidForItem -= int64(platform + seller)
+		units[index] = max(0, int64(unit-seller))
+	}
+	for _, refund := range refunds {
+		for _, unitIndex := range refund.UnitIndices {
+			if unitIndex >= 0 && unitIndex < len(units) {
+				row.Returns += units[unitIndex]
+				units[unitIndex] = 0
+			}
+		}
+	}
+	row.Entitlement = max(0, row.Gross-row.SellerDiscount-row.Returns)
+	return true
+}
+
+func (index financeOrderIndex) purchaseForOrder(order orders.Order) commerce.Purchase {
+	if purchase, ok := index.purchases[order.CheckoutID]; ok {
+		return purchase
+	}
+	return index.purchases[order.PurchaseID]
+}
+
 func buildFinanceOrderBalance(state Workspace, index financeOrderIndex, order orders.Order, item orders.Item, asOf time.Time) FinanceOrderBalance {
-	purchase := index.purchases[order.PurchaseID]
-	row := FinanceOrderBalance{purchaseID: purchase.ID, ID: item.ID, OrderID: order.ID, OrderNumber: order.PurchaseNumber,
-		ItemID: item.ID, ItemName: item.Name, StoreID: order.StoreID, StoreName: index.names[order.StoreID],
+	purchase := index.purchaseForOrder(order)
+	row := FinanceOrderBalance{purchaseID: purchase.ID, ConfirmedAt: purchase.ConfirmedAt, ID: item.ID, OrderID: order.ID, OrderNumber: order.PurchaseNumber,
+		ItemID: item.ID, ItemName: item.Name, StoreID: order.StoreID, StoreName: firstFinanceName(order.StoreDisplayName, index.names[order.StoreID]),
 		PlacedAt: purchase.CreatedAt, Status: "awaiting_payment"}
+	if purchase.ID == "" && (order.Payment == "success" || order.Payment == "paid" || order.Payment == "paid-credit") {
+		row.Status = "missing_snapshot"
+		return row
+	}
 	if purchase.ConfirmedAt == nil || !purchase.ConfirmedAt.Before(asOf) {
 		return row
 	}
@@ -168,33 +222,11 @@ func buildFinanceOrderBalance(state Workspace, index financeOrderIndex, order or
 		row.Status = "missing_snapshot"
 		return row
 	}
-	unit := line.UnitPrice
-	if line.CashUnitPrice != nil {
-		unit = *line.CashUnitPrice
-	}
-	gross, ok := commissionProduct(int64(unit), line.Quantity)
-	if !ok {
+	if !financeOrderItemAmounts(&row, quote, line, index.refunds[item.ID]) {
 		row.Status = "missing_snapshot"
 		return row
 	}
-	row.Gross = gross
-	row.CustomerPaidForItem, _ = commissionProduct(int64(line.UnitPrice), line.Quantity)
-	units := map[int]int64{}
-	for index := 0; index < line.Quantity; index++ {
-		_, platform, seller := refundDiscount(&quote, fmt.Sprintf("item:%s:%03d", line.OfferID, index))
-		row.SellerDiscount += int64(seller)
-		row.MarketplaceDiscount += int64(platform)
-		row.CustomerPaidForItem -= int64(platform + seller)
-		units[index] = max(0, int64(unit-seller))
-	}
-	for _, refund := range index.refunds[item.ID] {
-		for _, unitIndex := range refund.UnitIndices {
-			row.Returns += units[unitIndex]
-			delete(units, unitIndex)
-		}
-	}
 	row.Commission = index.commissions[item.ID]
-	row.Entitlement = max(0, row.Gross-row.SellerDiscount-row.Returns)
 	payment := index.paid[item.ID]
 	row.Paid, row.Offset = payment.ExternalAmount, payment.OffsetAmount
 	row.Remaining = max(0, row.Entitlement-row.Paid-row.Offset)
@@ -262,7 +294,7 @@ func recheckManagedSettlement(state Workspace, document finance.SettlementDocume
 	index := newFinanceOrderIndex(state, now.Add(time.Nanosecond))
 	balances := map[string]FinanceOrderBalance{}
 	for _, order := range state.Orders {
-		if order.StoreID != document.PartyID {
+		if order.StoreID != document.PartyID || order.Status == "superseded" {
 			continue
 		}
 		for _, item := range order.Items {
@@ -282,7 +314,7 @@ func recheckManagedSettlement(state Workspace, document finance.SettlementDocume
 			continue
 		}
 		row, ok := balances[line.SourceID]
-		if !ok || document.Kind == finance.SettlementKindSellerPayout && (row.DueAt == nil || want > row.Remaining) ||
+		if !ok || document.Kind == finance.SettlementKindSellerPayout && want > row.Remaining ||
 			document.Kind == finance.SettlementKindSellerRecovery && want > row.Overpaid {
 			return ErrConflict
 		}

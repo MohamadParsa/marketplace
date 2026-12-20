@@ -551,7 +551,7 @@ function UserEditor({
     (directory.roles.find((r) => r.id === g.role_id)?.name ?? g.role_id) +
     (g.store_id
       ? " · " +
-        (state.stores?.find((s) => s.id === g.store_id)?.name ?? g.store_id)
+        (state.stores?.find((s) => s.id === g.store_id)?.name ?? "فروشگاه سابق")
       : " · بک‌آفیس");
   const storeKey = (value: string) =>
     value
@@ -910,7 +910,7 @@ function UserEditor({
             <dl className="work-record-facts">
               <div><dt>حساب</dt><dd>{current.name}</dd></div>
               <div><dt>اقدام</dt><dd>{accessActionTitles[pending.action] ?? "تغییر دسترسی"}</dd></div>
-              <div><dt>محدوده</dt><dd>{pending.store_id ? state.stores?.find(store => store.id === pending.store_id)?.name ?? pending.store_id : "بک‌آفیس"}</dd></div>
+              <div><dt>محدوده</dt><dd>{pending.store_id ? state.stores?.find(store => store.id === pending.store_id)?.name ?? "فروشگاه سابق" : "بک‌آفیس"}</dd></div>
               {pending.value !== undefined && <div><dt>نقش</dt><dd>{directory.roles.find(role => role.id === pending.value)?.name ?? baseRoles.find(role => role.id === pending.value)?.name ?? pending.value}</dd></div>}
             </dl>
             <p>حساب، محدوده و اقدام را مرور کنید. برای اعطای اختیار ادمین ممکن است کد تأیید حساب خودتان درخواست شود.</p>

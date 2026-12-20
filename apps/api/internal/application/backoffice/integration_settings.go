@@ -16,7 +16,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
-var BaleEventTypes = []string{"order.accepted", "order.paid", "supply.exception", "fulfillment.ship", "fulfillment.deliver", "request.created", BaleGeneralTicket, BaleOrderTicket, BaleGeneralReply, BaleOrderReply, BaleStockStoreZero, BaleStockGlobalZero, BalePriceHigh, BalePriceLow, BaleDiscountOutlier}
+var BaleEventTypes = []string{"order.accepted", "order.paid", "supply.exception", "fulfillment.ship", "fulfillment.deliver", "request.created", BaleGeneralTicket, BaleOrderTicket, BaleGeneralReply, BaleOrderReply, BaleStockStoreZero, BaleStockGlobalZero, BalePriceHigh, BalePriceLow, BaleDiscountOutlier, BaleSettlementDue}
 
 type BaleSettingsInput struct {
 	Shared        bool     `json:"shared,omitempty"`

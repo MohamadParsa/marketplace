@@ -325,7 +325,14 @@ func buildCommissionCalculation(state Workspace, input FinanceCommissionCalculat
 	calculation.SaleAmount = base
 	if profile := commissionProfileAt(state.FinanceCommissionProfiles, calculation.StoreID, calculation.OccurredAt); profile != nil {
 		calculation.ProfileID, calculation.ProfileVersion = profile.ID, profile.Version
-		components, subtotal := commissionComponents(*profile, calculation.CategoryID, base)
+		var grossMarkup int64
+		if foundLine && line.CashUnitPrice != nil && line.UnitPrice > *line.CashUnitPrice {
+			grossMarkup, ok = commissionProduct(int64(line.UnitPrice-*line.CashUnitPrice), line.Quantity)
+			if !ok {
+				return setCommissionException("amount_overflow")
+			}
+		}
+		components, subtotal := commissionComponents(*profile, calculation.CategoryID, base, grossMarkup, state.Categories)
 		calculation.Components, calculation.CommissionAmount = components, subtotal
 		calculation.Status, calculation.ExceptionCode = finance.CommissionAccepted, ""
 		return calculation

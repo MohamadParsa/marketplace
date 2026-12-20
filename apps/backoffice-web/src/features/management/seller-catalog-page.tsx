@@ -39,6 +39,7 @@ export function SellerCatalogPage() {
   const [filters, setFilters] = useState({...emptyProductFilters,query}),
     [target, setTarget] = useState<{ id: string; tab: number }>(),
     [editor, setEditor] = useState<Product | "new">(),
+    [cancelRequest, setCancelRequest] = useState<Product>(),
     [error, setError] = useState("");
   useEffect(()=>setFilters(current=>({...current,query})),[query]);
   const mine = new Set(state.offers?.map((o) => o.product_id));
@@ -248,7 +249,7 @@ export function SellerCatalogPage() {
                   <Button component={Link} to={productLink(p)}>
                     جزئیات و تنوع‌ها
                   </Button>
-                  {p.status !== "published" && !p.linked_product_id && (
+                  {p.status !== "published" && p.status !== "withdrawn" && !p.linked_product_id && (
                     <>
                       <Button
                         disabled={
@@ -257,6 +258,9 @@ export function SellerCatalogPage() {
                         onClick={() => setEditor(p)}
                       >
                         تکمیل و ارسال درخواست
+                      </Button>
+                      <Button color="error" disabled={busy} onClick={() => { setError(""); setCancelRequest(p); }}>
+                        {p.status === "pending" ? "پس‌گرفتن درخواست" : "لغو پیش‌نویس"}
                       </Button>
                       <Button
                         component="label"
@@ -304,6 +308,19 @@ export function SellerCatalogPage() {
           ]}
         />
       </section>}
+      {cancelRequest && <Dialog open fullWidth maxWidth="xs" onClose={() => !busy && setCancelRequest(undefined)}>
+        <GuidedFormTitle>{cancelRequest.status === "pending" ? "پس‌گرفتن درخواست" : "لغو پیش‌نویس"}</GuidedFormTitle>
+        <DialogContent dividers>
+          <p>{cancelRequest.status === "pending" ? "درخواست به پیش‌نویس برمی‌گردد و می‌توانید دوباره آن را تکمیل و ارسال کنید." : "درخواست از صف کار خارج می‌شود و سابقهٔ آن باقی می‌ماند."}</p>
+          {error && <Alert severity="error">{error}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setCancelRequest(undefined)}>انصراف</Button>
+          <Button variant="contained" color="error" disabled={busy} onClick={() => void execute({
+            action: "product.request.cancel", target: cancelRequest.id, version: cancelRequest.version,
+          }).then(() => setCancelRequest(undefined), reason => setError(reason instanceof Error ? reason.message : "تغییر وضعیت درخواست انجام نشد."))}>تأیید</Button>
+        </DialogActions>
+      </Dialog>}
       {target && (
         <ProductQuickDialog
           id={target.id}

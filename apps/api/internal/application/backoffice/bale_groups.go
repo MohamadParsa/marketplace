@@ -22,6 +22,7 @@ const (
 	BalePriceHigh       = "offer.price-high"
 	BalePriceLow        = "offer.price-low"
 	BaleDiscountOutlier = "offer.discount-outlier"
+	BaleSettlementDue   = "finance.seller-settlement-due"
 )
 
 var baleChatIDPattern = regexp.MustCompile(`^-?[1-9][0-9]{0,19}$`)

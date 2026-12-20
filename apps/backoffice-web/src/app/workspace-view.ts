@@ -1,7 +1,7 @@
 export type WorkspaceView = "full" | "overview" | "catalog-directory" | "none";
 
 const standaloneSections = new Set([
-  "commerce", "finance-report", "finance-tools", "gold-pricing", "home-cache", "home-section-layout",
+  "commerce", "finance-dashboard", "finance-report", "finance-tools", "finance-settings", "seller-settlements", "seller-commissions", "gold-pricing", "home-cache", "home-section-layout",
   "profile", "shipments", "store-preparation",
   "support-tickets", "vitrines",
 ]);

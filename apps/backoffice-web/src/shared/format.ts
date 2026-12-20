@@ -36,6 +36,7 @@ export const labels: Record<string, string> = {
   pending: "در انتظار",
   published: "منتشرشده",
   rejected: "ردشده",
+  withdrawn: "لغوشده",
   open: "باز",
   closed: "بسته‌شده",
   "in-progress": "در حال رسیدگی",

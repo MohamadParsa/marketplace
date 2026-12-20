@@ -41,6 +41,19 @@ func (h *FinanceReconciliationHandler) ServeHTTP(w http.ResponseWriter, r *http.
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"suggestions": suggestions})
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/reconciliation/allocations/"+r.PathValue("id")+"/cancel":
+		var input struct {
+			Reason string `json:"reason"`
+		}
+		if !decodeFinanceBookBody(w, r, &input) {
+			return
+		}
+		allocation, e := h.service.CancelFinanceMatch(r.Context(), session.User, r.PathValue("id"), input.Reason)
+		if e != nil {
+			financeReconciliationError(w, e)
+			return
+		}
+		writeJSON(w, http.StatusOK, allocation)
 	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/reconciliation/allocate":
 		var input backoffice.FinanceAllocationInput
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))

@@ -138,6 +138,7 @@ type Workspace struct {
 	FinanceCommissionProfiles             []finance.CommissionProfile             `json:"finance_commission_profiles,omitempty"`
 	FinanceSellerPolicies                 []finance.SellerPolicy                  `json:"finance_seller_policies,omitempty"`
 	FinanceSettlementDocuments            []finance.SettlementDocument            `json:"finance_settlement_documents,omitempty"`
+	FinancePayoutReceipts                 []finance.PayoutReceipt                 `json:"finance_payout_receipts,omitempty"`
 	FinanceSettlementPayments             []finance.SettlementPayment             `json:"finance_settlement_payments,omitempty"`
 
 	Commerce         *commerce.State               `json:"commerce,omitempty"`

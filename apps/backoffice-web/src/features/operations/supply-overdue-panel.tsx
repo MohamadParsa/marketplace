@@ -82,7 +82,7 @@ export function SupplyOverduePanel() {
         rows={rows}
         empty={search ? "مرسوله‌ای با این جست‌وجو پیدا نشد." : "مرسوله‌ای خارج از مهلت تأمین در صف نیست."}
         columns={[
-          { title: "سفارش / فروشگاه", render: row => <><b>#{row.purchase_number || row.order_id}</b><small>{row.store_name}</small></> },
+          { title: "سفارش / فروشگاه", render: row => <><b>{row.purchase_number ? "#" + row.purchase_number : "شمارهٔ سفارش ثبت نشده"}</b><small>{row.store_name}</small></> },
           { title: "مهلت تأمین", render: row => <><b>{instant(row.deadline)}</b><small>
             {row.lead_days.toLocaleString("fa-IR")} روز {row.day_basis === "calendar" ? "تقویمی" : "کاری"} · تقویم نسخهٔ {row.calendar_version.toLocaleString("fa-IR")}
           </small></> },

@@ -23,7 +23,7 @@ func (h *FinanceReportsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Cache-Control", "no-store")
 	surface := identity.SurfaceFinance
 	switch r.URL.Path {
-	case "/backoffice/finance/reports":
+	case "/backoffice/finance/reports", "/backoffice/finance/dashboard":
 		surface = identity.SurfaceBackoffice
 	case "/seller/finance/reports":
 		surface = identity.SurfaceSeller
@@ -42,7 +42,12 @@ func (h *FinanceReportsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid_report_filter")
 		return
 	}
-	view, err := h.service.ReadFinanceReport(r.Context(), session.User, query)
+	var view any
+	if r.URL.Path == "/backoffice/finance/dashboard" {
+		view, err = h.service.ReadFinanceDashboard(r.Context(), session.User, query.From, query.To)
+	} else {
+		view, err = h.service.ReadFinanceReport(r.Context(), session.User, query)
+	}
 	if err != nil {
 		status, code := http.StatusInternalServerError, "internal_error"
 		switch {
@@ -59,7 +64,7 @@ func (h *FinanceReportsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 
 func financeReportQuery(r *http.Request) (backoffice.FinanceReportQuery, error) {
 	values := r.URL.Query()
-	query := backoffice.FinanceReportQuery{OrderID: values.Get("order_id"), Reference: values.Get("reference"), Kind: values.Get("kind"), StoreID: values.Get("store_id"), CategoryID: values.Get("category_id"), GatewayID: values.Get("gateway_id"), SubGatewayID: values.Get("sub_gateway_id"), Status: values.Get("status"), Currency: values.Get("currency")}
+	query := backoffice.FinanceReportQuery{SettlementOverview: values.Get("settlement_overview") == "true", OrderID: values.Get("order_id"), Reference: values.Get("reference"), Kind: values.Get("kind"), StoreID: values.Get("store_id"), CategoryID: values.Get("category_id"), GatewayID: values.Get("gateway_id"), SubGatewayID: values.Get("sub_gateway_id"), Status: values.Get("status"), Currency: values.Get("currency")}
 	for key, target := range map[string]**time.Time{"from": &query.From, "to": &query.To} {
 		value := values.Get(key)
 		if value == "" {

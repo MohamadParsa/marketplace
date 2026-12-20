@@ -475,14 +475,14 @@ export function ManagementPage({
                 const review = product.content_revision?.state==="pending";
                 const needsReview = review || product.status === "pending";
                 return <>
-                  <Button component={Link} to={destination + (needsReview ? "?tab=requests" : "")} size="small" variant="outlined">{needsReview ? "بررسی" : editable ? "ویرایش" : "پروندهٔ کالا"}</Button>
+                  <Button component={Link} to={destination + (needsReview ? "?tab=requests" : "")} size="small" variant="outlined">{needsReview ? "بررسی درخواست" : "پروندهٔ کالا"}</Button>
                   <WorkMenu items={[
                     {label:"ویرایش اطلاعات",disabled:!allowed("catalog.product.update","management"),run:()=>onCatalogEdit?.(product)},
                     {label:"تنوع‌ها",to:destination+"?tab=variants"},
                     {label:"عرضه، قیمت و موجودی",to:destination+"?tab=offers"},
-                    {label:"انتشار",disabled:!allowed("product.publish","management") || product.status==="published" || review,run:()=>open(
+                    {label:"انتشار",disabled:!allowed("product.publish","management") || ["published", "withdrawn"].includes(product.status) || review,run:()=>open(
                       "تأیید و انتشار محتوا",{action:"product.publish",target:product.id,version:product.version},[{name:"reason",label:"یادداشت بررسی"}])},
-                    {label:"رد محتوا",disabled:!allowed("product.reject","management") || product.status==="rejected" || review,run:()=>open(
+                    {label:"رد محتوا",disabled:!allowed("product.reject","management") || ["rejected", "withdrawn"].includes(product.status) || review,run:()=>open(
                       "رد محتوای محصول",{action:"product.reject",target:product.id,version:product.version},[{name:"reason",label:"دلیل رد"}])},
                   ]}/>
                 </>;

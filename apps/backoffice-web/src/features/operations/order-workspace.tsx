@@ -78,7 +78,8 @@ const blankOrderFilters = { q:"", number:"", mobile:"", store:"", vitrine:"", fr
 const filtersFromURL = (params: URLSearchParams) => Object.fromEntries(
   Object.keys(blankOrderFilters).map(key => [key, params.get(key) ?? ""]),
 ) as typeof blankOrderFilters;
-const fulfillmentStates = ["awaiting-payment", "awaiting-supply", "supplied", "packing", "ready-to-ship", "awaiting-dispatch", "shipped", "delivered", "cancelled", "mixed", "on-hold"];
+const fulfillmentAliases: Record<string, string> = { "supply-confirmed": "تأمین تأییدشده", "order-processing": "در حال آماده‌سازی", "awaiting-shipment": "آمادهٔ ارسال" };
+const fulfillmentStates = ["supply-confirmed", "order-processing", "awaiting-shipment", "awaiting-payment", "awaiting-supply", "supplied", "packing", "ready-to-ship", "awaiting-dispatch", "shipped", "delivered", "cancelled", "mixed", "on-hold"];
 const paymentStates = ["unpaid", "pending", "paid", "paid-credit", "returned-to-wallet", "authorized", "failed", "gateway-error", "not-required"];
 
 export function OrderWorkspaceList() {
@@ -146,7 +147,7 @@ export function OrderWorkspaceList() {
               <ChoiceField compact label="فروشگاه" clearLabel="همهٔ فروشگاه‌ها" value={draft.store}
                 options={data.data?.stores ?? []} onChange={store => submit({...draft,store})}/>
               <ChoiceField compact label="اقدام فعلی" value={draft.fulfillment} clearLabel="همهٔ وضعیت‌ها"
-                options={choices(fulfillmentStates)} onChange={fulfillment => submit({...draft,fulfillment})}/>
+                options={choices(fulfillmentStates).map(option => ({ ...option, name: fulfillmentAliases[option.id] ?? option.name }))} onChange={fulfillment => submit({...draft,fulfillment})}/>
               <Button type="button" variant="outlined" aria-expanded={searchOpen === "date"}
                 onClick={() => setSearchOpen(current => current === "date" ? undefined : "date")}>بازهٔ تاریخ{(draft.from || draft.to) && " •"}</Button>
               <Button type="button" variant="outlined" aria-expanded={searchOpen === "more"}

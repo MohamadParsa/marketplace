@@ -5,12 +5,15 @@ import SearchOutlined from "@mui/icons-material/SearchOutlined";
 import StarBorder from "@mui/icons-material/StarBorder";
 import Star from "@mui/icons-material/Star";
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
-import { Link, NavLink } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "../shared/api";
+import { orderStatusMenu, sellerOrderStatusMenu, sellerOrderMatches, useSellerOrderList } from "../features/operations/order-status-menu";
+import { Link, NavLink, useLocation } from "react-router-dom";
 
 export type NavigationItem = { path: string; label: string; icon: ReactNode };
 type Group = { heading: string; items: NavigationItem[] };
 
-const financePaths = ["/finance-report", "/finance-tools", "/finance", "/wallet-operations", "/pricing"] as const;
+const financePaths = ["/finance-dashboard", "/seller-settlements", "/finance-settings", "/finance-report"] as const;
 
 const adminGroups = [
   ["عملیات روزانه", ["/", "/orders", "/shipments", "/support-tickets", "/support", "/assignments"]],
@@ -20,7 +23,7 @@ const adminGroups = [
 ] as const;
 const sellerGroups = [
   ["کار روزانه", ["/", "/orders", "/shipments", "/products", "/products?tab=requests"]],
-  ["مالی", ["/finance-report"]],
+  ["مالی", ["/seller-settlements"]],
   ["مدیریت فروشگاه", ["/my-stores", "/store-preparation", "/gold-pricing", "/vitrines"]],
 ] as const;
 const labels: Record<string, string> = {
@@ -31,7 +34,7 @@ const labels: Record<string, string> = {
 const sellerLabels: Record<string, string> = {
   "/":"کارهای امروز", "/orders":"سفارش‌های فروشگاه", "/products":"قیمت و موجودی",
   "/products?tab=requests":"درخواست‌های من", "/my-stores":"تنظیم فروشگاه",
-  "/store-preparation":"روزهای کاری و تعطیلی", "/vitrines":"ویترین فروشگاه", "/finance-report":"گردش مالی فروشگاه",
+  "/store-preparation":"روزهای کاری و تعطیلی", "/vitrines":"ویترین فروشگاه", "/finance-report":"گردش مالی فروشگاه", "/seller-settlements":"مالی فروشگاه",
 };
 const keywords: Record<string, string> = {
   "/shipping":"پست تیپاکس پیک اسنپ کرایه پس‌کرایه هزینه ارسال تحویل حضوری",
@@ -44,7 +47,10 @@ const keywords: Record<string, string> = {
   "/stores":"نماینده عضویت فروشگاه فروشنده مجوز فروش",
   "/users":"موبایل رمز عبور عضویت مشتری فروشگاه",
   "/finance":"استرداد مالی بازپرداخت تراکنش",
+  "/seller-settlements":"بدهی طلب مانده موعد واریز تسویه پرداخت رسید فروشگاه",
+  "/finance-settings":"کارمزد مالیات نرخ سهم کمیسیون فروشندگان درگاه حساب بانک دوره تسویه",
   "/finance-report":"مانده واریز تراکنش کمیسیون گردش مالی تسویه",
+  "/finance-dashboard":"فروش درآمد سود زیان کسورات کارمزد هزینه عملیاتی",
   "/vitrines":"دامنه ساب‌دامین تم ویترین",
 };
 
@@ -119,16 +125,39 @@ export function workAreaFor(groups: Group[], current: string, pathname: string, 
   })};
 }
 
-export function PanelRail({ groups, pinned, current, seller, onNavigate, cases }: {
+export function PanelRail({ groups, pinned, current, seller, onNavigate, cases, token, ordersAllowed }: {
   groups: Group[]; pinned: string[]; current: string; seller: boolean; onNavigate: () => void; cases?: number;
+  token: string; ordersAllowed: boolean;
 }) {
   const [expansions, setExpansions] = useState<Record<string, boolean>>({});
   const allowed = groups.flatMap(group => group.items);
   const pinnedItems = allowed.filter(item => pinned.includes(item.path));
   const byPath = new Map(allowed.map(item => [item.path, item]));
+  const location = useLocation();
+  const orderSection = seller ? "/orders" : "سفارش و ارسال";
+  const ordersExpanded = expansions[orderSection] ?? (current === "/orders" || current === "/shipments");
+  const sellerOrders = useSellerOrderList(token, ordersAllowed && seller && ordersExpanded);
+  const adminOrders = useQuery({ queryKey: ["order-workspace-counts", token],
+    queryFn: () => apiRequest<{ status_counts: Record<string, number> }>("/backoffice/order-workspace?counts_only=true", token),
+    enabled: ordersAllowed && !seller && ordersExpanded, staleTime: 15_000, refetchInterval: ordersExpanded ? 45_000 : false });
+  const selectedOrderStatus = current === "/orders" ? new URLSearchParams(location.search).get(seller ? "status" : "fulfillment") : "";
+  const sellerQueues = sellerOrderStatusMenu.map(status => ({
+    ...status, count: sellerOrders.data?.filter(row => sellerOrderMatches(row, status)).length,
+  })).filter(item => (item.count ?? 0) > 0);
+  const adminQueues = orderStatusMenu.map(status => ({
+    ...status, count: adminOrders.data ? adminOrders.data.status_counts?.[status.id] ?? 0 : undefined,
+  }));
+  const orderLinks = (seller ? sellerQueues : adminQueues).map(status => {
+    const count = status.count;
+    const active = selectedOrderStatus === status.id;
+    return <Link key={status.id} to={"/orders?" + (seller ? "status=" : "fulfillment=") + status.id}
+      className={active ? "active" : undefined} aria-current={active ? "page" : undefined} onClick={onNavigate}>
+      <span>{status.name}</span>{count !== undefined && <b>{count.toLocaleString("fa-IR")}</b>}
+    </Link>;
+  });
   function navItem(item: NavigationItem, isPin = false) {
-    return <Link key={item.path} to={item.path} className={!isPin && item.path === current ? "active" : undefined}
-      aria-current={!isPin && item.path === current ? "page" : undefined} onClick={onNavigate}>
+    return <Link key={item.path} to={item.path} className={!isPin && item.path === current && !(item.path === "/orders" && selectedOrderStatus) ? "active" : undefined}
+      aria-current={!isPin && item.path === current && !(item.path === "/orders" && selectedOrderStatus) ? "page" : undefined} onClick={onNavigate}>
       {isPin ? <Star fontSize="small" /> : item.icon}<span>{item.label}</span>
       {item.path === "/support" && !!cases && <b>{cases.toLocaleString("fa-IR")}</b>}
     </Link>;
@@ -136,7 +165,17 @@ export function PanelRail({ groups, pinned, current, seller, onNavigate, cases }
 
   // Keep the existing permission-filtered destinations; collapse only the presentation.
   const navigation = seller ? groups.map(group => <section key={group.heading}>
-    <h2>{group.heading}</h2>{group.items.map(item => navItem(item))}
+    <h2>{group.heading}</h2>{group.items.map(item => item.path === "/orders" && ordersAllowed ? <div key={item.path} className="workspace-rail-cluster">
+      <div className="workspace-rail-cluster-heading">
+        {navItem(item)}
+        <button type="button" aria-label="زیرمنوی سفارش‌ها" aria-expanded={ordersExpanded}
+          onClick={() => setExpansions(previous => ({ ...previous, [orderSection]: !ordersExpanded }))}><ExpandMore fontSize="small" /></button>
+      </div>
+      {ordersExpanded && <div className="workspace-rail-children">
+        {orderLinks.length ? orderLinks : <small className="workspace-rail-empty">{sellerOrders.isError ? "دریافت وضعیت سفارش‌ها انجام نشد." :
+          sellerOrders.isPending ? "در حال دریافت…" : "سفارشی برای اقدام نیست."}</small>}
+      </div>}
+    </div> : navItem(item))}
   </section>) : [
     {title: "عملیات روزانه", entries: clusters.slice(0, 3)},
     {title: "مالی", entries: clusters.slice(3, 4)},
@@ -151,16 +190,18 @@ export function PanelRail({ groups, pinned, current, seller, onNavigate, cases }
       if (title === "مالی") return items.map(item => navItem(item));
       const [primary, ...secondary] = items;
       const activeChild = secondary.some(item => item.path === current);
-      const expanded = expansions[title] ?? activeChild;
+      const showOrderStatuses = title === orderSection && primary.path === "/orders" && ordersAllowed;
+      const expanded = showOrderStatuses ? ordersExpanded : expansions[title] ?? activeChild;
+      const hasChildren = showOrderStatuses || secondary.length > 0;
       return [<div key={title} className="workspace-rail-cluster">
         <div className="workspace-rail-cluster-heading">
           {navItem({ ...primary, label: title })}
-          {!!secondary.length && <button type="button" aria-label={"زیرمنوی " + title} aria-expanded={expanded}
+          {hasChildren && <button type="button" aria-label={"زیرمنوی " + title} aria-expanded={expanded}
             onClick={() => setExpansions(previous => ({ ...previous, [title]: !expanded }))}>
             <ExpandMore fontSize="small"/>
           </button>}
         </div>
-        {!!secondary.length && expanded && <div className="workspace-rail-children">{secondary.map(item => navItem(item))}</div>}
+        {hasChildren && expanded && <div className="workspace-rail-children">{showOrderStatuses && orderLinks}{secondary.map(item => navItem(item))}</div>}
       </div>];
     })}
   </section>);

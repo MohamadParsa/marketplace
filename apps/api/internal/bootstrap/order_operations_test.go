@@ -76,6 +76,10 @@ func TestOrderOperationsHTTPPostgresScopedDeliveryAndRestart(t *testing.T) {
 		t.Fatal(e)
 	}
 	for _, action := range []string{"start", "supply", "pack"} {
+		list := readJSON[[]backoffice.SellerCheckoutOrder](t, commerceHTTP(t, h, seller, "", "GET", "/seller/checkout/orders", nil, "", 200))
+		if len(list) != 1 || list[0].ID != id || !slices.Equal(list[0].AllowedActions, []string{action}) {
+			t.Fatalf("seller order list actions at %s: %+v", action, list)
+		}
 		v = get(seller, path)
 		v = readJSON[backoffice.OrderOperationsView](t, commerceHTTP(t, h, seller, "", "POST", path, backoffice.OrderOperationInput{Version: v.Version, Action: action}, "ops-"+action, 200))
 	}
@@ -171,6 +175,16 @@ func TestOrderOperationsHTTPPostgresScopedDeliveryAndRestart(t *testing.T) {
 		t.Fatal(shipment)
 	}
 	listing := readJSON[backoffice.OrderWorkspacePage](t, commerceHTTP(t, h, ops, "", "GET", "/backoffice/order-workspace?size=1&q="+p.Number, nil, "", 200))
+	counts := readJSON[backoffice.OrderWorkspacePage](t, commerceHTTP(t, h, ops, "", "GET", "/backoffice/order-workspace?counts_only=true", nil, "", 200))
+	if len(counts.Items) != 0 {
+		t.Fatal("sidebar counts response must omit order rows")
+	}
+	for _, status := range []string{"awaiting-supply", "supply-confirmed", "order-processing", "awaiting-shipment", "cancelled"} {
+		filtered := readJSON[backoffice.OrderWorkspacePage](t, commerceHTTP(t, h, ops, "", "GET", "/backoffice/order-workspace?size=1&fulfillment="+status, nil, "", 200))
+		if counts.StatusCounts[status] != filtered.Total {
+			t.Fatalf("menu count for %s is %d, list total %d", status, counts.StatusCounts[status], filtered.Total)
+		}
+	}
 	if len(listing.Items) != 1 || listing.Items[0].ID != p.ID || listing.Items[0].Groups != 2 {
 		t.Fatal("workspace query", listing)
 	}

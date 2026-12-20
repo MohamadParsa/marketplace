@@ -1,4 +1,4 @@
-import { AccountBalanceWalletOutlined, ArticleOutlined, BusinessOutlined, ContactsOutlined, DoneAllOutlined, FlagOutlined, LocalShippingOutlined, MapOutlined, ScheduleOutlined, SettingsInputAntennaOutlined, LocationCityOutlined, HelpOutline, SearchOutlined } from "@mui/icons-material";
+import { AccountBalanceWalletOutlined, ArticleOutlined, AssignmentOutlined, BusinessOutlined, ContactsOutlined, DoneAllOutlined, FlagOutlined, LocalShippingOutlined, MapOutlined, ScheduleOutlined, SettingsInputAntennaOutlined, LocationCityOutlined, HelpOutline, SearchOutlined } from "@mui/icons-material";
 import { GuidedFormTitle, PageGuide } from "../../shared/section-help";
 import { PurchasePolicyPanel } from "./purchase-policy-panel";
 import { AddressMapSettingsPanel } from "./address-map-settings-panel";
@@ -20,6 +20,7 @@ import {
   deliveryPromise,
   shippingCharge,
 } from "../../../../../packages/commerce-client/shipping-presentation";
+import { sellerOrderStatusMenu, sellerOrderMatches, useSellerOrderList } from "../operations/order-status-menu";
 import { SupplyOverduePanel } from "../operations/supply-overdue-panel";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -294,10 +295,12 @@ export function CommercePage({
   token,
   settingsOnly = false,
   financialOnly = false,
+  embedded = false,
 }: {
   token: string;
   settingsOnly?: boolean;
   financialOnly?: boolean;
+  embedded?: boolean;
 }) {
   const { state } = useWorkspace(),
     [data, setData] = useState<AdminView | null>(null),
@@ -325,7 +328,7 @@ export function CommercePage({
     setSettings(null);
     const v = await request<AdminView>("/backoffice/commerce", token);
     setData(v);
-    if (v.permissions["commerce.settings.read"]) {
+    if (!financialOnly && v.permissions["commerce.settings.read"]) {
       const next = await request<Settings>(
         "/backoffice/commerce/settings",
         token,
@@ -344,7 +347,7 @@ export function CommercePage({
       }
       setSettings(next);
     }
-  }, [token]);
+  }, [token, financialOnly]);
   const run = async (
     work: (key: string) => Promise<void>,
     signature = "action",
@@ -397,7 +400,7 @@ export function CommercePage({
     );
   return (
     <>
-      {(!settingsOnly || settingsTab) && <PageHeader title={settingsOnly
+      {!embedded && (!settingsOnly || settingsTab) && <PageHeader title={settingsOnly
         ? settingsTopics.find(([id]) => id === settingsTab)?.[1] ?? "تنظیمات و اتصال‌ها"
         : financialOnly ? "مالی و کیف پول" : "سفارش‌ها و پرداخت‌های سایت"}
         description={settingsOnly
@@ -1800,57 +1803,38 @@ export function SellerCheckoutPage({ token }: { token: string }) {
   const [searchDraft,setSearchDraft] = useState(search);
   useEffect(() => {setSearchDraft(search);setExpanded("");}, [search,status,activeStore]);
   const normalized = (value: string) => value.replace(/[۰-۹٠-٩]/g, digit => String(digit.charCodeAt(0) - (digit >= "۰" ? 1776 : 1632))).trim();
-  const queues = [
-    {id:"work", name:"نیاز به تأمین", icon:<ScheduleOutlined/>, states:["placed","awaiting-supply","supply-exception","on-hold","confirmed"]},
-    {id:"ready",name:"آماده‌سازی و ارسال",icon:<LocalShippingOutlined/>,states:["supplied","preparing","packing","ready-to-ship","awaiting-dispatch"]},
-    {id:"shipped",name:"ارسال‌شده", icon:<DoneAllOutlined/>,states:["shipped","delivered"]},
-  ];
+  const legacyStates: Record<string, string[]> = {
+    work: ["placed", "awaiting-supply", "supply-exception", "on-hold", "confirmed"],
+    ready: ["supplied", "preparing", "packing", "ready-to-ship", "awaiting-dispatch"],
+  };
   const changeFilters = (changes: Record<string,string>) => {
     const next = new URLSearchParams(params);
     Object.entries(changes).forEach(([key,value]) => value ? next.set(key,value) : next.delete(key));
     setParams(next);
   };
-  const [rows, setRows] = useState<{
-    id: string;
-    purchase_number: string;
-    store_id: string;
-    can_print?: boolean;
-    city: string;
-    status: string;
-    order_status: string;
-    payment_status: string;
-    shipping_method: string;
-    collection_mode?: string;
-    shipping_fee_toman?: string;
-    delivery?: import("../../../../../packages/commerce-client/types").DeliveryPlan;
-    delivery_from: string;
-    delivery_to: string;
-    items: {name: string; quantity: number; unit_price_toman: string}[];
-  }[] | null>(null);
-  const [error,setError] = useState("");
-  const load = useCallback(async () => {
-    try {
-      setRows(await request("/seller/checkout/orders", token));
-      setError("");
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, [token]);
-  useEffect(() => {void load();}, [load]);
+  const orderList = useSellerOrderList(token);
+  const rows = orderList.data ?? null;
+  const error = orderList.error?.message ?? "";
+  const load = async () => { await orderList.refetch(); };
   const storeOptions = [...new Set((rows ?? []).map(row => row.store_id))].map(id => ({
     id, name: state.stores?.find(store => store.id === id)?.name || "فروشگاه مجاز",
   }));
   const visible = (rows ?? []).filter(row => !activeStore || row.store_id === activeStore);
-  const states = queues.find(item => item.id === status)?.states;
+  const states = legacyStates[status];
+  const menuStatus = sellerOrderStatusMenu.find(item => item.id === status);
+  const queueIcons = [<ScheduleOutlined/>, <AssignmentOutlined/>, <LocalShippingOutlined/>, <DoneAllOutlined/>];
+  const queues = sellerOrderStatusMenu.map((item, index) => ({
+    ...item, icon: queueIcons[index], count: visible.filter(row => sellerOrderMatches(row, item)).length,
+  })).filter(item => item.count > 0);
   const filtered = visible.filter(row => (!search || normalized([row.purchase_number,...row.items.map(item=>item.name)].join(" "))
-    .toLowerCase().includes(normalized(search).toLowerCase())) && (!states || states.includes(row.status)));
+    .toLowerCase().includes(normalized(search).toLowerCase())) && (menuStatus ? sellerOrderMatches(row, menuStatus) : !states || states.includes(row.status)));
   const paged = usePagedRows(filtered);
   return <>
-    <PageHeader title="سفارش‌های فروشگاه" description="سفارش‌های نیازمند تأمین، آماده‌سازی و ارسال را پیگیری کنید."/>
-    <WorkMetrics label="صف‌های سفارش فروشگاه" items={queues.map(item => ({
-      title:item.name, icon:item.icon, value:rows ? persianDigits(String(visible.filter(row => item.states.includes(row.status)).length)) : "—",
+    <PageHeader title={menuStatus?.name ?? "سفارش‌های فروشگاه"} description="سفارش‌های نیازمند تأمین، آماده‌سازی و ارسال را پیگیری کنید."/>
+    {queues.length > 0 && <WorkMetrics label="صف‌های سفارش فروشگاه" items={queues.map(item => ({
+      title:item.name, icon:item.icon, value:rows ? persianDigits(String(item.count)) : "—",
       active:status === item.id, onClick:() => changeFilters({status: status === item.id ? "" : item.id, tab:""}),
-    }))}/>
+    }))}/>}
     {error && <Alert severity="error" action={<Button onClick={() => void load()}>تلاش مجدد</Button>}>{error}</Alert>}
     <EditorTabs contained label="سفارش‌های فروشگاه" value={tab} onChange={value => {
       if (value === "shipments") navigate("/shipments");
@@ -1869,7 +1853,7 @@ export function SellerCheckoutPage({ token }: { token: string }) {
         </form>}>
         {paged.rows.map(row => {
           const open = expanded === row.id;
-          const ready = queues[1].states.includes(row.status);
+          const ready = legacyStates.ready.includes(row.status);
           const title = "سفارش " + (persianDigits(row.purchase_number) || "قدیمی");
           return <div key={row.id} className="seller-queue-entry">
             <WorkQueueRow icon={ready ? <LocalShippingOutlined/> : <ScheduleOutlined/>}

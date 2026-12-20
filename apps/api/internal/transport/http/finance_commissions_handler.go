@@ -35,6 +35,12 @@ func (h *FinanceCommissionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Req
 			return
 		}
 		writeJSON(w, http.StatusOK, view)
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/commission-items/"+r.PathValue("id")+"/delete":
+		if err := h.service.DeleteUnusedFinanceCommissionItem(r.Context(), session.User, r.PathValue("id")); err != nil {
+			financeCommissionError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/commission-items":
 		var input finance.CommissionItem
 		if !decodeFinanceCommissionBody(w, r, &input) {

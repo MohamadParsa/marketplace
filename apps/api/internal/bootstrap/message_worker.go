@@ -41,8 +41,17 @@ func registerMessageWorker(lifecycle fx.Lifecycle, s *backoffice.Service) {
 			defer close(done)
 			tick := time.NewTicker(5 * time.Second)
 			defer tick.Stop()
+			var nextReminderCheck time.Time
 			for {
 				run, stop := context.WithTimeout(ctx, 45*time.Second)
+				if now := time.Now(); !now.Before(nextReminderCheck) {
+					nextReminderCheck = now.Add(5 * time.Minute)
+					check, endCheck := context.WithTimeout(run, 10*time.Second)
+					if e := s.QueueFinanceDueReminders(check); e != nil && ctx.Err() == nil {
+						slog.Warn("settlement reminder check failed")
+					}
+					endCheck()
+				}
 				_, e := s.RunMessageWorkerOnce(run, sender)
 				stop()
 				if e != nil && ctx.Err() == nil {

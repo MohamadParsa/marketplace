@@ -190,7 +190,9 @@ func (h *ProductDetailHandler) Page(w http.ResponseWriter, r *http.Request) {
 	meta := "<title>" + html.EscapeString(seo.MetaTitle) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(seo.MetaDescription) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(seo.MetaKeywords) + "\">\n<meta name=\"robots\" content=\"" + h.robots(d) + "\">"
 	if status == 200 {
 		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(d.URL) + "\">"
-		meta += structuredDataTag(h.seo.scoped(r.Context()).product(r.Context(), h.service, d))
+		siteSEO := h.seo.scoped(r.Context())
+		meta += structuredDataTag(siteSEO.product(r.Context(), h.service, d))
+		meta += siteSEO.iranMarketTags(d)
 	}
 	w.WriteHeader(status)
 	io.WriteString(w, body[:start]+meta+body[end+len(z):])

@@ -1,32 +1,30 @@
 .persian-date-field {
   position: relative;
   min-width: 0;
-  margin-block: 0.75rem 0.4rem;
+  margin: 0;
   font-size: 14px;
   text-align: right;
 }
 .persian-date-field > label {
-  position: absolute;
-  inset-block-start: -0.65em;
-  inset-inline-start: 12px;
-  background: #fff;
-  padding: 0 0.3rem;
-  font: inherit;
-  font-size: 0.85em;
-  color: #596273;
-  z-index: 1;
+  display: block;
+  margin-block-end: var(--field-label-gap, 6px);
+  font-size: var(--field-label-size, 12px);
+  line-height: var(--field-label-line-height, 1.7);
+  color: var(--field-label-color, #596273);
+  overflow-wrap: anywhere;
 }
 .persian-date-input {
   display: flex;
   align-items: center;
-  border: 1px solid #abb6c2;
-  border-radius: 7px;
-  background: #fff;
-  min-height: 44px;
+  box-sizing: border-box;
+  border: 1px solid var(--date-field-border, #abb6c2);
+  border-radius: var(--date-field-radius, 10px);
+  background: var(--date-field-background, #fff);
+  height: var(--date-field-height, 44px);
   overflow: hidden;
 }
 .persian-date-input:focus-within {
-  outline: 2px solid #ad2752;
+  outline: 2px solid var(--date-field-accent, #ad2752);
   outline-offset: 1px;
 }
 .persian-date-input > input {
@@ -36,7 +34,9 @@
   font: inherit;
   border: 0 !important;
   background: transparent;
-  padding: 0.7rem 0.6rem;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 10px;
   color: #202735;
   box-shadow: none !important;
   outline: 0 !important;
@@ -45,12 +45,24 @@
 .persian-date-input > button {
   flex-shrink: 0;
   background: transparent;
-  color: #9d2449;
+  color: var(--date-field-accent, #9d2449);
   border: 0;
   font: inherit;
-  padding: 0.6rem;
+  padding: 0;
   cursor: pointer;
-  min-height: 42px;
+  inline-size: 30px;
+  block-size: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.persian-date-toggle span {
+  display: block;
+  inline-size: 15px;
+  block-size: 14px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  background: linear-gradient(currentColor, currentColor) 0 3px / 100% 1px no-repeat;
 }
 .persian-date-input > button:disabled {
   color: #89909a;
@@ -154,6 +166,13 @@
   align-items: center;
   gap: 10px;
   max-width: 480px;
+  margin-block-start: 12px;
+}
+.persian-date-list-row:has(.persian-date-field > label) {
+  align-items: start;
+}
+.persian-date-list-row:has(.persian-date-field > label) > button {
+  margin-block-start: calc(var(--field-label-size, 12px) * var(--field-label-line-height, 1.7) + var(--field-label-gap, 6px));
 }
 .persian-date-list-row > button {
   font: inherit;

@@ -59,6 +59,7 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme, initialAction}:
   const query = useHomeSections(vitrineEndpoint);
   const saveCommand: typeof execute = action => vitrineEndpoint ? apiRequest<void>(vitrineEndpoint+"/sections", authToken, action) : execute(action);
   const [edit, setEdit] = useState<Edit>();
+  const [removeDraft, setRemoveDraft] = useState<Section>();
   const [editorTab,setEditorTab] = useState("identity");
   const [copyOpen, setCopyOpen] = useState(initialAction === "copy");
   const [copySource, setCopySource] = useState("");
@@ -130,6 +131,21 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme, initialAction}:
       if (value === "publish-and-place") setNotice("سکشن منتشر شد و به صفحهٔ اصلی ویترین اضافه شد.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "تغییر وضعیت انتشار انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteDraft(row: Section) {
+    setBusy(true);
+    setError("");
+    try {
+      await saveCommand({ action: "home-section.publish", target: row.id, version: row.version, value: "delete-draft" });
+      await query.refetch();
+      setRemoveDraft(undefined);
+      setNotice("پیش‌نویس از کتابخانه حذف شد.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "حذف پیش‌نویس انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -217,6 +233,8 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme, initialAction}:
           setError("");
           setEdit({ id: row.id, version: row.version, draft: row.draft });
         }}>ویرایش</Button>
+        {!row.published && !row.draft.legacy_source && !list.order.includes(row.id) && list.can_publish &&
+          <Button size="small" color="error" disabled={busy} onClick={() => { setError(""); setRemoveDraft(row); }}>حذف پیش‌نویس</Button>}
         {!row.published && vitrineEndpoint && !list.order.includes(row.id)
           ? <Button variant="contained" disabled={busy || !list.can_publish} onClick={() => void changePublication(row, "publish-and-place")}>انتشار و نمایش</Button>
           : <Button disabled={busy || !list.can_publish} onClick={() => void changePublication(row, row.published ? "unpublish" : "publish")}>
@@ -234,6 +252,17 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme, initialAction}:
         </>}
       </> },
     ]} /></section>}
+    {removeDraft && <Dialog open fullWidth maxWidth="xs" onClose={() => !busy && setRemoveDraft(undefined)}>
+      <GuidedFormTitle>حذف پیش‌نویس سکشن</GuidedFormTitle>
+      <DialogContent dividers>
+        <p>پیش‌نویس «{removeDraft.draft.title || sectionKinds[removeDraft.draft.kind]}» از کتابخانه برداشته شود؟</p>
+        {error && <Alert severity="error">{error}</Alert>}
+      </DialogContent>
+      <DialogActions>
+        <Button disabled={busy} onClick={() => setRemoveDraft(undefined)}>انصراف</Button>
+        <Button disabled={busy} color="error" variant="contained" onClick={() => void deleteDraft(removeDraft)}>تأیید حذف</Button>
+      </DialogActions>
+    </Dialog>}
     {preset && list?.can_edit && <Dialog open fullWidth maxWidth="sm" onClose={()=>!busy&&setPreset("")}>
       <form onSubmit={addPresets}>
         <GuidedFormTitle section="vitrine-banners">افزودن بنرهای نمونه</GuidedFormTitle>

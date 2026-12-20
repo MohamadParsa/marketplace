@@ -158,3 +158,27 @@ func persianNewYear(year int) (time.Time, bool) {
 	leapG := gregorian/4 - (gregorian/100+1)*3/4 - 150
 	return time.Date(gregorian, time.March, 20+leapJ-leapG, 0, 0, 0, 0, time.UTC), true
 }
+
+// FinancePersianDate converts a valid Solar Hijri civil date using the same calendar as settlement schedules.
+func FinancePersianDate(year, month, day int) (time.Time, bool) {
+	start, ok := persianNewYear(year)
+	if !ok || month < 1 || month > 12 || day < 1 {
+		return time.Time{}, false
+	}
+	days := 31
+	offset := (month - 1) * 31
+	if month >= 7 {
+		offset, days = 186+(month-7)*30, 30
+	}
+	if month == 12 {
+		next, ok := persianNewYear(year + 1)
+		if !ok {
+			return time.Time{}, false
+		}
+		days = int(next.Sub(start)/(24*time.Hour)) - offset
+	}
+	if day > days {
+		return time.Time{}, false
+	}
+	return start.AddDate(0, 0, offset+day-1), true
+}

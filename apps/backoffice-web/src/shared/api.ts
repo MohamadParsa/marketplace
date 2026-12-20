@@ -78,6 +78,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export function apiRequest<T>(path:string, token:string, body?:unknown, key?:string, method = body === undefined ? "GET" : "POST") {
   return request<T>(path,{method,cache:"no-store",body:body===undefined?undefined:JSON.stringify(body),headers:{Authorization:`Bearer ${token}`,...(key?{"Idempotency-Key":key}:{})}});
 }
+export function apiUpload<T>(path: string, token: string, body: FormData) {
+  return request<T>(path, { method: "POST", body, headers: { Authorization: "Bearer " + token } });
+}
+export async function apiDownload(path: string, token: string) {
+  const response = await fetch(base + path, { cache: "no-store", headers: { Authorization: "Bearer " + token } });
+  if (!response.ok) throw new ApiError(response.status);
+  return response.blob();
+}
 export async function loadVitrineAsset(path: string, token: string, id: string) {
   const response = await fetch(base + path + "/assets/" + encodeURIComponent(id), { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
   if (!response.ok) throw new ApiError(response.status);

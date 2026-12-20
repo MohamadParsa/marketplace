@@ -251,6 +251,7 @@ func panelState(state Workspace, actor identity.User, overview bool) (Workspace,
 	for i := range state.Users {
 		state.Users[i].NationalID = ""
 	}
+	state.FinancePayoutReceipts = nil
 	state.Commerce = nil
 	state.ProductReviews = nil
 	if !allowsAction(actor, "attribute.groups.set") {

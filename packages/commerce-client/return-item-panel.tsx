@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { PersianDateField } from "../date-controls/persian-date-field";
 import { money, type OrderRequest, type RequestItem, type ReturnRequestItem } from "./types";
 
 const actionLabels: Record<string, string> = {
@@ -115,7 +116,7 @@ export function ReturnItemPanel({ row, item, details, prefix, busy, submit }: {
         {(assigning || needsReference) && <label>{manualSeller ? "شماره پیگیری انتقال بانکی" : "کد رهگیری"}<input required={needsReference} maxLength={150} value={reference} onChange={e=>setReference(e.target.value)}/></label>}
         {action==="refund" && <label>روش<select value={method} onChange={e=>setMethod(e.target.value)}><option value="bank">انتقال بانکی دستی</option><option value="wallet">بازگشت با حفظ محدودیت منابع به کیف پول</option></select></label>}
         {bank && <label>مقصد بانکی تأییدشدهٔ مشتری<textarea required maxLength={1000} value={instructions} onChange={e=>setInstructions(e.target.value)}/></label>}
-        {manualSeller && <label>تاریخ واقعی انتقال<input type="date" required value={paidDate} onChange={e=>setPaidDate(e.target.value)}/></label>}
+        {manualSeller && <PersianDateField label="تاریخ واقعی انتقال" required value={paidDate} onChange={setPaidDate} disabled={busy} />}
         {paying && preview && <p>مبلغ این تعداد {money(preview.amount_toman)}{(bank || manualSeller) && !preview.can_bank && " · انتقال بانکی برای این مبلغ مجاز نیست."}</p>}
         {paying && !preview && <p>این انتخاب مبلغ قابل استرداد ندارد یا نیازمند بررسی مالی است.</p>}
         {action==="replace" && <>

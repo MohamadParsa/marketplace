@@ -7,9 +7,11 @@ import (
 )
 
 type FinanceDirectoryOption struct {
-	ID    string                   `json:"id"`
-	Name  string                   `json:"name"`
-	Plans []FinanceDirectoryOption `json:"plans,omitempty"`
+	ParentID string                   `json:"parent_id,omitempty"`
+	ID       string                   `json:"id"`
+	Name     string                   `json:"name"`
+	Provider string                   `json:"provider,omitempty"`
+	Plans    []FinanceDirectoryOption `json:"plans,omitempty"`
 }
 
 type FinanceDirectory struct {
@@ -32,7 +34,7 @@ func (s *Service) ReadFinanceDirectory(ctx context.Context, actor identity.User)
 		out.Stores = append(out.Stores, FinanceDirectoryOption{ID: store.ID, Name: store.Name})
 	}
 	for _, gateway := range commerceState(&state).GatewaySettings {
-		option := FinanceDirectoryOption{ID: gateway.ID, Name: gateway.Name}
+		option := FinanceDirectoryOption{ID: gateway.ID, Name: gateway.Name, Provider: gateway.Provider}
 		if option.ID == "" {
 			option.ID = gateway.Provider
 		}
@@ -44,7 +46,7 @@ func (s *Service) ReadFinanceDirectory(ctx context.Context, actor identity.User)
 		out.Gateways = append(out.Gateways, option)
 	}
 	for _, category := range state.Categories {
-		out.Categories = append(out.Categories, FinanceDirectoryOption{ID: category.ID, Name: category.Name})
+		out.Categories = append(out.Categories, FinanceDirectoryOption{ID: category.ID, Name: category.Name, ParentID: category.ParentID})
 	}
 	return out, nil
 }

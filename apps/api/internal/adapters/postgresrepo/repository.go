@@ -340,6 +340,10 @@ func saveWorkspace(ctx context.Context, tx pgx.Tx, state backoffice.Workspace, p
 			return err
 		}
 	}
+	for _, receipt := range state.FinancePayoutReceipts {
+		batch.Queue("INSERT INTO finance_payout_receipts(payment_id,data) VALUES ($1,$2)", receipt.PaymentID, receipt.Data)
+	}
+	state.FinancePayoutReceipts = nil
 	state.Commerce = workspaceCommerceForStorage(financialState, storage)
 	if !withBannerMedia && len(state.BannerAssets) > 0 {
 		return fmt.Errorf("a workspace mutation requires banner media")

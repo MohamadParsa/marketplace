@@ -38,6 +38,9 @@ func validateReceiptOrderShares(state Workspace, receivable finance.GatewayRecei
 	}
 	// Prior receipts across all attempts on the same purchase count toward the order ceiling.
 	for _, allocation := range state.FinanceReconciliationAllocations {
+		if allocation.CancelledAt != nil {
+			continue
+		}
 		for _, paid := range allocation.OrderShares {
 			if _, ok := bounds[paid.OrderID]; ok {
 				bounds[paid.OrderID] -= paid.Amount

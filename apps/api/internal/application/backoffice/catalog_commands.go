@@ -41,7 +41,7 @@ func applyCatalog(state *Workspace, c Command, id string) error {
 			if p.ID != c.Target {
 				continue
 			}
-			if p.Version != c.Version {
+			if p.Version != c.Version || p.Status == "withdrawn" {
 				return ErrConflict
 			}
 			if c.Action == "product.publish" {

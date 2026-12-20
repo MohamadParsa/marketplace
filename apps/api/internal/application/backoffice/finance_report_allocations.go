@@ -39,6 +39,9 @@ func financePaymentReportAllocations(state Workspace, document finance.Settlemen
 }
 
 type FinanceStoreTotals struct {
+	Available          int64      `json:"available"`
+	Ready              int64      `json:"ready"`
+	Unscheduled        int64      `json:"unscheduled"`
 	StoreID            string     `json:"store_id"`
 	StoreName          string     `json:"store_name,omitempty"`
 	OpeningPayable     int64      `json:"opening_payable"`
@@ -56,7 +59,13 @@ func reportFinanceStoreBalances(state Workspace, balances []FinanceOrderBalance,
 		current := totals[row.StoreID]
 		current.StoreID, current.StoreName = row.StoreID, row.StoreName
 		current.ClosingPayable += row.Remaining
+		current.Available += row.Available
 		current.ClosingRecoverable += row.Overpaid
+		if row.DueAt == nil {
+			current.Unscheduled += row.Remaining
+		} else if !row.DueAt.After(asOf) {
+			current.Ready += row.Available
+		}
 		if row.Status == "overdue" {
 			current.Overdue += row.Remaining
 		}

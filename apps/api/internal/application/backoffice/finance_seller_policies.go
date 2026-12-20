@@ -23,6 +23,7 @@ type FinanceSellerPolicyInput struct {
 	MoveHoliday           bool      `json:"move_holiday"`
 	ValidFrom             time.Time `json:"valid_from"`
 	PreviousVersion       int       `json:"previous_version"`
+	EditID                string    `json:"edit_id,omitempty"`
 }
 
 func (s *Service) SetFinanceSellerPolicy(ctx context.Context, actor identity.User, input FinanceSellerPolicyInput) (finance.SellerPolicy, error) {
@@ -64,11 +65,19 @@ func (s *Service) SetFinanceSellerPolicy(ctx context.Context, actor identity.Use
 		})
 		if index >= 0 {
 			old := &state.FinanceSellerPolicies[index]
+			if input.EditID != "" {
+				if old.ID != input.EditID || old.Version != input.PreviousVersion || !old.ValidFrom.After(s.clock.Now()) || !policy.ValidFrom.Equal(old.ValidFrom) {
+					return ErrConflict
+				}
+				policy.ID, policy.CreatedAt, policy.CreatedBy = old.ID, old.CreatedAt, old.CreatedBy
+				*old = policy
+				return s.recordDraftChange(state, actor, "finance.seller.policy.edit", policy.ID, "", policy.Version, nil, nil)
+			}
 			if old.Version != input.PreviousVersion || !input.ValidFrom.After(old.ValidFrom) || input.ValidFrom.Before(now) {
 				return ErrConflict
 			}
 			old.ValidTo = &policy.ValidFrom
-		} else if input.PreviousVersion != 0 {
+		} else if input.PreviousVersion != 0 || input.EditID != "" {
 			return ErrConflict
 		}
 		state.FinanceSellerPolicies = append(state.FinanceSellerPolicies, policy)

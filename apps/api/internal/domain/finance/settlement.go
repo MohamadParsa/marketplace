@@ -9,6 +9,7 @@ const (
 	SettlementKindSellerCommission     = "seller_commission_collection"
 	SettlementKindInternalCommission   = "internal_commission_payout"
 	SettlementDraft                    = "draft"
+	SettlementCancelled                = "cancelled"
 	SettlementApproved                 = "approved"
 	SettlementPartial                  = "partial"
 	SettlementSettled                  = "settled"
@@ -51,6 +52,7 @@ type SettlementDocument struct {
 	CreatedAt          time.Time        `json:"created_at"`
 	CreatedBy          string           `json:"created_by"`
 	ApprovedAt         *time.Time       `json:"approved_at,omitempty"`
+	CancelledAt        *time.Time       `json:"cancelled_at,omitempty"`
 	ApprovedBy         string           `json:"approved_by,omitempty"`
 	Version            int              `json:"version"`
 }
@@ -61,7 +63,13 @@ type PaymentAllocation struct {
 	OffsetAmount   int64  `json:"offset_amount"`
 }
 
+type PayoutReceipt struct {
+	PaymentID string `json:"payment_id"`
+	Data      []byte `json:"data"`
+}
+
 type SettlementPayment struct {
+	ReceiptHash       string              `json:"receipt_hash,omitempty"`
 	EffectiveAt       time.Time           `json:"effective_at,omitempty"`
 	Allocations       []PaymentAllocation `json:"allocations,omitempty"`
 	ID                string              `json:"id"`

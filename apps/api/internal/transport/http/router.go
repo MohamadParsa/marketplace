@@ -217,6 +217,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /storefront/products/{id}/selection", publicCatalogHandler("p", cfg.ProductDetail.Selection))
 		if cfg.StorefrontSurface {
 			mux.HandleFunc("GET /product/{id}", publicCatalogHandler("p", cfg.ProductDetail.Page))
+			mux.HandleFunc("GET /sitemap.xml", cfg.ProductDetail.Sitemap)
+			mux.HandleFunc("GET /robots.txt", cfg.ProductDetail.Robots)
+			mux.HandleFunc("GET /products/archive", cfg.ProductDetail.ProductArchive)
 		}
 	}
 
@@ -271,6 +274,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		registerFinanceRoute(mux, "GET /finance/books", cfg.FinanceBook)
 		registerFinanceRoute(mux, "POST /finance/books/accounts", cfg.FinanceBook)
 		registerFinanceRoute(mux, "POST /finance/books/entries", cfg.FinanceBook)
+		registerFinanceRoute(mux, "POST /finance/books/accounts/{id}/edit", cfg.FinanceBook)
+		registerFinanceRoute(mux, "POST /finance/books/entries/{id}/edit", cfg.FinanceBook)
+		registerFinanceRoute(mux, "POST /finance/books/entries/{id}/cancel", cfg.FinanceBook)
 		registerFinanceRoute(mux, "POST /finance/books/entries/{id}/post", cfg.FinanceBook)
 		registerFinanceRoute(mux, "POST /finance/books/entries/{id}/reverse", cfg.FinanceBook)
 		registerFinanceRoute(mux, "POST /finance/books/entries/{id}/adjust", cfg.FinanceBook)
@@ -286,16 +292,19 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		registerFinanceRoute(mux, "GET /finance/statements", cfg.FinanceStatements)
 		registerFinanceRoute(mux, "POST /finance/statements/preview", cfg.FinanceStatements)
 		registerFinanceRoute(mux, "POST /finance/statements/import", cfg.FinanceStatements)
+		registerFinanceRoute(mux, "POST /finance/statements/batches/{id}/cancel", cfg.FinanceStatements)
 	}
 	if cfg.FinanceReconciliation != nil {
 		registerFinanceRoute(mux, "GET /finance/reconciliation", cfg.FinanceReconciliation)
 		registerFinanceRoute(mux, "GET /finance/reconciliation/suggestions", cfg.FinanceReconciliation)
 		registerFinanceRoute(mux, "POST /finance/reconciliation/allocate", cfg.FinanceReconciliation)
+		registerFinanceRoute(mux, "POST /finance/reconciliation/allocations/{id}/cancel", cfg.FinanceReconciliation)
 	}
 	if cfg.FinanceCommissions != nil {
 		registerFinanceRoute(mux, "GET /finance/commission-profiles", cfg.FinanceCommissions)
 		registerFinanceRoute(mux, "POST /finance/commission-profiles", cfg.FinanceCommissions)
 		registerFinanceRoute(mux, "POST /finance/commission-items", cfg.FinanceCommissions)
+		registerFinanceRoute(mux, "POST /finance/commission-items/{id}/delete", cfg.FinanceCommissions)
 		registerFinanceRoute(mux, "GET /finance/commission-rates", cfg.FinanceCommissions)
 		registerFinanceRoute(mux, "POST /finance/commission-rates", cfg.FinanceCommissions)
 		registerFinanceRoute(mux, "GET /finance/commissions", cfg.FinanceCommissions)
@@ -315,13 +324,19 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		registerFinanceRoute(mux, "GET /finance/seller-policies", cfg.FinanceSettlements)
 		registerFinanceRoute(mux, "POST /finance/seller-policies", cfg.FinanceSettlements)
 		registerFinanceRoute(mux, "GET /finance/settlements", cfg.FinanceSettlements)
+		mux.Handle("POST /backoffice/finance/manual-payouts", cfg.FinanceSettlements)
+		mux.Handle("GET /backoffice/finance/settlement-payments/{id}/receipt", cfg.FinanceSettlements)
+		mux.Handle("GET /seller/finance/settlement-payments/{id}/receipt", cfg.FinanceSettlements)
 		registerFinanceRoute(mux, "POST /finance/settlements", cfg.FinanceSettlements)
 		registerFinanceRoute(mux, "POST /finance/settlements/{id}/approve", cfg.FinanceSettlements)
+		registerFinanceRoute(mux, "POST /finance/settlements/{id}/edit", cfg.FinanceSettlements)
+		registerFinanceRoute(mux, "POST /finance/settlements/{id}/cancel", cfg.FinanceSettlements)
 		registerFinanceRoute(mux, "POST /finance/settlements/{id}/payments", cfg.FinanceSettlements)
 	}
 	if cfg.FinanceReports != nil {
 		mux.Handle("GET /finance/reports", cfg.FinanceReports)
 		mux.Handle("GET /backoffice/finance/reports", cfg.FinanceReports)
+		mux.Handle("GET /backoffice/finance/dashboard", cfg.FinanceReports)
 		mux.Handle("GET /seller/finance/reports", cfg.FinanceReports)
 	}
 	if cfg.ProductWorkspace != nil {

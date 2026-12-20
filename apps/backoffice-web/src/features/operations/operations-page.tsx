@@ -1,6 +1,7 @@
 import { AssignmentOutlined, MoveToInboxOutlined } from "@mui/icons-material";
 import { WorkMenu, WorkNavigation, WorkQueue, WorkQueueRow } from "../../shared/workspace-layout";
 import {MessageDeliveryPanel} from "./message-delivery-panel";
+import { FinanceDueNotifications } from "../finance/finance-due-notifications";
 import { TextField } from "@mui/material";
 import { FilterPanel } from "../../shared/filter-panel";
 import { useState } from "react";
@@ -283,7 +284,10 @@ export function OperationsPage({
                 action={<Button component={Link} size="small" variant="outlined" to={"/support?case=" + encodeURIComponent(a.case_id)}>مشاهدهٔ پرونده</Button>}/>;
             })}
           </WorkQueue>}
-          {section === "notifications" && <MessageDeliveryPanel search={search} />}
+          {section === "notifications" && <>
+            {can("finance.read", "finance") && <FinanceDueNotifications />}
+            <MessageDeliveryPanel search={search} />
+          </>}
           {section === "reports" && (
             <DataTable
               searchable={false}

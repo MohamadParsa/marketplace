@@ -20,6 +20,10 @@ type GatewayContractInput struct {
 	Currency            string     `json:"currency"`
 	GatewayFeeBPS       int64      `json:"gateway_fee_bps"`
 	GatewayFixedFee     int64      `json:"gateway_fixed_fee"`
+	GatewayMinFee       int64      `json:"gateway_min_fee,omitempty"`
+	GatewayMaxFee       int64      `json:"gateway_max_fee,omitempty"`
+	MaximumTransaction  int64      `json:"maximum_transaction,omitempty"`
+	SettlementMode      string     `json:"settlement_mode,omitempty"`
 	FinancingFeeBPS     int64      `json:"financing_fee_bps"`
 	FinancingFixedFee   int64      `json:"financing_fixed_fee"`
 	OtherDeductionBPS   int64      `json:"other_deduction_bps"`
@@ -39,6 +43,8 @@ type GatewayContractInput struct {
 	ValidFrom           time.Time  `json:"valid_from"`
 	ValidTo             *time.Time `json:"valid_to,omitempty"`
 	ReplacesID          string     `json:"replaces_id,omitempty"`
+	EditID              string     `json:"edit_id,omitempty"`
+	ExpectedVersion     int        `json:"expected_version,omitempty"`
 	IdempotencyKey      string     `json:"idempotency_key"`
 }
 
@@ -47,7 +53,7 @@ func (s *Service) CreateGatewayContract(ctx context.Context, actor identity.User
 	if input.GatewayID == "" || input.Name == "" || input.Currency == "" || input.ValidFrom.IsZero() || input.IdempotencyKey == "" || len(input.IdempotencyKey) > 128 || !textBound(input.GatewayID, 120) || !textBound(input.SubGatewayID, 120) || !textBound(input.Name, 240) || !textBound(input.Currency, 12) {
 		return finance.GatewayContract{}, ErrInvalid
 	}
-	if !validGatewayRate(input.GatewayFeeBPS, input.GatewayFixedFee) || !validGatewayRate(input.FinancingFeeBPS, input.FinancingFixedFee) || !validGatewayRate(input.OtherDeductionBPS, input.OtherFixedDeduction) || !validDueConfig(input) || input.ValidTo != nil && !input.ValidTo.After(input.ValidFrom) {
+	if !validGatewayCharges(input) || !validGatewayRate(input.FinancingFeeBPS, input.FinancingFixedFee) || !validGatewayRate(input.OtherDeductionBPS, input.OtherFixedDeduction) || !validDueConfig(input) || input.ValidTo != nil && !input.ValidTo.After(input.ValidFrom) {
 		return finance.GatewayContract{}, ErrInvalid
 	}
 	fingerprintBytes, err := json.Marshal(input)
@@ -60,13 +66,16 @@ func (s *Service) CreateGatewayContract(ctx context.Context, actor identity.User
 	if err != nil {
 		return finance.GatewayContract{}, err
 	}
-	contract := finance.GatewayContract{ID: id, IdempotencyKey: input.IdempotencyKey, Fingerprint: fingerprint, GatewayID: input.GatewayID, SubGatewayID: input.SubGatewayID, Name: input.Name, Currency: input.Currency, GatewayFeeBPS: input.GatewayFeeBPS, GatewayFixedFee: input.GatewayFixedFee, FinancingFeeBPS: input.FinancingFeeBPS, FinancingFixedFee: input.FinancingFixedFee, OtherDeductionBPS: input.OtherDeductionBPS, OtherFixedDeduction: input.OtherFixedDeduction, DueDays: input.DueDays, DueDayBasis: input.DueDayBasis, WorkingWeekdays: slices.Clone(input.WorkingWeekdays), SettlementWeekdays: slices.Clone(input.SettlementWeekdays), SettlementMonthDays: slices.Clone(input.SettlementMonthDays), MonthCalendar: input.MonthCalendar, MissingMonthDay: input.MissingMonthDay, HolidayPolicy: input.HolidayPolicy, TimeZone: input.TimeZone, CutoffHour: input.CutoffHour, Holidays: slices.Clone(input.Holidays), FallbackEnabled: input.FallbackEnabled, ValidFrom: input.ValidFrom, ValidTo: input.ValidTo, Version: 1, Active: true, CreatedAt: s.clock.Now(), CreatedBy: actor.ID}
+	contract := finance.GatewayContract{ID: id, IdempotencyKey: input.IdempotencyKey, Fingerprint: fingerprint, GatewayID: input.GatewayID, SubGatewayID: input.SubGatewayID, Name: input.Name, Currency: input.Currency, GatewayFeeBPS: input.GatewayFeeBPS, GatewayFixedFee: input.GatewayFixedFee, GatewayMinFee: input.GatewayMinFee, GatewayMaxFee: input.GatewayMaxFee, MaximumTransaction: input.MaximumTransaction, SettlementMode: input.SettlementMode, FinancingFeeBPS: input.FinancingFeeBPS, FinancingFixedFee: input.FinancingFixedFee, OtherDeductionBPS: input.OtherDeductionBPS, OtherFixedDeduction: input.OtherFixedDeduction, DueDays: input.DueDays, DueDayBasis: input.DueDayBasis, WorkingWeekdays: slices.Clone(input.WorkingWeekdays), SettlementWeekdays: slices.Clone(input.SettlementWeekdays), SettlementMonthDays: slices.Clone(input.SettlementMonthDays), MonthCalendar: input.MonthCalendar, MissingMonthDay: input.MissingMonthDay, HolidayPolicy: input.HolidayPolicy, TimeZone: input.TimeZone, CutoffHour: input.CutoffHour, Holidays: slices.Clone(input.Holidays), FallbackEnabled: input.FallbackEnabled, ValidFrom: input.ValidFrom, ValidTo: input.ValidTo, Version: 1, Active: true, CreatedAt: s.clock.Now(), CreatedBy: actor.ID}
 	err = s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
 		if e != nil || !allowsAction(current, FinanceRecord) {
 			return ErrForbidden
 		}
-		replaceIndex := -1
+		if input.EditID != "" && input.ReplacesID != "" {
+			return ErrInvalid
+		}
+		replaceIndex, editIndex := -1, -1
 		for i, existing := range state.FinanceGatewayContracts {
 			if existing.IdempotencyKey == input.IdempotencyKey {
 				if existing.Fingerprint != fingerprint {
@@ -74,6 +83,16 @@ func (s *Service) CreateGatewayContract(ctx context.Context, actor identity.User
 				}
 				contract = existing
 				return nil
+			}
+			if existing.ID == input.EditID && input.EditID != "" {
+				if existing.Version != input.ExpectedVersion || !existing.ValidFrom.After(s.clock.Now()) ||
+					!contract.ValidFrom.Equal(existing.ValidFrom) || existing.GatewayID != contract.GatewayID ||
+					existing.SubGatewayID != contract.SubGatewayID || existing.Currency != contract.Currency ||
+					slices.ContainsFunc(state.FinanceReceivables, func(row finance.GatewayReceivable) bool { return row.ContractID == existing.ID }) {
+					return ErrConflict
+				}
+				editIndex = i
+				continue
 			}
 			if input.ReplacesID != "" && existing.ID == input.ReplacesID {
 				if existing.GatewayID != contract.GatewayID || existing.SubGatewayID != contract.SubGatewayID || existing.Currency != contract.Currency ||
@@ -88,6 +107,16 @@ func (s *Service) CreateGatewayContract(ctx context.Context, actor identity.User
 			if existing.GatewayID == contract.GatewayID && existing.SubGatewayID == contract.SubGatewayID && existing.Currency == contract.Currency && contractRangesOverlap(existing.ValidFrom, existing.ValidTo, contract.ValidFrom, contract.ValidTo) {
 				return ErrConflict
 			}
+		}
+		if input.EditID != "" {
+			if editIndex < 0 {
+				return ErrNotFound
+			}
+			previous := state.FinanceGatewayContracts[editIndex]
+			contract.ID, contract.Version = previous.ID, previous.Version+1
+			contract.CreatedAt, contract.CreatedBy = previous.CreatedAt, previous.CreatedBy
+			state.FinanceGatewayContracts[editIndex] = contract
+			return s.recordDraftChange(state, actor, "finance.gateway.contract.edit", contract.ID, "", contract.Version, nil, nil)
 		}
 		if input.ReplacesID != "" {
 			if replaceIndex < 0 {
@@ -178,9 +207,15 @@ func projectGatewayReceivable(state *Workspace, operation finance.Operation, now
 		// Keep the more specific missing_gateway exception.
 	} else if contract := applicableGatewayContract(state.FinanceGatewayContracts, operation.GatewayID, operation.SubGatewayID, operation.Currency, receivable.EffectiveAt); contract == nil {
 		setReceivableException(&receivable, "missing_contract", "قرارداد معتبر درگاه/زیردرگاه پیدا نشد")
+	} else if contract.MaximumTransaction > 0 && operation.Amount > contract.MaximumTransaction {
+		receivable.ContractID, receivable.ContractVersion = contract.ID, contract.Version
+		setReceivableException(&receivable, "over_transaction_limit", "مبلغ پرداخت از سقف تراکنش قرارداد درگاه بیشتر است")
 	} else {
 		receivable.ContractID, receivable.ContractVersion = contract.ID, contract.Version
-		receivable.GatewayFee = calculateRate(operation.Amount, contract.GatewayFeeBPS, contract.GatewayFixedFee)
+		receivable.GatewayFee = max(contract.GatewayMinFee, calculateRate(operation.Amount, contract.GatewayFeeBPS, contract.GatewayFixedFee))
+		if contract.GatewayMaxFee > 0 {
+			receivable.GatewayFee = min(receivable.GatewayFee, contract.GatewayMaxFee)
+		}
 		receivable.FinancingFee = calculateRate(operation.Amount, contract.FinancingFeeBPS, contract.FinancingFixedFee)
 		receivable.OtherDeduction = calculateRate(operation.Amount, contract.OtherDeductionBPS, contract.OtherFixedDeduction)
 		receivable.TotalDeduction = receivable.GatewayFee + receivable.FinancingFee + receivable.OtherDeduction
@@ -226,6 +261,14 @@ func applicableGatewayContract(contracts []finance.GatewayContract, gatewayID, s
 
 func calculateRate(amount, bps, fixed int64) int64 {
 	return (amount/10000)*bps + ((amount%10000)*bps)/10000 + fixed
+}
+
+func validGatewayCharges(input GatewayContractInput) bool {
+	return validGatewayRate(input.GatewayFeeBPS, input.GatewayFixedFee) &&
+		input.GatewayMinFee >= 0 && input.GatewayMaxFee >= 0 &&
+		(input.GatewayMaxFee == 0 || input.GatewayMaxFee >= input.GatewayMinFee) &&
+		input.MaximumTransaction >= 0 &&
+		(input.SettlementMode == "" || input.SettlementMode == "manual")
 }
 
 func validGatewayRate(bps, fixed int64) bool { return bps >= 0 && bps <= 10000 && fixed >= 0 }

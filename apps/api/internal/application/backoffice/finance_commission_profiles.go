@@ -21,6 +21,7 @@ type FinanceCommissionProfilesView struct {
 type FinanceCommissionProfileInput struct {
 	StoreID         string                          `json:"store_id"`
 	PreviousVersion int                             `json:"previous_version"`
+	EditID          string                          `json:"edit_id,omitempty"`
 	ValidFrom       time.Time                       `json:"valid_from"`
 	Rates           []finance.CommissionProfileRate `json:"rates"`
 }
@@ -39,7 +40,8 @@ func (s *Service) ReadFinanceCommissionProfiles(ctx context.Context, actor ident
 
 func (s *Service) SaveFinanceCommissionItem(ctx context.Context, actor identity.User, input finance.CommissionItem) (finance.CommissionItem, error) {
 	input.Name = strings.TrimSpace(input.Name)
-	if input.Name == "" || !textBound(input.Name, 120) || input.Basis != "sale" && input.Basis != "fee" {
+	if input.Name == "" || !textBound(input.Name, 120) || input.Basis != "sale" && input.Basis != "fee" && input.Basis != "markup" ||
+		input.MarkupTaxBPS < 0 || input.MarkupTaxBPS > 10000 || input.Basis != "markup" && input.MarkupTaxBPS != 0 {
 		return input, ErrInvalid
 	}
 	err := s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
@@ -68,6 +70,32 @@ func (s *Service) SaveFinanceCommissionItem(ctx context.Context, actor identity.
 	return input, err
 }
 
+func (s *Service) DeleteUnusedFinanceCommissionItem(ctx context.Context, actor identity.User, id string) error {
+	return s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
+		current, err := currentActor(*state, actor)
+		if err != nil || !allowsAction(current, FinanceRecord) {
+			return ErrForbidden
+		}
+		index := slices.IndexFunc(state.FinanceCommissionItems, func(item finance.CommissionItem) bool { return item.ID == id })
+		if index < 0 {
+			return ErrNotFound
+		}
+		for _, profile := range state.FinanceCommissionProfiles {
+			if slices.ContainsFunc(profile.Rates, func(rate finance.CommissionProfileRate) bool { return rate.ItemID == id }) {
+				return ErrConflict
+			}
+		}
+		for _, calculation := range state.FinanceCommissionCalculations {
+			if slices.ContainsFunc(calculation.Components, func(part finance.CommissionComponent) bool { return part.ItemID == id }) {
+				return ErrConflict
+			}
+		}
+		item := state.FinanceCommissionItems[index]
+		state.FinanceCommissionItems = slices.Delete(state.FinanceCommissionItems, index, index+1)
+		return s.recordDraftChange(state, actor, "finance.commission.item.delete", id, "", 0, map[string]string{"name": item.Name}, nil)
+	})
+}
+
 func (s *Service) SaveFinanceCommissionProfile(ctx context.Context, actor identity.User, input FinanceCommissionProfileInput) (finance.CommissionProfile, error) {
 	if input.StoreID == "" || input.ValidFrom.IsZero() || len(input.Rates) == 0 || len(input.Rates) > 40 {
 		return finance.CommissionProfile{}, ErrInvalid
@@ -93,21 +121,33 @@ func (s *Service) SaveFinanceCommissionProfile(ctx context.Context, actor identi
 			if index < 0 || seen[key] || rate.RateBPS < 0 || rate.RateBPS > 10000 {
 				return ErrInvalid
 			}
+			if rate.CategoryID == "" && rate.IncludeDescendants {
+				return ErrInvalid
+			}
 			if rate.CategoryID != "" && !slices.ContainsFunc(state.Categories, func(category catalog.Category) bool { return category.ID == rate.CategoryID }) {
 				return ErrInvalid
 			}
 			seen[key] = true
-			rate.Name, rate.Basis = state.FinanceCommissionItems[index].Name, state.FinanceCommissionItems[index].Basis
+			definition := state.FinanceCommissionItems[index]
+			rate.Name, rate.Basis, rate.MarkupTaxBPS = definition.Name, definition.Basis, definition.MarkupTaxBPS
 			profile.Rates = append(profile.Rates, rate)
 		}
 		index := slices.IndexFunc(state.FinanceCommissionProfiles, func(item finance.CommissionProfile) bool { return item.StoreID == input.StoreID && item.ValidTo == nil })
 		if index >= 0 {
 			old := &state.FinanceCommissionProfiles[index]
+			if input.EditID != "" {
+				if old.ID != input.EditID || old.Version != input.PreviousVersion || !old.ValidFrom.After(s.clock.Now()) || !profile.ValidFrom.Equal(old.ValidFrom) {
+					return ErrConflict
+				}
+				profile.ID, profile.CreatedAt, profile.CreatedBy = old.ID, old.CreatedAt, old.CreatedBy
+				*old = profile
+				return s.recordDraftChange(state, actor, "finance.commission.profile.edit", profile.ID, "", profile.Version, nil, nil)
+			}
 			if old.Version != input.PreviousVersion || !input.ValidFrom.After(old.ValidFrom) || input.ValidFrom.Before(now) {
 				return ErrConflict
 			}
 			old.ValidTo = &profile.ValidFrom
-		} else if input.PreviousVersion != 0 {
+		} else if input.PreviousVersion != 0 || input.EditID != "" {
 			return ErrConflict
 		}
 		state.FinanceCommissionProfiles = append(state.FinanceCommissionProfiles, profile)
@@ -126,26 +166,52 @@ func commissionProfileAt(profiles []finance.CommissionProfile, store string, at 
 	return nil
 }
 
-func commissionComponents(profile finance.CommissionProfile, category string, amount int64) ([]finance.CommissionComponent, int64) {
+func commissionComponents(profile finance.CommissionProfile, category string, amount, grossMarkup int64, categories []catalog.Category) ([]finance.CommissionComponent, int64) {
+	priority := map[string]int{category: 1}
+	if category != "" {
+		parents := make(map[string]string, len(categories))
+		for _, current := range categories {
+			parents[current.ID] = current.ParentID
+		}
+		for child, depth := category, 2; parents[child] != ""; depth++ {
+			parent := parents[child]
+			if priority[parent] != 0 {
+				break
+			}
+			priority[parent] = depth
+			child = parent
+		}
+	}
 	selected := map[string]finance.CommissionProfileRate{}
+	ranks := map[string]int{}
 	for _, rate := range profile.Rates {
-		if rate.CategoryID == category || rate.CategoryID == "" && selected[rate.ItemID].CategoryID == "" {
-			selected[rate.ItemID] = rate
+		rank := priority[rate.CategoryID]
+		if rate.CategoryID == "" {
+			rank = len(priority) + 1
+		} else if rank == 0 || rank > 1 && !rate.IncludeDescendants {
+			continue
+		}
+		if previous := ranks[rate.ItemID]; previous == 0 || rank < previous {
+			selected[rate.ItemID], ranks[rate.ItemID] = rate, rank
 		}
 	}
 	parts := make([]finance.CommissionComponent, 0, len(selected))
 	var fees, total int64
-	for _, basis := range []string{"sale", "fee"} {
+	for _, basis := range []string{"sale", "markup", "fee"} {
 		for _, rate := range profile.Rates {
 			if rate.Basis != basis || selected[rate.ItemID] != rate {
 				continue
 			}
 			base := amount
-			if basis == "fee" {
+			switch basis {
+			case "fee":
 				base = fees
+			case "markup":
+				divisor := 10000 + rate.MarkupTaxBPS
+				base = (grossMarkup/divisor)*10000 + (grossMarkup%divisor)*10000/divisor
 			}
 			value := calculateCommissionAmount(base, rate.RateBPS)
-			if basis == "sale" {
+			if basis != "fee" {
 				fees += value
 			}
 			total += value

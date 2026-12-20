@@ -25,4 +25,6 @@ type ReconciliationAllocation struct {
 	IdempotencyKey string              `json:"idempotency_key"`
 	CreatedAt      time.Time           `json:"created_at"`
 	CreatedBy      string              `json:"created_by"`
+	CancelledAt    *time.Time          `json:"cancelled_at,omitempty"`
+	CancelReason   string              `json:"cancel_reason,omitempty"`
 }

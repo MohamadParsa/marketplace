@@ -14,5 +14,6 @@ export const baleEventOptions = [
   { id: "offer.price-high", name: "قیمت بالاتر از تلورانس" },
   { id: "offer.price-low", name: "قیمت پایین‌تر از تلورانس" },
   { id: "offer.discount-outlier", name: "تخفیف بالاتر از سقف مجاز" },
+  { id: "finance.seller-settlement-due", name: "موعد تسویهٔ فروشندگان" },
 ];
 export const baleEventName = (event: string) => baleEventOptions.find(o => o.id === event)?.name ?? event;

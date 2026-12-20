@@ -42,7 +42,7 @@ export function OrderProcurement({purchase}: {purchase:string}){
           <h3>{line.name||line.variant_id}</h3>
           <SectionHelp section="order-procurement" label="راهنمای بهای واقعی تأمین"/>
         </div>
-        <p>تعداد {fa(line.quantity)} · {data.stores?.find(s=>s.id===line.store_id)?.name ?? line.store_id}{line.offer_version?" · نسخهٔ پیشنهاد "+fa(line.offer_version):""}</p>
+        <p>تعداد {fa(line.quantity)} · {data.stores?.find(s=>s.id===line.store_id)?.name ?? "فروشگاه سابق"}{line.offer_version?" · نسخهٔ پیشنهاد "+fa(line.offer_version):""}</p>
         <p>قیمت خرید هر واحد در زمان ثبت سفارش <strong>{line.purchase_cost_rial==null?"ثبت نشده":money(line.purchase_cost_rial)}</strong></p>
         {history.length>0&&<details>
           <summary>سابقهٔ بهای واقعی تأمین ({fa(history.length)})</summary>

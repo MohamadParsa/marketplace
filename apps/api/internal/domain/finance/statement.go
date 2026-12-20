@@ -3,15 +3,18 @@ package finance
 import "time"
 
 const (
-	StatementBank      = "bank"
-	StatementProvider  = "provider"
-	StatementPreview   = "preview"
-	StatementImported  = "imported"
-	StatementInvalid   = "invalid"
-	StatementDuplicate = "duplicate"
-	DirectionIn        = "in"
-	DirectionOut       = "out"
+	StatementBank                = "bank"
+	StatementProvider            = "provider"
+	StatementProviderTransaction = "provider_transaction"
+	StatementPreview             = "preview"
+	StatementImported            = "imported"
+	StatementInvalid             = "invalid"
+	StatementDuplicate           = "duplicate"
+	DirectionIn                  = "in"
+	DirectionOut                 = "out"
 )
+
+const StatementCancelled = "cancelled"
 
 type StatementBatch struct {
 	ID            string    `json:"id"`
@@ -25,6 +28,7 @@ type StatementBatch struct {
 	RowCount      int       `json:"row_count"`
 	InvalidCount  int       `json:"invalid_count"`
 	ImportedCount int       `json:"imported_count"`
+	SkippedCount  int       `json:"skipped_count,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	CreatedBy     string    `json:"created_by"`
 }
@@ -34,6 +38,10 @@ type StatementRow struct {
 	BatchID         string    `json:"batch_id"`
 	RowNumber       int       `json:"row_number"`
 	ExternalID      string    `json:"external_id,omitempty"`
+	SourceType      string    `json:"source_type,omitempty"`
+	OrderReference  string    `json:"order_reference,omitempty"`
+	GatewayFee      int64     `json:"gateway_fee,omitempty"`
+	NetworkFee      int64     `json:"network_fee,omitempty"`
 	EffectiveAt     time.Time `json:"effective_at"`
 	Amount          int64     `json:"amount"`
 	Currency        string    `json:"currency"`

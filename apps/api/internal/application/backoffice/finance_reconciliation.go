@@ -52,7 +52,7 @@ func (s *Service) ReadFinanceReconciliation(ctx context.Context, actor identity.
 	if err := authorizeFinanceRead(s, ctx, actor); err != nil {
 		return FinanceReconciliationView{}, err
 	}
-	state, err := s.repository.Snapshot(ctx)
+	state, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return FinanceReconciliationView{}, err
 	}
@@ -63,7 +63,7 @@ func (s *Service) SuggestFinanceMatches(ctx context.Context, actor identity.User
 	if err := authorizeFinanceRead(s, ctx, actor); err != nil {
 		return nil, err
 	}
-	state, err := s.repository.Snapshot(ctx)
+	state, err := s.snapshotWithoutBannerMedia(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func (s *Service) AllocateFinanceMatch(ctx context.Context, actor identity.User,
 		}
 		receivable := state.FinanceReceivables[receivableIndex]
 		row := state.FinanceStatementRows[rowIndex]
-		if row.Status != "valid" || row.Direction != finance.DirectionIn || receivable.Status == finance.ReceivableException || row.Currency != receivable.Currency || input.Amount > row.Amount-allocatedForRow(*state, row.ID) || input.Amount > receivable.NetAmount-allocatedForReceivable(*state, receivable.ID) {
+		if row.SourceType == finance.StatementProviderTransaction || row.Status != "valid" || row.Direction != finance.DirectionIn || receivable.Status == finance.ReceivableException || row.Currency != receivable.Currency || input.Amount > row.Amount-allocatedForRow(*state, row.ID) || input.Amount > receivable.NetAmount-allocatedForReceivable(*state, receivable.ID) {
 			return ErrConflict
 		}
 		shares, err := validateReceiptOrderShares(*state, receivable, input)
@@ -116,6 +116,34 @@ func (s *Service) AllocateFinanceMatch(ctx context.Context, actor identity.User,
 		result = finance.ReconciliationAllocation{ID: id, OrderShares: shares, ReceivableID: receivable.ID, StatementRowID: row.ID, Amount: input.Amount, Currency: row.Currency, Reason: input.Reason, IdempotencyKey: input.IdempotencyKey, CreatedAt: now, CreatedBy: actor.ID}
 		state.FinanceReconciliationAllocations = append(state.FinanceReconciliationAllocations, result)
 		return nil
+	})
+	return result, err
+}
+
+func (s *Service) CancelFinanceMatch(ctx context.Context, actor identity.User, id, reason string) (finance.ReconciliationAllocation, error) {
+	reason = strings.TrimSpace(reason)
+	if id == "" || reason == "" || !textBound(reason, 1000) {
+		return finance.ReconciliationAllocation{}, ErrInvalid
+	}
+	var result finance.ReconciliationAllocation
+	err := s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
+		current, err := currentActor(*state, actor)
+		if err != nil || !allowsAction(current, FinanceApprove) {
+			return ErrForbidden
+		}
+		index := slices.IndexFunc(state.FinanceReconciliationAllocations, func(record finance.ReconciliationAllocation) bool { return record.ID == id })
+		if index < 0 {
+			return ErrNotFound
+		}
+		allocation := &state.FinanceReconciliationAllocations[index]
+		if allocation.CancelledAt != nil {
+			result = *allocation
+			return nil
+		}
+		now := s.clock.Now()
+		allocation.CancelledAt, allocation.CancelReason = &now, reason
+		result = *allocation
+		return s.recordDraftChange(state, actor, "finance.reconciliation.cancel", id, reason, 0, nil, nil)
 	})
 	return result, err
 }
@@ -137,6 +165,9 @@ func buildReconciliationView(state Workspace) FinanceReconciliationView {
 		view.Receivables = append(view.Receivables, FinanceReconciliationItem{Orders: receiptOrderOptions(state, receivable), Receivable: receivable, Allocated: allocated, Remaining: maxZero(remaining), Status: status, Allocations: allocations})
 	}
 	for _, row := range state.FinanceStatementRows {
+		if row.SourceType == finance.StatementProviderTransaction || row.Status == finance.StatementCancelled {
+			continue
+		}
 		allocations := allocationsForStatementRow(state, row.ID)
 		allocated := sumAllocations(allocations)
 		remaining := row.Amount - allocated
@@ -160,7 +191,7 @@ func suggestFinanceMatches(state Workspace) []FinanceMatchSuggestion {
 			continue
 		}
 		for _, row := range state.FinanceStatementRows {
-			if row.Status != "valid" || row.Currency != receivable.Currency || allocatedForRow(state, row.ID) >= row.Amount {
+			if row.SourceType == finance.StatementProviderTransaction || row.Status != "valid" || row.Currency != receivable.Currency || allocatedForRow(state, row.ID) >= row.Amount {
 				continue
 			}
 			score, reasons := 0, []string{}
@@ -199,7 +230,9 @@ func allocationsForStatementRow(state Workspace, id string) []finance.Reconcilia
 func sumAllocations(items []finance.ReconciliationAllocation) int64 {
 	var total int64
 	for _, item := range items {
-		total += item.Amount
+		if item.CancelledAt == nil {
+			total += item.Amount
+		}
 	}
 	return total
 }

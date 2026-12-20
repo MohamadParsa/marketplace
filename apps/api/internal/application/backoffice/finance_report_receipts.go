@@ -36,7 +36,7 @@ func reportGatewayReceipts(state Workspace, seller bool) []FinanceTraceRow {
 				scoped.ID += ":" + share.OrderID
 				scoped.Amount, scoped.OrderID, scoped.StoreID = share.Amount, share.OrderID, storeByOrder[share.OrderID]
 				if scoped.StoreID != "" {
-					rows = append(rows, scoped)
+					rows = append(rows, receiptTraceWithCorrection(scoped, allocation)...)
 				}
 			} else {
 				row.Allocations = append(row.Allocations, FinanceReportAllocation{OrderID: share.OrderID, Amount: share.Amount})
@@ -47,8 +47,23 @@ func reportGatewayReceipts(state Workspace, seller bool) []FinanceTraceRow {
 				row.OrderID = row.Allocations[0].OrderID
 				row.StoreID = storeByOrder[row.OrderID]
 			}
-			rows = append(rows, row)
+			rows = append(rows, receiptTraceWithCorrection(row, allocation)...)
 		}
 	}
 	return rows
+}
+
+func receiptTraceWithCorrection(row FinanceTraceRow, allocation finance.ReconciliationAllocation) []FinanceTraceRow {
+	if allocation.CancelledAt == nil {
+		return []FinanceTraceRow{row}
+	}
+	correction := row
+	correction.ID += ":cancel"
+	correction.Status, correction.Amount, correction.OccurredAt = "cancelled", -row.Amount, *allocation.CancelledAt
+	correction.Allocations = make([]FinanceReportAllocation, len(row.Allocations))
+	copy(correction.Allocations, row.Allocations)
+	for index := range correction.Allocations {
+		correction.Allocations[index].Amount *= -1
+	}
+	return []FinanceTraceRow{row, correction}
 }

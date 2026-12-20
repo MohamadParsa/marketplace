@@ -88,8 +88,9 @@ import { OperationReportsPage } from "../features/operations/operation-reports-p
 import { OrderWorkspaceList, OrderWorkspaceDetail } from "../features/operations/order-workspace";
 import { SellerOrderRecord, ShipmentWorkspace, ShipmentWorkspaceDetail } from "../features/operations/shipment-workspace";
 import { FinancePage } from "../features/finance/finance-page";
+import { FinanceOperationsPage, FinanceSettingsPage, FinanceToolsRedirect } from "../features/finance/finance-workspace-page";
 import { FinanceReportPage } from "../features/finance/finance-report-page";
-import { FinanceAdminPage } from "../features/finance/finance-admin-page";
+import { FinanceDashboardPage } from "../features/finance/finance-dashboard-page";
 import { LoginPage } from "./login-page";
 import { readStaffSession, saveStaffSession } from "../shared/staff-session";
 import { initialStaffLoginSurface, saveStaffLoginSurface, type StaffLoginSurface } from "../shared/staff-login-surface";
@@ -232,8 +233,20 @@ const menu = [
         icon: <SwapHorizOutlined />,
       },
       {
-        path: "/finance-tools",
-        label: "دفتر و تسویه",
+        path: "/finance-dashboard",
+        label: "داشبورد مالی",
+        icon: <AssessmentOutlined />,
+        roles: ["super-admin"],
+      },
+      {
+        path: "/seller-settlements",
+        label: "عملیات مالی",
+        icon: <AccountBalanceWalletOutlined />,
+        roles: ["super-admin", "finance"],
+      },
+      {
+        path: "/finance-settings",
+        label: "تنظیمات مالی",
         icon: <AccountBalanceWalletOutlined />,
         roles: ["super-admin", "finance"],
       },
@@ -333,6 +346,7 @@ function Workspace({
     role === "super-admin" ||
     role === "finance" ||
     permissions.includes("commerce.wallet.credit");
+  const walletVisible = role === "super-admin" || role === "finance" || permissions.some(p => ["commerce.deposits.read", "commerce.refunds.resolve"].includes(p));
   const financeVisible =
     role === "super-admin" ||
     role === "finance" ||
@@ -346,12 +360,13 @@ function Workspace({
       ...group,
       items: group.items.filter((i) =>
         session.user.Surface === "seller"
-          ? i.path === "/vitrines" ? sellerVitrineVisible : ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores", "/gold-pricing", "/finance-report"].includes(i.path)
+          ? i.path === "/vitrines" ? sellerVitrineVisible : ["/products", "/orders", "/shipments", "/store-preparation", "/my-stores", "/gold-pricing", "/finance-report", "/seller-settlements"].includes(i.path)
           : i.path === "/gold-pricing" ? role === "super-admin" || permissions.some(p => p.startsWith("gold-pricing."))
           : i.path === "/my-stores" ? false
           : i.path === "/warranties" ? ["super-admin", "operations"].includes(role) || permissions.includes("attribute.groups.set")
           : i.path === "/support-tickets" ? canTickets
-          : i.path === "/wallet-operations" ? role === "super-admin" || role === "finance" || permissions.some(p=>["commerce.deposits.read","commerce.refunds.resolve"].includes(p))
+          : i.path === "/wallet-operations" ? walletVisible
+          : i.path === "/seller-settlements" ? financeVisible || walletVisible
           : i.path === "/users"
             ? canCreditWallet || permissions.includes("users.read")
             : ["/stores", "/store-preparation"].includes(i.path)
@@ -376,6 +391,7 @@ function Workspace({
           <span>{seller ? "پنل فروشنده" : "بک‌آفیس"}{showReviewLabels && <small>محیط آزمون</small>}</span>
         </Link>
         <PanelRail groups={groups} pinned={pins.items} current={selected} seller={seller} onNavigate={() => setMenuOpen(false)}
+          token={session.token} ordersAllowed={seller || ["super-admin", "operations", "support", "finance"].includes(role) || permissions.includes("commerce.orders.read")}
           cases={supportSummary?.filter(item => item.status !== "closed").length} />
         <div className="sidebar-bottom">
           <div className="avatar">{accountName.slice(0,1)}</div>
@@ -707,8 +723,24 @@ function Workspace({
                   element={session.user.Surface === "seller" ? <SellerOrderRecord/> : <OrderWorkspaceDetail/>}
                 />
                 <Route
+                  path="/seller-settlements"
+                  element={<FinanceOperationsPage financeVisible={financeVisible} walletVisible={walletVisible} />}
+                />
+                <Route
+                  path="/finance-settings"
+                  element={!seller && financeVisible ? <FinanceSettingsPage /> : <Navigate to="/" replace />}
+                />
+                <Route
+                  path="/seller-commissions"
+                  element={!seller && financeVisible ? <Navigate to="/finance-settings?section=commission" replace /> : <Navigate to="/" replace />}
+                />
+                <Route
                   path="/finance-tools"
-                  element={!seller && financeVisible ? <FinanceAdminPage /> : <Navigate to="/" replace />}
+                  element={!seller && financeVisible ? <FinanceToolsRedirect /> : <Navigate to="/" replace />}
+                />
+                <Route
+                  path="/finance-dashboard"
+                  element={session.user.Surface === "backoffice" && role === "super-admin" ? <FinanceDashboardPage /> : <Navigate to="/" replace />}
                 />
                 <Route
                   path="/finance-report"

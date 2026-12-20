@@ -56,6 +56,39 @@ func (h *FinanceBookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusCreated, entry)
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/books/accounts/"+r.PathValue("id")+"/edit":
+		var input backoffice.FinanceAccountChange
+		if !decodeFinanceBookBody(w, r, &input) {
+			return
+		}
+		result, e := h.service.EditFinanceAccount(r.Context(), session.User, r.PathValue("id"), input)
+		if e != nil {
+			financeBookError(w, e)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/books/entries/"+r.PathValue("id")+"/edit":
+		var input backoffice.FinanceBookDraftChange
+		if !decodeFinanceBookBody(w, r, &input) {
+			return
+		}
+		result, e := h.service.EditFinanceBookDraft(r.Context(), session.User, r.PathValue("id"), input)
+		if e != nil {
+			financeBookError(w, e)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/books/entries/"+r.PathValue("id")+"/cancel":
+		var input backoffice.FinanceDraftCancel
+		if !decodeFinanceBookBody(w, r, &input) {
+			return
+		}
+		result, e := h.service.CancelFinanceBookDraft(r.Context(), session.User, r.PathValue("id"), input)
+		if e != nil {
+			financeBookError(w, e)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
 	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/books/entries/"+r.PathValue("id")+"/post":
 		var input backoffice.FinanceBookMutationInput
 		if !decodeFinanceBookBody(w, r, &input) {

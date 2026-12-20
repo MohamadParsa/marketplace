@@ -19,6 +19,7 @@ func TestFinanceReconciliationSupportsPartialAndAggregateAllocation(t *testing.T
 			{ID: "recv-1", OperationID: "op-1", PaymentAttemptID: "attempt-1", GatewayID: "gw", Currency: "IRR", NetAmount: 1000, Status: finance.ReceivableEstimated},
 			{ID: "recv-2", OperationID: "op-2", PaymentAttemptID: "attempt-2", GatewayID: "gw", Currency: "IRR", NetAmount: 500, Status: finance.ReceivableEstimated},
 		}
+		state.FinanceStatementBatches = []finance.StatementBatch{{ID: "batch-1", Status: finance.StatementImported}}
 		state.FinanceStatementRows = []finance.StatementRow{{ID: "row-1", BatchID: "batch-1", Amount: 1500, Currency: "IRR", Reference: "attempt-1", Direction: finance.DirectionIn, Status: "valid"}}
 		return nil
 	}); err != nil {
@@ -57,5 +58,28 @@ func TestFinanceReconciliationSupportsPartialAndAggregateAllocation(t *testing.T
 	}
 	if len(view.Statements) != 1 || view.Statements[0].Status != finance.ReconciliationMatched || view.Statements[0].Remaining != 0 {
 		t.Fatalf("statement status: %+v", view.Statements)
+	}
+	if _, err := service.CancelFinanceStatementBatch(ctx, actor, "batch-1", "فایل اشتباه"); !errors.Is(err, backoffice.ErrConflict) {
+		t.Fatalf("cancelled a matched file: %v", err)
+	}
+	if _, err := service.CancelFinanceMatch(ctx, actor, first.ID, "تطبیق اشتباه"); err != nil {
+		t.Fatal(err)
+	}
+	view, err = service.ReadFinanceReconciliation(ctx, actor)
+	if err != nil || len(view.Statements) != 1 || view.Statements[0].Remaining != 600 {
+		t.Fatalf("cancelled allocation still constrains the statement: %+v %v", view.Statements, err)
+	}
+	report, err := service.ReadFinanceReport(ctx, actor, backoffice.FinanceReportQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var correction bool
+	for _, row := range report.Trace {
+		if row.RelatedSourceID == "recv-1" && row.Kind == "reconciliation" && row.Status == "cancelled" && row.Amount == -600 {
+			correction = true
+		}
+	}
+	if !correction {
+		t.Fatal("cancellation was missing from the reconciliation report")
 	}
 }

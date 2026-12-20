@@ -7,8 +7,14 @@ const (
 	AccountCash    = "cash"
 	AccountPartner = "partner"
 
-	BookDraft  = "draft"
-	BookPosted = "posted"
+	BookDraft     = "draft"
+	BookCancelled = "cancelled"
+	BookPosted    = "posted"
+
+	BookOperatingExpense   = "operating_expense"
+	BookFulfillmentExpense = "fulfillment_expense"
+	BookTaxExpense         = "tax_expense"
+	BookOtherIncome        = "other_site_income"
 
 	PostingFrom = "from"
 	PostingTo   = "to"

@@ -105,6 +105,28 @@ func TestSellerCatalogNewProductsReviewAndScope(t *testing.T) {
 			if err := s.Execute(ctx, tc.seller, backoffice.Command{Action: "product.content.approve", Target: p.ID, Version: w.Product.Version, IdempotencyKey: "self-approve-" + name}); !errors.Is(err, backoffice.ErrForbidden) {
 				t.Fatal("seller self approved", err)
 			}
+			if n == 2 {
+				cancel := backoffice.Command{Action: "product.request.cancel", Target: p.ID, Version: w.Product.Version, IdempotencyKey: "withdraw-" + name}
+				if err := s.Execute(ctx, tc.other, cancel); !errors.Is(err, backoffice.ErrForbidden) {
+					t.Fatal("other seller withdrew this request", err)
+				}
+				if err := s.Execute(ctx, tc.seller, cancel); err != nil {
+					t.Fatal(err)
+				}
+				w, _ = s.ReadProductWorkspace(ctx, tc.seller, p.ID)
+				if w.Product.Status != "draft" {
+					t.Fatalf("pending request did not return to draft: %s", w.Product.Status)
+				}
+				cancel.Version, cancel.IdempotencyKey = w.Product.Version, "cancel-draft-"+name
+				if err := s.Execute(ctx, tc.seller, cancel); err != nil {
+					t.Fatal(err)
+				}
+				w, _ = s.ReadProductWorkspace(ctx, tc.seller, p.ID)
+				if w.Product.Status != "withdrawn" || w.Permissions.EditContent {
+					t.Fatalf("cancelled draft can still be edited: %+v", w.Product)
+				}
+				continue
+			}
 			if n == 0 {
 				if err := s.Execute(ctx, actor(identity.RoleOperations), backoffice.Command{Action: "product.content.reject", Target: p.ID, Version: w.Product.Version, Reason: "اصلاح نام", IdempotencyKey: "reject-" + name}); err != nil {
 					t.Fatal(err)

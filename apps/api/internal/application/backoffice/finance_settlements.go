@@ -23,6 +23,7 @@ type FinanceSettlementLineInput struct {
 }
 
 type FinanceSettlementInput struct {
+	Manual             *FinanceManualPayout         `json:"-"`
 	EnforceEligibility bool                         `json:"-"`
 	Kind               string                       `json:"kind"`
 	PartyID            string                       `json:"party_id"`
@@ -52,8 +53,10 @@ type FinanceSettlementPaymentInput struct {
 }
 
 type FinanceSettlementsView struct {
-	Documents []finance.SettlementDocument `json:"documents"`
-	Payments  []finance.SettlementPayment  `json:"payments"`
+	SourceLabels map[string]FinanceSettlementSourceLabel `json:"source_labels,omitempty"`
+	PartyNames   map[string]string                       `json:"party_names,omitempty"`
+	Documents    []finance.SettlementDocument            `json:"documents"`
+	Payments     []finance.SettlementPayment             `json:"payments"`
 }
 
 func (s *Service) CreateFinanceSettlement(ctx context.Context, actor identity.User, input FinanceSettlementInput) (finance.SettlementDocument, error) {
@@ -61,7 +64,31 @@ func (s *Service) CreateFinanceSettlement(ctx context.Context, actor identity.Us
 	if !validSettlementKind(input.Kind) || input.PartyID == "" || !textBound(input.PartyID, 160) || input.Currency == "" || !textBound(input.Currency, 12) || len(input.Lines) == 0 || len(input.Lines) > 100 || input.IdempotencyKey == "" || len(input.IdempotencyKey) > 128 {
 		return finance.SettlementDocument{}, ErrInvalid
 	}
-	payload, err := json.Marshal(input)
+	var receiptHash string
+	if input.Manual != nil {
+		manual := *input.Manual
+		input.Manual = &manual
+		input.EnforceEligibility = true
+		if input.Kind != finance.SettlementKindSellerPayout || input.Currency != "IRR" {
+			return finance.SettlementDocument{}, ErrInvalid
+		}
+		if err := input.Manual.normalize(s.clock.Now()); err != nil {
+			return finance.SettlementDocument{}, err
+		}
+		if len(input.Manual.Receipt) > 0 {
+			sum := sha256.Sum256(input.Manual.Receipt)
+			receiptHash = hex.EncodeToString(sum[:])
+		}
+	}
+	var payloadValue any = input
+	if input.Manual != nil {
+		payloadValue = struct {
+			Settlement  FinanceSettlementInput
+			Payment     *FinanceManualPayout
+			ReceiptHash string
+		}{input, input.Manual, receiptHash}
+	}
+	payload, err := json.Marshal(payloadValue)
 	if err != nil {
 		return finance.SettlementDocument{}, ErrInvalid
 	}
@@ -74,7 +101,7 @@ func (s *Service) CreateFinanceSettlement(ctx context.Context, actor identity.Us
 	document := finance.SettlementDocument{ManagedEligibility: input.EnforceEligibility && sellerBalanceSettlement(input.Kind), ID: id, Kind: input.Kind, PartyID: input.PartyID, Currency: input.Currency, Status: finance.SettlementDraft, Lines: []finance.SettlementLine{}, IdempotencyKey: input.IdempotencyKey, Fingerprint: fingerprint, CreatedAt: s.clock.Now(), CreatedBy: actor.ID, Version: 1}
 	err = s.updateWithoutBannerMedia(ctx, func(state *Workspace) error {
 		current, e := currentActor(*state, actor)
-		if e != nil || !allowsAction(current, FinanceRecord) {
+		if e != nil || !allowsAction(current, FinanceRecord) || input.Manual != nil && !allowsAction(current, FinanceApprove) {
 			return ErrForbidden
 		}
 		for _, existing := range state.FinanceSettlementDocuments {
@@ -93,7 +120,7 @@ func (s *Service) CreateFinanceSettlement(ctx context.Context, actor identity.Us
 		if input.EnforceEligibility && sellerBalanceSettlement(input.Kind) {
 			index := newFinanceOrderIndex(*state, document.CreatedAt.Add(time.Nanosecond))
 			for _, order := range state.Orders {
-				if order.StoreID == input.PartyID {
+				if order.StoreID == input.PartyID && order.Status != "superseded" {
 					for _, item := range order.Items {
 						eligibility[item.ID] = buildFinanceOrderBalance(*state, index, order, item, document.CreatedAt)
 					}
@@ -115,7 +142,7 @@ func (s *Service) CreateFinanceSettlement(ctx context.Context, actor identity.Us
 			}
 			if input.EnforceEligibility && sellerBalanceSettlement(input.Kind) {
 				row, ok := eligibility[lineInput.SourceID]
-				if !ok || input.Kind == finance.SettlementKindSellerPayout && (row.DueAt == nil || row.Entitlement != lineInput.SourceAmount || row.Available < lineInput.Amount) ||
+				if !ok || input.Kind == finance.SettlementKindSellerPayout && (row.Entitlement != lineInput.SourceAmount || row.Available < lineInput.Amount || input.Manual != nil && row.ConfirmedAt != nil && financePayoutDay(input.Manual.EffectiveAt) < financePayoutDay(*row.ConfirmedAt)) ||
 					input.Kind == finance.SettlementKindSellerRecovery && (row.RecoveryAvailable < lineInput.Amount || lineInput.SourceAmount != row.RecoveryAvailable+allocatedSettlementSource(state, lineInput.SourceType, lineInput.SourceID)) {
 					return ErrConflict
 				}
@@ -134,6 +161,11 @@ func (s *Service) CreateFinanceSettlement(ctx context.Context, actor identity.Us
 			document.Lines = append(document.Lines, finance.SettlementLine{ID: lineID, SourceType: lineInput.SourceType, SourceID: lineInput.SourceID, SourceAmount: lineInput.SourceAmount, Amount: lineInput.Amount, Currency: input.Currency})
 		}
 		document.TotalAmount, document.AllocatedAmount, document.RemainingAmount = total, total, total
+		if input.Manual != nil {
+			if err := s.completeManualPayout(state, &document, *input.Manual, receiptHash, fingerprint); err != nil {
+				return err
+			}
+		}
 		state.FinanceSettlementDocuments = append(state.FinanceSettlementDocuments, document)
 		return nil
 	})
@@ -149,7 +181,24 @@ func (s *Service) ReadFinanceSettlements(ctx context.Context, actor identity.Use
 	if err != nil || !allowsAction(current, FinanceRead) {
 		return FinanceSettlementsView{}, ErrForbidden
 	}
-	return FinanceSettlementsView{Documents: slices.Clone(state.FinanceSettlementDocuments), Payments: slices.Clone(state.FinanceSettlementPayments)}, nil
+	sources, parties := financeSettlementLabels(state)
+	view := FinanceSettlementsView{Documents: slices.Clone(state.FinanceSettlementDocuments), Payments: slices.Clone(state.FinanceSettlementPayments), SourceLabels: map[string]FinanceSettlementSourceLabel{}, PartyNames: map[string]string{}}
+	for _, document := range view.Documents {
+		party := "store:" + document.PartyID
+		if document.Kind == finance.SettlementKindInternalCommission {
+			party = "person:" + document.PartyID
+		}
+		if parties[party] != "" {
+			view.PartyNames[party] = parties[party]
+		}
+		for _, line := range document.Lines {
+			key := line.SourceType + ":" + line.SourceID
+			if source, ok := sources[key]; ok {
+				view.SourceLabels[key] = source
+			}
+		}
+	}
+	return view, nil
 }
 
 func (s *Service) ApproveFinanceSettlement(ctx context.Context, actor identity.User, input FinanceSettlementApprovalInput) (finance.SettlementDocument, error) {
@@ -347,6 +396,9 @@ func validateSettlementSource(state *Workspace, kind, partyID string, line Finan
 func allocatedSettlementSource(state *Workspace, sourceType, sourceID string) int64 {
 	var total int64
 	for _, document := range state.FinanceSettlementDocuments {
+		if document.Status == finance.SettlementCancelled {
+			continue
+		}
 		for _, line := range document.Lines {
 			if line.SourceType == sourceType && line.SourceID == sourceID {
 				total += line.Amount

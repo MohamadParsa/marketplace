@@ -19,6 +19,7 @@ const labels: Record<string, string> = {
   pending: "در انتظار بررسی",
   rejected: "نیازمند اصلاح",
   approved: "تأیید شده",
+  withdrawn: "لغوشده",
 };
 export function VariantRequestPanel({
   workspace: w,
@@ -29,6 +30,7 @@ export function VariantRequestPanel({
   const [reason, setReason] = useState(""),
     [error, setError] = useState("");
   const [editing, setEditing] = useState<VariantRequest>();
+  const [cancelling, setCancelling] = useState<VariantRequest>();
   const [selected, setSelected] = useState<Record<string, string>>({});
   const run = async (r: VariantRequest, action: string) => {
     setError("");
@@ -53,6 +55,7 @@ export function VariantRequestPanel({
       });
       setReason("");
       setEditing(undefined);
+      setCancelling(undefined);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -115,6 +118,10 @@ export function VariantRequestPanel({
                       اصلاح و ارسال برای بررسی
                     </Button>
                   )}
+                {surface === "seller" && ["pending", "draft", "rejected"].includes(r.state) &&
+                  <Button color="error" disabled={busy} onClick={() => { setError(""); setCancelling(r); }}>
+                    {r.state === "pending" ? "پس‌گرفتن درخواست" : "لغو پیش‌نویس"}
+                  </Button>}
                 {surface === "backoffice" &&
                   w.permissions.review_content &&
                   r.state === "pending" && (
@@ -140,6 +147,17 @@ export function VariantRequestPanel({
           },
         ]}
       />
+      {cancelling && <Dialog open fullWidth maxWidth="xs" onClose={() => !busy && setCancelling(undefined)}>
+        <GuidedFormTitle section="variant-request-edit">{cancelling.state === "pending" ? "پس‌گرفتن درخواست تنوع" : "لغو پیش‌نویس تنوع"}</GuidedFormTitle>
+        <DialogContent dividers>
+          <p>{cancelling.state === "pending" ? "درخواست دوباره پیش‌نویس می‌شود." : "درخواست از صف کار خارج می‌شود و سابقه باقی می‌ماند."}</p>
+          {error && <Alert severity="error">{error}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setCancelling(undefined)}>انصراف</Button>
+          <Button color="error" variant="contained" disabled={busy} onClick={() => void run(cancelling, "variant.request.cancel")}>تأیید</Button>
+        </DialogActions>
+      </Dialog>}
       {editing && (
         <Dialog
           open

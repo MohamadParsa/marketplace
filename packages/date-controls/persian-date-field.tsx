@@ -197,7 +197,7 @@ export function PersianDateField({
           disabled={disabled}
           readOnly={readOnly}
           aria-invalid={!!error}
-          aria-describedby={`${id}-hint`}
+          aria-describedby={error ? `${id}-error` : undefined}
           onChange={(e) => edit(e.target.value)}
           onBlur={() => {
             if (parsed) setText(format(parsed));
@@ -205,11 +205,12 @@ export function PersianDateField({
         />
         <button
           type="button"
+          className="persian-date-toggle"
           aria-label={`باز کردن تقویم ${label}`}
           disabled={disabled || readOnly}
           onClick={open}
         >
-          تقویم
+          <span aria-hidden="true" />
         </button>
         {!required && (
           <button
@@ -222,13 +223,7 @@ export function PersianDateField({
           </button>
         )}
       </div>
-      <small
-        id={`${id}-hint`}
-        className={error ? "persian-date-error" : ""}
-        role={error ? "alert" : undefined}
-      >
-        {error || (dateTime ? "تاریخ شمسی · ساعت تهران" : "تاریخ شمسی")}
-      </small>
+      {error && <small id={`${id}-error`} className="persian-date-error" role="alert">{error}</small>}
       <dialog
         ref={dialog}
         onClose={(event) => event.stopPropagation()}

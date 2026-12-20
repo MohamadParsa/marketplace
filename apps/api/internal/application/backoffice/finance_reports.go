@@ -11,6 +11,8 @@ import (
 )
 
 type FinanceReportQuery struct {
+	SettlementOverview bool
+
 	OrderID      string
 	Reference    string
 	Kind         string
@@ -43,6 +45,7 @@ type FinanceReportTotal struct {
 }
 
 type FinanceTraceRow struct {
+	HasReceipt           bool                          `json:"has_receipt,omitempty"`
 	CommissionComponents []finance.CommissionComponent `json:"commission_components,omitempty"`
 	Reference            string                        `json:"reference,omitempty"`
 	Direction            string                        `json:"direction,omitempty"`
@@ -63,6 +66,8 @@ type FinanceTraceRow struct {
 	FromAccountID        string                        `json:"from_account_id,omitempty"`
 	ToAccountID          string                        `json:"to_account_id,omitempty"`
 	GatewayID            string                        `json:"gateway_id,omitempty"`
+	GatewayName          string                        `json:"gateway_name,omitempty"`
+	SubGatewayName       string                        `json:"sub_gateway_name,omitempty"`
 	SubGatewayID         string                        `json:"sub_gateway_id,omitempty"`
 	Currency             string                        `json:"currency"`
 	Amount               int64                         `json:"amount"`
@@ -142,7 +147,7 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 		allowedStores = map[string]bool{query.StoreID: true}
 	}
 	view := FinanceReportView{GeneratedAt: s.clock.Now(), TimeZone: "UTC", CurrencyUnit: "source currency", Filters: FinanceReportFilter{From: query.From, To: query.To, StoreID: query.StoreID, CategoryID: query.CategoryID, GatewayID: query.GatewayID, SubGatewayID: query.SubGatewayID, Status: query.Status, Currency: query.Currency}, Balances: []FinanceReportBalance{}, Trace: []FinanceTraceRow{}}
-	if !seller {
+	if !seller && !query.SettlementOverview {
 		balanceByAccount := map[string]int64{}
 		for _, posting := range state.FinancePostings {
 			if posting.Side == finance.PostingTo {
@@ -159,16 +164,41 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 		}
 	}
 	storeNames := make(map[string]string, len(state.Stores))
+	purchaseNumbers := financePurchaseNumbers(state)
+	for _, order := range state.Orders {
+		if order.StoreDisplayName != "" {
+			storeNames[order.StoreID] = order.StoreDisplayName
+		}
+	}
 	for _, store := range state.Stores {
 		storeNames[store.ID] = store.Name
 	}
 	orderNumbers := make(map[string]string, len(state.Orders))
 	for _, order := range state.Orders {
-		orderNumbers[order.ID] = order.PurchaseNumber
+		orderNumbers[order.ID] = financeOrderNumber(state, order, purchaseNumbers)
+	}
+	gatewayNames := make(map[string]string)
+	planNames := make(map[string]string)
+	for _, gateway := range commerceState(&state).GatewaySettings {
+		id := gateway.ID
+		if id == "" {
+			id = gateway.Provider
+		}
+		gatewayNames[id] = gateway.Name
+		if gateway.Provider == digipayProvider {
+			for _, plan := range digipayPlans {
+				planNames[id+":"+plan.ID] = plan.Name
+			}
+		}
 	}
 	add := func(row FinanceTraceRow, bucket string) {
 		row.StoreName = storeNames[row.StoreID]
 		row.OrderNumber = orderNumbers[row.OrderID]
+		if row.OrderNumber == "" {
+			row.OrderNumber = purchaseNumbers[row.PurchaseID]
+		}
+		row.GatewayName = gatewayNames[row.GatewayID]
+		row.SubGatewayName = planNames[row.GatewayID+":"+row.SubGatewayID]
 		for i := range row.Allocations {
 			row.Allocations[i].OrderNumber = orderNumbers[row.Allocations[i].OrderID]
 		}
@@ -185,18 +215,45 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 	orderIndex := newFinanceOrderIndex(state, asOf)
 	view.OrderBalances = []FinanceOrderBalance{}
 	for _, order := range state.Orders {
-		if allowedStores != nil && !allowedStores[order.StoreID] || query.OrderID != "" && order.ID != query.OrderID && order.PurchaseNumber != query.OrderID {
+		if order.Status == "superseded" || allowedStores != nil && !allowedStores[order.StoreID] || query.OrderID != "" && order.ID != query.OrderID && orderNumbers[order.ID] != query.OrderID {
 			continue
 		}
-		purchase := orderIndex.purchases[order.PurchaseID]
-		if purchase.CreatedAt.IsZero() || !purchase.CreatedAt.Before(asOf) {
+		purchase := orderIndex.purchaseForOrder(order)
+		placedAt := purchase.CreatedAt
+		if placedAt.IsZero() && query.SettlementOverview {
+			placedAt, _ = time.Parse(time.RFC3339, order.CreatedAt)
+		}
+		if !placedAt.IsZero() && !placedAt.Before(asOf) || placedAt.IsZero() && !query.SettlementOverview {
 			continue
 		}
 		for _, item := range order.Items {
-			view.OrderBalances = append(view.OrderBalances, buildFinanceOrderBalance(state, orderIndex, order, item, asOf))
+			row := buildFinanceOrderBalance(state, orderIndex, order, item, asOf)
+			if row.OrderNumber == "" {
+				row.OrderNumber = orderNumbers[order.ID]
+			}
+			view.OrderBalances = append(view.OrderBalances, row)
 		}
 	}
 	view.StoreBalances = reportFinanceStoreBalances(state, view.OrderBalances, query.From, asOf)
+	if query.SettlementOverview {
+		if seller {
+			reportedStores := map[string]bool{}
+			for _, row := range view.StoreBalances {
+				reportedStores[row.StoreID] = true
+			}
+			for _, store := range state.Stores {
+				if allowedStores[store.ID] && !reportedStores[store.ID] {
+					view.StoreBalances = append(view.StoreBalances, FinanceStoreTotals{StoreID: store.ID, StoreName: store.Name})
+				}
+			}
+		}
+		if query.StoreID != "" {
+			addFinanceReportPayments(state, seller, allowedStores, add)
+		} else {
+			view.OrderBalances = nil
+		}
+		return view, nil
+	}
 	if seller {
 		for _, row := range view.OrderBalances {
 			purchase := orderIndex.purchases[row.purchaseID]
@@ -218,7 +275,7 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 	}
 	if !seller {
 		for _, batch := range state.FinanceStatementBatches {
-			if view.LatestImportAt == nil || batch.CreatedAt.After(*view.LatestImportAt) {
+			if batch.Status != finance.StatementCancelled && (view.LatestImportAt == nil || batch.CreatedAt.After(*view.LatestImportAt)) {
 				at := batch.CreatedAt
 				view.LatestImportAt = &at
 			}
@@ -232,7 +289,10 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 			add(FinanceTraceRow{ID: "receivable:" + receivable.ID, Kind: "receivable", ExpectedAt: receivable.ExpectedAt, SourceType: "gateway_receivable", SourceID: receivable.ID, OrderID: receivable.OrderID, PurchaseID: receivable.PurchaseID, StoreID: storeID, CategoryID: category, GatewayID: receivable.GatewayID, SubGatewayID: receivable.SubGatewayID, Currency: receivable.Currency, Amount: receivable.NetAmount, GrossAmount: receivable.GrossAmount, NetAmount: receivable.NetAmount, Status: receivable.Status, OccurredAt: receivable.EffectiveAt, RelatedSourceID: receivable.OperationID}, "receivables")
 		}
 		for _, row := range state.FinanceStatementRows {
-			if view.LatestStatementAt == nil || row.EffectiveAt.After(*view.LatestStatementAt) {
+			if row.SourceType == finance.StatementProviderTransaction {
+				continue
+			}
+			if row.Status != finance.StatementCancelled && (view.LatestStatementAt == nil || row.EffectiveAt.After(*view.LatestStatementAt)) {
 				at := row.EffectiveAt
 				view.LatestStatementAt = &at
 			}
@@ -273,6 +333,11 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 				StoreID: adjustment.StoreID, Currency: "IRR", Amount: int64(adjustment.Net), OccurredAt: refund.At}, "operations")
 		}
 	}
+	addFinanceReportPayments(state, seller, allowedStores, add)
+	return view, nil
+}
+
+func addFinanceReportPayments(state Workspace, seller bool, allowedStores map[string]bool, add func(FinanceTraceRow, string)) {
 	for _, payment := range state.FinanceSettlementPayments {
 		storeID, category := "", ""
 		document := findFinanceSettlement(state, payment.SettlementID)
@@ -286,7 +351,7 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 			}
 		}
 		row := FinanceTraceRow{ID: "settlement-payment:" + payment.ID, Kind: "settlement_payment", SourceType: "settlement_payment", SourceID: payment.ID, StoreID: storeID, CategoryID: category,
-			Currency: payment.Currency, Amount: payment.Amount, Status: payment.Status, OccurredAt: settlementPaymentDate(payment), RelatedSourceID: payment.SettlementID, Reference: payment.ExternalReference}
+			Currency: payment.Currency, Amount: payment.Amount, Status: payment.Status, OccurredAt: settlementPaymentDate(payment), RelatedSourceID: payment.SettlementID, Reference: payment.ExternalReference, HasReceipt: payment.ReceiptHash != ""}
 		if document != nil {
 			row.Direction = document.Kind
 			if payment.ExternalAmount == 0 && payment.OffsetAmount > 0 {
@@ -296,7 +361,6 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 		}
 		add(row, "settlements")
 	}
-	return view, nil
 }
 
 func sellerSettlementKind(kind string) bool {

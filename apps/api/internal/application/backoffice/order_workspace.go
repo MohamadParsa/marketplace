@@ -17,6 +17,7 @@ import (
 type OrderWorkspaceQuery struct {
 	Search, Store, Order, Payment, Fulfillment, Mobile, Number, Vitrine, From, To string
 	Page, Size                                                                    int
+	CountsOnly                                                                    bool
 }
 type OrderWorkspaceRow struct {
 	Vitrine           VitrineOrderOrigin `json:"vitrine,omitempty"`
@@ -43,13 +44,14 @@ type OrderWorkspaceQueues struct {
 	AwaitingPayment int `json:"awaiting_payment"`
 }
 type OrderWorkspacePage struct {
-	Queues   OrderWorkspaceQueues `json:"queues"`
-	Items    []OrderWorkspaceRow  `json:"items"`
-	Stores   []OrderStoreOption   `json:"stores"`
-	Vitrines []OrderStoreOption   `json:"vitrines"`
-	Total    int                  `json:"total"`
-	Page     int                  `json:"page"`
-	Size     int                  `json:"size"`
+	Queues       OrderWorkspaceQueues `json:"queues"`
+	StatusCounts map[string]int       `json:"status_counts"`
+	Items        []OrderWorkspaceRow  `json:"items"`
+	Stores       []OrderStoreOption   `json:"stores"`
+	Vitrines     []OrderStoreOption   `json:"vitrines"`
+	Total        int                  `json:"total"`
+	Page         int                  `json:"page"`
+	Size         int                  `json:"size"`
 }
 type OrderWorkspaceItem struct {
 	Name      string `json:"name"`
@@ -82,7 +84,7 @@ func orderWorkspaceActor(w Workspace, a identity.User) (identity.User, error) {
 	return current, nil
 }
 func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q OrderWorkspaceQuery) (OrderWorkspacePage, error) {
-	result := OrderWorkspacePage{Items: []OrderWorkspaceRow{}, Stores: []OrderStoreOption{}, Page: q.Page, Size: q.Size}
+	result := OrderWorkspacePage{Items: []OrderWorkspaceRow{}, Stores: []OrderStoreOption{}, Page: q.Page, Size: q.Size, StatusCounts: map[string]int{}}
 	from, to, err := orderWorkspaceDateRange(q.From, q.To)
 	if err != nil {
 		return result, err
@@ -100,11 +102,13 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 	if q.Page < 0 || q.Page > 1000000 || q.Size < 1 || q.Size > 100 || !textBound(q.Search, 150) || !textBound(q.Store, 128) {
 		return result, ErrInvalid
 	}
-	if q.Order != "" && !slices.Contains([]string{"placed", "processing", "completed", "cancelled"}, q.Order) || q.Payment != "" && !slices.Contains([]string{"unpaid", "pending", "paid", "paid-credit", "returned-to-wallet", "authorized", "failed", "gateway-error", "not-required"}, q.Payment) || q.Fulfillment != "" && !slices.Contains([]string{"awaiting-payment", "awaiting-supply", "supplied", "packing", "shipped", "delivered", "cancelled", "mixed", "on-hold", "ready-to-ship", "awaiting-dispatch"}, q.Fulfillment) {
+	if q.Order != "" && !slices.Contains([]string{"placed", "processing", "completed", "cancelled"}, q.Order) || q.Payment != "" && !slices.Contains([]string{"unpaid", "pending", "paid", "paid-credit", "returned-to-wallet", "authorized", "failed", "gateway-error", "not-required"}, q.Payment) || q.Fulfillment != "" && !slices.Contains([]string{"awaiting-payment", "awaiting-supply", "supplied", "packing", "shipped", "delivered", "cancelled", "mixed", "on-hold", "ready-to-ship", "awaiting-dispatch", "supply-confirmed", "order-processing", "awaiting-shipment"}, q.Fulfillment) {
 		return result, ErrInvalid
 	}
-	if e := s.ReleaseExpiredCommerce(ctx); e != nil {
-		return result, e
+	if !q.CountsOnly {
+		if e := s.ReleaseExpiredCommerce(ctx); e != nil {
+			return result, e
+		}
 	}
 	w, e := s.snapshotWithoutBannerMedia(ctx)
 	if e != nil {
@@ -133,7 +137,36 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 	awaitingPayment := func(row OrderWorkspaceRow) bool {
 		return row.FulfillmentStatus == "awaiting-payment" || row.FulfillmentStatus == "" && row.OrderStatus == "placed" && slices.Contains([]string{"unpaid", "pending", "failed", "gateway-error", "authorized"}, row.PaymentStatus)
 	}
+	statusMatches := func(row OrderWorkspaceRow, status string) bool {
+		if row.OrderStatus == "cancelled" || row.FulfillmentStatus == "cancelled" {
+			return status == "cancelled"
+		}
+		switch status {
+		case "awaiting-payment":
+			return awaitingPayment(row)
+		case "ready-to-ship":
+			return ready(row.FulfillmentStatus)
+		case "supply-confirmed":
+			return row.FulfillmentStatus == "supplied" || row.FulfillmentStatus == "confirmed"
+		case "order-processing":
+			return row.FulfillmentStatus == "packing" || row.FulfillmentStatus == "preparing"
+		case "awaiting-shipment":
+			return row.FulfillmentStatus == "ready-to-ship" || row.FulfillmentStatus == "awaiting-dispatch"
+		case "on-hold":
+			return row.FulfillmentStatus == "on-hold" || row.FulfillmentStatus == "supply-exception"
+		default:
+			return row.FulfillmentStatus == status
+		}
+	}
 	matches := func(row OrderWorkspaceRow, storeIDs []string, mobile string) bool {
+		for _, status := range []string{"awaiting-payment", "awaiting-supply", "supply-confirmed", "order-processing", "awaiting-shipment", "shipped", "delivered", "on-hold", "mixed", "cancelled"} {
+			if statusMatches(row, status) {
+				result.StatusCounts[status]++
+			}
+		}
+		if q.CountsOnly {
+			return false
+		}
 		if row.Vitrine.ID != "" {
 			originChoices[row.Vitrine.ID] = row.Vitrine.Name
 		}
@@ -163,20 +196,8 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 		if q.Order != "" && row.OrderStatus != q.Order || q.Payment != "" && row.PaymentStatus != q.Payment {
 			return false
 		}
-		switch q.Fulfillment {
-		case "awaiting-payment":
-			if !awaitingPayment(row) {
-				return false
-			}
-		case "ready-to-ship":
-			if !ready(row.FulfillmentStatus) {
-				return false
-			}
-		case "":
-		default:
-			if row.FulfillmentStatus != q.Fulfillment {
-				return false
-			}
+		if q.Fulfillment != "" && !statusMatches(row, q.Fulfillment) {
+			return false
 		}
 		phone := identity.NormalizePhone(mobile)
 		if len(phoneQuery) == 11 && strings.HasPrefix(phoneQuery, "09") && phoneQuery == phone {
@@ -190,6 +211,10 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 		mobile := ""
 		order, payment := purchaseStatuses(p)
 		row := OrderWorkspaceRow{Vitrine: purchaseOrigin(p), ID: p.ID, CreatedAt: p.CreatedAt, Number: strconv.FormatInt(p.Number, 10), OrderStatus: order, PaymentStatus: payment, FulfillmentStatus: p.FulfillmentState, Groups: len(p.OrderIDs), Stores: []string{}}
+		if q.CountsOnly {
+			matches(row, nil, "")
+			continue
+		}
 		row.CanPrintInvoice = purchaseCanPrint(&p)
 		for _, user := range w.Users {
 			if user.ID == p.UserID {
@@ -216,7 +241,7 @@ func (s *Service) QueryOrderWorkspace(ctx context.Context, a identity.User, q Or
 		}
 	}
 	for _, o := range w.Orders {
-		if o.CheckoutID != "" && findPurchase(c, o.CheckoutID) != nil {
+		if o.Status == "superseded" || o.CheckoutID != "" && findPurchase(c, o.CheckoutID) != nil {
 			continue
 		}
 		row := OrderWorkspaceRow{Vitrine: purchaseOrigin(commerce.Purchase{}), ID: o.ID, Number: strconv.FormatInt(recordNumber(&w, "order", o.ID), 10), Customer: "سابقه قدیمی", Stores: []string{storeName(o.StoreID)}, TotalToman: commerce.Toman(commerce.Amount(o.Total() + o.ShippingFee)), OrderStatus: orderLifecycle(o), PaymentStatus: o.Payment, FulfillmentStatus: o.Status, Groups: 1, Legacy: true}

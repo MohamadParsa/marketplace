@@ -2,6 +2,7 @@ import { GuidedFormTitle } from "../../shared/section-help";
 import { EditorTabs } from "../../shared/editor-tabs";
 import { WorkMenu, WorkQueue, WorkQueueRow } from "../../shared/workspace-layout";
 import { PaidOutlined, RuleOutlined, WorkspacesOutlined } from "@mui/icons-material";
+import { PersianDateField } from "../../../../../packages/date-controls/persian-date-field";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography } from "@mui/material";
@@ -224,12 +225,13 @@ function RatesPanel({ data, save, busy }: PanelProps) {
     action,
     rate: { kind, fineness: kind === "grams" ? Number(digits(fineness)) : undefined,
       coin: kind === "coin" ? coin : undefined, toman: digits(toman), reason,
-      expires_at: expires ? expires + ":00+03:30" : undefined },
+      expires_at: expires || undefined },
   });
   const ratesHeading = data.can_rates ? "آخرین نرخ هر نوع" : "نرخ‌های معتبر";
   return <div className={data.can_rates ? "work-editor-layout work-content-body gold-policy-layout" : "work-content-body"}>
     {data.can_rates && <section className="work-editor-main" aria-label="ثبت نرخ پایهٔ طلا">
       <h2>ثبت نرخ دستی</h2>
+      <p>با خالی گذاشتن پایان اعتبار، نرخ تا نیمه‌شب تهران معتبر است.</p>
       <Box className="compact-editor-grid">
         <TextField select label="واحد نرخ" value={kind} onChange={e => setKind(e.target.value as Kind)}>
           <MenuItem value="grams">هر گرم بر اساس عیار</MenuItem><MenuItem value="coin">هر عدد سکه</MenuItem>
@@ -239,12 +241,11 @@ function RatesPanel({ data, save, busy }: PanelProps) {
             {Object.entries(coinNames).map(([id,name]) => <MenuItem value={id} key={id}>{name}</MenuItem>)}
           </TextField>}
         <TextField label="نرخ (تومان)" value={toman} onChange={e => setToman(e.target.value)} />
-        <TextField label="پایان اعتبار به وقت تهران" type="datetime-local" value={expires}
-          onChange={e => setExpires(e.target.value)} helperText="در صورت خالی بودن، نیمه‌شب تهران" />
+        <PersianDateField label="پایان اعتبار به وقت تهران" dateTime value={expires} onChange={setExpires} disabled={busy} />
         <TextField label="دلیل ثبت، اصلاح یا لغو" value={reason} onChange={e => setReason(e.target.value)} />
       </Box>
       <Stack direction="row" gap={1} flexWrap="wrap">
-        <Button variant="contained" disabled={busy || !toman || !reason.trim()} onClick={() => void submit("publish-rate")}>انتشار نرخ دستی</Button>
+        <Button variant="contained" disabled={busy || !toman || !reason.trim() || Boolean(expires && !Number.isFinite(Date.parse(expires)))} onClick={() => void submit("publish-rate")}>انتشار نرخ دستی</Button>
         <Button color="error" disabled={busy || !selected || selected.revoked || !reason.trim()} onClick={() => void submit("revoke-rate")}>لغو آخرین نرخ این نوع</Button>
       </Stack>
     </section>}

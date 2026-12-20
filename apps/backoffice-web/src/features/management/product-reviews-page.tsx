@@ -169,7 +169,7 @@ function ReviewDecisionCard({
   return (
     <Paper component="article" variant="outlined" sx={{ p: 2 }}>
       <Typography component="h2" fontWeight={700}>
-        <Link to={productLink({ id: review.product_id })}>{review.product_name || review.product_id}</Link>
+        <Link to={productLink({ id: review.product_id })}>{review.product_name || "نام محصول ثبت نشده"}</Link>
       </Typography>
       <Typography color="text.secondary">
         {review.anonymous

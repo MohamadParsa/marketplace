@@ -8,6 +8,7 @@ import (
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
 type FinanceSettlementsHandler struct {
@@ -27,6 +28,18 @@ func (h *FinanceSettlementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Req
 		return
 	}
 	switch {
+	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/settlement-payments/"+r.PathValue("id")+"/receipt":
+		data, err := h.service.ReadFinancePayoutReceipt(r.Context(), session.User, r.PathValue("id"))
+		if err != nil {
+			financeSettlementError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Disposition", "attachment; filename=payout-receipt.png")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(data)
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/manual-payouts":
+		h.manualPayout(w, r, session.User)
 	case r.Method == http.MethodGet && financeRequestPath(r) == "/finance/directory":
 		directory, err := h.service.ReadFinanceDirectory(r.Context(), session.User)
 		if err != nil {
@@ -71,6 +84,28 @@ func (h *FinanceSettlementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Req
 			return
 		}
 		writeJSON(w, http.StatusCreated, document)
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/settlements/"+r.PathValue("id")+"/edit":
+		var input backoffice.FinanceSettlementDraftChange
+		if !decodeFinanceSettlementBody(w, r, &input) {
+			return
+		}
+		result, e := h.service.EditFinanceSettlementDraft(r.Context(), session.User, r.PathValue("id"), input)
+		if e != nil {
+			financeSettlementError(w, e)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/settlements/"+r.PathValue("id")+"/cancel":
+		var input backoffice.FinanceDraftCancel
+		if !decodeFinanceSettlementBody(w, r, &input) {
+			return
+		}
+		result, e := h.service.CancelFinanceSettlementDraft(r.Context(), session.User, r.PathValue("id"), input)
+		if e != nil {
+			financeSettlementError(w, e)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
 	case r.Method == http.MethodPost && financeRequestPath(r) == "/finance/settlements/"+r.PathValue("id")+"/approve":
 		var input backoffice.FinanceSettlementApprovalInput
 		if !decodeFinanceSettlementBody(w, r, &input) {
@@ -98,6 +133,43 @@ func (h *FinanceSettlementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Req
 	default:
 		writeError(w, http.StatusNotFound, "not_found")
 	}
+}
+
+func (h *FinanceSettlementsHandler) manualPayout(w http.ResponseWriter, r *http.Request, user identity.User) {
+	const maxReceipt = 2 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxReceipt+128*1024)
+	if err := r.ParseMultipartForm(maxReceipt + 128*1024); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+	var body struct {
+		Settlement backoffice.FinanceSettlementInput `json:"settlement"`
+		Payment    backoffice.FinanceManualPayout    `json:"payment"`
+	}
+	if err := json.Unmarshal([]byte(r.FormValue("input")), &body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	file, _, err := r.FormFile("receipt")
+	if err == nil {
+		defer file.Close()
+		body.Payment.Receipt, err = io.ReadAll(io.LimitReader(file, maxReceipt+1))
+		if err != nil || len(body.Payment.Receipt) == 0 || len(body.Payment.Receipt) > maxReceipt {
+			writeError(w, http.StatusBadRequest, "invalid_payout_receipt")
+			return
+		}
+	} else if !errors.Is(err, http.ErrMissingFile) {
+		writeError(w, http.StatusBadRequest, "invalid_payout_receipt")
+		return
+	}
+	body.Settlement.Manual = &body.Payment
+	document, err := h.service.CreateFinanceSettlement(r.Context(), user, body.Settlement)
+	if err != nil {
+		financeSettlementError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, document)
 }
 
 func decodeFinanceSettlementBody(w http.ResponseWriter, r *http.Request, out any) bool {

@@ -100,6 +100,12 @@
   color: #27222a;
   min-width: 0;
 }
+.buy-card .persian-date-field {
+  --field-label-size: 13px;
+  --field-label-gap: 8px;
+  --field-label-color: inherit;
+  margin-block: 15px;
+}
 .buy-field input:focus,
 .buy-field select:focus,
 .buy-field textarea:focus {

@@ -111,6 +111,7 @@ func auditChangeCount(a, b map[string]string) int {
 	return n
 }
 func auditSnapshot(w Workspace) Workspace {
+	w.FinancePayoutReceipts = nil
 	w.Audit = slices.Clone(w.Audit)
 	if w.Access != nil {
 		a := *w.Access
