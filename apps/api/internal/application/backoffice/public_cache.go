@@ -65,6 +65,9 @@ func stampKey(st CatalogStamp, kind, id string, args any) string {
 	if kind == "listing" {
 		key += ":category-tree"
 	}
+	if kind == "home" || kind == "listing" {
+		key += ":available-colors"
+	}
 	if kind == "listing" || kind == "suggestions" || kind == "product" {
 		key += ":brand-links"
 	}

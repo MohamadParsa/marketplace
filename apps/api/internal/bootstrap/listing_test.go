@@ -56,6 +56,38 @@ func listingRequest(t *testing.T, h http.Handler, query string, status int) (bac
 	}
 	return data, r
 }
+func TestPublicCardColorsExcludeUnavailableAndRespectSellerScope(t *testing.T) {
+	w := listingFixture(t)
+	for i := range w.Stores {
+		if w.Stores[i].ID == "fast" {
+			w.Stores[i].Slug = "fast"
+		}
+	}
+	w.Variants = append(w.Variants,
+		catalog.Variant{ID: "mobile-red-2", ProductID: "mobile", Values: []catalog.AttributeValue{{AttributeID: "color", Value: "قرمز"}}},
+		catalog.Variant{ID: "mobile-green", ProductID: "mobile", Values: []catalog.AttributeValue{{AttributeID: "color", Value: "سبز"}}},
+	)
+	w.Offers = append(w.Offers,
+		catalog.Offer{ID: "red-2", ProductID: "mobile", VariantID: "mobile-red-2", StoreID: "slow", Price: 1750, Stock: 4},
+		catalog.Offer{ID: "green", ProductID: "mobile", VariantID: "mobile-green", StoreID: "fast", Price: 1500, Stock: 2, Reserved: 2},
+	)
+	h := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "test"}, backofficememory.New(w))
+	want := []string{"قرمز", "آبی"}
+
+	home, response := homeHTTP(t, h, "")
+	if response.Code != 200 || !slices.Equal(home.Rails[0].Products[0].Colors, want) {
+		t.Fatalf("home card colors = %v", home.Rails[0].Products[0].Colors)
+	}
+	listing, _ := listingRequest(t, h, "?category=mobile", 200)
+	if !slices.Equal(listing.Products[0].Colors, want) || len(listing.Products[1].Colors) != 0 {
+		t.Fatalf("listing colors = %v and %v", listing.Products[0].Colors, listing.Products[1].Colors)
+	}
+	forSeller, response := listingRequest(t, h, "?category=mobile&seller=fast", 200)
+	if len(forSeller.Products) != 1 || !forSeller.Products[0].Available || strings.Contains(response.Body.String(), "available_colors") {
+		t.Fatalf("seller listing should omit colors when only one is available: %s", response.Body.String())
+	}
+}
+
 func TestListingHierarchyVisibilityAndNoInheritance(t *testing.T) {
 	w := listingFixture(t)
 	w.Categories = append(w.Categories,

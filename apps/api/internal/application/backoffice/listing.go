@@ -68,6 +68,7 @@ type ListingCard struct {
 	OfferID         string                `json:"offer_id,omitempty"`
 	VariantID       string                `json:"variant_id,omitempty"`
 	Features        []catalog.CardFeature `json:"features"`
+	Colors          []string              `json:"available_colors,omitempty"`
 }
 type ListingPriceRange struct {
 	Min *int64 `json:"min"`
@@ -746,7 +747,11 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		}
 		for _, ranked := range cards[start:end] {
 			card := ranked.ListingCard
-			card.Features = listingFeatures(w, candidates[ranked.productIndex], ranked.display)
+			product := candidates[ranked.productIndex]
+			card.Features = listingFeatures(w, product, ranked.display)
+			if card.Available {
+				card.Colors = cardColors(w, product, productVariants(w, product), nil, q.SellerIDs)
+			}
 			result.Products = append(result.Products, card)
 		}
 	}

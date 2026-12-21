@@ -7,6 +7,7 @@ import { ZibalSeal } from "./zibal-seal";
 import { HeartIcon, useWishlist } from "./wishlist";
 import { CatalogImage } from "./catalog-image";
 import { CardFeatures, type CardFeature } from "./card-features";
+import { CardColorSwatches } from "./card-color-swatches";
 import { HomeCatalogSkeleton } from "./catalog-loading";
 import "./header-actions.css";
 import { CategoryMenu } from "./category-menu";
@@ -28,6 +29,7 @@ export interface Card {
   inactive?: boolean;
   available?: boolean;
   features?: CardFeature[];
+  available_colors?: string[];
   regular_price?: number;
   discount_percent?: number;
   id: string;
@@ -166,7 +168,9 @@ export function ProductCard({ card, defaults }: { card: Card; defaults?: HomePal
           alt={card.name}
           loading="lazy"
         />
-        {unavailable && <span className="lh-stock-badge" aria-hidden="true">{availabilityLabel}</span>}
+        {unavailable
+          ? <span className="lh-stock-badge" aria-hidden="true">{availabilityLabel}</span>
+          : <CardColorSwatches colors={card.available_colors} />}
       </div>
       <span className="lh-category-name">{card.category_name}</span>
       <h3>{card.name}</h3>

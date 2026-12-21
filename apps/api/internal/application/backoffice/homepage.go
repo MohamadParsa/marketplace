@@ -503,6 +503,7 @@ type HomeCard struct {
 	OfferID         string                `json:"offer_id"`
 	VariantID       string                `json:"variant_id"`
 	Features        []catalog.CardFeature `json:"features"`
+	Colors          []string              `json:"available_colors,omitempty"`
 }
 type HomeSection struct {
 	Key         string     `json:"key"`
@@ -561,7 +562,7 @@ func buildManagedProductRail(w Workspace, id string, config HomeSectionConfig) H
 			offers = slices.DeleteFunc(offers, func(o PublicOffer) bool { return o.listingStoreID != sellerID })
 		}
 		if len(offers) != 0 {
-			card := makeHomeCard(w, p, *cat, offers[0])
+			card := makeHomeCard(w, p, *cat, offers)
 			card.Appearance = source.ProductStyles[p.ID]
 			rail.Products = append(rail.Products, card)
 		}
@@ -684,7 +685,7 @@ func BuildHome(w Workspace) HomePage {
 		counts[root.ID]++
 		images[root.ID] = "/catalog/icons/" + p.ImageID
 		if offers[0].RegularPrice > offers[0].Price && len(specials) < specialLimit {
-			specials = append(specials, makeHomeCard(w, p, *cat, offers[0]))
+			specials = append(specials, makeHomeCard(w, p, *cat, offers))
 		}
 	}
 	for _, cat := range w.Categories {
@@ -751,8 +752,7 @@ func BuildHome(w Workspace) HomePage {
 				if len(offers) == 0 {
 					continue
 				}
-				best := offers[0]
-				section.Products = append(section.Products, makeHomeCard(w, p, *cat, best))
+				section.Products = append(section.Products, makeHomeCard(w, p, *cat, offers))
 			}
 		}
 		result.Rails = append(result.Rails, section)
@@ -790,9 +790,12 @@ func (s *Service) InvalidateHomeCache(ctx context.Context, actor identity.User, 
 	return repo.ReviseHomeCache(ctx, actor, key, s.clock.Now())
 }
 
-func makeHomeCard(w Workspace, p catalog.Product, c catalog.Category, o PublicOffer) HomeCard {
+func makeHomeCard(w Workspace, p catalog.Product, c catalog.Category, offers []PublicOffer) HomeCard {
+	o := offers[0]
+	variants := productVariants(w, p)
 	card := HomeCard{ID: p.ID, Name: p.Name, CategoryName: c.Name, URL: ProductURL(p), ImageURL: "/catalog/icons/" + p.ImageID, Price: o.Price, OfferID: o.ID, VariantID: o.VariantID}
-	for _, v := range productVariants(w, p) {
+	card.Colors = cardColors(w, p, variants, offers, nil)
+	for _, v := range variants {
 		if v.ID == o.VariantID {
 			card.Features = listingFeatures(w, p, v)
 			break
