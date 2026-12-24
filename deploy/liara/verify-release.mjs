@@ -94,14 +94,17 @@ export async function verifyRelease(origin, surface, commit) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [origin, surface, commit] = process.argv.slice(2);
+  const deadline = Date.now() + (origin?.startsWith('https://') ? 180_000 : 35_000);
   let failure;
-  for (let attempt = 0; attempt < 12; attempt++) {
+  while (true) {
     try {
       await verifyRelease(origin, surface, commit);
       console.log(`Verified full ${surface}: ${commit} at ${origin}`);
       process.exit(0);
     } catch (error) { failure = error; }
-    if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 3000));
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await new Promise(resolve => setTimeout(resolve, Math.min(3000, remaining)));
   }
   console.error(`Release verification failed: ${failure.message}`);
   process.exitCode = 1;

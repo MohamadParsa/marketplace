@@ -110,7 +110,7 @@ docker build --file deploy/liara/Dockerfile --build-arg WEB_SURFACE=storefront -
 
 ## کنترل نتیجه و بازیابی
 
-اسکریپت با GET کامیت/سطح/حالت `release.json`، readiness، فایل JS لاگین، تنظیمات commerce، صفحهٔ اول فهرست JSON محصولات و پاسخ ۴۰۱ مسیرهای خصوصی برای مهمان را بررسی می‌کند. HTML به‌جای API و نسخه قدیمی مردودند. کنترل مستقل:
+اسکریپت تا سه دقیقه برای پاسخ نسخهٔ تازه روی دامنهٔ HTTPS تلاش می‌کند. با GET کامیت/سطح/حالت `release.json`، readiness، فایل JS لاگین، تنظیمات commerce، صفحهٔ اول فهرست JSON محصولات و پاسخ ۴۰۱ مسیرهای خصوصی برای مهمان را بررسی می‌کند. HTML به‌جای API و نسخه قدیمی مردودند. کنترل مستقل:
 
 ```sh
 node deploy/liara/verify-release.mjs https://www.cherriva.ir storefront <FULL_COMMIT_SHA>
