@@ -14,6 +14,10 @@ async function fixture(t, surface, overrides = {}) {
     else if (path === '/health/ready') body = '{"status":"ready"}';
     else if (path === '/login') { type = 'text/html'; body = '<script type="module" src="/assets/index-test.js"></script>'; }
     else if (path === '/assets/index-test.js') { type = 'text/javascript'; body = '// full bundle'; }
+    else if (path === '/storefront/catalog/feed/1') {
+      status = req.url === path ? 200 : 400;
+      body = '{"total_pages_count":0,"products":[]}';
+    }
     else if (path !== '/storefront/commerce/config') status = 401;
     const headers = {};
     if (/^\/payments\/(zibal|zarinpal)\/callback$/.test(path)) {
@@ -34,7 +38,9 @@ for (const surface of ['storefront', 'backoffice', 'finance']) {
     const { origin, requests } = await fixture(t, surface);
     await verifyRelease(origin, surface, commit);
     assert.ok(requests.every(([method]) => method === 'GET'));
-    assert.ok(requests.every(([, url]) => url.includes(`release=${commit}`)));
+    const feedRequests = requests.filter(([, url]) => url.startsWith('/storefront/catalog/feed/'));
+    assert.deepEqual(feedRequests, surface === 'storefront' ? [['GET', '/storefront/catalog/feed/1']] : []);
+    assert.ok(requests.every(([, url]) => url === '/storefront/catalog/feed/1' || url.includes(`release=${commit}`)));
   });
 }
 test('rejects a stale release even if the service is healthy', async t => {
@@ -49,6 +55,12 @@ test('rejects a catalog-only release', async t => {
 test('rejects SPA HTML masquerading as an API route', async t => {
   const { origin } = await fixture(t, 'storefront', { '/storefront/commerce/config': { type: 'text/html' } });
   await assert.rejects(verifyRelease(origin, 'storefront', commit), /commerce\/config/);
+});
+test('rejects a missing feed or an invalid first page', async t => {
+  for (const change of [{ status: 404 }, { body: '{"total_pages_count":1,"products":[]}' }]) {
+    const { origin } = await fixture(t, 'storefront', { '/storefront/catalog/feed/1': change });
+    await assert.rejects(verifyRelease(origin, 'storefront', commit), /catalog\/feed\/1/);
+  }
 });
 test('rejects missing wishlist and publicly accessible private routes', async t => {
   for (const status of [404, 200]) {

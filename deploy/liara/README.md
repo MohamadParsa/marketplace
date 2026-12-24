@@ -1,12 +1,12 @@
 # انتشار کامل چریوا روی لیارا
 
-مسیر جاری انتشار، image مشترک [Dockerfile](Dockerfile) از **ریشه مخزن** و آخرین `origin/main` است. [تحویل عملیاتی](../../docs/delivery/initial-launch/production-handoff.md) مرجع آماده‌سازی داده است. انتشار واقعی در بررسی۲۰۲۶-۱۱-۲۹ انجام نشده؛ نشست Liara این دستگاه فعال نبود.
+GitHub Actions بستهٔ اجرایی storefront و backoffice را از کامیت همان اجرا می‌سازد و پس از آزمون به لیارا می‌فرستد. [Dockerfile اجرایی](Dockerfile.runtime) بستهٔ آماده را در image قرار می‌دهد. [تحویل عملیاتی](../../docs/delivery/initial-launch/production-handoff.md) مرجع آماده‌سازی داده است.
 
 ## علت اختلاف سایت و لوکال
 
 اسکریپت قبلی در `6950154`، storefront را با `VITE_CATALOG_ONLY=true` و `catalog-preview` منتشر می‌کرد و به overlay محلی `0d28fe0` وابسته بود که در `main` نیست. برای بک‌آفیس هم `APP_ENV=test` در image می‌گذاشت. بنابراین انتشار آخرین main با آن فرمان، نسخه کامل محصول را منتشر نمی‌کرد؛ سلامت صفحه اصلی و health برای کشف اختلاف کافی نبود.
 
-اسکریپت جدید overlay ندارد؛ snapshot پاک گیت را با `git archive` می‌گیرد، سه رابط و `cmd/api` واقعی را می‌سازد و production را پیش‌فرض می‌کند. `/release.json` شامل کامیت، سطح و `mode=full` است. تنظیمات runtime لیارا بر image مقدم‌اند؛ preflight پیش از انتشار test/review و سطح اشتباه را رد می‌کند. این کنترل حضور/قالب است؛ اتصال DB، تحویل SMS یا کفایت داده کسب‌وکار را تأیید نمی‌کند.
+در مسیر خودکار، CI هر رابط را با تنظیمات production و باینری‌های Go را برای Linux amd64 می‌سازد. `/release.json` داخل بسته شامل کامیت، سطح و `mode=full` است. تنظیمات runtime لیارا بر image مقدم‌اند و preflight تنظیم محیط و سطح مقصد را بررسی می‌کند.
 
 ## مقصد و پیش‌نیازها
 
@@ -82,7 +82,7 @@
 
 ## ساخت و انتشار
 
-تغییرات ابتدا در `main` ادغام شوند. اسکریپت همیشه آخرین `origin/main` را fetch می‌کند؛ تغییرهای محلی یا برنچ دیگر منتشر نمی‌شوند. از ریشه مخزن:
+تغییرات ابتدا در `main` ادغام شوند. [گردش‌کار انتشار](../../.github/workflows/deploy-docker.yml) بستهٔ هر سطح را از همان SHA دریافت می‌کند. انتشار بک‌آفیس پس از تأیید storefront شروع می‌شود. در مسیر دستی زیر، اسکریپت آخرین `origin/main` را fetch می‌کند. از ریشه مخزن:
 
 ```sh
 # فقط ساخت image؛ بدون لیارا، migration یا تغییر داده
@@ -106,11 +106,11 @@ bash deploy/liara/release.sh all
 docker build --file deploy/liara/Dockerfile --build-arg WEB_SURFACE=storefront --build-arg RELEASE_COMMIT="$(git rev-parse HEAD)" --tag cherriva:local .
 ```
 
-فقط نام سطح و کامیت عمومی build-arg هستند؛ DB/SMS/کلید هرگز build-arg یا `VITE_*` نباشند. workflow `deploy-docker.yml` همین اسکریپت را برای storefront و backoffice اجرا می‌کند و API را همراه image کامل منتشر می‌کند. مسیرهای مستقل Go یا React نباید هم‌زمان روی همین appها deploy شوند.
+مسیر خودکار از `release.sh <surface> --artifact <package.tar.gz> <commit>` استفاده می‌کند. بسته شامل رابط همان سطح، باینری‌های Go، migrationها، دادهٔ جغرافیا و فایل Docker اجرایی است. CI همین بسته را در کانتینر ایزوله اجرا و کنترل دسترسی را بررسی می‌کند. اسکریپت انتشار SHA و سطح بسته را با درخواست تطبیق می‌دهد. تنظیمات DB و SMS در محیط اجرای لیارا تأمین می‌شوند.
 
 ## کنترل نتیجه و بازیابی
 
-اسکریپت با GET کنترل می‌کند: کامیت/سطح/حالت `release.json`، readiness، فایل JS لاگین، تنظیمات commerce و مسیرهای خصوصی حساب/علاقه‌مندی/سفارش/ارسال با۴۰۱ برای مهمان. HTML به‌جای API و نسخه قدیمی مردودند. کنترل مستقل:
+اسکریپت با GET کامیت/سطح/حالت `release.json`، readiness، فایل JS لاگین، تنظیمات commerce، صفحهٔ اول فهرست JSON محصولات و پاسخ ۴۰۱ مسیرهای خصوصی برای مهمان را بررسی می‌کند. HTML به‌جای API و نسخه قدیمی مردودند. کنترل مستقل:
 
 ```sh
 node deploy/liara/verify-release.mjs https://www.cherriva.ir storefront <FULL_COMMIT_SHA>
@@ -120,7 +120,7 @@ node deploy/liara/verify-release.mjs https://finance.cherriva.ir finance <FULL_C
 
 این کنترل جای ورود و خرید واقعی نیست. ابتدا در staging هم‌ارز production، ورود، پروفایل/علاقه‌مندی، سبد/خرید، کیف پول و مدیریت سفارش طبق سناریوهای مصوب آزمایش شوند؛ OTP آزمون و fixture در پاسخ عمومی نباشد. پایداری داده پس از restart، دسترسی فروشگاه و ماندگاری لاگ هم کنترل و شاهد release ثبت شود.
 
-CI ساخت سه سطح و smoke کانتینر ایزوله با `APP_ENV=test` را انجام می‌دهد؛ این override فقط داخل CI است. خطای build/smoke مانع انتشار است. برای بازیابی، release قبلی لیارا با تنظیمات متناظر برگردد؛ برگشت image جای rollback DB نیست و migration مالی کورکورانه down نشود.
+CI ساخت بسته و smoke کانتینر ایزوله را با `APP_ENV=test` انجام می‌دهد. خطای build یا smoke مانع ارسال بسته است. برای بازیابی، release قبلی لیارا را با تنظیمات متناظر برگردانید و سازگاری migrationهای اجراشده با نسخهٔ قبلی را بررسی کنید.
 
 سابقه نسخه بررسی۱۴نوامبر و حساب‌های ساختگی در [گزارش مرحله۱](../../docs/delivery/stage-1-progress.md) است و دستور production جاری نیست.
 

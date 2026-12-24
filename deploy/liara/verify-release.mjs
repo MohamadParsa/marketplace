@@ -9,9 +9,9 @@ export async function verifyRelease(origin, surface, commit) {
   if ((base.protocol !== 'https:' && !(base.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(base.hostname))) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) {
     throw new Error('Expected a public HTTPS origin or local HTTP origin');
   }
-  const get = async (path, status, type) => {
+  const get = async (path, status, type, cacheBust = true) => {
     const url = new URL(path, base);
-    url.searchParams.set('release', commit);
+    if (cacheBust) url.searchParams.set('release', commit);
     const response = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'error', headers: { 'Cache-Control': 'no-cache' } });
     if (response.status !== status || !response.headers.get('content-type')?.includes(type)) {
       throw new Error(`${path}: expected ${status} ${type}, received ${response.status}`);
@@ -43,6 +43,11 @@ export async function verifyRelease(origin, surface, commit) {
   await get(asset, 200, 'javascript');
   if (surface === 'storefront') {
     await get('/storefront/commerce/config', 200, 'application/json');
+    const feed = await (await get('/storefront/catalog/feed/1', 200, 'application/json', false)).json();
+    if (!Number.isInteger(feed?.total_pages_count) || feed.total_pages_count < 0 || !Array.isArray(feed.products) ||
+        feed.products.length > 200 || (feed.total_pages_count === 0) !== (feed.products.length === 0)) {
+      throw new Error('/storefront/catalog/feed/1: invalid products or total_pages_count');
+    }
     for (const provider of ['zibal', 'zarinpal']) {
       const url = new URL(`/payments/${provider}/callback`, base);
       url.searchParams.set('release', commit);

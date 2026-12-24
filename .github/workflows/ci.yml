@@ -57,7 +57,9 @@ jobs:
           node-version: '22'
       - name: Validate release verification
         run: |
-          bash -n deploy/liara/release.sh deploy/liara/smoke-image.sh
+          for script in deploy/liara/release.sh deploy/liara/build-release-package.sh deploy/liara/smoke-image.sh; do
+            bash -n "$script" || exit
+          done
           node --test deploy/liara/*.test.mjs
       - name: Build and smoke test both production surfaces with isolated fixtures
         env:

@@ -3,6 +3,7 @@ set -euo pipefail
 
 usage() {
   printf '%s\n' 'Usage: bash deploy/liara/release.sh [storefront|backoffice|finance|all] [--build-only]'
+  printf '%s\n' '       bash deploy/liara/release.sh [storefront|backoffice] --artifact <package.tar.gz> <commit>'
 }
 
 target=storefront
@@ -11,7 +12,17 @@ case ${1:-} in
   -h|--help) usage; exit 0 ;;
 esac
 build_only=false
+artifact=''
 if [[ ${1:-} == --build-only ]]; then build_only=true; shift; fi
+if [[ ${1:-} == --artifact ]]; then
+  if $build_only || [[ $# != 3 || ! -f $2 || ! $3 =~ ^[0-9a-f]{40}$ || ( $target != storefront && $target != backoffice ) ]]; then
+    usage >&2
+    exit 2
+  fi
+  artifact=$2
+  main=$3
+  shift 3
+fi
 if [[ $# != 0 ]]; then usage >&2; exit 2; fi
 
 liara_cli() {
@@ -25,14 +36,9 @@ command -v node >/dev/null
 command -v npm >/dev/null
 if $build_only; then
   docker info >/dev/null
-else
-  # احراز هویت پیش از دریافت و بسته‌بندی سورس؛ هیچ secret چاپ نمی‌شود.
-  liara_cli whoami
 fi
 
 repo=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
-git -C "$repo" fetch origin main
-main=$(git -C "$repo" rev-parse FETCH_HEAD)
 temp_root=$(cd "${TMPDIR:-/tmp}" && pwd -P)
 release_dir=$(mktemp -d "$temp_root/marketplace-liara.XXXXXX")
 # تنها پوشه‌ای که همین اجرا ساخته پاک می‌شود؛ checkout و worktreeها دست نمی‌خورند.
@@ -44,29 +50,50 @@ cleanup() {
 trap cleanup EXIT
 source_dir="$release_dir/source"
 mkdir "$source_dir"
-# Keep the Liara upload context limited to files required by the shared Docker
-# image. The repository also contains large review artifacts that are not part
-# of a production build and can exceed Liara's source-size limit.
-git -C "$repo" archive "$main" \
-  .dockerignore \
-  apps/api apps/backoffice-web apps/finance-web apps/storefront-web \
-  packages/commerce-client packages/date-controls packages/identity-client \
-  docs/user-guides db/migrations data/iran-geography \
-  deploy/liara/Dockerfile deploy/liara/check-env.mjs deploy/liara/verify-release.mjs \
-  deploy/liara/storefront.json deploy/liara/backoffice.json deploy/liara/finance.json \
-  | tar -x -C "$source_dir"
-printf 'Source: %s (origin/main); full application, production defaults.\n' "$main"
+dockerfile=deploy/liara/Dockerfile
+release_helpers="$source_dir/deploy/liara"
+if [[ -n "$artifact" ]]; then
+  if [[ $(git -C "$repo" rev-parse HEAD) != "$main" ]]; then
+    printf 'Release commit does not match the workflow checkout.\n' >&2
+    exit 2
+  fi
+  tar -xzf "$artifact" -C "$source_dir"
+  node --input-type=module -e '
+    import { readFileSync } from "node:fs";
+    const [path, surface, commit] = process.argv.slice(1);
+    const release = JSON.parse(readFileSync(path, "utf8"));
+    if (release.commit !== commit || release.surface !== surface || release.mode !== "full") {
+      throw new Error("Release package commit, surface or mode does not match the request");
+    }
+  ' "$source_dir/web/release.json" "$target" "$main"
+  dockerfile=deploy/liara/Dockerfile.runtime
+  release_helpers="$repo/deploy/liara"
+  printf 'Source: %s; verified CI package for %s.\n' "$main" "$target"
+else
+  git -C "$repo" fetch origin main
+  main=$(git -C "$repo" rev-parse FETCH_HEAD)
+  git -C "$repo" archive "$main" \
+    .dockerignore \
+    apps/api apps/backoffice-web apps/finance-web apps/storefront-web \
+    packages/commerce-client packages/date-controls packages/identity-client \
+    docs/user-guides db/migrations data/iran-geography \
+    deploy/liara/Dockerfile deploy/liara/check-env.mjs deploy/liara/verify-release.mjs \
+    deploy/liara/storefront.json deploy/liara/backoffice.json deploy/liara/finance.json \
+    | tar -x -C "$source_dir"
+  printf 'Source: %s (origin/main); full application, production defaults.\n' "$main"
+fi
 
 if ! $build_only; then
+  liara_cli whoami
   # مقصدها پیش از اولین تغییر بررسی می‌شوند؛ secret مستقیم به validator می‌رود.
   if [[ $target == storefront || $target == all ]]; then
-    liara_cli env:list --app cherriva-store-review --output json | node "$source_dir/deploy/liara/check-env.mjs" storefront
+    liara_cli env:list --app cherriva-store-review --output json | node "$release_helpers/check-env.mjs" storefront
   fi
   if [[ $target == backoffice || $target == all ]]; then
-    liara_cli env:list --app marketplace-bo-review --output json | node "$source_dir/deploy/liara/check-env.mjs" backoffice
+    liara_cli env:list --app marketplace-bo-review --output json | node "$release_helpers/check-env.mjs" backoffice
   fi
   if [[ $target == finance || $target == all ]]; then
-    liara_cli env:list --app marketplace-finance-review --output json | node "$source_dir/deploy/liara/check-env.mjs" finance
+    liara_cli env:list --app marketplace-finance-review --output json | node "$release_helpers/check-env.mjs" finance
   fi
 fi
 
@@ -74,7 +101,7 @@ publish() {
   local surface=$1 app=$2 domain=$3
   local image="cherriva:$surface-${main:0:12}"
   if $build_only; then
-    docker build --file "$source_dir/deploy/liara/Dockerfile" \
+    docker build --file "$source_dir/$dockerfile" \
       --build-arg "WEB_SURFACE=$surface" --build-arg "RELEASE_COMMIT=$main" \
       --tag "$image" "$source_dir"
     printf 'Built %s. No deployment or database changes requested.\n' "$image"
@@ -83,10 +110,10 @@ publish() {
   # محیط، دیتابیس، SMS و دیسک‌ها از تنظیمات برنامه در لیارا می‌آیند.
   # image پروداکشن قبل از سرویس‌دهی migrationهای نسخه را اعمال می‌کند.
   liara_cli deploy --path "$source_dir" --app "$app" --platform docker --port 8080 \
-    --dockerfile deploy/liara/Dockerfile --liara-json "deploy/liara/$surface.json" \
+    --dockerfile "$dockerfile" --liara-json "deploy/liara/$surface.json" \
     --build-arg "WEB_SURFACE=$surface" --build-arg "RELEASE_COMMIT=$main" \
     --message "${main:0:12} full $surface" --no-app-logs
-  node "$source_dir/deploy/liara/verify-release.mjs" "$domain" "$surface" "$main"
+  node "$release_helpers/verify-release.mjs" "$domain" "$surface" "$main"
 }
 
 if [[ $target == storefront || $target == all ]]; then

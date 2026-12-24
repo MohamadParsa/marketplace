@@ -99,7 +99,7 @@ apps/storefront-web/liara.json
 3. push به `main`: پس از موفقیت checkها، deploy production؛ migration production باید در همان مسیر کنترل‌شده اجرا شود.
 4. نتیجه deploy، eventها و logهای Liara بررسی و لینک آن‌ها کنار release ثبت شود.
 
-workflow واقعی این مخزن در [`deploy-docker.yml`](../../.github/workflows/deploy-docker.yml) است. این workflow پس از gate امنیتی، `deploy/liara/release.sh` را برای storefront و backoffice اجرا می‌کند. اسکریپت با Docker image مشترک، باینری API و رابط همان سطح را هم‌زمان منتشر می‌کند. نام appها در اسکریپت ثابت و secret `LIARA_API_TOKEN` فقط در GitHub Secrets نگهداری می‌شود. token یا connection string نباید در `liara.json`، workflow، log یا commit قرار گیرد.
+گردش‌کار [`deploy-docker.yml`](../../.github/workflows/deploy-docker.yml) بستهٔ رابط و باینری API را در GitHub Actions می‌سازد و پس از smoke و کنترل دسترسی همان بسته را به لیارا می‌فرستد. لیارا image اجرایی را از فایل‌های آماده می‌سازد. پس از تأیید storefront، بستهٔ backoffice منتشر می‌شود. نام appها در اسکریپت ثابت است و `LIARA_API_TOKEN` در GitHub Secrets قرار دارد. [راهنمای انتشار و آزمون](../../deploy/liara/README.md#کنترل-نتیجه-و-بازیابی)
 
 برای staging و production باید برنامه‌های Liara جدا داشته باشیم. branch به app متناظر map شود؛ یک workflow نباید بر اساس ورودی قابل‌تغییر کاربر، مقصد production را انتخاب کند. در صورت استفاده از تیم Liara، `--team-id` نیز به deploy اضافه شود.
 

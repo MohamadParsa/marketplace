@@ -10,6 +10,10 @@ on:
       - "data/**"
       - "deploy/liara/**"
       - ".github/workflows/deploy-docker.yml"
+      - ".github/workflows/a01-security-gate.yml"
+
+permissions:
+  contents: read
 
 concurrency:
   group: deploy-docker-production
@@ -37,9 +41,18 @@ jobs:
             echo '::error::LIARA_API_TOKEN secret is missing'
             exit 1
           fi
-      - name: Deploy storefront and backoffice Docker releases
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-${{ github.sha }}-*
+          path: ${{ runner.temp }}/cherriva-release
+          merge-multiple: true
+      - name: Deploy and verify the storefront package
         env:
           LIARA_API_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
-        run: |
-          bash deploy/liara/release.sh storefront
-          bash deploy/liara/release.sh backoffice
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: bash deploy/liara/release.sh storefront --artifact "$RUNNER_TEMP/cherriva-release/release-storefront.tar.gz" "$RELEASE_COMMIT"
+      - name: Deploy and verify the backoffice package
+        env:
+          LIARA_API_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: bash deploy/liara/release.sh backoffice --artifact "$RUNNER_TEMP/cherriva-release/release-backoffice.tar.gz" "$RELEASE_COMMIT"

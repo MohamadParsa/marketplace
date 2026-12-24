@@ -20,14 +20,21 @@ jobs:
         surface: [backoffice, storefront]
     steps:
       - uses: actions/checkout@v4
-      - name: Build isolated release image
+        with:
+          ref: ${{ inputs.release_commit }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.surface }}-web/package-lock.json
+      - name: Build and verify the release package
         env:
           RELEASE_COMMIT: ${{ inputs.release_commit }}
-        run: |
-          docker build \
-            --file deploy/liara/Dockerfile \
-            --build-arg "WEB_SURFACE=${{ matrix.surface }}" \
-            --build-arg "RELEASE_COMMIT=$RELEASE_COMMIT" \
-            --tag "cherriva:a01-${{ matrix.surface }}" .
-      - name: Run release smoke and A01 penetration checks
-        run: bash deploy/liara/smoke-image.sh "cherriva:a01-${{ matrix.surface }}" "${{ matrix.surface }}" "${{ inputs.release_commit }}"
+          WEB_SURFACE: ${{ matrix.surface }}
+        run: bash deploy/liara/build-release-package.sh "$WEB_SURFACE" "$RELEASE_COMMIT" "$RUNNER_TEMP/cherriva-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ inputs.release_commit }}-${{ matrix.surface }}
+          path: ${{ runner.temp }}/cherriva-release/release-${{ matrix.surface }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0

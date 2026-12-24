@@ -5,7 +5,8 @@ image=${1:?image required}
 surface=${2:?surface required}
 commit=${3:?commit required}
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-container=$(docker run --detach --rm --publish 127.0.0.1::8080 --env APP_ENV=test "$image")
+container=$(docker run --detach --rm --publish 127.0.0.1::8080 --env APP_ENV=test \
+  --env STOREFRONT_PUBLIC_BASE_URL=http://localhost:8080 "$image")
 trap 'docker stop "$container" >/dev/null' EXIT
 port=$(docker port "$container" 8080/tcp)
 node "$script_dir/verify-release.mjs" "http://$port" "$surface" "$commit"
