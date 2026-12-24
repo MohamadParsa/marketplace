@@ -26,12 +26,13 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /server ./cmd/api && CG
 RUN CGO_ENABLED=0 go build -trimpath -o /catalog-curate ./cmd/catalog-curate && CGO_ENABLED=0 go build -trimpath -o /home-sections-import ./cmd/home-sections-import
 
 FROM alpine:3.22 AS runtime-base
-RUN apk add --no-cache ca-certificates tzdata && addgroup -S app && adduser -S -G app app \
+RUN apk add --no-cache ca-certificates tzdata su-exec && addgroup -S app && adduser -S -G app app \
     && mkdir -p /var/lib/cherriva/operation-logs && chown -R app:app /var/lib/cherriva
 
 FROM runtime-base
 ARG WEB_SURFACE=backoffice
 ARG RELEASE_COMMIT=unknown
+ARG RUNTIME_USER=app
 RUN case "$WEB_SURFACE" in storefront|backoffice|finance) ;; *) exit 1 ;; esac
 COPY --from=api /server /usr/local/bin/server
 COPY --from=api /migrate /usr/local/bin/migrate
@@ -49,7 +50,8 @@ COPY data/iran-geography/iran-provinces-cities.json /app/data/iran-provinces-cit
 RUN for surface in storefront backoffice finance; do \
       printf '{"commit":"%s","surface":"%s","mode":"full"}\n' "$RELEASE_COMMIT" "$surface" > "/app/$surface/release.json"; \
     done
-USER app
+COPY deploy/liara/start-server.sh /usr/local/bin/start-server.sh
+USER ${RUNTIME_USER}
 ENV PORT=8080 WEB_ROOT=/app/${WEB_SURFACE} WEB_SURFACE=${WEB_SURFACE} APP_ENV=production MIGRATIONS_DIRECTORY=/app/migrations OPERATION_LOG_DIR=/var/lib/cherriva/operation-logs
 EXPOSE 8080
-CMD ["server"]
+CMD ["/bin/sh", "/usr/local/bin/start-server.sh"]

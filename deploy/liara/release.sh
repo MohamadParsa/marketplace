@@ -77,7 +77,7 @@ else
     apps/api apps/backoffice-web apps/finance-web apps/storefront-web \
     packages/commerce-client packages/date-controls packages/identity-client \
     docs/user-guides db/migrations data/iran-geography \
-    deploy/liara/Dockerfile deploy/liara/check-env.mjs deploy/liara/verify-release.mjs \
+    deploy/liara/Dockerfile deploy/liara/check-env.mjs deploy/liara/start-server.sh deploy/liara/verify-release.mjs \
     deploy/liara/storefront.json deploy/liara/backoffice.json deploy/liara/finance.json \
     | tar -x -C "$source_dir"
   printf 'Source: %s (origin/main); full application, production defaults.\n' "$main"
@@ -104,13 +104,16 @@ publish() {
   local build_args=(--build-arg "WEB_SURFACE=$surface")
   if $build_only; then
     docker build --file "$source_dir/$dockerfile" \
-      --build-arg "WEB_SURFACE=$surface" --build-arg "RELEASE_COMMIT=$main" \
+      "${build_args[@]}" --build-arg "RELEASE_COMMIT=$main" \
       --tag "$image" "$source_dir"
     printf 'Built %s. No deployment or database changes requested.\n' "$image"
     return
   fi
   # محیط، دیتابیس، SMS و دیسک‌ها از تنظیمات برنامه در لیارا می‌آیند.
   # image پروداکشن قبل از سرویس‌دهی migrationهای نسخه را اعمال می‌کند.
+  if [[ "$surface" == backoffice ]]; then
+    build_args+=(--build-arg RUNTIME_USER=root)
+  fi
   if [[ -n "$artifact" ]]; then
     deploy_options+=(--build-location iran)
   else

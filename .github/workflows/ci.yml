@@ -57,7 +57,7 @@ jobs:
           node-version: '22'
       - name: Validate release verification
         run: |
-          for script in deploy/liara/release.sh deploy/liara/build-release-package.sh deploy/liara/smoke-image.sh; do
+          for script in deploy/liara/release.sh deploy/liara/build-release-package.sh deploy/liara/smoke-image.sh deploy/liara/start-server.sh; do
             bash -n "$script" || exit
           done
           node --test deploy/liara/*.test.mjs

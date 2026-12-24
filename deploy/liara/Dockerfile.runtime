@@ -1,12 +1,14 @@
 FROM scratch
 ADD runtime-base.tar /
 ARG WEB_SURFACE
+ARG RUNTIME_USER=app
 RUN case "$WEB_SURFACE" in storefront|backoffice) ;; *) exit 1 ;; esac
 COPY bin/ /usr/local/bin/
 COPY web/ /app/${WEB_SURFACE}/
 COPY migrations/ /app/migrations/
 COPY data/ /app/data/
-USER app
+COPY deploy/liara/start-server.sh /usr/local/bin/start-server.sh
+USER ${RUNTIME_USER}
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin PORT=8080 WEB_ROOT=/app/${WEB_SURFACE} WEB_SURFACE=${WEB_SURFACE} APP_ENV=production MIGRATIONS_DIRECTORY=/app/migrations OPERATION_LOG_DIR=/var/lib/cherriva/operation-logs
 EXPOSE 8080
-CMD ["server"]
+CMD ["/bin/sh", "/usr/local/bin/start-server.sh"]
