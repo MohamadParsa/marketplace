@@ -100,6 +100,7 @@ fi
 publish() {
   local surface=$1 app=$2 domain=$3
   local image="cherriva:$surface-${main:0:12}"
+  local deploy_options=(--no-app-logs)
   if $build_only; then
     docker build --file "$source_dir/$dockerfile" \
       --build-arg "WEB_SURFACE=$surface" --build-arg "RELEASE_COMMIT=$main" \
@@ -109,10 +110,13 @@ publish() {
   fi
   # محیط، دیتابیس، SMS و دیسک‌ها از تنظیمات برنامه در لیارا می‌آیند.
   # image پروداکشن قبل از سرویس‌دهی migrationهای نسخه را اعمال می‌کند.
+  if [[ -n "$artifact" ]]; then
+    deploy_options+=(--build-location iran)
+  fi
   liara_cli deploy --path "$source_dir" --app "$app" --platform docker --port 8080 \
     --dockerfile "$dockerfile" --liara-json "deploy/liara/$surface.json" \
     --build-arg "WEB_SURFACE=$surface" --build-arg "RELEASE_COMMIT=$main" \
-    --message "${main:0:12} full $surface" --no-app-logs
+    --message "${main:0:12} full $surface" "${deploy_options[@]}"
   node "$release_helpers/verify-release.mjs" "$domain" "$surface" "$main"
 }
 

@@ -47,11 +47,13 @@ jobs:
           path: ${{ runner.temp }}/cherriva-release
           merge-multiple: true
       - name: Deploy and verify the storefront package
+        timeout-minutes: 15
         env:
           LIARA_API_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
           RELEASE_COMMIT: ${{ github.sha }}
         run: bash deploy/liara/release.sh storefront --artifact "$RUNNER_TEMP/cherriva-release/release-storefront.tar.gz" "$RELEASE_COMMIT"
       - name: Deploy and verify the backoffice package
+        timeout-minutes: 15
         env:
           LIARA_API_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
           RELEASE_COMMIT: ${{ github.sha }}

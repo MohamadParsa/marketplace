@@ -37,6 +37,7 @@ DOCKER_BUILDKIT=1 docker build --platform linux/amd64 --target api \
 api_container=$(docker create --platform linux/amd64 "$api_image")
 for binary in server migrate bootstrap-admin catalog-import catalog-curate home-sections-import geography-import; do
   docker cp "$api_container:/$binary" "$package_dir/bin/$binary"
+  strip --strip-debug "$package_dir/bin/$binary"
 done
 
 cp -R db/migrations "$package_dir/migrations"
