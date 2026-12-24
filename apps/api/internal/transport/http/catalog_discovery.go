@@ -1,7 +1,9 @@
 package httptransport
 
 import (
+	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"html"
 	"math"
@@ -146,14 +148,80 @@ func (h *ProductDetailHandler) Robots(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+type productFeedRow struct {
+	Title        string `json:"title"`
+	Price        *int64 `json:"price"`
+	ProductID    string `json:"product_id"`
+	PageURL      string `json:"page_url"`
+	Availability int    `json:"availability"`
+	Off          int    `json:"off"`
+	Image        string `json:"image"`
+	Category     string `json:"category"`
+	Guarantee    string `json:"guarantee"`
+}
+
+func (h *ProductDetailHandler) ProductFeed(w http.ResponseWriter, r *http.Request) {
+	value := r.PathValue("page")
+	page, err := strconv.Atoi(value)
+	if err != nil || page < 1 || strconv.Itoa(page) != value || r.URL.RawQuery != "" {
+		writeError(w, http.StatusBadRequest, "invalid_catalog_page")
+		return
+	}
+	seo := h.seo.scoped(r.Context())
+	if seo.origin == nil {
+		writeError(w, http.StatusServiceUnavailable, "storefront_origin_unavailable")
+		return
+	}
+	data, err := h.service.DiscoverProductPage(r.Context(), page)
+	if errors.Is(err, backoffice.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "catalog_page_not_found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "catalog_unavailable")
+		return
+	}
+	rows := make([]productFeedRow, 0, len(data.Products))
+	for _, product := range data.Products {
+		price, off, available := discoveryPricing(product.SalePrice, product.RegularPrice)
+		rows = append(rows, productFeedRow{
+			Title: product.Name, Price: price, ProductID: discoveryProductID(product.PublicCode, product.URL),
+			PageURL: seo.absolute(product.URL), Availability: available, Off: off,
+			Image: seo.absolute(product.Image), Category: product.Category, Guarantee: product.Guarantee,
+		})
+	}
+	body, err := json.Marshal(struct {
+		TotalPagesCount int              `json:"total_pages_count"`
+		Products        []productFeedRow `json:"products"`
+	}{data.TotalPages, rows})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error")
+		return
+	}
+	writeCatalogJSONBody(w, r, body)
+}
+
+func discoveryProductID(publicCode, path string) string {
+	if publicCode != "" {
+		return publicCode
+	}
+	// Legacy products use the public token from the canonical URL.
+	return strings.TrimPrefix(path, "/product/")
+}
+
+func discoveryPricing(sale, regular int64) (price *int64, off, available int) {
+	if sale <= 0 {
+		return nil, 0, 0
+	}
+	regular = max(sale, regular)
+	toman := regular / 10
+	off = min(99, int(math.Round(100*float64(regular-sale)/float64(regular))))
+	return &toman, off, 1
+}
+
 func (s StorefrontSEO) iranMarketTags(d backoffice.ProductDetail) string {
 	if d.Content.NoIndex {
 		return ""
-	}
-	code := d.PublicCode
-	if code == "" {
-		// The canonical legacy token is fixed to the product ID and public-safe.
-		code = strings.TrimPrefix(d.URL, "/product/")
 	}
 	price, discount, available := "", "0", "0"
 	for _, offer := range d.Offers {
@@ -161,21 +229,9 @@ func (s StorefrontSEO) iranMarketTags(d backoffice.ProductDetail) string {
 			offer.Restricted || !offer.Available || !d.Active {
 			continue
 		}
-		sale := *offer.Price
-		regular := max(sale, offer.RegularPrice)
-		price = strconv.FormatInt(regular/10, 10)
-		discount = strconv.Itoa(min(99, int(math.Round(100*float64(regular-sale)/float64(regular)))))
-		available = "1"
+		amount, off, inStock := discoveryPricing(*offer.Price, offer.RegularPrice)
+		price, discount, available = strconv.FormatInt(*amount, 10), strconv.Itoa(off), strconv.Itoa(inStock)
 		break
-	}
-	categories := make([]string, 0, len(d.Breadcrumbs))
-	for _, category := range d.Breadcrumbs {
-		if category.Name != "" {
-			categories = append(categories, category.Name)
-		}
-	}
-	if len(categories) == 0 && d.Category.Name != "" {
-		categories = append(categories, d.Category.Name)
 	}
 	images := make([]string, 0, len(d.Gallery))
 	for _, path := range d.Gallery {
@@ -184,9 +240,9 @@ func (s StorefrontSEO) iranMarketTags(d backoffice.ProductDetail) string {
 		}
 	}
 	values := [][2]string{
-		{"product_title", d.Name}, {"product_price", price}, {"product_id", code},
+		{"product_title", d.Name}, {"product_price", price}, {"product_id", discoveryProductID(d.PublicCode, d.URL)},
 		{"product_available", available}, {"product_off", discount},
-		{"product_category", strings.Join(categories, ",")}, {"product_image", strings.Join(images, ",")},
+		{"product_category", d.DiscoveryCategory()}, {"product_image", strings.Join(images, ",")},
 		{"product_guarantee", d.DiscoveryWarranty()},
 	}
 	var out strings.Builder

@@ -221,6 +221,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /storefront/catalog/compare", cfg.ProductDetail.Compare)
 		mux.HandleFunc("POST /storefront/products/{id}/selection", publicCatalogHandler("p", cfg.ProductDetail.Selection))
 		if cfg.StorefrontSurface {
+			mux.HandleFunc("GET /storefront/catalog/feed/{page}", cfg.ProductDetail.ProductFeed)
 			mux.HandleFunc("GET /product/{id}", publicCatalogHandler("p", cfg.ProductDetail.Page))
 			mux.HandleFunc("GET /sitemap.xml", cfg.ProductDetail.Sitemap)
 			mux.HandleFunc("GET /robots.txt", cfg.ProductDetail.Robots)

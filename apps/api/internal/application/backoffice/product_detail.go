@@ -5,6 +5,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"html"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -115,6 +116,37 @@ func productPhotoURL(w Workspace, id string) string {
 	return ""
 }
 
+func productGallery(w Workspace, p catalog.Product, selected *catalog.Variant) []string {
+	images := make([]string, 0, len(p.GalleryIDs)+2)
+	if selected != nil {
+		images = append(images, selected.ImageID)
+	}
+	images = append(images, p.ImageID)
+	images = append(images, p.GalleryIDs...)
+	gallery := make([]string, 0, len(images))
+	seen := map[string]bool{}
+	for _, image := range images {
+		u := productPhotoURL(w, image)
+		if u != "" && !seen[u] {
+			gallery = append(gallery, u)
+			seen[u] = true
+		}
+	}
+	return gallery
+}
+
+func productBreadcrumbs(w Workspace, category *catalog.Category) []CatalogNav {
+	chain := []CatalogNav{}
+	for c := category; c != nil && vitrineCategoryVisible(w, c.ID); c = publicCategory(w, c.ParentID) {
+		chain = append(chain, catalogNav(w, *c))
+		if c.ParentID == "" {
+			break
+		}
+	}
+	slices.Reverse(chain)
+	return chain
+}
+
 func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup ...bool) (ProductDetail, error) {
 	w = indexedCatalog(w)
 	result := ProductDetail{CheckoutEnabled: true, Gallery: []string{}, Features: []catalog.CardFeature{}, Variants: []PublicProductVariant{}, Offers: []PublicProductOffer{}, Breadcrumbs: []CatalogNav{}, Specifications: []catalog.CardFeature{}, Navigation: publicNavigation(w)}
@@ -132,17 +164,7 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 	result.Interactions.QA = policy.QA.NewSubmissions
 	category := publicCategory(w, p.CategoryID)
 	result.Category = catalogNav(w, *category)
-	chain := []CatalogNav{}
-	for c := category; c != nil && vitrineCategoryVisible(w, c.ID); {
-		chain = append(chain, catalogNav(w, *c))
-		if c.ParentID == "" {
-			break
-		}
-		c = publicCategory(w, c.ParentID)
-	}
-	for i := len(chain) - 1; i >= 0; i-- {
-		result.Breadcrumbs = append(result.Breadcrumbs, chain[i])
-	}
+	result.Breadcrumbs = productBreadcrumbs(w, category)
 	if brand, ok := brandFacetIndex(w).byID[p.BrandID]; ok {
 		result.Brand = &ProductBrand{ID: p.BrandID, Name: brand.Name, Slug: brand.Slug, URL: brandListingPath(brand.Slug)}
 	}
@@ -287,20 +309,7 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 			break
 		}
 	}
-	images := []string{}
-	if selected != nil {
-		images = append(images, selected.ImageID)
-	}
-	images = append(images, p.ImageID)
-	images = append(images, p.GalleryIDs...)
-	seen := map[string]bool{}
-	for _, image := range images {
-		u := productPhotoURL(w, image)
-		if u != "" && !seen[u] {
-			result.Gallery = append(result.Gallery, u)
-			seen[u] = true
-		}
-	}
+	result.Gallery = productGallery(w, p, selected)
 	if selected != nil {
 		result.Features = listingFeatures(w, p, *selected)
 		values := variantValues(w, p, *selected)

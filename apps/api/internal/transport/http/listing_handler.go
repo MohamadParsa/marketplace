@@ -119,6 +119,10 @@ func writeCatalogJSON(w http.ResponseWriter, r *http.Request, data any) {
 		writeError(w, 500, "internal_error")
 		return
 	}
+	writeCatalogJSONBody(w, r, b)
+}
+
+func writeCatalogJSONBody(w http.ResponseWriter, r *http.Request, b []byte) {
 	sum := sha256.Sum256(b)
 	compressed := len(b) >= 1024 && acceptsWorkspaceGzip(r.Header)
 	etag := hex.EncodeToString(sum[:])

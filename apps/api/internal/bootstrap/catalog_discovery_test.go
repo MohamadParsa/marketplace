@@ -1,6 +1,7 @@
 package bootstrap_test
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"os"
@@ -88,4 +89,70 @@ func TestIranMarketCatalogDiscoveryAndProductMetadata(t *testing.T) {
 	if strings.Contains(noIndex, "property=\"product_id\"") {
 		t.Fatal("indexing exclusion ignored on product page")
 	}
+
+	t.Run("JSON feed", func(t *testing.T) {
+		type row struct {
+			Title        string `json:"title"`
+			Price        *int64 `json:"price"`
+			ProductID    string `json:"product_id"`
+			PageURL      string `json:"page_url"`
+			Availability *int   `json:"availability"`
+			Off          *int   `json:"off"`
+			Image        string `json:"image"`
+			Category     string `json:"category"`
+			Guarantee    string `json:"guarantee"`
+		}
+		feedPath := "/storefront/catalog/feed/"
+		products := make(map[string]row)
+		for i := 1; i <= 2; i++ {
+			response := cacheRequest(h, feedPath+fmt.Sprint(i), "")
+			if response.Code != 200 || !strings.HasPrefix(response.Header().Get("Content-Type"), "application/json") {
+				t.Fatalf("page %d: %d %s", i, response.Code, response.Body.String())
+			}
+			var feed struct {
+				TotalPagesCount int   `json:"total_pages_count"`
+				Products        []row `json:"products"`
+			}
+			decoder := json.NewDecoder(response.Body)
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&feed); err != nil {
+				t.Fatal(err)
+			}
+			wantRows := min(200, len(doc.URLs)-(i-1)*200)
+			if feed.TotalPagesCount != 2 || len(feed.Products) != wantRows {
+				t.Fatalf("page %d: got %d pages and %d rows, want 2 pages and %d rows", i, feed.TotalPagesCount, len(feed.Products), wantRows)
+			}
+			for j, product := range feed.Products {
+				if product.PageURL != doc.URLs[(i-1)*200+j] {
+					t.Fatalf("page %d, row %d: incorrect URL or order: %s", i, j, product.PageURL)
+				}
+				products[product.ProductID] = product
+			}
+		}
+		mobile := products["chr-5555"]
+		if mobile.Title != w.Products[0].Name || mobile.Price == nil || *mobile.Price != 1000000 ||
+			mobile.Availability == nil || *mobile.Availability != 1 || mobile.Off == nil || *mobile.Off != 20 ||
+			mobile.Image != schemaTestOrigin+"/catalog/icons/"+backoffice.PublicReference("m", "home-photo") ||
+			mobile.Category != "کالای دیجیتال,موبایل" || mobile.Guarantee != "گارانتی ۱۲ ماهه" {
+			t.Fatalf("feed fields disagree with the product page: %+v", mobile)
+		}
+		unavailable := products["unavailable"]
+		if unavailable.Price != nil || unavailable.Availability == nil || *unavailable.Availability != 0 || unavailable.Off == nil || *unavailable.Off != 0 {
+			t.Fatalf("unavailable product advertises price, stock or discount: %+v", unavailable)
+		}
+		for path, status := range map[string]int{"0": 400, "01": 400, "invalid": 400, "1?page=2": 400, "3": 404} {
+			readSEOSchema(t, h, feedPath+path, status)
+		}
+	})
+}
+
+func TestEmptyProductFeed(t *testing.T) {
+	h := bootstrap.NewHTTPHandlerWithRepository(config.Config{Environment: "production", WebSurface: "storefront",
+		StorefrontPublicBaseURL: schemaTestOrigin}, backofficememory.New(backoffice.Workspace{}))
+	const feedPath = "/storefront/catalog/feed/"
+	_, body := readSEOSchema(t, h, feedPath+"1", 200)
+	if strings.TrimSpace(body) != `{"total_pages_count":0,"products":[]}` {
+		t.Fatal(body)
+	}
+	readSEOSchema(t, h, feedPath+"2", 404)
 }
