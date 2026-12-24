@@ -106,7 +106,7 @@ bash deploy/liara/release.sh all
 docker build --file deploy/liara/Dockerfile --build-arg WEB_SURFACE=storefront --build-arg RELEASE_COMMIT="$(git rev-parse HEAD)" --tag cherriva:local .
 ```
 
-مسیر خودکار از `release.sh <surface> --artifact <package.tar.gz> <commit>` استفاده می‌کند. بسته شامل رابط همان سطح، باینری‌های Go بدون اطلاعات دیباگ، migrationها، دادهٔ جغرافیا و فایل Docker اجرایی است. CI همین بسته را در کانتینر ایزوله اجرا و کنترل دسترسی را بررسی می‌کند. اسکریپت انتشار SHA و سطح بسته را با درخواست تطبیق می‌دهد و ساخت Docker بسته را به ایران می‌فرستد. تنظیمات DB و SMS در محیط اجرای لیارا تأمین می‌شوند.
+مسیر خودکار از `release.sh <surface> --artifact <package.tar.gz> <commit>` استفاده می‌کند. بسته شامل رابط همان سطح، باینری‌های Go بدون اطلاعات دیباگ، migrationها، دادهٔ جغرافیا و فایل Docker اجرایی است. CI فایل‌سیستم پایهٔ Alpine را هم با گواهی‌های CA و دادهٔ منطقهٔ زمانی در بسته می‌گذارد تا لیارا image را فقط از فایل‌های بسته بسازد. CI همین بسته را در کانتینر ایزوله اجرا و کنترل دسترسی را بررسی می‌کند. اسکریپت انتشار SHA و سطح بسته را با درخواست تطبیق می‌دهد و ساخت Docker بسته را به ایران می‌فرستد. تنظیمات DB و SMS در محیط اجرای لیارا تأمین می‌شوند.
 
 ## کنترل نتیجه و بازیابی
 

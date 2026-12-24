@@ -44,6 +44,10 @@ cp -R db/migrations "$package_dir/migrations"
 cp data/iran-geography/iran-provinces-cities.json "$package_dir/data/"
 cp deploy/liara/{Dockerfile.runtime,"$surface.json"} "$package_dir/deploy/liara/"
 
+# Export the prepared Alpine filesystem so Liara can assemble the image offline.
+DOCKER_BUILDKIT=1 docker build --platform linux/amd64 --target runtime-base \
+  --file deploy/liara/Dockerfile --output "type=tar,dest=$package_dir/runtime-base.tar" .
+
 # Test the artifact's runtime context before preserving it for the deploy job.
 runtime_image="cherriva:release-$surface-$commit"
 docker build --platform linux/amd64 --file "$package_dir/deploy/liara/Dockerfile.runtime" \

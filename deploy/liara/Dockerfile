@@ -25,12 +25,14 @@ COPY apps/api/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /server ./cmd/api && CGO_ENABLED=0 go build -trimpath -o /migrate ./cmd/migrate && CGO_ENABLED=0 go build -trimpath -o /bootstrap-admin ./cmd/bootstrap-admin && CGO_ENABLED=0 go build -trimpath -o /catalog-import ./cmd/catalog-import && CGO_ENABLED=0 go build -trimpath -o /geography-import ./cmd/geography-import
 RUN CGO_ENABLED=0 go build -trimpath -o /catalog-curate ./cmd/catalog-curate && CGO_ENABLED=0 go build -trimpath -o /home-sections-import ./cmd/home-sections-import
 
-FROM alpine:3.22
-RUN apk add --no-cache ca-certificates tzdata && addgroup -S app && adduser -S -G app app
+FROM alpine:3.22 AS runtime-base
+RUN apk add --no-cache ca-certificates tzdata && addgroup -S app && adduser -S -G app app \
+    && mkdir -p /var/lib/cherriva/operation-logs && chown -R app:app /var/lib/cherriva
+
+FROM runtime-base
 ARG WEB_SURFACE=backoffice
 ARG RELEASE_COMMIT=unknown
-RUN case "$WEB_SURFACE" in storefront|backoffice|finance) ;; *) exit 1 ;; esac \
-    && mkdir -p /var/lib/cherriva/operation-logs && chown -R app:app /var/lib/cherriva
+RUN case "$WEB_SURFACE" in storefront|backoffice|finance) ;; *) exit 1 ;; esac
 COPY --from=api /server /usr/local/bin/server
 COPY --from=api /migrate /usr/local/bin/migrate
 COPY --from=api /bootstrap-admin /usr/local/bin/bootstrap-admin
