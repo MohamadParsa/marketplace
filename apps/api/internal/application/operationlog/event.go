@@ -264,6 +264,10 @@ func Sanitize(e Event) (Event, error) {
 	out := map[string]any{}
 	for k, v := range e.Attributes {
 		switch k {
+		case "campaign_first", "campaign_last":
+			if label, ok := v.(string); ok && ValidCampaignTouch(label) && e.Type == "behavior" {
+				out[k] = label
+			}
 		case "quantity", "item_count", "result_count", "version", "previous_version", "changed_fields", "retry_count", "status_code":
 			switch n := v.(type) {
 			case int:

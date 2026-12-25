@@ -13,7 +13,7 @@ import { CheckoutSummary, checkoutReviewKey } from "./checkout-summary";
 import { WalletTransactions } from "./wallet-transactions";
 import { ShippingChoiceCards } from "./shipping-choice-cards";
 import { deliveryPromise, shippingCharge } from "../../../packages/commerce-client/shipping-presentation";
-import { SocialIcon, usePublicBusiness, businessPages } from "./business-content";
+import { SocialIcon, usePublicBusiness, businessPages, PurchasePolicyLinks } from "./business-content";
 import {TemporaryPassword} from "../../../packages/identity-client/temporary-password";
 import { PasswordRecovery, PasswordSettings, type RecoveryChallenge } from "../../../packages/identity-client/password-forms";
 import { AddressEditor } from "./address-editor";
@@ -1478,6 +1478,7 @@ function CheckoutForm() {
                   </p>
                 </>
               )}
+              <PurchasePolicyLinks keepPageOpen />
               <a href="/cart">بازگشت به سبد</a>
             </aside>
           </div>
@@ -2422,6 +2423,7 @@ export function BusinessPage({ slug }: { slug: string }) {
   const { data: business, loading, error, refresh } = usePublicBusiness();
   const entry = businessPages.find(([key]) => key === slug);
   const text = entry && business?.[entry[1]];
+  const summary = slug === "shipping" ? business?.shipping_summary : slug === "returns" ? business?.return_summary : undefined;
   const bale = business?.social_links?.find((link) => link.kind === "bale");
   return (
     <CommerceShell title={vitrineBrand(entry?.[2] ?? "صفحه پیدا نشد", site)}>
@@ -2429,6 +2431,7 @@ export function BusinessPage({ slug }: { slug: string }) {
         {loading && !business ? <p role="status">در حال دریافت اطلاعات صفحه…</p> :
           error ? <div role="alert"><p>{error}</p><button onClick={refresh}>تلاش مجدد</button></div> :
           text ? <>
+            {summary && <p className="buy-note">{summary}</p>}
             <div className="business-page-body">{text}</div>
             {slug === "contact" && (
               <nav className="business-contact-actions" aria-label={"راه‌های ارتباط با " + site.name}>

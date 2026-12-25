@@ -8,6 +8,7 @@ type Suggestion = {
   name: string;
   url: string;
   kind: "product" | "category" | "brand";
+  unavailable?: boolean;
 };
 export function SearchBox() {
   const { name: siteName } = useVitrine();
@@ -169,7 +170,7 @@ export function SearchBox() {
                 }}
               >
                 <span>{item.name}</span>
-                <small>{({ category: "دسته‌بندی", brand: "برند", product: "کالا" })[item.kind]}</small>
+                <small>{item.unavailable ? "ناموجود" : ({ category: "دسته‌بندی", brand: "برند", product: "کالا" })[item.kind]}</small>
               </a>
             ))}
           </div>

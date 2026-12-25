@@ -71,9 +71,24 @@ func stampKey(st CatalogStamp, kind, id string, args any) string {
 	if kind == "listing" || kind == "suggestions" || kind == "product" {
 		key += ":brand-links"
 	}
+	if kind == "home" || kind == "product" {
+		key += ":purchasable-offers"
+	}
+	if kind == "listing" || kind == "suggestions" {
+		key += ":model-search"
+	}
+	if kind == "listing" || kind == "product" || kind == "home" {
+		key += ":public-specifications"
+	}
+	if kind == "listing" || kind == "home" {
+		key += fmt.Sprintf(":campaign:%d", st.CampaignEpoch)
+	}
 	return key
 }
 func sameStamp(a, b CatalogStamp, kind, id string) bool {
+	if (kind == "listing" || kind == "home") && a.CampaignEpoch != b.CampaignEpoch {
+		return false
+	}
 	if a.Namespace != b.Namespace || a.Dependencies != b.Dependencies || a.GoldRevision != b.GoldRevision || a.GoldExpiryEpoch != b.GoldExpiryEpoch {
 		return false
 	}
@@ -121,6 +136,9 @@ func cachedPublicWithStamp[T any](ctx context.Context, s *Service, kind, id stri
 		key := stampKey(st, kind, id, args)
 		if site := VitrineFromContext(ctx); site.ID != "" {
 			key += fmt.Sprintf(":vitrine:%s:%d", checksum([]byte(site.ID))[:20], site.Version)
+			if kind == "home" || kind == "listing" {
+				key += fmt.Sprintf(":campaign-window:%d", campaignEpoch(site.Home, s.clock.Now()))
+			}
 		}
 		if data, e := c.store.Get(ctx, key); e == nil && len(data) > 0 && len(data) <= 2<<20 {
 			var env cachedEnvelope

@@ -32,6 +32,8 @@ type Config struct {
 	RedisURL                                                                   string
 	PublicCacheEnabled                                                         bool
 	CacheWarmupEnabled                                                         bool
+	CampaignPreview                                                            bool
+	CampaignPreviewLogDir                                                      string
 
 	DatabaseURL       string
 	WebRoot           string
@@ -109,6 +111,8 @@ func Load() Config {
 		RedisURL:                    os.Getenv("REDIS_URL"),
 		PublicCacheEnabled:          os.Getenv("PUBLIC_CACHE_ENABLED") == "true",
 		CacheWarmupEnabled:          os.Getenv("CACHE_WARMUP_ENABLED") != "false",
+		CampaignPreview:             os.Getenv("CHERRIVA_CAMPAIGN_PREVIEW") == "true",
+		CampaignPreviewLogDir:       os.Getenv("CHERRIVA_CAMPAIGN_PREVIEW_LOG_DIR"),
 		DatabaseURL:                 os.Getenv("DATABASE_URL"),
 		WebRoot:                     os.Getenv("WEB_ROOT"),
 		WebSurface:                  os.Getenv("WEB_SURFACE"),

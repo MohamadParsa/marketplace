@@ -30,6 +30,7 @@ type Service struct {
 	clock                Clock
 	identifiers          Identifier
 	publicCache          *PublicCache
+	campaignScanner      operationlog.Scanner
 	gatewayCipher        cipher.AEAD
 	gatewayHTTP          *http.Client
 	gatewayPublicBaseURL string

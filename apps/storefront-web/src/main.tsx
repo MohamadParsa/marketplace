@@ -26,6 +26,8 @@ import { isListingLocation } from "./listing-location";
 import { installNavigation } from "./navigation";
 import { setPageCanonical } from "./page-canonical";
 import { setStorefrontStructuredData } from "./structured-data";
+import { CampaignPreviewConsent } from "./campaign-preview";
+import { startLocalPerformance } from "./local-performance";
 import "./home.css";
 import "./listing.css";
 import "./catalog-density.css";
@@ -54,6 +56,10 @@ function App() {
       removeEventListener("cherriva:navigate", sync);
     };
   }, []);
+  return <><CampaignPreviewConsent url={url}/><StorefrontRoute url={url}/></>;
+}
+
+function StorefrontRoute({ url }: { url: string }) {
   const path = url.split("?")[0];
   if (path === "/login") return <LoginPage />;
   if (path === "/cart") return <CartPage />;
@@ -84,6 +90,7 @@ function App() {
     <HomePage />
   );
 }
+startLocalPerformance();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <StorefrontVitrineProvider>

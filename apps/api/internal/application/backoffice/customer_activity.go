@@ -12,10 +12,11 @@ import (
 // ActivityOrigin is private correlation metadata, not a financial snapshot or
 // session credential. It expires with behavior retention and is never public.
 type ActivityOrigin struct {
-	OperationID string    `json:"operation_id"`
-	SessionRef  string    `json:"session_ref,omitempty"`
-	Device      string    `json:"device"`
-	At          time.Time `json:"at"`
+	OperationID string                      `json:"operation_id"`
+	SessionRef  string                      `json:"session_ref,omitempty"`
+	Device      string                      `json:"device"`
+	At          time.Time                   `json:"at"`
+	Campaign    *operationlog.CampaignTrace `json:"campaign,omitempty"`
 }
 type committedBehavior struct {
 	event  operationlog.Event
@@ -47,6 +48,12 @@ func (s *Service) RecordCustomerActivity(ctx context.Context, name, entity strin
 	if trace.ActorKind == "storefront" {
 		subject = trace.ActorID
 	}
+	if campaign := operationlog.Campaign(ctx); campaign.First != "" {
+		if attrs == nil {
+			attrs = map[string]any{}
+		}
+		campaign.AddAttributes(attrs)
+	}
 	operationlog.Record(ctx, operationlog.Event{EventName: name, Type: "behavior", Severity: "info", Outcome: "succeeded", SubjectID: subject, EntityID: entity, Attributes: attrs})
 }
 func originFor(ctx context.Context, cart string) ActivityOrigin {
@@ -59,7 +66,11 @@ func originFor(ctx context.Context, cart string) ActivityOrigin {
 	if device == "" {
 		device = "unknown"
 	}
-	return ActivityOrigin{OperationID: d.OperationID, SessionRef: ref, Device: device, At: time.Now().UTC()}
+	origin := ActivityOrigin{OperationID: d.OperationID, SessionRef: ref, Device: device, At: time.Now().UTC()}
+	if campaign := operationlog.Campaign(ctx); campaign.First != "" {
+		origin.Campaign = &campaign
+	}
+	return origin
 }
 func publishBehavior(ctx context.Context, b committedBehavior) {
 	d := operationlog.Context(ctx)
@@ -72,6 +83,9 @@ func publishBehavior(ctx context.Context, b committedBehavior) {
 		b.event.Attributes = map[string]any{}
 	}
 	b.event.Attributes["device"] = b.origin.Device
+	if b.origin.Campaign != nil {
+		b.origin.Campaign.AddAttributes(b.event.Attributes)
+	}
 	operationlog.Record(operationlog.WithContext(ctx, d), b.event)
 }
 func collectBehavior(ctx context.Context, before Workspace, w *Workspace) []committedBehavior {
@@ -160,6 +174,16 @@ func collectBehavior(ctx context.Context, before Workspace, w *Workspace) []comm
 		origin, ok := w.ActivityOrigins[q.ID]
 		if !ok {
 			origin = ActivityOrigin{Device: "unknown", At: time.Now().UTC()}
+		}
+		if existed {
+			origin.Campaign = nil
+			if previousOrigin, exists := w.ActivityOrigins[p.ID]; exists {
+				origin = previousOrigin
+			}
+		}
+		if !existed && origin.Campaign != nil {
+			// Payment retries can switch quotes. Keep the original consented touch.
+			w.ActivityOrigins[p.ID] = origin
 		}
 		attrs := map[string]any{"quote_id": q.ID, "category_ids": categoryIDs(*q), "amount": commerce.Toman(q.Total), "currency": "IRT"}
 		base := operationlog.Event{Type: "behavior", Severity: "info", Outcome: "succeeded", SubjectID: p.UserID, EntityType: "purchase", EntityID: p.ID, PurchaseID: p.ID, Attributes: attrs}

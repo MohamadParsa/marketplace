@@ -101,6 +101,13 @@ export function BusinessContentEditor({
             inputProps={{ maxLength: 20000 }}
             onChange={(e) => onChange({ ...b, [key]: e.target.value })}
           />
+          {(slug === "shipping" || slug === "returns") && (() => {
+            const summary = slug === "shipping" ? "shipping_summary" : "return_summary";
+            return <TextField label="خلاصهٔ قابل نمایش پیش از خرید" fullWidth multiline
+              value={b[summary] ?? ""} slotProps={{htmlInput:{maxLength:320}}}
+              helperText="متن مصوبِ صفحهٔ منتشرشده کنار خرید و در صفحهٔ راهنما دیده می‌شود."
+              onChange={e => onChange({ ...b, [summary]: e.target.value })}/>;
+          })()}
           <FormControlLabel
             control={
               <Checkbox

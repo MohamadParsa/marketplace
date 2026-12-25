@@ -88,7 +88,7 @@ func NormalizeSearch(s string) string {
 // Axis assignments belong to variants. Preserve unchanged legacy duplicates
 // during content edits, but never introduce a new axis value on a product.
 func validContentAttributes(w Workspace, category string, previous, incoming []catalog.AttributeValue) bool {
-	if !validProductAttributes(w, category, incoming) {
+	if !validProductAttributes(w, category, incoming) || hasNewUnknownSpecifications(w, previous, incoming) {
 		return false
 	}
 	axes := map[string]bool{}

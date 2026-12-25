@@ -71,7 +71,7 @@ function RecentOrders({ orders, stores }: { orders: Order[]; stores?: Store[] })
 }
 
 export function DashboardPage() {
-  const { state } = useWorkspace();
+  const { role, state } = useWorkspace();
   const orders = state.orders ?? [];
   const stores = state.stores ?? [];
   const cases = (state.cases ?? []).filter(item => item.status !== "closed");
@@ -109,6 +109,7 @@ export function DashboardPage() {
       <DashboardQueue title="نیاز به اقدام" tasks={tasks} empty="فعلاً کاری در این صف نیست."/>
       <DashboardQueue title="دسترسی سریع" tasks={[
         { title: "کاتالوگ کالا", description: "کالا، دسته، برند، ویژگی و گارانتی", action: "باز کردن", to: "/products", icon: <Inventory2Outlined/> },
+        ...(role === "super-admin" ? [{ title: "پوشش موجودی", description: "کالاهای قابل خرید به تفکیک دسته و فروشگاه", action: "مشاهدهٔ پوشش", to: "/reports?view=availability", icon: <StorefrontOutlined/> }] : []),
         { title: "تیکت‌های مشتریان", description: "پرسش عمومی و پیگیری سفارش", action: "باز کردن", to: "/support-tickets", icon: <SupportAgentOutlined/> },
         { title: "حمل و پوشش", description: "روش ارسال، فروشگاه و ظرفیت", action: "باز کردن", to: "/shipping", icon: <LocalShippingOutlined/> },
         { title: "تنظیمات و اتصال‌ها", description: "درگاه، اعلان و کنترل فروش", action: "باز کردن", to: "/commerce-settings", icon: <SettingsOutlined/> },

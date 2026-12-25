@@ -132,6 +132,8 @@ export interface Business {
   contact: string;
   shipping_policy: string;
   return_policy: string;
+  shipping_summary?: string;
+  return_summary?: string;
   privacy: string;
   terms: string;
 }

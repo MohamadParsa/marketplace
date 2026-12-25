@@ -20,12 +20,18 @@ func (h *CommerceHandler) OperationReports(w http.ResponseWriter, r *http.Reques
 	var in struct {
 		operationlog.Query
 		StoreID string `json:"store_id"`
+		Model   string `json:"model"`
 	}
 	if !commerceBody(w, r, &in) {
 		return
 	}
 	if r.URL.Path == "/backoffice/observability/funnel/query" {
 		out, err := h.service.ReadActivityFunnel(r.Context(), a, in.Query)
+		commerceResult(w, r, out, err)
+		return
+	}
+	if r.URL.Path == "/backoffice/observability/campaign/query" {
+		out, err := h.service.ReadCampaignReport(r.Context(), a, in.Query, in.Model)
 		commerceResult(w, r, out, err)
 		return
 	}

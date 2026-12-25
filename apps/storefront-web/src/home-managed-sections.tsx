@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { itemPalette, paletteStyle, type HomePalette, type HomePresentation } from "./home-appearance";
 import { HomeCategoryTiles } from "./home-category-tiles";
+import { homeCategoryIcon } from "./home-category-icons";
 import "./home-managed-sections.css";
 
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -132,7 +133,7 @@ export function ManagedCircles({ id, title, description, circles, appearance, it
         <a href={item.link} style={paletteStyle(itemPalette(item_appearance, item.appearance), "item")}>
           <span className="lh-managed-item-icon">{item.image_url
             ? <img src={api + item.image_url} alt="" width="90" height="90" loading="lazy" decoding="async" />
-            : renderIcon(item.icon || "bag")}</span>
+            : renderIcon(homeCategoryIcon(item.link, item.icon))}</span>
           <span>{item.title}</span>
         </a>
       </li>)}

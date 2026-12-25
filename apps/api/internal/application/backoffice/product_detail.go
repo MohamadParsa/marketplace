@@ -220,8 +220,10 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 		}
 	}
 	inStock := make(map[string]bool, len(availableOffers))
+	purchasableOffers := make(map[string]PublicOffer, len(availableOffers))
 	for _, o := range availableOffers {
 		inStock[o.VariantID] = true
+		purchasableOffers[o.ID] = o
 	}
 	var selected *catalog.Variant
 	for i, v := range vs {
@@ -248,13 +250,12 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 		for _, st := range w.Stores {
 			if st.ID == o.StoreID && st.Active {
 				restricted := !StoreAllowsCategory(w, st, p.CategoryID) || !StoreAllowsMethod(st, "cash")
-				a := p.IsActive() && o.Stock-o.Reserved > 0 && !restricted
-				view := PublicProductOffer{Cancellation: offerCancellation(w, p.ID, o.VariantID), Restricted: restricted, VariantLabel: realVariantLabel(w, vs, o.VariantID), ID: o.ID, VariantID: o.VariantID, StoreID: st.ID, StoreName: st.Name, LeadDayBasis: string(preparationPolicy(st).DayBasis), LeadDays: st.LeadDays, Available: a, Version: o.Version}
-				if a {
-					price := o.Price
-					view.Price = &price
-					if o.RegularPrice > o.Price {
-						view.RegularPrice = o.RegularPrice
+				available, purchasable := purchasableOffers[o.ID]
+				view := PublicProductOffer{Cancellation: offerCancellation(w, p.ID, o.VariantID), Restricted: restricted, VariantLabel: realVariantLabel(w, vs, o.VariantID), ID: o.ID, VariantID: o.VariantID, StoreID: st.ID, StoreName: st.Name, LeadDayBasis: string(preparationPolicy(st).DayBasis), LeadDays: st.LeadDays, Available: purchasable, Version: o.Version}
+				if purchasable {
+					view.Price = &available.Price
+					if available.RegularPrice > available.Price {
+						view.RegularPrice = available.RegularPrice
 					}
 				}
 				result.Offers = append(result.Offers, view)
@@ -314,9 +315,18 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 		result.Features = listingFeatures(w, p, *selected)
 		values := variantValues(w, p, *selected)
 		defs := definitions(w)
-		for _, b := range categoryBindings(w, p.CategoryID) {
-			if a, ok := defs[b.AttributeID]; ok && strings.TrimSpace(values[b.AttributeID]) != "" {
-				result.Specifications = append(result.Specifications, catalog.CardFeature{AttributeID: a.ID, Name: a.Name, Value: publicAttributeValue(a, values[a.ID]), Unit: a.Unit})
+		bindings := categoryBindings(w, p.CategoryID)
+		axes := make(map[string]bool)
+		for _, b := range bindings {
+			if a, ok := defs[b.AttributeID]; b.Axis && ok && values[b.AttributeID] != "" {
+				axes[NormalizeSearch(specificationName(a))] = true
+			}
+		}
+		for _, b := range bindings {
+			a, ok := defs[b.AttributeID]
+			spec, visible := publicSpecification(a, values[b.AttributeID])
+			if ok && visible && (b.Axis || a.Name == spec.Name || !axes[NormalizeSearch(spec.Name)]) {
+				result.Specifications = append(result.Specifications, spec)
 			}
 		}
 	}

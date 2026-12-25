@@ -183,7 +183,7 @@ func ValidateCatalogSeed(s *CatalogSeed) error {
 	products := map[string]catalog.Product{}
 	for i := range s.Catalog.Products {
 		p := &s.Catalog.Products[i]
-		if !add(p.ID) || p.Status != "published" || p.Model != "shared" || p.OwnerStoreID != "" || p.ContentRevision != nil || p.Version != 1 || p.VariantVersion != 1 || p.ImageID == "" || !media[p.ImageID] || len(p.GalleryIDs) > MaxGalleryImages || p.Content == nil || !validProductContent(*p.Content) || !validCatalogText(CatalogInput{Name: p.Name, EnglishName: p.EnglishName, Description: p.Description}) || !brands[p.BrandID] || publicCategory(w, p.CategoryID) == nil || !validProductAttributes(w, p.CategoryID, p.Attributes) {
+		if !add(p.ID) || p.Status != "published" || p.Model != "shared" || p.OwnerStoreID != "" || p.ContentRevision != nil || p.Version != 1 || p.VariantVersion != 1 || p.ImageID == "" || !media[p.ImageID] || len(p.GalleryIDs) > MaxGalleryImages || p.Content == nil || !validProductContent(*p.Content) || !validCatalogText(CatalogInput{Name: p.Name, EnglishName: p.EnglishName, Description: p.Description}) || !brands[p.BrandID] || publicCategory(w, p.CategoryID) == nil || !validProductAttributes(w, p.CategoryID, p.Attributes) || hasNewUnknownSpecifications(w, nil, p.Attributes) {
 			return bad("product " + p.ID)
 		}
 		seen := map[string]bool{p.ImageID: true}

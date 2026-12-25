@@ -218,9 +218,12 @@ func (r *Repository) CatalogStamp(ctx context.Context, id string) (backoffice.Ca
 	var s backoffice.CatalogStamp
 	e := r.db.QueryRow(ctx, `SELECT s.namespace,s.generation,s.dependency_revision,coalesce(p.revision,0),s.next_expiry,
  (SELECT revision FROM catalog_public_home_cache WHERE singleton), g.revision,
- (SELECT count(*) FROM unnest(g.expiries) AS expiry WHERE expiry <= statement_timestamp())
+ (SELECT count(*) FROM unnest(g.expiries) AS expiry WHERE expiry <= statement_timestamp()),
+ CASE WHEN $1='' THEN (SELECT count(*) FROM jsonb_array_elements(coalesce(nullif(s.payload->'home_sections'->'items','null'::jsonb),'[]'::jsonb)) entry
+ CROSS JOIN LATERAL (VALUES (entry->'published'->'campaign'->>'starts_at'), (entry->'published'->'campaign'->>'ends_at')) boundary(instant)
+ WHERE boundary.instant::timestamptz <= statement_timestamp()) ELSE 0 END
  FROM catalog_public_state s CROSS JOIN catalog_gold_pricing g
- LEFT JOIN catalog_public_products p ON p.id=$1 WHERE s.singleton AND g.singleton`, id).Scan(&s.Namespace, &s.Generation, &s.Dependencies, &s.Product, &s.NextExpiry, &s.Home, &s.GoldRevision, &s.GoldExpiryEpoch)
+ LEFT JOIN catalog_public_products p ON p.id=$1 WHERE s.singleton AND g.singleton`, id).Scan(&s.Namespace, &s.Generation, &s.Dependencies, &s.Product, &s.NextExpiry, &s.Home, &s.GoldRevision, &s.GoldExpiryEpoch, &s.CampaignEpoch)
 	// Namespace is unique per persistent database/schema, unrelated to its credentials.
 	return s, e
 }

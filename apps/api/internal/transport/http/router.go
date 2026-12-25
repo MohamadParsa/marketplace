@@ -93,6 +93,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /backoffice/observability/events/query", h.OperationReports)
 		mux.HandleFunc("POST /backoffice/observability/audit/query", h.OperationReports)
 		mux.HandleFunc("POST /backoffice/observability/funnel/query", h.OperationReports)
+		mux.HandleFunc("POST /backoffice/observability/campaign/query", h.OperationReports)
 		mux.HandleFunc("GET /backoffice/observability/stats", h.OperationReports)
 		mux.HandleFunc("GET /backoffice/commerce/gateways", h.GatewaySettings)
 		mux.HandleFunc("GET /backoffice/commerce/gateways/{provider}/credentials", h.GatewayCredentials)
@@ -267,6 +268,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	}
 	if cfg.Backoffice != nil {
 		mux.Handle("GET /backoffice/workspace", cfg.Backoffice)
+		mux.Handle("GET /backoffice/catalog/availability", cfg.Backoffice)
 		mux.Handle("POST /backoffice/commands", cfg.Backoffice)
 		mux.Handle("GET /seller/workspace", cfg.Backoffice)
 		mux.Handle("POST /seller/commands", cfg.Backoffice)
