@@ -10,6 +10,8 @@ import { EditorTabs } from "../../shared/editor-tabs";
 import { dateTime, number, displayRecord, labels } from "../../shared/format";
 import { PersianDateField } from "../../../../../packages/date-controls/persian-date-field";
 import { ActivityFunnelPanel } from "./activity-funnel";
+import { CatalogAvailabilityReport } from "./catalog-availability-report";
+import { CampaignReport } from "./campaign-report";
 
 type LogEvent = { event_id: string; event_name: string; log_type: string; severity: string; outcome: string; recorded_at: string; operation_id: string; actor_id?: string; provider?: string; provider_operation?: string; error_code?: string; duration_ms?: number; http_status?: number; attributes?: Record<string, unknown> };
 type AuditRow = { id: string; actor: string; actor_label?: string; action: string; target: string; store_id?: string; operation_id?: string; outcome: string; version?: number; before: Record<string,string>; after: Record<string,string>; reason_present: boolean; at: string };
@@ -45,11 +47,17 @@ export function OperationReportsPage(){
   },[authToken,tab,filters]);
   useEffect(()=>{if(role==="super-admin"&&surface==="backoffice")void load();return()=>{generation.current++;};},[load,role,surface]);
   if(role!=="super-admin"||surface!=="backoffice")return <Alert severity="warning">مشاهده گزارش فقط برای ادمین مجاز است.</Alert>;
+  if (view === "availability") return <CatalogAvailabilityReport/>;
+  if (view === "campaign" && import.meta.env.VITE_CHERRIVA_LOCAL_PREVIEW === "true") return <CampaignReport/>;
   if (!tab) return <>
     <PageHeader title="گزارش‌ها و اعلان‌ها" description="روند عملیات و رخدادهای تیم را از بخش مربوط پیگیری کنید." areaNavigation={false}/>
     <WorkQueue title="مرکز گزارش‌ها" navigation={<div className="dashboard-queue-heading"><h2>مرکز گزارش‌ها</h2></div>}>
       <WorkQueueRow icon={<AnalyticsOutlined/>} title="گزارش فعالیت‌ها و قیف خرید" description="تاریخچهٔ تغییرات، پیگیری اجرا و مسیر خرید"
         action={<Button component={Link} to="?view=audit" size="small" variant="outlined">مشاهدهٔ گزارش‌ها</Button>}/>
+      <WorkQueueRow icon={<AnalyticsOutlined/>} title="پوشش موجودی کاتالوگ" description="کالاهای قابل خرید و موارد بدون عرضه یا قیمت"
+        action={<Button component={Link} to="?view=availability" size="small" variant="outlined">مشاهدهٔ پوشش</Button>}/>
+      {import.meta.env.VITE_CHERRIVA_LOCAL_PREVIEW === "true" && <WorkQueueRow icon={<AnalyticsOutlined/>} title="سنجش آزمایشی کمپین" description="کانال ورود، سفارش و استرداد"
+        action={<Button component={Link} to="?view=campaign" size="small" variant="outlined">مشاهدهٔ کمپین</Button>}/>}
       <WorkQueueRow icon={<NotificationsOutlined/>} title="اعلان‌ها و پیام‌ها" description="پیام‌های تیم و وضعیت ارسال"
         action={<Button component={Link} to="/notifications" size="small" variant="outlined">اعلان‌ها</Button>}/>
       <WorkQueueRow icon={<ReceiptLongOutlined/>} title="گزارش سفارش، مرسوله و تأمین" description="فیلترهای سفارش و خروجی فهرست"

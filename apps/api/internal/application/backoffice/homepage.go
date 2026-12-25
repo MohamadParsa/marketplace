@@ -3,14 +3,16 @@ package backoffice
 import (
 	"context"
 	"errors"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/content"
-	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/content"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
 type HomeSettings struct {
@@ -601,7 +603,38 @@ type ManagedHomeSection struct {
 	HideHeading     bool               `json:"hide_heading,omitempty"`
 }
 
-func buildManagedHome(w Workspace, specials []HomeCard) *[]ManagedHomeSection {
+// Suppress a configured category promotion when its category and descendants
+// have no purchasable offer. Navigation tiles and the public archive still
+// allow customers to browse the category. Other promotion targets retain
+// their configured behaviour.
+func homePromotionalBanners(w Workspace, items []HomeBannerItem, buyableCategories map[string]bool) []PublicHomeBanner {
+	return slices.DeleteFunc(publicHomeBanners(items), func(b PublicHomeBanner) bool {
+		link, err := url.Parse(b.Link)
+		if err != nil || link.Host != "" || link.Scheme != "" {
+			return false
+		}
+		if link.Path == "/search" {
+			if key := link.Query().Get("section"); validHomeCollectionSlug(key) {
+				if collection := publishedHomeCollection(w, key); collection != nil && collection.CampaignSlug != "" {
+					return collection.Published == nil || collection.Published.Campaign.status(catalogTime(w)) != "active" ||
+						len(buildManagedProductRail(w, collection.ID, *collection.Published).Products) == 0
+				}
+			}
+		}
+		token, categoryLink := strings.CutPrefix(link.Path, "/category/")
+		if !categoryLink || token == "" || strings.Contains(strings.TrimSuffix(token, "/"), "/") {
+			return false
+		}
+		for _, category := range w.Categories {
+			if strings.TrimSuffix(link.EscapedPath(), "/") == CategoryURL(category) {
+				return !buyableCategories[category.ID]
+			}
+		}
+		return false
+	})
+}
+
+func buildManagedHome(w Workspace, specials []HomeCard, buyableCategories map[string]bool) *[]ManagedHomeSection {
 	if w.HomeSections == nil || w.HomeSections.LayoutVersion == 0 {
 		return nil
 	}
@@ -612,6 +645,9 @@ func buildManagedHome(w Workspace, specials []HomeCard) *[]ManagedHomeSection {
 			continue
 		}
 		config := *row.Published
+		if config.Campaign != nil && config.Campaign.status(catalogTime(w)) != "active" {
+			continue
+		}
 		item := ManagedHomeSection{ID: id, Kind: config.Kind, Title: config.Title, Description: config.Description, LegacySource: config.LegacySource,
 			Appearance: config.Appearance, ItemAppearance: config.ItemAppearance, HideHeading: config.HideHeading}
 		if config.LegacySource != "" {
@@ -634,10 +670,10 @@ func buildManagedHome(w Workspace, specials []HomeCard) *[]ManagedHomeSection {
 		case HomeCircles, HomeCategoryTiles:
 			item.Circles = publicHomeCircles(config.Circles)
 		case HomeSlideshow:
-			item.Banners = publicHomeBanners(config.Banners)
+			item.Banners = homePromotionalBanners(w, config.Banners, buyableCategories)
 			item.IntervalSeconds = config.IntervalSeconds
 		default:
-			item.Banners = publicHomeBanners(config.Banners)
+			item.Banners = homePromotionalBanners(w, config.Banners, buyableCategories)
 		}
 		if len(item.Banners) == 0 && len(item.Circles) == 0 && (item.Rail == nil || len(item.Rail.Products) == 0) {
 			continue
@@ -668,9 +704,10 @@ func BuildHome(w Workspace) HomePage {
 	sort.Slice(products, func(i, j int) bool { return products[i].ID < products[j].ID })
 	counts := map[string]int{}
 	images := map[string]string{}
+	buyableCategories := map[string]bool{}
 	for _, p := range products {
 		cat := publicCategory(w, p.CategoryID)
-		if cat == nil || p.Status != "published" || !validBrand(w, p.BrandID) || !imageAttached(w, p.ImageID) {
+		if cat == nil || p.Status != "published" || !validBrand(w, p.BrandID) {
 			continue
 		}
 		offers := publicOffers(w, p)
@@ -679,8 +716,13 @@ func BuildHome(w Workspace) HomePage {
 		}
 		// Visibility above validated the complete chain, including cycles/missing parents.
 		root := cat
+		buyableCategories[root.ID] = true
 		for root.ParentID != "" {
 			root = publicCategory(w, root.ParentID)
+			buyableCategories[root.ID] = true
+		}
+		if !imageAttached(w, p.ImageID) {
+			continue
 		}
 		counts[root.ID]++
 		images[root.ID] = "/catalog/icons/" + p.ImageID
@@ -758,7 +800,7 @@ func BuildHome(w Workspace) HomePage {
 		result.Rails = append(result.Rails, section)
 	}
 	result.SpecialOffers = specials[:min(10, len(specials))]
-	result.Managed = buildManagedHome(w, specials)
+	result.Managed = buildManagedHome(w, specials, buyableCategories)
 	return result
 }
 func (s *Service) PublicHome(ctx context.Context) (HomePage, error) {

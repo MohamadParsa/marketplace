@@ -117,8 +117,21 @@ func TestHomeSectionBannerSlotsAndPrivateDraftMedia(t *testing.T) {
 }
 
 func TestHomeSlideshowPublication(t *testing.T) {
-	service, _ := testService()
+	service, repo := testService()
 	ctx := context.Background()
+	if err := repo.Update(ctx, func(w *backoffice.Workspace) error {
+		for i := range w.Categories {
+			if w.Categories[i].ID == "mobile" || w.Categories[i].ID == "c3" {
+				w.Categories[i].Published = true
+			}
+		}
+		w.Products = append(w.Products, catalog.Product{ID: "hero-test-product", CategoryID: "mobile", Name: "آزمایش", Status: "published"})
+		w.Variants = append(w.Variants, catalog.Variant{ID: "hero-test-variant", ProductID: "hero-test-product"})
+		w.Offers = append(w.Offers, catalog.Offer{ID: "hero-test-offer", ProductID: "hero-test-product", VariantID: "hero-test-variant", StoreID: "s1", Price: 1000, Stock: 1})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	editor := actor(identity.RoleOperations)
 	config := backoffice.HomeSectionConfig{Kind: backoffice.HomeSlideshow, Title: "دسته‌ها", Description: "اسلایدهای دسته‌بندی", IntervalSeconds: 2}
 	save := backoffice.Command{Action: "home-section.save", HomeSection: &config, IdempotencyKey: "create-show"}

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
@@ -103,6 +104,46 @@ type HomeProductSource struct {
 	ProductStyles map[string]*HomePalette `json:"product_styles,omitempty"`
 }
 
+type HomeCampaign struct {
+	StartsAt *time.Time `json:"starts_at,omitempty"`
+	EndsAt   *time.Time `json:"ends_at,omitempty"`
+}
+
+func (c *HomeCampaign) status(now time.Time) string {
+	if c == nil {
+		return ""
+	}
+	if c.StartsAt != nil && now.Before(*c.StartsAt) {
+		return "scheduled"
+	}
+	if c.EndsAt != nil && !now.Before(*c.EndsAt) {
+		return "ended"
+	}
+	return "active"
+}
+
+func catalogTime(w Workspace) time.Time {
+	if w.goldAt.IsZero() {
+		return time.Now()
+	}
+	return w.goldAt
+}
+
+func campaignEpoch(home HomeSectionsState, now time.Time) int {
+	epoch := 0
+	for _, row := range home.Items {
+		if row.Published == nil || row.Published.Campaign == nil {
+			continue
+		}
+		for _, boundary := range []*time.Time{row.Published.Campaign.StartsAt, row.Published.Campaign.EndsAt} {
+			if boundary != nil && !now.Before(*boundary) {
+				epoch++
+			}
+		}
+	}
+	return epoch
+}
+
 type HomeCircleItem struct {
 	Title      string       `json:"title"`
 	AssetID    string       `json:"asset_id"`
@@ -148,14 +189,16 @@ type HomeSectionConfig struct {
 	Appearance      *HomePalette       `json:"appearance,omitempty"`
 	ItemAppearance  *HomePalette       `json:"item_appearance,omitempty"`
 	HideHeading     bool               `json:"hide_heading,omitempty"`
+	Campaign        *HomeCampaign      `json:"campaign,omitempty"`
 }
 
 type HomeSectionRecord struct {
-	ID        string             `json:"id"`
-	Version   int                `json:"version"`
-	Draft     HomeSectionConfig  `json:"draft"`
-	Published *HomeSectionConfig `json:"published,omitempty"`
-	AssetIDs  []string           `json:"asset_ids,omitempty"`
+	ID           string             `json:"id"`
+	Version      int                `json:"version"`
+	Draft        HomeSectionConfig  `json:"draft"`
+	Published    *HomeSectionConfig `json:"published,omitempty"`
+	AssetIDs     []string           `json:"asset_ids,omitempty"`
+	CampaignSlug string             `json:"campaign_slug,omitempty"`
 }
 
 type HomeSectionsState struct {
@@ -234,6 +277,13 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 	}
 	if !validHomePalette(in.Appearance) || !validHomePalette(in.ItemAppearance) {
 		return in, ErrInvalid
+	}
+	if c := in.Campaign; c != nil {
+		if in.Kind != HomeProducts || in.Products == nil || in.Products.Mode != "manual" ||
+			strings.TrimSpace(in.Title) == "" || homeCollectionKey(strings.TrimSpace(in.Products.MoreURL)) == "" ||
+			c.EndsAt == nil || (c.StartsAt != nil && !c.StartsAt.Before(*c.EndsAt)) {
+			return in, ErrInvalid
+		}
 	}
 	if in.LegacySource != "" {
 		return in, nil
@@ -454,6 +504,9 @@ func publishedHomeCollection(w Workspace, key string) *HomeSectionRecord {
 	}
 	for i := range w.HomeSections.Items {
 		row := &w.HomeSections.Items[i]
+		if row.CampaignSlug == key {
+			return row
+		}
 		if section := row.Published; section != nil && section.Products != nil &&
 			section.Products.Mode == "manual" && homeCollectionKey(section.Products.MoreURL) == key {
 			return row
@@ -565,6 +618,9 @@ func applyHomeSection(w *Workspace, c Command, id string) error {
 		if row.Version != c.Version {
 			return ErrConflict
 		}
+		if row.CampaignSlug != "" && (config.Campaign == nil || homeCollectionKey(config.Products.MoreURL) != row.CampaignSlug) {
+			return ErrConflict
+		}
 		if config.LegacySource != "" {
 			if row.Draft.LegacySource != config.LegacySource {
 				return ErrInvalid
@@ -592,7 +648,7 @@ func applyHomeSection(w *Workspace, c Command, id string) error {
 	}
 	switch c.Value {
 	case "delete-draft":
-		if row.Published != nil || row.Draft.LegacySource != "" || slices.Contains(w.HomeSections.Order, row.ID) {
+		if row.Published != nil || row.Draft.LegacySource != "" || row.CampaignSlug != "" || slices.Contains(w.HomeSections.Order, row.ID) {
 			return ErrConflict
 		}
 		w.HomeSections.Items = slices.DeleteFunc(w.HomeSections.Items, func(item HomeSectionRecord) bool { return item.ID == c.Target })
@@ -603,6 +659,9 @@ func applyHomeSection(w *Workspace, c Command, id string) error {
 			return err
 		}
 		published := row.Draft
+		if published.Campaign != nil {
+			row.CampaignSlug = homeCollectionKey(published.Products.MoreURL)
+		}
 		row.Published = &published
 	case "unpublish":
 		row.Published = nil

@@ -56,6 +56,7 @@ type Listing = {
   total_pages: number;
   sort: string;
   sort_options: string[];
+  campaign_status?: "active" | "scheduled" | "ended";
 };
 
 function readInitialListing(url: string): Listing | undefined {
@@ -172,6 +173,7 @@ export function ListingPage({ url }: { url: string }) {
       for(const f of data.filters) setListingValues(params,f.param,(data.selected_attributes[f.param]??[]).map(v=>f.value_tokens?.[v]??v));
     }
   }
+  const noInStockMatches = loadedQuery === query && data?.total === 0 && params.get("in_stock") === "1";
   const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -461,7 +463,7 @@ export function ListingPage({ url }: { url: string }) {
                 )}
                 <section className="plp-results" aria-label="فهرست محصولات">
                   <div className="plp-toolbar">
-                    <div className="plp-quick-filters" aria-label="فیلترهای سریع">
+                    <div className="plp-quick-filters" role="group" aria-label="فیلترهای سریع">
                       {!desktop && (
                         <button className="plp-filter-toggle" ref={filterTrigger}
                           onClick={() => setFiltersOpen(true)} disabled={!data} aria-expanded={filtersOpen}>
@@ -512,15 +514,26 @@ export function ListingPage({ url }: { url: string }) {
                   ) : !loading ? (
                     <div className="plp-empty">
                       <Icon name="search" />
-                      <h2>کالایی با این شرایط پیدا نشد.</h2>
+                      <h2>{data?.campaign_status === "ended" ? "این کمپین پایان یافته است."
+                        : data?.campaign_status === "scheduled" ? "کمپین هنوز شروع نشده است."
+                        : noInStockMatches ? "کالای قابل خریدی با این انتخاب پیدا نشد." : "کالایی با این شرایط پیدا نشد."}</h2>
                       <p>
-                        {data?.children.length
-                          ? "می‌توانید زیرشاخه‌های بالا را بررسی کنید."
-                          : "فیلترها یا عبارت جست‌وجو را تغییر دهید."}
+                        {data?.campaign_status === "ended" || data?.campaign_status === "scheduled"
+                          ? "کالاهای موجود فروشگاه را از مسیر زیر ببینید."
+                          : noInStockMatches
+                          ? "می‌توانید کالاهای موجود در دسته‌های دیگر را بررسی کنید."
+                          : data?.children.length
+                            ? "می‌توانید زیرشاخه‌های بالا را بررسی کنید."
+                            : "فیلترها یا عبارت جست‌وجو را تغییر دهید."}
                       </p>
-                      <button onClick={() => change(p=>{clearListingFilters(p);p.delete("q");})}>
-                        پاک کردن جست‌وجو و فیلترها
-                      </button>
+                      <div className="plp-empty-actions">
+                        {(noInStockMatches || data?.campaign_status) && (
+                          <a href={listingHref(new URLSearchParams({ in_stock: "1" }))}>دیدن همهٔ کالاهای موجود</a>
+                        )}
+                        {data?.campaign_status !== "ended" && data?.campaign_status !== "scheduled" && <button onClick={() => change(p=>{clearListingFilters(p);p.delete("q");})}>
+                          پاک کردن جست‌وجو و فیلترها
+                        </button>}
+                      </div>
                     </div>
                   ) : null}
                   {data && data.total_pages > 1 && (

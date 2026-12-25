@@ -204,18 +204,22 @@
 }
 @media (max-width: 899px) {
   .launch-home .plp-toolbar {
-    flex-wrap: nowrap;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
     padding: 8px;
   }
-  .launch-home .plp-toolbar .choice-group--chips .choice-group-options {
+  .launch-home .plp-toolbar :is(.plp-quick-filters, .choice-group--chips .choice-group-options) {
+    min-width: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding: 3px;
+    overscroll-behavior-inline: contain;
+    padding: 5px 4px;
     scrollbar-width: thin;
   }
-  .launch-home .plp-toolbar .choice-group--chips label {
+  .launch-home .plp-toolbar :is(.plp-quick-filters button, .choice-group--chips label) {
     flex: none;
+    white-space: nowrap;
   }
   .launch-home .plp-toolbar .plp-filter-toggle {
     min-height: 44px;

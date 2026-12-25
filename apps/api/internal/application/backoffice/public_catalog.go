@@ -13,6 +13,7 @@ import (
 type CatalogStamp struct {
 	GoldRevision    int64
 	GoldExpiryEpoch int64
+	CampaignEpoch   int64
 	Namespace       string
 	Generation      int64
 	Dependencies    int64
@@ -49,6 +50,12 @@ func CatalogReadWorkspace(w Workspace) Workspace {
 		r.Products = append(r.Products, p)
 	}
 	for _, v := range w.Variants {
+		if tokens := listingSearchTokens(v.SKU); len(tokens) != 0 {
+			if r.CatalogSKUKeys == nil {
+				r.CatalogSKUKeys = map[string][]string{}
+			}
+			r.CatalogSKUKeys[v.ProductID] = append(r.CatalogSKUKeys[v.ProductID], skuSearchKey(tokens))
+		}
 		v.SKU = ""
 		r.Variants = append(r.Variants, v)
 	}
@@ -67,8 +74,8 @@ func CatalogReadWorkspace(w Workspace) Workspace {
 			r.HomeSections.LayoutVersion = 1
 		}
 		for _, section := range w.HomeSections.Items {
-			if section.Published != nil {
-				r.HomeSections.Items = append(r.HomeSections.Items, HomeSectionRecord{ID: section.ID, Published: section.Published})
+			if section.Published != nil || section.CampaignSlug != "" {
+				r.HomeSections.Items = append(r.HomeSections.Items, HomeSectionRecord{ID: section.ID, Published: section.Published, CampaignSlug: section.CampaignSlug})
 			}
 		}
 		for _, id := range w.HomeSections.Order {

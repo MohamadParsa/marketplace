@@ -10,10 +10,11 @@ import { api, apiRequest, loadVitrineAsset, uploadVitrineAsset } from "../../sha
 import { DataTable, PageHeader } from "../../shared/components";
 import type { HomePalette, HomeSectionConfig, HomeSectionKind } from "../../shared/types";
 import { useWorkspace } from "../../shared/workspace";
+import { PersianDateField } from "../../../../../packages/date-controls/persian-date-field";
 
 const MediaEndpoint = createContext<string | undefined>(undefined);
 
-type Section = { id: string; version: number; draft: HomeSectionConfig; published?: HomeSectionConfig };
+type Section = { id: string; version: number; draft: HomeSectionConfig; published?: HomeSectionConfig; campaign_slug?: string };
 type CopySource = { id: string; title: string; kind: HomeSectionKind };
 type SectionList = { copy_sources?: CopySource[]; items: Section[]; can_edit: boolean; can_publish: boolean; can_upload: boolean; order: string[]; layout_version: number };
 type Edit = { id?: string; version: number; draft: HomeSectionConfig; readOnly?: boolean };
@@ -233,7 +234,7 @@ export function HomeSectionsPage({vitrineEndpoint, vitrineTheme, initialAction}:
           setError("");
           setEdit({ id: row.id, version: row.version, draft: row.draft });
         }}>ویرایش</Button>
-        {!row.published && !row.draft.legacy_source && !list.order.includes(row.id) && list.can_publish &&
+        {!row.published && !row.campaign_slug && !row.draft.legacy_source && !list.order.includes(row.id) && list.can_publish &&
           <Button size="small" color="error" disabled={busy} onClick={() => { setError(""); setRemoveDraft(row); }}>حذف پیش‌نویس</Button>}
         {!row.published && vitrineEndpoint && !list.order.includes(row.id)
           ? <Button variant="contained" disabled={busy || !list.can_publish} onClick={() => void changePublication(row, "publish-and-place")}>انتشار و نمایش</Button>
@@ -423,15 +424,41 @@ function HomeSectionFields({ draft, change, upload, saved }: { draft: HomeSectio
         onChange={e => change({ ...draft, products: { ...products, more_url: e.target.value } })} />
     </>;
   }
-  if (draft.products) return <ProductFields
-    value={draft.products}
-    onChange={products => change({ ...draft, products })}
-  />;
+  if (draft.products) return <>
+    <ProductFields
+      value={draft.products}
+      onChange={products => change({ ...draft, products, campaign: products.mode === "manual" ? draft.campaign : undefined })}
+    />
+    {draft.products.mode === "manual" && <CampaignFields draft={draft} change={change}/>}
+  </>;
   return <CircleFields items={draft.circles ?? []} saved={saved?.circles} upload={canUpload} tiles={draft.kind === "category-tiles"}
     onChange={circles => change({ ...draft, circles })} />;
 }
 
 type CircleItem = NonNullable<HomeSectionConfig["circles"]>[number];
+
+function CampaignFields({ draft, change }: { draft: HomeSectionConfig; change: (draft: HomeSectionConfig) => void }) {
+  const campaign = draft.campaign;
+  const path = draft.products?.more_url ?? "";
+  const share = path.startsWith("/search?section=") && !path.includes("&")
+    ? path + "&utm_source=social&utm_medium=organic&utm_campaign=" + encodeURIComponent(path.slice("/search?section=".length))
+    : "";
+  return <section className="settings-form-group">
+    <FormControlLabel control={<Checkbox checked={!!campaign} onChange={e => change({ ...draft, campaign: e.target.checked ? {} : undefined })} />}
+      label="لندینگ زمان‌دار کمپین"/>
+    {campaign && <Stack spacing={2}>
+      <p>عنوان را در اطلاعات پایه وارد کنید. نشانی بخش از نخستین انتشار ثابت است. برای توقف دستی، «لغو انتشار» را در فهرست بزنید.</p>
+      <div className="settings-field-grid">
+        <PersianDateField label="شروع نمایش (اختیاری)" dateTime value={campaign.starts_at ?? ""}
+          onChange={starts_at => change({ ...draft, campaign: { ...campaign, starts_at: starts_at || undefined } })}/>
+        <PersianDateField label="پایان نمایش" dateTime required value={campaign.ends_at ?? ""}
+          onChange={ends_at => change({ ...draft, campaign: { ...campaign, ends_at: ends_at || undefined } })}/>
+      </div>
+      {share && <TextField label="نمونهٔ لینک اشتراک‌گذاری برای شبکهٔ اجتماعی" value={share}
+        slotProps={{ htmlInput: { readOnly: true, dir: "ltr" } }} helperText="پس از انتشار، این نشانی را در همان میزبان سایت باز کنید."/>}
+    </Stack>}
+  </section>;
+}
 
 function CircleFields({ items, saved, upload, onChange, tiles }: { items: CircleItem[]; saved?: CircleItem[]; upload?: UploadMedia; onChange: (items: CircleItem[]) => void; tiles?: boolean }) {
   const canUpload = Boolean(upload) && items.length === (saved?.length ?? 0) && items.every((item, index) => {

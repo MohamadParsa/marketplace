@@ -11,6 +11,26 @@ export const businessPages = [
   ["privacy", "privacy", "حریم خصوصی"],
 ] as const;
 
+export function PurchasePolicyLinks({ keepPageOpen = false }: { keepPageOpen?: boolean }) {
+  const { data } = usePublicBusiness();
+  const purchasePages = businessPages.filter(([slug]) => slug === "shipping" || slug === "returns");
+  const supportPage = businessPages.find(([slug]) => slug === "contact");
+  if (supportPage) purchasePages.push(supportPage);
+  return <div className="purchase-policy">
+    {data?.shipping_summary && <p className="buy-note">{data.shipping_summary}</p>}
+    {data?.return_summary && <p className="buy-note">{data.return_summary}</p>}
+    <nav className="purchase-policy-links" aria-label="راهنمای پیش از خرید">
+    {purchasePages.map(([slug, , label]) => <a
+      href={"/info/" + slug}
+      key={slug}
+      target={keepPageOpen ? "_blank" : undefined}
+      rel={keepPageOpen ? "noopener" : undefined}
+      aria-label={keepPageOpen ? label + "، در زبانهٔ جدید" : undefined}
+    >{label}</a>)}
+    </nav>
+  </div>;
+}
+
 export function SupportPhoneLink({ phone }: { phone?: string }) {
   const dial = phone
     ?.replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 0x6f0))

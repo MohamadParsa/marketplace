@@ -4,6 +4,7 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/authmemory"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficeidentity"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficememory"
+	"github.com/cherriva/marketplace/apps/api/internal/adapters/locallog"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/neshan"
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/productemail"
 	"github.com/cherriva/marketplace/apps/api/internal/application/auth"
@@ -61,6 +62,17 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 		}
 		return map[string]any{"status": logs.Status, "recorder": logs.Recorder.Stats()}
 	})
+	if testData && cfg.CampaignPreview && cfg.WebSurface == "backoffice" && cfg.CampaignPreviewLogDir != "" {
+		if dir, err := resolvedLogPath(cfg.CampaignPreviewLogDir); err == nil {
+			options := locallog.DefaultOptions(dir)
+			if cfg.BehaviorRetentionDays > 0 {
+				options.BehaviorDays = cfg.BehaviorRetentionDays
+			}
+			if reader, err := locallog.OpenReader(options); err == nil {
+				workspace.UseCampaignLogs(reader)
+			}
+		}
+	}
 	if err := workspace.ConfigureGatewaySettingsKey(cfg.PaymentGatewayKey); err != nil {
 		panic("PAYMENT_GATEWAY_ENCRYPTION_KEY must be a base64-encoded 32-byte key")
 	}
@@ -125,6 +137,17 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	})
 	next := httptransport.NewRouter(router)
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if testData && cfg.CampaignPreview && router.StorefrontSurface && strings.HasPrefix(r.URL.Path, "/storefront/") &&
+			r.Header.Get("Sec-GPC") != "1" {
+			r = r.WithContext(operationlog.WithCampaign(r.Context(), r.Header.Get("X-Cherriva-Campaign")))
+			if r.Method == http.MethodPost && r.URL.Path == "/storefront/activity/campaign-entry" &&
+				operationlog.Campaign(r.Context()).First != "" {
+				w.Header().Set("Cache-Control", "no-store")
+				workspace.RecordCustomerActivity(r.Context(), "campaign.landed", "", nil)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
 		if r.Method == "GET" && (strings.HasPrefix(r.URL.Path, "/storefront/products/") || r.URL.Path == "/storefront/catalog") {
 			if header := r.Header.Get("Authorization"); strings.HasPrefix(header, "Bearer ") {
 				_, _ = service.Authenticate(r.Context(), strings.TrimPrefix(header, "Bearer "), identity.SurfaceCustomer)

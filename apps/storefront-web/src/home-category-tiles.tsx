@@ -3,6 +3,7 @@ import { itemPalette, paletteStyle, type HomePalette } from "./home-appearance";
 import type { ManagedCircleItem } from "./home-managed-sections";
 import { isListingLocation } from "./listing-location";
 import { navigate } from "./navigation";
+import { homeCategoryIcon } from "./home-category-icons";
 
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
 const tapMotionMs = 145;
@@ -13,7 +14,7 @@ function TileIcon({ item, renderIcon }: { item: ManagedCircleItem; renderIcon: (
     {item.image_url && !failed
       ? <img src={api + item.image_url} alt="" width="24" height="24" loading="lazy"
           decoding="async" onError={() => setFailed(true)} />
-      : renderIcon(item.icon || "bag")}
+      : renderIcon(homeCategoryIcon(item.link, item.icon))}
   </span>;
 }
 
@@ -105,7 +106,7 @@ export function HomeCategoryTiles({ title, items, itemAppearance, renderIcon }: 
     }}>
     <ul className="lh-category-tiles-list" aria-label={title}>
       {items.map((item, index) => <li key={index}>
-        <a href={item.link} data-category-icon={item.icon}
+        <a href={item.link} data-category-icon={homeCategoryIcon(item.link, item.icon)}
           style={paletteStyle(itemPalette(itemAppearance, item.appearance), "item")}
           onPointerEnter={event => {
             if (event.pointerType === "mouse") preview(event.currentTarget);

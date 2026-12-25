@@ -466,6 +466,7 @@ export type HomeSectionConfig = {
   appearance?: HomePalette;
   item_appearance?: HomePalette;
   hide_heading?: boolean;
+  campaign?: { starts_at?: string; ends_at?: string };
 };
 
 export interface Command {

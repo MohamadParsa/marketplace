@@ -79,6 +79,8 @@ export class CommerceError extends Error {
     );
   }
 }
+import { campaignRequestHeaders } from "./campaign-preview";
+
 export const operationKey = () => crypto.randomUUID();
 export async function call<T>(
   path: string,
@@ -93,6 +95,7 @@ export async function call<T>(
     cache: "no-store",
     credentials: "same-origin",
     headers: {
+      ...campaignRequestHeaders(),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(guest ? { "X-Cart-Token": guest } : {}),
       ...(body instanceof FormData
@@ -154,7 +157,16 @@ let activeCustomerToken = "";
 type GuestSession = { token: string; initialCart?: Cart };
 // Reuse only existing first-party credentials. Reading a public page never
 // creates a tracking identifier or guest cart.
-export function catalogActivityHeaders():Record<string,string>{try{const guest=localStorage.getItem(guestKey);return {...(activeCustomerToken?{Authorization:"Bearer "+activeCustomerToken}:{}),...(!activeCustomerToken&&guest?{"X-Cart-Token":guest}:{})};}catch{return {};}}
+export function catalogActivityHeaders(): Record<string, string> {
+  const campaign = campaignRequestHeaders();
+  try {
+    const guest = localStorage.getItem(guestKey);
+    return {...campaign, ...(activeCustomerToken ? {Authorization:"Bearer " + activeCustomerToken} : {}),
+      ...(!activeCustomerToken && guest ? {"X-Cart-Token":guest} : {})};
+  } catch {
+    return campaign;
+  }
+}
 export function CommerceProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState(
     () => "",

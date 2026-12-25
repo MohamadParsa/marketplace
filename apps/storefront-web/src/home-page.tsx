@@ -16,6 +16,7 @@ import { useCommerce } from "./commerce";
 import { SearchBox } from "./search-box";
 import { ManagedBanners, ManagedCircles, ManagedSlideshow, type ManagedBannerItem, type ManagedBannerKind, type ManagedCircleItem } from "./home-managed-sections";
 import { itemPalette, paletteStyle, productRailPalette, type HomePalette, type HomePresentation } from "./home-appearance";
+import { BrandMotionPreview, localGrowthPreview } from "./local-growth-preview";
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
 interface HomeCategory {
   id: string;
@@ -555,6 +556,32 @@ export function HomePage() {
   }
   const digitalLead = site.theme === "digital" && managed?.[0]?.kind === "slideshow" && managed[1]?.kind === "banner-pair";
   const sections = digitalLead && managed ? <><div className="vitrine-digital-hero">{managed.slice(0, 2).map(renderManaged)}</div>{managed.slice(2).map((section, index) => renderManaged(section, index + 2))}</> : managed?.map(renderManaged);
+  const preview = localGrowthPreview();
+  const featuredRails = managed?.flatMap(section => "rail" in section && section.rail.products.length ? [section.rail] : []) ?? [];
+  const availableRail = [...rails, ...featuredRails].find(rail => rail.products.some(product => product.price && product.image_url));
+  const spotlight = availableRail?.products.find(product => product.price && product.image_url);
+  const tilePreview = legacyTiles.length ? <ManagedCircles id="preview-categories" title="دسته‌بندی‌ها" description="" circles={legacyTiles}
+    rectangular renderIcon={name => <Icon name={name}/>}/> : null;
+  const fallback = <>{(heroPhotos.length || banners.some(b => b.config.placement === "hero")) ? <Hero banners={banners} photos={heroPhotos} title="چریوا" description="دنیایی برای انتخاب تو"/> : null}
+    {tilePreview}{rails.map((rail, index) => rail.products.length ? <ProductRail key={rail.key} rail={rail} index={index}/> : null)}</>;
+  const configuredLead = managed?.find(section => section.kind === "slideshow" || ("legacy_source" in section && section.legacy_source === "hero"));
+  const configuredTiles = managed?.find(section => section.kind === "category-tiles");
+  const previewHome = preview === "home-config" || preview === "home-product";
+  const content = preview === "motion" ? <BrandMotionPreview/> : previewHome ? <>
+    {preview === "home-config" && configuredLead ? renderManaged(configuredLead, 0) : spotlight && <section className="growth-home-preview">
+      <div>
+        <h1>{spotlight.name}</h1>
+        <p>{spotlight.category_name}</p>
+        <a href={spotlight.url} className="lh-primary">مشاهدهٔ کالا</a>
+      </div>
+      <CatalogImage src={api + spotlight.image_url} alt={spotlight.name}/>
+    </section>}
+    {configuredTiles ? renderManaged(configuredTiles, 1) : tilePreview}
+    {availableRail && <ProductRail rail={availableRail} index={0}/>}
+    {managed?.filter(section => section.id !== configuredLead?.id && section.kind !== "category-tiles" &&
+      !("rail" in section && section.rail.key === availableRail?.key) &&
+      !("legacy_source" in section && section.legacy_source === "categories")).map(renderManaged)}
+  </> : sections ?? fallback;
   return (
     <div className="launch-home cherriva-home" dir="rtl">
       <a className="lh-skip" href="#main">
@@ -584,7 +611,7 @@ export function HomePage() {
                   تلاش دوباره
                 </button>
               </div>
-            ) : sections}
+            ) : content}
           </>
         )}
       </main>

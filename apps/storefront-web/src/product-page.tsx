@@ -21,6 +21,7 @@ import { ProductSkeleton } from "./catalog-loading";
 import { setPageCanonical } from "./page-canonical";
 import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
 import { PurchaseControl } from "./purchase-control";
+import { PurchasePolicyLinks } from "./business-content";
 import { RecommendationRail } from "./recommendations";
 import { useCommerce, apiBase, catalogActivityHeaders } from "./commerce";
 import { Modal } from "./components";
@@ -319,7 +320,16 @@ export function ProductPage({ url }: { url: string }) {
       (v) => v.id === data.selected_variant_id,
     ),
     offer = data?.offers.find((o) => o.id === data.selected_offer_id);
+  const sellerOffers = new Map<string, Offer & { price: number }>();
+  for (const candidate of data?.offers ?? []) {
+    if (!candidate.available || candidate.restricted || candidate.price == null) continue;
+    if (!sellerOffers.has(candidate.store_id) || candidate.id === offer?.id) {
+      sellerOffers.set(candidate.store_id, { ...candidate, price: candidate.price });
+    }
+  }
+  const purchasableSellers = [...sellerOffers.values()];
   const available = !!offer?.available;
+  const recoveryOffer = available ? undefined : purchasableSellers[0];
   const canPurchase = available && status === 0;
   const content = data?.content;
   const variantChoices = data ? productVariantChoices(data.axes, data.variants, data.selected_variant_id) : [];
@@ -541,27 +551,31 @@ export function ProductPage({ url }: { url: string }) {
                   </div>
                 </div>
                 {addError && <p role="alert">{addError}</p>}
+                {purchasableSellers.length === 1 && recoveryOffer && (
+                  <button
+                    className="buy-link buy-recovery-link"
+                    type="button"
+                    disabled={loading}
+                    onClick={() => choose(recoveryOffer.variant_id, recoveryOffer.id)}
+                  >
+                    انتخاب عرضهٔ موجود از <bdi>{recoveryOffer.store_name}</bdi>
+                  </button>
+                )}
                 <p id="pdp-purchase-note" className="pdp-purchase-note">
                   {available
                     ? "قیمت نقدی بدون هزینه ارسال؛ روش پرداخت در ادامه مشخص می‌شود."
                     : "در حال حاضر امکان خرید این انتخاب وجود ندارد."}
                 </p>
+                <PurchasePolicyLinks />
               </aside>
               <div className="pdp-details">
-                <section
-                  className="pdp-sellers"
-                  aria-labelledby="pdp-sellers-title"
-                >
-                  <h2 id="pdp-sellers-title">
-                    فروشنده‌های این انتخاب{" "}
-                    <small>
-                      ({data.offers.length.toLocaleString("fa-IR")})
-                    </small>
-                  </h2>
-                  {!data.offers.length ? (
-                    <p>برای این تنوع عرضه فعالی ثبت نشده است.</p>
-                  ) : (
-                    data.offers.map((o) => (
+                {purchasableSellers.length > 1 && (
+                  <section className="pdp-sellers" aria-labelledby="pdp-sellers-title">
+                    <h2 id="pdp-sellers-title">
+                      فروشنده‌های این انتخاب{" "}
+                      <small>({purchasableSellers.length.toLocaleString("fa-IR")})</small>
+                    </h2>
+                    {purchasableSellers.map((o) => (
                       <article
                         className={o.id === offer?.id ? "selected" : ""}
                         key={o.id}
@@ -582,31 +596,22 @@ export function ProductPage({ url }: { url: string }) {
                             })}
                           </dl>
                           <span className="pdp-seller-status">
-                            {o.id === offer?.id
-                              ? "فروشنده انتخاب‌شده"
-                              : o.available
-                                ? "عرضه موجود"
-                                : "ناموجود"}
+                            {o.id === offer?.id ? "فروشنده انتخاب‌شده" : "عرضه موجود"}
                           </span>
                         </div>
                         <p>{dispatchTime(o.lead_days, o.lead_day_basis)}</p>
-                        <b>
-                          {!data.active ? "غیرقابل خرید" : o.restricted ? "فروش نقدی مجاز نیست" : o.available && o.price != null
-                            ? money(o.price) + " تومان"
-                            : "ناموجود"}
-                        </b>
+                        <b>{money(o.price)} تومان</b>
                         <button
-                          disabled={
-                            loading || o.id === offer?.id || !o.available
-                          }
+                          type="button"
+                          disabled={loading || o.id === offer?.id}
                           onClick={() => choose(o.variant_id, o.id)}
                         >
                           {o.id === offer?.id ? "انتخاب‌شده" : "انتخاب فروشنده"}
                         </button>
                       </article>
-                    ))
-                  )}
-                </section>
+                    ))}
+                  </section>
+                )}
                 <nav className="pdp-tabs" aria-label="بخش‌های محصول">
                   <a href="#introduction">معرفی محصول</a>
                   <a href="#specifications">مشخصات فنی</a>

@@ -37,6 +37,30 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
+		if r.URL.Path == "/backoffice/catalog/availability" {
+			query := r.URL.Query()
+			page := 1
+			if raw := query.Get("page"); raw != "" {
+				var parseErr error
+				page, parseErr = strconv.Atoi(raw)
+				if parseErr != nil {
+					writeError(w, 400, "invalid_request")
+					return
+				}
+			}
+			report, err := h.service.ReadCatalogAvailability(r.Context(), session.User, query.Get("category"), query.Get("store"), page)
+			switch {
+			case errors.Is(err, backoffice.ErrForbidden):
+				writeError(w, 403, "forbidden")
+			case errors.Is(err, backoffice.ErrInvalid):
+				writeError(w, 400, "invalid_request")
+			case err != nil:
+				writeError(w, 503, "catalog_unavailable")
+			default:
+				writeJSON(w, http.StatusOK, report)
+			}
+			return
+		}
 		read := h.service.Read
 		if surface == identity.SurfaceBackoffice {
 			switch r.URL.Query().Get("view") {

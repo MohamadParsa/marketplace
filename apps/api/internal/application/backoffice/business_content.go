@@ -25,6 +25,13 @@ func normalizeBusiness(b commerce.Business) (commerce.Business, error) {
 	b.Name = strings.TrimSpace(b.Name)
 	b.SupportPhone = strings.TrimSpace(b.SupportPhone)
 	b.SupportEmail = strings.TrimSpace(b.SupportEmail)
+	b.ShippingSummary = strings.TrimSpace(b.ShippingSummary)
+	b.ReturnSummary = strings.TrimSpace(b.ReturnSummary)
+	for _, summary := range []string{b.ShippingSummary, b.ReturnSummary} {
+		if !textBound(summary, 320) || strings.ContainsAny(summary, "\x00") {
+			return b, ErrInvalid
+		}
+	}
 	if b.SupportEmail != "" {
 		a, e := mail.ParseAddress(b.SupportEmail)
 		if e != nil || a.Address != b.SupportEmail {
@@ -74,6 +81,12 @@ func publicBusiness(b commerce.Business) commerce.Business {
 		}
 	}
 	b.PublishedPages = nil
+	if b.ShippingPolicy == "" {
+		b.ShippingSummary = ""
+	}
+	if b.ReturnPolicy == "" {
+		b.ReturnSummary = ""
+	}
 	links := []commerce.SocialLink{}
 	for _, l := range b.SocialLinks {
 		if l.Active && l.Title != "" && validSocialURL(l.URL) {

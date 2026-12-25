@@ -127,17 +127,19 @@ type SocialLink struct {
 	Active   bool   `json:"active"`
 }
 type Business struct {
-	PublishedPages map[string]bool `json:"published_pages,omitempty"`
-	SocialLinks    []SocialLink    `json:"social_links,omitempty"`
-	Name           string          `json:"name"`
-	SupportPhone   string          `json:"support_phone"`
-	SupportEmail   string          `json:"support_email"`
-	About          string          `json:"about"`
-	Contact        string          `json:"contact"`
-	ShippingPolicy string          `json:"shipping_policy"`
-	ReturnPolicy   string          `json:"return_policy"`
-	Privacy        string          `json:"privacy"`
-	Terms          string          `json:"terms"`
+	PublishedPages  map[string]bool `json:"published_pages,omitempty"`
+	SocialLinks     []SocialLink    `json:"social_links,omitempty"`
+	Name            string          `json:"name"`
+	SupportPhone    string          `json:"support_phone"`
+	SupportEmail    string          `json:"support_email"`
+	About           string          `json:"about"`
+	Contact         string          `json:"contact"`
+	ShippingPolicy  string          `json:"shipping_policy"`
+	ReturnPolicy    string          `json:"return_policy"`
+	ShippingSummary string          `json:"shipping_summary,omitempty"`
+	ReturnSummary   string          `json:"return_summary,omitempty"`
+	Privacy         string          `json:"privacy"`
+	Terms           string          `json:"terms"`
 }
 type Cart struct {
 	VitrineID  string     `json:"vitrine_id,omitempty"`

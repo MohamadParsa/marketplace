@@ -98,11 +98,16 @@ type ListingResult struct {
 	TotalPages         int                          `json:"total_pages"`
 	Sort               string                       `json:"sort"`
 	SortOptions        []string                     `json:"sort_options"`
+	CampaignStatus     string                       `json:"campaign_status,omitempty"`
 }
 
 func ParseListingQuery(v url.Values) (ListingQuery, error) {
 	q := ListingQuery{Sort: "default", Page: 1, PageSize: 24, Attributes: map[string][]string{}, NamedAttributes: map[string][]string{}}
 	for key, values := range v {
+		switch key {
+		case "utm_source", "utm_medium", "utm_campaign", "utm_content":
+			continue
+		}
 		if strings.HasPrefix(key, "attr.") {
 			id := strings.TrimPrefix(key, "attr.")
 			if id == "" || len(id) > 128 || len(values) > 20 {
@@ -331,7 +336,11 @@ func variantValues(w Workspace, p catalog.Product, v catalog.Variant) map[string
 func matchesAttributes(defs map[string]catalog.AttributeDefinition, values map[string]string, attrs map[string][]string) bool {
 	for id, choices := range attrs {
 		raw := NormalizeSearch(values[id])
-		display := NormalizeSearch(publicAttributeValue(defs[id], values[id]))
+		spec, visible := publicSpecification(defs[id], values[id])
+		if !visible {
+			return false
+		}
+		display := NormalizeSearch(spec.Value)
 		ok := slices.ContainsFunc(choices, func(v string) bool {
 			normalized := NormalizeSearch(v)
 			return normalized == raw || normalized == display
@@ -377,8 +386,10 @@ func listingFeatures(w Workspace, p catalog.Product, v catalog.Variant) []catalo
 			break
 		}
 		a, ok := defs[b.AttributeID]
-		if b.Card && ok && strings.TrimSpace(values[a.ID]) != "" {
-			result = append(result, catalog.CardFeature{AttributeID: a.ID, Name: a.Name, Value: publicAttributeValue(a, values[a.ID]), Unit: a.Unit})
+		if b.Card && ok {
+			if spec, visible := publicSpecification(a, values[a.ID]); visible {
+				result = append(result, spec)
+			}
 		}
 	}
 	return result
@@ -484,8 +495,20 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		if collection == nil {
 			return result, ErrNotFound
 		}
+		if collection.Published == nil {
+			result.Title = "این کمپین پایان یافته است"
+			result.CampaignStatus = "ended"
+			return result, nil
+		}
 		result.Title = collection.Published.Title
 		result.SEO.MetaDescription = collection.Published.Description
+		result.CampaignStatus = collection.Published.Campaign.status(catalogTime(w))
+		if result.CampaignStatus == "ended" || result.CampaignStatus == "scheduled" {
+			return result, nil
+		}
+		if result.CampaignStatus == "active" {
+			q.InStock = true
+		}
 		selected = make(map[string]int, len(collection.Published.Products.ProductIDs))
 		for index, id := range collection.Published.Products.ProductIDs {
 			selected[id] = index + 1
@@ -561,11 +584,14 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 	candidates := []catalog.Product{}
 	brands, sellers := brandFacetIndex(w), sellerFacetIndex(w)
 	tokens := listingSearchTokens(q.Q)
-	var brandTerms map[string]string
+	searchRanks := map[string]searchMatch{}
+	skuKey := ""
+	var brandTerms map[string][]string
 	if len(tokens) != 0 {
-		brandTerms = make(map[string]string, len(w.Brands))
+		skuKey = skuSearchKey(tokens)
+		brandTerms = make(map[string][]string, len(w.Brands))
 		for _, brand := range w.Brands {
-			brandTerms[brand.ID] = brandSearchText(brand, brands.byID[brand.ID].Slug)
+			brandTerms[brand.ID] = brandSearchTokens(brand, brands.byID[brand.ID].Slug)
 		}
 	}
 	for _, p := range w.Products {
@@ -573,11 +599,15 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 			(scope != nil && !scope[p.CategoryID]) || (selected != nil && selected[p.ID] == 0) {
 			continue
 		}
-		if len(tokens) != 0 {
-			searchText := NormalizeSearch(p.Name+" "+p.EnglishName) + " " + brandTerms[p.BrandID]
-			if slices.ContainsFunc(tokens, func(token string) bool { return !strings.Contains(searchText, token) }) {
+		if q.Q != "" {
+			if len(tokens) == 0 {
 				continue
 			}
+			rank := matchListingSearch(w, p, tokens, brandTerms[p.BrandID], skuKey)
+			if rank == searchNone {
+				continue
+			}
+			searchRanks[p.ID] = rank
 		}
 		candidates = append(candidates, p)
 	}
@@ -589,8 +619,10 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		for _, p := range candidates {
 			for _, v := range productVariants(w, p) {
 				for id, value := range variantValues(w, p, v) {
-					if options := optionsByFilter[id]; options != nil && value != "" {
-						options[publicAttributeValue(defs[id], value)] = true
+					if options := optionsByFilter[id]; options != nil {
+						if spec, visible := publicSpecification(defs[id], value); visible {
+							options[spec.Value] = true
+						}
 					}
 				}
 			}
@@ -700,6 +732,11 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 		a, b := cards[i], cards[j]
 		if selected != nil && (q.Sort == "" || q.Sort == "default") {
 			return selected[a.ID] < selected[b.ID]
+		}
+		if q.Sort == "" || q.Sort == "default" {
+			if ar, br := searchRanks[a.ID], searchRanks[b.ID]; ar != br {
+				return ar > br
+			}
 		}
 		if a.Available != b.Available {
 			return a.Available
@@ -867,20 +904,17 @@ func (s *Service) PublicListing(ctx context.Context, q ListingQuery) (ListingRes
 }
 
 type Suggestion struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	URL  string `json:"url"`
-	Kind string `json:"kind"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	URL         string `json:"url"`
+	Kind        string `json:"kind"`
+	Unavailable bool   `json:"unavailable,omitempty"`
 }
 
-func listingSearchTokens(query string) []string {
-	return strings.Fields(strings.ReplaceAll(NormalizeSearch(query), "-", " "))
-}
-
-func brandSearchText(brand catalog.Brand, slug string) string {
+func brandSearchTokens(brand catalog.Brand, slug string) []string {
 	labels := []string{brand.Name, brand.EnglishName, slug}
 	labels = append(labels, brand.SlugAliases...)
-	return strings.Join(listingSearchTokens(strings.Join(labels, " ")), " ")
+	return listingSearchTokens(strings.Join(labels, " "))
 }
 
 func (s *Service) Suggestions(ctx context.Context, query string) ([]Suggestion, error) {
@@ -912,6 +946,9 @@ func (s *Service) buildSuggestions(ctx context.Context, query string) ([]Suggest
 		return nil, e
 	}
 	tokens := listingSearchTokens(query)
+	if len(tokens) == 0 {
+		return result, nil
+	}
 	index := brandFacetIndex(w)
 	matches := make(map[string]bool)
 	for _, product := range w.Products {
@@ -925,16 +962,18 @@ func (s *Service) buildSuggestions(ctx context.Context, query string) ([]Suggest
 	}
 	var brands []brandSuggestion
 	for _, brand := range w.Brands {
-		if !brand.Active || !matches[brand.ID] || len(tokens) == 0 {
+		if !brand.Active || !matches[brand.ID] {
 			continue
 		}
 		slug := index.byID[brand.ID].Slug
-		terms := brandSearchText(brand, slug)
-		if slices.ContainsFunc(tokens, func(token string) bool { return !strings.Contains(terms, token) }) {
+		terms := brandSearchTokens(brand, slug)
+		if slices.ContainsFunc(tokens, func(token string) bool {
+			return !slices.ContainsFunc(terms, func(term string) bool { return strings.HasPrefix(term, token) })
+		}) {
 			continue
 		}
 		exact := query == NormalizeSearch(brand.Name) || query == NormalizeSearch(brand.EnglishName) || query == slug
-		brands = append(brands, brandSuggestion{Suggestion{brand.ID, brand.Name, brandListingPath(slug), "brand"}, exact})
+		brands = append(brands, brandSuggestion{Suggestion{ID: brand.ID, Name: brand.Name, URL: brandListingPath(slug), Kind: "brand"}, exact})
 	}
 	sort.Slice(brands, func(i, j int) bool {
 		if brands[i].exact != brands[j].exact {
@@ -946,7 +985,7 @@ func (s *Service) buildSuggestions(ctx context.Context, query string) ([]Suggest
 		result = append(result, brand.Suggestion)
 	}
 	for _, p := range data.Products {
-		result = append(result, Suggestion{p.ID, p.Name, p.URL, "product"})
+		result = append(result, Suggestion{ID: p.ID, Name: p.Name, URL: p.URL, Kind: "product", Unavailable: !p.Available})
 	}
 	n := 0
 	for _, c := range data.Navigation {
@@ -955,7 +994,7 @@ func (s *Service) buildSuggestions(ctx context.Context, query string) ([]Suggest
 			match = match && strings.Contains(NormalizeSearch(c.Name), t)
 		}
 		if match && n < 4 {
-			result = append(result, Suggestion{c.ID, c.Name, c.URL, "category"})
+			result = append(result, Suggestion{ID: c.ID, Name: c.Name, URL: c.URL, Kind: "category"})
 			n++
 		}
 	}

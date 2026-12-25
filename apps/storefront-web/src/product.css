@@ -554,9 +554,12 @@
     padding: 0;
     border: 0;
   }
-  .pdp-buy-actions .pdp-price > div,
   .pdp-buy-actions .pdp-price > span {
     display: none;
+  }
+  .pdp-buy-actions .pdp-price-discount-row {
+    gap: 6px;
+    margin-bottom: 2px;
   }
   .pdp-buy-actions .pdp-price strong {
     margin: 0;
