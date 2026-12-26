@@ -238,6 +238,10 @@ func (s *Service) SaveCoupon(ctx context.Context, a identity.User, in CouponInpu
 	})
 }
 
+func couponUnitKey(offerID string, unit int) string {
+	return fmt.Sprintf("item:%s:%03d", offerID, unit)
+}
+
 // Each allocation key identifies a unit or a shipment and survives later rule changes.
 func couponWeights(w Workspace, q commerce.Quote, rule commerce.Coupon) ([]commerce.WeightedAmount, map[string]string, error) {
 	weights := []commerce.WeightedAmount{}
@@ -263,7 +267,7 @@ func couponWeights(w Workspace, q commerce.Quote, rule commerce.Coupon) ([]comme
 		stores[l.StoreID] = true
 		if rule.Target != "shipping" {
 			for i := 0; i < l.Quantity; i++ {
-				key := fmt.Sprintf("item:%s:%03d", l.OfferID, i)
+				key := couponUnitKey(l.OfferID, i)
 				weights = append(weights, commerce.WeightedAmount{Key: key, Amount: l.UnitPrice})
 				owners[key] = l.StoreID
 			}

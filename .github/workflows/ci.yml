@@ -160,6 +160,7 @@ jobs:
       - run: npm run test:order-progress
       - run: npm run test:shipping-presentation
       - run: npm run test:persian-dates
+      - run: npm run test:analytics
       - run: npm run build
 
   contracts:

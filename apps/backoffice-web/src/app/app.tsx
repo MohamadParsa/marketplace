@@ -36,8 +36,6 @@ import {
   Menu,
   MenuItem,
   Snackbar,
-  ThemeProvider,
-  createTheme,
 } from "@mui/material";
 import {
   DashboardOutlined,
@@ -92,6 +90,7 @@ import { FinanceOperationsPage, FinanceSettingsPage, FinanceToolsRedirect } from
 import { FinanceReportPage } from "../features/finance/finance-report-page";
 import { FinanceDashboardPage } from "../features/finance/finance-dashboard-page";
 import { LoginPage } from "./login-page";
+import { PanelAppearanceMenu, PanelAppearanceProvider } from "./panel-appearance";
 import { initialStaffLoginSurface, restoreStaffSession, saveStaffLoginSurface, type StaffLoginSurface } from "../shared/staff-login-surface";
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -101,20 +100,6 @@ const emptyWorkspace: WorkspaceData = {
   display_settings: { version: 0, card_attribute_limit: 0 },
 };
 const showReviewLabels = import.meta.env.DEV || import.meta.env.VITE_BACKOFFICE_REVIEW_LABELS === "true";
-const theme = createTheme({
-  direction: "rtl",
-  typography: {
-    fontFamily: "Vazirmatn, Tahoma, sans-serif",
-    button: { textTransform: "none", fontWeight: 600 },
-  },
-  palette: { primary: { main: "#8d2457" }, background: { default: "#f6f5f8" }, text: { primary: "#221c2a", secondary: "#665d71" } },
-  shape: { borderRadius: 10 },
-  components: {
-    MuiTextField: { defaultProps: { size: "small", fullWidth: true, InputLabelProps: { shrink: true } } },
-    MuiButton: { defaultProps: { disableElevation: true } },
-    MuiDialog: { defaultProps: { dir: "rtl" } },
-  },
-});
 const menu = [
   {
     heading: "نمای کلی",
@@ -436,6 +421,7 @@ function Workspace({
           <div className="topbar-actions">
             <PanelFind groups={groups} current={selected} pinned={pins.items.includes(selected)} onPin={() => pins.toggle(selected)} />
             <PageGuide key={location.key} seller={seller} />
+            <PanelAppearanceMenu />
             {showReviewLabels && (
               <span className="environment">
                 <i />
@@ -872,12 +858,12 @@ function StaffRoutes() {
 
 export function App() {
   return (
-    <ThemeProvider theme={theme}>
+    <PanelAppearanceProvider>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <StaffRoutes />
         </BrowserRouter>
       </QueryClientProvider>
-    </ThemeProvider>
+    </PanelAppearanceProvider>
   );
 }

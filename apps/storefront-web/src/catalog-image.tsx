@@ -4,6 +4,8 @@ import "./catalog-loading.css";
 type Props = {
   src?: string;
   mobileSrc?: string;
+  width?: number;
+  height?: number;
   onError?: () => void;
   fetchPriority?: "high" | "low" | "auto";
   alt: string;
@@ -17,6 +19,8 @@ export function CatalogImage(props: Props) {
 function ImageFrame({
   src,
   mobileSrc,
+  width,
+  height,
   onError,
   fetchPriority,
   alt,
@@ -47,6 +51,8 @@ function ImageFrame({
             alt={alt}
             loading={loading}
             decoding="async"
+            width={width}
+            height={height}
             fetchPriority={fetchPriority}
             ref={(img) => {
               if (img?.complete)

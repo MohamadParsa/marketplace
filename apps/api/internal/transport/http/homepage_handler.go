@@ -1,13 +1,13 @@
 package httptransport
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"html"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 )
@@ -16,10 +16,11 @@ type HomeHandler struct {
 	service *backoffice.Service
 	root    string
 	seo     StorefrontSEO
+	review  bool
 }
 
-func NewHomeHandler(s *backoffice.Service, root string, seo StorefrontSEO) *HomeHandler {
-	return &HomeHandler{service: s, root: root, seo: seo}
+func NewHomeHandler(s *backoffice.Service, root string, seo StorefrontSEO, review bool) *HomeHandler {
+	return &HomeHandler{service: s, root: root, seo: seo, review: review}
 }
 
 // Like the static storefront shell, the homepage remains available during a
@@ -31,10 +32,34 @@ func (h *HomeHandler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b = vitrineHTML(r.Context(), b)
-	if data := h.seo.scoped(r.Context()).home(); data != nil {
-		meta := "\n<link rel=\"canonical\" href=\"" + html.EscapeString(h.seo.scoped(r.Context()).absolute("/")) + "\">" + structuredDataTag(data)
-		b = []byte(strings.Replace(string(b), "</head>", meta+"\n</head>", 1))
+	seo := h.seo.scoped(r.Context())
+	body := string(b)
+	if data := seo.home(); data != nil {
+		title, description, image := mainHomeTitle, mainHomeDescription, "/brand/cherriva-social.png"
+		if seo.vitrine.ID != "" {
+			title, description, image = seo.vitrine.Name, "دسته‌ها و کالاهای این ویترین را مرور کنید.", seo.vitrine.LogoURL
+		}
+		meta := "\n<link rel=\"canonical\" href=\"" + html.EscapeString(seo.absolute("/")) + "\">" + structuredDataTag(data)
+		meta += seo.previewTags("/", title, description, image, "website")
+		if !h.review && h.seo.isCanonicalHost(r.Host) && r.URL.RequestURI() == "/" {
+			body = robotsMeta.ReplaceAllString(body, "")
+			meta += "\n" + storefrontIndexMeta
+		}
+		body = strings.Replace(body, "</head>", meta+"\n</head>", 1)
 	}
+	if strings.Contains(body, initialContentMarker) {
+		view := initialContent{Title: mainHomeTitle, Description: mainHomeDescription}
+		if seo.vitrine.ID != "" {
+			view.Title = seo.vitrine.Name
+			view.Description = "دسته‌ها و کالاهای این ویترین را مرور کنید."
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 350*time.Millisecond)
+		categories, _ := h.service.PublicNavigation(ctx)
+		cancel()
+		view.Links = initialCategories(categories)
+		body = renderInitialContent(body, view)
+	}
+	b = []byte(body)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Add("Vary", "Accept-Encoding")
@@ -56,15 +81,5 @@ func (h *HomeHandler) Read(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "internal_error")
 		return
 	}
-	sum := sha256.Sum256(encoded)
-	tag := "\"" + hex.EncodeToString(sum[:]) + "\""
-	w.Header().Set("ETag", tag)
-	w.Header().Set("Cache-Control", "public, no-cache")
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if r.Header.Get("If-None-Match") == tag {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	w.WriteHeader(200)
-	_, _ = w.Write(encoded)
+	writeCatalogJSONBody(w, r, encoded)
 }

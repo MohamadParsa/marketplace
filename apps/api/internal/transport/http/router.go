@@ -22,6 +22,7 @@ type RouterConfig struct {
 	Listing                    *ListingHandler
 	StaticRoot                 string
 	StorefrontSurface          bool
+	MatomoUpstreamURL          string
 	Home                       *HomeHandler
 	Auth                       *AuthHandler
 	Backoffice                 *BackofficeHandler
@@ -45,6 +46,9 @@ type RouterConfig struct {
 
 func NewRouter(cfg RouterConfig) http.Handler {
 	mux := http.NewServeMux()
+	if cfg.StorefrontSurface && cfg.MatomoUpstreamURL != "" {
+		registerMatomo(mux, cfg.MatomoUpstreamURL, cfg.StrictTransport)
+	}
 	mux.HandleFunc("GET /storefront/vitrine", storefrontVitrine)
 	if cfg.Vitrines != nil {
 		cfg.Vitrines.Register(mux, !cfg.StorefrontSurface)
@@ -225,6 +229,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			mux.HandleFunc("GET /storefront/catalog/feed/{page}", cfg.ProductDetail.ProductFeed)
 			mux.HandleFunc("GET /product/{id}", publicCatalogHandler("p", cfg.ProductDetail.Page))
 			mux.HandleFunc("GET /sitemap.xml", cfg.ProductDetail.Sitemap)
+			mux.HandleFunc("GET /sitemap-pages.xml", cfg.ProductDetail.SitemapPages)
 			mux.HandleFunc("GET /robots.txt", cfg.ProductDetail.Robots)
 			mux.HandleFunc("GET /products/archive", cfg.ProductDetail.ProductArchive)
 		}
@@ -248,6 +253,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /storefront/home", cfg.Home.Read)
 		if cfg.StorefrontSurface && cfg.Home.root != "" {
 			mux.HandleFunc("GET /{$}", cfg.Home.Page)
+			mux.HandleFunc("GET /info/{slug}", cfg.Home.Information)
 		}
 	}
 	mux.HandleFunc("GET /health/live", health("ok"))
@@ -385,7 +391,11 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		root = os.Getenv("WEB_ROOT")
 	}
 	if root != "" {
-		mux.Handle("GET /", staticSite(root))
+		if cfg.StorefrontSurface {
+			mux.Handle("GET /", staticSiteWithRoutes(root, storefrontClientRoute))
+		} else {
+			mux.Handle("GET /", staticSite(root))
+		}
 	} else {
 		mux.HandleFunc("GET /{$}", health("marketplace-api"))
 	}
@@ -432,6 +442,10 @@ func health(status string) http.HandlerFunc {
 var fingerprintedAsset = regexp.MustCompile(`^/assets/[a-zA-Z0-9._-]+-[a-zA-Z0-9_-]{8}\.(?:js|css|woff2|svg|png|webp)$`)
 
 func staticSite(root string) http.Handler {
+	return staticSiteWithRoutes(root, nil)
+}
+
+func staticSiteWithRoutes(root string, route func(string) bool) http.Handler {
 	files := http.FileServer(http.Dir(root))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if privateRoute(r.URL.Path) || blockedStaticPath(r.URL.Path) {
@@ -459,6 +473,14 @@ func staticSite(root string) http.Handler {
 			files.ServeHTTP(w, r)
 			return
 		}
+		if route != nil && !route(r.URL.Path) {
+			if filepath.Ext(r.URL.Path) != "" {
+				http.NotFound(w, r)
+				return
+			}
+			serveStorefrontShellStatus(w, r, root, http.StatusNotFound)
+			return
+		}
 		w.Header().Set("Cache-Control", "no-cache")
 		if backoffice.VitrineFromContext(r.Context()).ID != "" {
 			serveStorefrontShell(w, r, root)
@@ -466,6 +488,18 @@ func staticSite(root string) http.Handler {
 		}
 		http.ServeFile(w, r, filepath.Join(root, "index.html"))
 	})
+}
+
+var storefrontChildRoute = regexp.MustCompile(`^/(?:account/(?:orders|support)/[^/]+|checkout/payment-result/[0-9]+|info/(?:about|contact|shipping|returns|terms|privacy))$`)
+
+func storefrontClientRoute(path string) bool {
+	switch path {
+	case "/", "/login", "/cart", "/compare", "/checkout", "/wallet",
+		"/product-alerts/confirm", "/account", "/account/addresses", "/account/orders",
+		"/account/support", "/account/wishlist", "/account/recently-viewed":
+		return true
+	}
+	return storefrontChildRoute.MatchString(path)
 }
 
 func blockedStaticPath(path string) bool {
@@ -487,6 +521,10 @@ func blockedStaticPath(path string) bool {
 }
 
 func serveStorefrontShell(w http.ResponseWriter, r *http.Request, root string) {
+	serveStorefrontShellStatus(w, r, root, http.StatusOK)
+}
+
+func serveStorefrontShellStatus(w http.ResponseWriter, r *http.Request, root string, status int) {
 	body, err := os.ReadFile(filepath.Join(root, "index.html"))
 	if err != nil {
 		http.Error(w, "Storefront build unavailable", http.StatusServiceUnavailable)
@@ -496,7 +534,10 @@ func serveStorefrontShell(w http.ResponseWriter, r *http.Request, root string) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Add("Vary", "Accept-Encoding")
 	body = vitrineHTML(r.Context(), body)
-	writePublicBody(w, http.StatusOK, body, len(body) >= 1024 && acceptsWorkspaceGzip(r.Header))
+	if status == http.StatusNotFound {
+		body = []byte(renderInitialContent(string(body), initialContent{Title: "این صفحه پیدا نشد."}))
+	}
+	writePublicBody(w, status, body, len(body) >= 1024 && acceptsWorkspaceGzip(r.Header))
 }
 
 func securityHeaders(next http.Handler, strictTransport bool) http.Handler {

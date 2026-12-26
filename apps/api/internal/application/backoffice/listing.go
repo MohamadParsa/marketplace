@@ -773,6 +773,9 @@ func BuildListingWithSales(w Workspace, q ListingQuery, sales map[string]int64) 
 			text = text[:400]
 		}
 		result.SEO.MetaDescription = string(text)
+		if result.SEO.MetaDescription == "" {
+			result.SEO.MetaDescription = "مشاهدهٔ " + result.Title + " در چریوا و بررسی قیمت، موجودی و فروشندگان."
+		}
 	}
 	result.Total = len(cards)
 	result.TotalPages = (len(cards) + q.PageSize - 1) / q.PageSize
@@ -922,9 +925,11 @@ func (s *Service) Suggestions(ctx context.Context, query string) ([]Suggestion, 
 		return nil, ErrListingQuery
 	}
 	query = NormalizeSearch(query)
-	return cachedPublic(ctx, s, "suggestions", "", query, 30*time.Second, func(ctx context.Context) ([]Suggestion, error) { return s.buildSuggestions(ctx, query) })
+	return cachedPublicWithStamp(ctx, s, "suggestions", "", query, 30*time.Second, func(ctx context.Context, stamp *CatalogStamp) ([]Suggestion, error) {
+		return s.buildSuggestions(ctx, query, stamp)
+	})
 }
-func (s *Service) buildSuggestions(ctx context.Context, query string) ([]Suggestion, error) {
+func (s *Service) buildSuggestions(ctx context.Context, query string, stamp *CatalogStamp) ([]Suggestion, error) {
 	result := []Suggestion{}
 	if strings.TrimSpace(query) == "" {
 		return result, nil
@@ -932,7 +937,7 @@ func (s *Service) buildSuggestions(ctx context.Context, query string) ([]Suggest
 	if utf8.RuneCountInString(query) > 80 {
 		return nil, ErrListingQuery
 	}
-	w, e := s.publicSnapshot(ctx, "")
+	w, e := s.listingSnapshot(ctx, stamp)
 	if e != nil {
 		return nil, e
 	}

@@ -6,6 +6,12 @@ on:
       release_commit:
         required: true
         type: string
+      matomo_site_id:
+        type: string
+        default: ""
+      matomo_mode:
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -31,6 +37,8 @@ jobs:
         env:
           RELEASE_COMMIT: ${{ inputs.release_commit }}
           WEB_SURFACE: ${{ matrix.surface }}
+          VITE_MATOMO_SITE_ID: ${{ matrix.surface == 'storefront' && inputs.matomo_site_id || '' }}
+          VITE_MATOMO_MODE: ${{ matrix.surface == 'storefront' && inputs.matomo_mode || '' }}
         run: bash deploy/liara/build-release-package.sh "$WEB_SURFACE" "$RELEASE_COMMIT" "$RUNNER_TEMP/cherriva-release"
       - uses: actions/upload-artifact@v4
         with:

@@ -1,0 +1,84 @@
+:root {
+  color-scheme: light;
+  --appearance-canvas: #17131d;
+  --appearance-surface: #211b28;
+  --appearance-raised: #2b2332;
+  --appearance-accent-surface: #382637;
+  --appearance-ink: #f4eaf3;
+  --appearance-muted: #c5b7cd;
+  --appearance-line: #4b3b50;
+  --appearance-line-strong: #826683;
+  --appearance-accent: #f2a9c8;
+  --appearance-success: #93dfbc;
+  --appearance-success-surface: #213c34;
+  --appearance-warning: #f1c782;
+  --appearance-warning-surface: #423223;
+  --appearance-info: #b7c8f7;
+  --appearance-info-surface: #29364e;
+}
+
+:root[data-panel-appearance="dark"] {
+  color-scheme: dark;
+}
+
+.panel-appearance-button.MuiIconButton-root {
+  inline-size: 34px;
+  block-size: 34px;
+  border: 1px solid var(--work-line);
+  border-radius: 9px;
+  background: var(--work-paper);
+  color: var(--panel-accent);
+}
+
+.panel-appearance-button.MuiIconButton-root:hover {
+  background: var(--panel-soft);
+}
+
+.login-guide {
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-color-preview {
+  color-scheme: light;
+}
+
+:root[data-panel-appearance="dark"] .sidebar .brand {
+  color-scheme: light;
+}
+
+/* The calendar is also used in other apps, so its dark styling is scoped here. */
+:root[data-panel-appearance="dark"] :is(.persian-date-input, .persian-calendar, .persian-date-list-row > button) {
+  background: var(--work-paper);
+  border-color: var(--work-line);
+  color: var(--work-ink);
+}
+
+:root[data-panel-appearance="dark"] .persian-date-input > input {
+  color: var(--work-ink);
+}
+
+:root[data-panel-appearance="dark"] :is(.persian-date-field > small, .persian-date-input > button:disabled) {
+  color: var(--work-muted);
+}
+
+:root[data-panel-appearance="dark"] .persian-date-field > small.persian-date-error {
+  color: var(--panel-accent);
+}
+
+:root[data-panel-appearance="dark"] .persian-calendar-heading :is(select, input),
+:root[data-panel-appearance="dark"] .persian-calendar button:not([aria-pressed="true"], .persian-calendar-footer > button) {
+  background: var(--appearance-raised);
+  border-color: var(--work-line);
+  color: var(--work-ink);
+}
+
+:root[data-panel-appearance="dark"] .persian-calendar button:focus-visible {
+  outline-color: var(--panel-accent);
+}
+
+@media print {
+  :root[data-panel-appearance="dark"] {
+    color-scheme: light;
+  }
+}

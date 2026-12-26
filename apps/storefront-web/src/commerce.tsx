@@ -80,6 +80,7 @@ export class CommerceError extends Error {
   }
 }
 import { campaignRequestHeaders } from "./campaign-preview";
+import { trackCartChange } from "./analytics";
 
 export const operationKey = () => crypto.randomUUID();
 export async function call<T>(
@@ -385,6 +386,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
         localStorage.setItem(guestKey, token);
         sessionStorage.removeItem(pendingGuestKey);
         const accepted = publishCart(ticket, value);
+        if (added) trackCartChange(null, accepted, [offerId]);
         channel.current?.postMessage("changed");
         return accepted;
       } finally {
@@ -407,6 +409,7 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
         new Error("عملیات قبلی سبد هنوز پایان نیافته است."),
       );
     }
+    const before = currentCart();
     let key = mutationKeys.current.get(signature);
     if (!key) {
       key = operationKey();
@@ -424,6 +427,9 @@ export function CommerceProvider({ children }: { children: ReactNode }) {
           currentToken ? undefined : (await guest()).token,
         );
         const accepted = publishCart(ticket, v);
+        if (input.action !== "review") {
+          trackCartChange(before, accepted, [input.offer_id, input.new_offer_id ?? input.offer_id]);
+        }
         mutationKeys.current.delete(signature);
         channel.current?.postMessage("changed");
         return accepted;

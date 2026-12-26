@@ -1,6 +1,7 @@
 import { FormEvent, StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
+import { panelAppearanceOptions, usePanelAppearance, type PanelAppearance } from "../../../packages/identity-client/panel-appearance";
 
 const base = import.meta.env.VITE_API_BASE_URL ?? "";
 type Session = {
@@ -145,6 +146,7 @@ function Workspace({ session, onLogout }: { session: Session; onLogout: () => vo
 }
 
 function App() {
+  const appearance = usePanelAppearance();
   const [session, setSession] = useState<Session | null>(null);
   const [restoring, setRestoring] = useState(true);
   useEffect(() => {
@@ -156,6 +158,11 @@ function App() {
     return () => { active = false; };
   }, []);
   return <main className="shell" dir="rtl">
+    <label className="appearance-control">ظاهر پنل
+      <select value={appearance.preference} onChange={event => appearance.selectAppearance(event.target.value as PanelAppearance)}>
+        {panelAppearanceOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>
     {restoring ? <p role="status">در حال بررسی نشست…</p> : session ? <Workspace session={session} onLogout={() => setSession(null)} /> : <Login onLogin={setSession} />}
   </main>;
 }

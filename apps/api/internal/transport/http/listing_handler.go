@@ -18,10 +18,11 @@ type ListingHandler struct {
 	service *backoffice.Service
 	root    string
 	seo     StorefrontSEO
+	review  bool
 }
 
-func NewListingHandler(s *backoffice.Service, root string, seo StorefrontSEO) *ListingHandler {
-	return &ListingHandler{s, root, seo}
+func NewListingHandler(s *backoffice.Service, root string, seo StorefrontSEO, review bool) *ListingHandler {
+	return &ListingHandler{service: s, root: root, seo: seo, review: review}
 }
 
 // Listing paths are publicly registered only on the storefront. Internal seller
@@ -246,22 +247,47 @@ func (h *ListingHandler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site := backoffice.VitrineFromContext(r.Context())
-	b = vitrineHTML(r.Context(), b)
+	canonical := canonicalListingPath(data)
+	isIndexable := !h.review && h.seo.isCanonicalHost(r.Host) && status == http.StatusOK &&
+		data.Category != nil && len(data.SelectedBrands) == 0 && len(data.SelectedSellers) == 0 &&
+		r.URL.RequestURI() == canonical && (data.Page == 1 || data.Page <= data.TotalPages)
+	template := string(vitrineHTML(r.Context(), b))
 	meta := "<title>" + html.EscapeString(vitrineBrandText(site, data.SEO.MetaTitle)) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(vitrineBrandText(site, data.SEO.MetaDescription)) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(data.SEO.MetaKeywords) + "\">"
 	if status == http.StatusOK && data.CanonicalURL != "" {
-		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(canonicalListingPath(data)) + "\">"
-		meta += structuredDataTag(h.seo.scoped(r.Context()).listing(q, data))
+		if isIndexable {
+			canonical = h.seo.absolute(canonical)
+		}
+		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(canonical) + "\">"
+		pageSEO := h.seo.scoped(r.Context())
+		if !filteredListing(q) {
+			image := ""
+			for _, card := range data.Products {
+				if image = initialPath(card.ImageURL); image != "" {
+					break
+				}
+			}
+			meta += pageSEO.previewTags(canonicalListingPath(data), vitrineBrandText(site, data.SEO.MetaTitle), vitrineBrandText(site, data.SEO.MetaDescription), image, "website")
+		}
+		meta += structuredDataTag(pageSEO.listing(q, data))
 	}
-	if !strings.Contains(string(b), `name="robots"`) && (status != http.StatusOK || filteredListing(q)) {
+	if isIndexable {
+		template = robotsMeta.ReplaceAllString(template, "")
+		meta += "\n" + storefrontIndexMeta
+	} else if !robotsMeta.MatchString(template) && (status != http.StatusOK || filteredListing(q)) {
 		meta += "\n<meta name=\"robots\" content=\"noindex,follow\">"
 	}
-	start := strings.Index(string(b), marker)
-	end := strings.Index(string(b), endMarker)
+	start := strings.Index(template, marker)
+	end := strings.Index(template, endMarker)
 	if end < start {
 		http.Error(w, "Invalid storefront template", 503)
 		return
 	}
-	body := string(b[:start]) + meta + string(b[end+len(endMarker):])
+	body := template[:start] + meta + template[end+len(endMarker):]
+	if status == http.StatusOK {
+		body = renderInitialContent(body, initialListing(data))
+	} else {
+		body = renderInitialContent(body, initialContent{Title: "این صفحهٔ محصولات در دسترس نیست."})
+	}
 	if status == http.StatusOK && q.Q == "" {
 		if initial, err := publicCatalogJSON(data); err == nil {
 			// json.Marshal escapes HTML before the data enters the script element.

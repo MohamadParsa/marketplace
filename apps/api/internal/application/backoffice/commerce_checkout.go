@@ -116,6 +116,7 @@ func purchaseOrigin(p commerce.Purchase) VitrineOrderOrigin {
 }
 
 type PurchaseView struct {
+	AnalyticsPurchase     *PurchaseAnalytics   `json:"analytics_purchase,omitempty"`
 	Vitrine               VitrineOrderOrigin   `json:"vitrine,omitempty"`
 	CanPrintInvoice       bool                 `json:"can_print_invoice,omitempty"`
 	ReplacementFor        string               `json:"replacement_for,omitempty"`
@@ -942,6 +943,10 @@ func (s *Service) AcceptQuote(ctx context.Context, a identity.User, in AcceptQuo
 			}
 			if p.Status != "confirmed" {
 				return nil, ErrCheckoutChanged
+			}
+			if view, ok := result.(PurchaseView); ok {
+				view.AnalyticsPurchase = paidPurchaseAnalytics(*w, *p, q)
+				return view, nil
 			}
 			return result, nil
 		}

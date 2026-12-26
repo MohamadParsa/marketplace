@@ -102,6 +102,10 @@ publish() {
   local image="cherriva:$surface-${main:0:12}"
   local deploy_options=(--no-app-logs)
   local build_args=(--build-arg "WEB_SURFACE=$surface")
+  if [[ -z "$artifact" && "$surface" == storefront ]]; then
+    build_args+=(--build-arg "VITE_MATOMO_SITE_ID=${VITE_MATOMO_SITE_ID:-}")
+    build_args+=(--build-arg "VITE_MATOMO_MODE=${VITE_MATOMO_MODE:-}")
+  fi
   if $build_only; then
     docker build --file "$source_dir/$dockerfile" \
       "${build_args[@]}" --build-arg "RELEASE_COMMIT=$main" \

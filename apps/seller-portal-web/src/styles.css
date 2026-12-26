@@ -1,5 +1,9 @@
 :root { font-family: Vazirmatn, Tahoma, sans-serif; color: #172033; background: #f4f6fb; }
 body { margin: 0; }
+:root[data-panel-appearance="dark"] { color-scheme: dark; color: #f4eaf3; background: #17131d; }
+:root[data-panel-appearance="dark"] .shell { background: #211b28; border-color: #4b3b50; }
+:root[data-panel-appearance="dark"] .eyebrow { color: #f2a9c8; }
+.appearance-control { display: flex; align-items: center; justify-content: end; gap: .5rem; }
 .shell { max-width: 760px; margin: 18vh auto; padding: 2rem; background: #fff; border: 1px solid #e3e7ef; border-radius: 1rem; box-shadow: 0 1rem 3rem #17203312; }
 .eyebrow { color: #3c63d8; font-size: .9rem; font-weight: 700; }
 form { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem; margin-block:1rem; }

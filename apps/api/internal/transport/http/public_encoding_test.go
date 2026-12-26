@@ -98,7 +98,7 @@ func TestCatalogCardThumbnailBoundsAndWhiteBackground(t *testing.T) {
 	if err := png.Encode(&original, input); err != nil {
 		t.Fatal(err)
 	}
-	result, err := jpeg.Decode(bytes.NewReader(cardThumbnail(original.Bytes())))
+	result, err := jpeg.Decode(bytes.NewReader(cardThumbnail(original.Bytes(), 480)))
 	if err != nil || result.Bounds() != image.Rect(0, 0, 480, 300) {
 		t.Fatalf("unexpected thumbnail: %v", err)
 	}
