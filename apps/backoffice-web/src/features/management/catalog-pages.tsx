@@ -26,6 +26,7 @@ import type {
   CatalogInput,
   Product,
   CategorySEO,
+  ProductSEOTemplate,
 } from "../../shared/types";
 import { CategoryTree } from "./category-tree";
 import { CategoryEditFields } from "./category-edit-fields";
@@ -100,6 +101,7 @@ export function CatalogPage({
       active?: boolean;
       status?: string;
       seo?: CategorySEO;
+      product_seo_template?: ProductSEOTemplate;
       content?: Product["content"];
       attributes?: { attribute_id: string; value: string }[];
     },
@@ -124,6 +126,7 @@ export function CatalogPage({
               meta_keywords: "",
               meta_description: "",
             },
+            product_seo_template: row.product_seo_template,
             content: row.content ?? {
               ...emptyProductContent(),
               full_description: row.description
@@ -695,6 +698,7 @@ export function CatalogPage({
                 <CategoryEditFields
                   input={editing.input}
                   categories={state.categories ?? []}
+                  category={state.categories?.find((row) => row.id === editing.id)}
                   isEditing={!!editing.id}
                   canPublish={can("category.publish", "management")}
                   suggestedSlug={slugify(editing.input.english_name)}

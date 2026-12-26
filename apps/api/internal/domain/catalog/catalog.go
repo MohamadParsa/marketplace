@@ -8,21 +8,28 @@ type SEO struct {
 	MetaDescription string `json:"meta_description"`
 }
 
+type ProductSEOTemplate struct {
+	Title                string `json:"title"`
+	Description          string `json:"description"`
+	IncludeSubcategories bool   `json:"include_subcategories"`
+}
+
 type Category struct {
-	WithdrawalBlocked *bool              `json:"withdrawal_blocked,omitempty"`
-	DisplayPriority   *int               `json:"display_priority,omitempty"`
-	Slug              string             `json:"slug,omitempty"`
-	SEO               SEO                `json:"seo"`
-	EnglishName       string             `json:"english_name,omitempty"`
-	Description       string             `json:"description,omitempty"`
-	Published         bool               `json:"published"`
-	ID                string             `json:"id"`
-	Name              string             `json:"name"`
-	ParentID          string             `json:"parent_id,omitempty"`
-	Bindings          []AttributeBinding `json:"bindings"`
-	Archived          bool               `json:"archived"`
-	IconID            string             `json:"icon_id,omitempty"`
-	Version           int                `json:"version"`
+	ProductSEOTemplate *ProductSEOTemplate `json:"product_seo_template,omitempty"`
+	WithdrawalBlocked  *bool               `json:"withdrawal_blocked,omitempty"`
+	DisplayPriority    *int                `json:"display_priority,omitempty"`
+	Slug               string              `json:"slug,omitempty"`
+	SEO                SEO                 `json:"seo"`
+	EnglishName        string              `json:"english_name,omitempty"`
+	Description        string              `json:"description,omitempty"`
+	Published          bool                `json:"published"`
+	ID                 string              `json:"id"`
+	Name               string              `json:"name"`
+	ParentID           string              `json:"parent_id,omitempty"`
+	Bindings           []AttributeBinding  `json:"bindings"`
+	Archived           bool                `json:"archived"`
+	IconID             string              `json:"icon_id,omitempty"`
+	Version            int                 `json:"version"`
 }
 
 type Brand struct {

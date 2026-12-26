@@ -24,6 +24,7 @@ RUN go mod download
 COPY apps/api/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /server ./cmd/api && CGO_ENABLED=0 go build -trimpath -o /migrate ./cmd/migrate && CGO_ENABLED=0 go build -trimpath -o /bootstrap-admin ./cmd/bootstrap-admin && CGO_ENABLED=0 go build -trimpath -o /catalog-import ./cmd/catalog-import && CGO_ENABLED=0 go build -trimpath -o /geography-import ./cmd/geography-import
 RUN CGO_ENABLED=0 go build -trimpath -o /catalog-curate ./cmd/catalog-curate && CGO_ENABLED=0 go build -trimpath -o /home-sections-import ./cmd/home-sections-import
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /category-product-seo-import ./cmd/category-product-seo-import
 
 FROM alpine:3.22 AS runtime-base
 RUN apk add --no-cache ca-certificates tzdata su-exec && addgroup -S app && adduser -S -G app app \
@@ -41,11 +42,13 @@ COPY --from=api /catalog-import /usr/local/bin/catalog-import
 COPY --from=api /catalog-curate /usr/local/bin/catalog-curate
 COPY --from=api /home-sections-import /usr/local/bin/home-sections-import
 COPY --from=api /geography-import /usr/local/bin/geography-import
+COPY --from=api /category-product-seo-import /usr/local/bin/category-product-seo-import
 COPY --from=web /repo/apps/backoffice-web/build /app/backoffice
 COPY --from=web /repo/apps/storefront-web/build /app/storefront
 COPY --from=web /repo/apps/finance-web/build /app/finance
 COPY db/migrations/ /app/migrations/
 COPY data/iran-geography/iran-provinces-cities.json /app/data/iran-provinces-cities.json
+COPY data/catalog-updates/category-product-seo-templates.json /app/data/category-product-seo-templates.json
 # فقط شناسه عمومی نسخه؛ هیچ تنظیم یا secret در manifest قرار نمی‌گیرد.
 RUN for surface in storefront backoffice finance; do \
       printf '{"commit":"%s","surface":"%s","mode":"full"}\n' "$RELEASE_COMMIT" "$surface" > "/app/$surface/release.json"; \

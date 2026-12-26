@@ -1,0 +1,62 @@
+[
+  {
+    "slug": "mobile",
+    "gooshishop_category_id": 1,
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "مشخصات فنی، رنگ‌ها، ظرفیت حافظه و قیمت عرضه‌های {product_name} را در چریوا بررسی و مقایسه کنید.", "include_subcategories": true }
+  },
+  {
+    "slug": "tablet",
+    "gooshishop_category_id": 2,
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "تصاویر، مشخصات نمایشگر، حافظه، امکانات اتصال و قیمت عرضه‌های {product_name} را در چریوا ببینید.", "include_subcategories": false }
+  },
+  {
+    "slug": "power-bank",
+    "gooshishop_category_id": 163,
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "ظرفیت، توان شارژ، نوع و تعداد درگاه‌ها و قیمت عرضه‌های موجود {product_name} را در چریوا مقایسه کنید.", "include_subcategories": false }
+  },
+  {
+    "slug": "laptop",
+    "gooshishop_category_id": 248,
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "مشخصات پردازنده، رم، حافظه، تصویر و قیمت عرضه‌های {product_name} را در چریوا بررسی کنید.", "include_subcategories": false }
+  },
+  {
+    "slug": "bluetooth-handsfree",
+    "gooshishop_category_id": 273,
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "مشخصات صدا، نوع اتصال، شارژدهی و قیمت عرضه‌های موجود {product_name} را در چریوا بررسی کنید.", "include_subcategories": true }
+  },
+  {
+    "slug": "portable-speaker",
+    "gooshishop_category_id": 725,
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "نوع اتصال، ویژگی‌های صوتی، شارژدهی و قیمت عرضه‌های {product_name} را در چریوا ببینید.", "include_subcategories": false }
+  },
+  {
+    "slug": "smart-watch",
+    "gooshishop_category_id": 755,
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "نمایشگر، حسگرها، نوع اتصال و قیمت عرضه‌های {product_name} را در چریوا بررسی و مقایسه کنید.", "include_subcategories": false }
+  },
+  {
+    "slug": "headphone",
+    "gooshishop_category_id": 766,
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "نوع اتصال، ویژگی‌های صوتی و قیمت عرضه‌های {product_name} را در چریوا بررسی کنید.", "include_subcategories": false }
+  },
+  {
+    "slug": "handsfree",
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "مشخصات و نوع اتصال {product_name} را بررسی کنید و قیمت عرضه‌های آن را در چریوا مقایسه کنید.", "include_subcategories": true }
+  },
+  {
+    "slug": "mobile-accessories",
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "تصاویر، مشخصات، سازگاری و قیمت عرضه‌های {product_name} را در چریوا بررسی کنید.", "include_subcategories": true }
+  },
+  {
+    "slug": "gold",
+    "template": { "title": "قیمت و مشخصات {product_name} | چریوا", "description": "مشخصات، تصاویر و قیمت عرضه‌های {product_name} را در دستهٔ {category_name} چریوا ببینید.", "include_subcategories": true }
+  },
+  {
+    "slug": "gold-coin",
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "وزن، عیار، تصاویر و قیمت عرضه‌های {product_name} را در چریوا بررسی کنید.", "include_subcategories": true }
+  },
+  {
+    "slug": "memory-and-storage",
+    "template": { "title": "قیمت و خرید {product_name} | چریوا", "description": "ظرفیت، نوع اتصال، دستگاه‌های سازگار و قیمت عرضه‌های {product_name} را در چریوا بررسی کنید.", "include_subcategories": true }
+  }
+]

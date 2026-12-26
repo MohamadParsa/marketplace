@@ -74,7 +74,13 @@ export interface CategorySEO {
   meta_keywords: string;
   meta_description: string;
 }
+export interface ProductSEOTemplate {
+  title: string;
+  description: string;
+  include_subcategories: boolean;
+}
 export interface Category {
+  product_seo_template?: ProductSEOTemplate;
 	withdrawal_blocked?: boolean;
   display_priority?: number;
   slug?: string;
@@ -339,6 +345,7 @@ export interface HomeSettings {
   rails: { key: string; category_id: string; limit: number }[];
 }
 export interface CatalogInput {
+  product_seo_template?: ProductSEOTemplate;
   active?: boolean;
   display_priority?: number;
   clear_display_priority?: boolean;
@@ -470,6 +477,7 @@ export type HomeSectionConfig = {
 };
 
 export interface Command {
+  product_seo?: { overwrite: boolean; digest: string };
   warranty_attribute_id?: string;
 	policy_level?: "category"|"product"|"variant";
   seller_offer_controls?: SellerOfferControls;

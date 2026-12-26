@@ -25,24 +25,25 @@ type HomeRail struct {
 	Limit      int    `json:"limit"`
 }
 type CatalogInput struct {
-	Active               *bool                     `json:"active,omitempty"`
-	DisplayPriority      *int                      `json:"display_priority,omitempty"`
-	ClearDisplayPriority bool                      `json:"clear_display_priority,omitempty"`
-	Slug                 *string                   `json:"slug,omitempty"`
-	ConfirmSlugChange    bool                      `json:"confirm_slug_change,omitempty"`
-	Model                string                    `json:"model,omitempty"`
-	OwnerStoreID         string                    `json:"owner_store_id,omitempty"`
-	Content              *catalog.ProductContent   `json:"content,omitempty"`
-	SEO                  *catalog.SEO              `json:"seo,omitempty"`
-	Attributes           *[]catalog.AttributeValue `json:"attributes,omitempty"`
-	Name                 string                    `json:"name"`
-	EnglishName          string                    `json:"english_name"`
-	Description          string                    `json:"description"`
-	CategoryID           string                    `json:"category_id"`
-	BrandID              string                    `json:"brand_id"`
-	ParentID             string                    `json:"parent_id"`
-	Published            bool                      `json:"published"`
-	PreservePublication  bool                      `json:"preserve_publication,omitempty"`
+	ProductSEOTemplate   *catalog.ProductSEOTemplate `json:"product_seo_template,omitempty"`
+	Active               *bool                       `json:"active,omitempty"`
+	DisplayPriority      *int                        `json:"display_priority,omitempty"`
+	ClearDisplayPriority bool                        `json:"clear_display_priority,omitempty"`
+	Slug                 *string                     `json:"slug,omitempty"`
+	ConfirmSlugChange    bool                        `json:"confirm_slug_change,omitempty"`
+	Model                string                      `json:"model,omitempty"`
+	OwnerStoreID         string                      `json:"owner_store_id,omitempty"`
+	Content              *catalog.ProductContent     `json:"content,omitempty"`
+	SEO                  *catalog.SEO                `json:"seo,omitempty"`
+	Attributes           *[]catalog.AttributeValue   `json:"attributes,omitempty"`
+	Name                 string                      `json:"name"`
+	EnglishName          string                      `json:"english_name"`
+	Description          string                      `json:"description"`
+	CategoryID           string                      `json:"category_id"`
+	BrandID              string                      `json:"brand_id"`
+	ParentID             string                      `json:"parent_id"`
+	Published            bool                        `json:"published"`
+	PreservePublication  bool                        `json:"preserve_publication,omitempty"`
 }
 
 var homeKeys = []string{"mobile", "earbuds", "power-bank", "smartwatch"}
@@ -165,6 +166,9 @@ func applyHomeCatalog(w *Workspace, c Command, id string, now time.Time) error {
 	in.EnglishName = strings.TrimSpace(in.EnglishName)
 	switch c.Action {
 	case "catalog.category.create", "catalog.category.update":
+		if in.ProductSEOTemplate != nil && !validProductSEOTemplate(*in.ProductSEOTemplate) {
+			return ErrInvalid
+		}
 		if in.DisplayPriority != nil && (in.ClearDisplayPriority || *in.DisplayPriority < 0 || *in.DisplayPriority > 1000000) {
 			return ErrInvalid
 		}
@@ -204,7 +208,7 @@ func applyHomeCatalog(w *Workspace, c Command, id string, now time.Time) error {
 			if in.SEO != nil {
 				seo = *in.SEO
 			}
-			w.Categories = append(w.Categories, catalog.Category{DisplayPriority: in.DisplayPriority, Slug: slug, SEO: seo, ID: id, Name: in.Name, EnglishName: in.EnglishName, Description: in.Description, Published: in.Published, ParentID: in.ParentID, Bindings: []catalog.AttributeBinding{}, Version: 1})
+			w.Categories = append(w.Categories, catalog.Category{DisplayPriority: in.DisplayPriority, Slug: slug, SEO: seo, ID: id, Name: in.Name, EnglishName: in.EnglishName, Description: in.Description, Published: in.Published, ParentID: in.ParentID, Bindings: []catalog.AttributeBinding{}, Version: 1, ProductSEOTemplate: in.ProductSEOTemplate})
 			return nil
 		}
 		for i := range w.Categories {
@@ -244,6 +248,9 @@ func applyHomeCatalog(w *Workspace, c Command, id string, now time.Time) error {
 			x.Published = in.Published
 			if in.SEO != nil {
 				x.SEO = *in.SEO
+			}
+			if in.ProductSEOTemplate != nil {
+				x.ProductSEOTemplate = in.ProductSEOTemplate
 			}
 			x.Version++
 			return nil
