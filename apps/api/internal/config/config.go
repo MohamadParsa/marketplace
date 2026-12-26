@@ -21,6 +21,7 @@ type Config struct {
 	MigrationDatabaseURL                                                       string
 	PaymentGatewayKey                                                          string
 	PaymentPublicBaseURL                                                       string
+	MatomoUpstreamURL                                                          string
 	StorefrontPublicBaseURL                                                    string
 	StorefrontVitrineMainHosts                                                 string
 	StorefrontVitrineBaseDomain                                                string
@@ -88,6 +89,7 @@ func Load() Config {
 		LogFileMB:                   logNumber("LOG_FILE_MB", 8, 1000),
 		LogQueueSize:                logNumber("LOG_QUEUE_SIZE", 1024, 65536),
 		PaymentPublicBaseURL:        os.Getenv("PAYMENT_PUBLIC_BASE_URL"),
+		MatomoUpstreamURL:           strings.TrimSpace(os.Getenv("MATOMO_UPSTREAM_URL")),
 		StorefrontPublicBaseURL:     os.Getenv("STOREFRONT_PUBLIC_BASE_URL"),
 		StorefrontVitrineMainHosts:  os.Getenv("STOREFRONT_VITRINE_MAIN_HOSTS"),
 		StorefrontVitrineBaseDomain: os.Getenv("STOREFRONT_VITRINE_BASE_DOMAIN"),

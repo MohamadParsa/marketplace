@@ -3,6 +3,7 @@ import { setPageCanonical } from "./page-canonical";
 import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
 import { usePublicBusiness, businessPages, SocialIcon, SupportPhoneLink } from "./business-content";
 import { EnamadSeal } from "./enamad-seal";
+import { AnalyticsSettingsButton } from "./analytics-privacy";
 import { ZibalSeal } from "./zibal-seal";
 import { HeartIcon, useWishlist } from "./wishlist";
 import { CatalogImage } from "./catalog-image";
@@ -867,6 +868,7 @@ export function SiteFooter({ categories }: { categories: HeaderCategory[] }) {
       </div>
       <div className="lh-wrap lh-copyright">
         <span>تمام حقوق این وب‌سایت برای {site.name} محفوظ است.</span>
+        <AnalyticsSettingsButton />
         <span dir="ltr">{site.canonical_host || "cherriva.ir"}</span>
       </div>
     </footer>
