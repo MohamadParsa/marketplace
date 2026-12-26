@@ -258,7 +258,17 @@ func (h *ListingHandler) Page(w http.ResponseWriter, r *http.Request) {
 			canonical = h.seo.absolute(canonical)
 		}
 		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(canonical) + "\">"
-		meta += structuredDataTag(h.seo.scoped(r.Context()).listing(q, data))
+		pageSEO := h.seo.scoped(r.Context())
+		if !filteredListing(q) {
+			image := ""
+			for _, card := range data.Products {
+				if image = initialPath(card.ImageURL); image != "" {
+					break
+				}
+			}
+			meta += pageSEO.previewTags(canonicalListingPath(data), vitrineBrandText(site, data.SEO.MetaTitle), vitrineBrandText(site, data.SEO.MetaDescription), image, "website")
+		}
+		meta += structuredDataTag(pageSEO.listing(q, data))
 	}
 	if isIndexable {
 		template = robotsMeta.ReplaceAllString(template, "")
@@ -273,6 +283,11 @@ func (h *ListingHandler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := template[:start] + meta + template[end+len(endMarker):]
+	if status == http.StatusOK {
+		body = renderInitialContent(body, initialListing(data))
+	} else {
+		body = renderInitialContent(body, initialContent{Title: "این صفحهٔ محصولات در دسترس نیست."})
+	}
 	if status == http.StatusOK && q.Q == "" {
 		if initial, err := publicCatalogJSON(data); err == nil {
 			// json.Marshal escapes HTML before the data enters the script element.

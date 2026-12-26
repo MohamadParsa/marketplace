@@ -24,7 +24,7 @@ func newThumbnailCache() thumbnailCache {
 	return thumbnailCache{store: localcache.New(16<<20, 512), slots: make(chan struct{}, 2)}
 }
 
-func (c *thumbnailCache) get(key string, original []byte) []byte {
+func (c *thumbnailCache) get(key string, original []byte, size int) []byte {
 	ctx := context.Background()
 	value, _, _ := c.work.Do(key, func() (any, error) {
 		if cached, err := c.store.Get(ctx, key); err == nil {
@@ -32,24 +32,24 @@ func (c *thumbnailCache) get(key string, original []byte) []byte {
 		}
 		c.slots <- struct{}{}
 		defer func() { <-c.slots }()
-		data := cardThumbnail(original)
+		data := cardThumbnail(original, size)
 		_ = c.store.Set(ctx, key, data, 30*time.Minute)
 		return data, nil
 	})
 	return value.([]byte)
 }
 
-func cardThumbnail(data []byte) []byte {
+func cardThumbnail(data []byte, size int) []byte {
 	cfg, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 4096 || cfg.Height > 4096 {
 		return data
 	}
 	longest := max(cfg.Width, cfg.Height)
-	if longest <= 480 && len(data) <= 80<<10 {
+	if longest <= size && len(data) <= 80<<10 {
 		return data
 	}
-	scale := max(480, longest)
-	width, height := max(1, cfg.Width*480/scale), max(1, cfg.Height*480/scale)
+	scale := max(size, longest)
+	width, height := max(1, cfg.Width*size/scale), max(1, cfg.Height*size/scale)
 	source, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
 		return data
@@ -58,7 +58,7 @@ func cardThumbnail(data []byte) []byte {
 	draw.Draw(target, target.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
 	draw.ApproxBiLinear.Scale(target, target.Bounds(), source, source.Bounds(), draw.Over, nil)
 	var out bytes.Buffer
-	if err := jpeg.Encode(&out, target, &jpeg.Options{Quality: 83}); err != nil || longest <= 480 && len(data) <= out.Len() {
+	if err := jpeg.Encode(&out, target, &jpeg.Options{Quality: 83}); err != nil || longest <= size && len(data) <= out.Len() {
 		return data
 	}
 	return out.Bytes()

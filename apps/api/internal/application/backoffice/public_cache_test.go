@@ -97,10 +97,18 @@ func TestPublicListingSharesProjectionAcrossQueriesOnlyWithinRevision(t *testing
 	}
 	list(1)
 	list(2)
+	for _, term := range []string{"انکر", "سامسونگ"} {
+		if _, err := s.Suggestions(ctx, term); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if reads := repo.catalogReads.Load(); reads != 1 {
-		t.Fatalf("different pages decoded the same projection %d times", reads)
+		t.Fatalf("listing and suggestions decoded the same projection %d times", reads)
 	}
 	repo.rev.Add(1)
+	if _, err := s.Suggestions(ctx, "انکر"); err != nil {
+		t.Fatal(err)
+	}
 	list(1)
 	list(3)
 	if reads := repo.catalogReads.Load(); reads != 2 {

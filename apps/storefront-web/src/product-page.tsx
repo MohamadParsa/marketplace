@@ -104,16 +104,22 @@ function Photo({
   src,
   name,
   className,
+  thumbnail = false,
 }: {
   src?: string;
   name: string;
   className?: string;
+  thumbnail?: boolean;
 }) {
   return (
     <CatalogImage
       className={className}
-      src={src ? api + src : undefined}
+      src={src ? api + src + (thumbnail && src.startsWith("/catalog/icons/") ? "?thumb=240" : "") : undefined}
       alt={name}
+      loading={thumbnail ? "lazy" : "eager"}
+      fetchPriority={thumbnail ? "low" : "high"}
+      width={thumbnail ? 240 : 480}
+      height={thumbnail ? 240 : 360}
     />
   );
 }
@@ -412,7 +418,7 @@ export function ProductPage({ url }: { url: string }) {
                         aria-pressed={photo === i}
                         onClick={() => setPhoto(i)}
                       >
-                        <Photo src={src} name={`تصویر ${i + 1} ${data.name}`} />
+                        <Photo src={src} name={`تصویر ${i + 1} ${data.name}`} thumbnail />
                       </button>
                     ))}
                   </div>

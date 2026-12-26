@@ -1,6 +1,8 @@
 package httptransport
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -76,10 +78,70 @@ func (h *ProductDetailHandler) Sitemap(w http.ResponseWriter, r *http.Request) {
 			result.URLs = append(result.URLs, sitemapLocation{seo.absolute(product.URL)})
 		}
 	}
+	writeSitemap(w, r, result)
+}
+
+// SitemapPages keeps public landing pages separate from the product-only
+// sitemap consumed by catalog integrations.
+func (h *ProductDetailHandler) SitemapPages(w http.ResponseWriter, r *http.Request) {
+	seo := h.seo.scoped(r.Context())
+	if r.URL.RawQuery != "" || seo.vitrine.ID != "" {
+		http.NotFound(w, r)
+		return
+	}
+	home := seo.absolute("/")
+	if home == "" {
+		http.Error(w, "Storefront origin unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	categories, err := h.service.PublicNavigation(r.Context())
+	if err != nil {
+		http.Error(w, "Catalog unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	business, err := h.service.PublicBusinessContent(r.Context())
+	if err != nil {
+		http.Error(w, "Storefront information unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	result := sitemap{XMLName: xml.Name{Local: "urlset"}, Namespace: sitemapNamespace}
+	result.URLs = append(result.URLs, sitemapLocation{home})
+	for _, category := range categories {
+		if address := seo.absolute(category.URL); address != "" {
+			result.URLs = append(result.URLs, sitemapLocation{address})
+		}
+	}
+	for _, page := range informationPages(business) {
+		if strings.TrimSpace(page.text) != "" {
+			result.URLs = append(result.URLs, sitemapLocation{seo.absolute("/info/" + page.slug)})
+		}
+	}
+	writeSitemap(w, r, result)
+}
+
+func writeSitemap(w http.ResponseWriter, r *http.Request, result sitemap) {
+	payload, err := xml.Marshal(result)
+	if err != nil {
+		http.Error(w, "Sitemap unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	body := append([]byte(xml.Header), payload...)
+	compressed := len(body) >= 1024 && acceptsWorkspaceGzip(r.Header)
+	sum := sha256.Sum256(body)
+	tag := hex.EncodeToString(sum[:])
+	if compressed {
+		tag += "-gzip"
+	}
+	tag = "\"" + tag + "\""
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=60")
-	_, _ = fmt.Fprint(w, xml.Header)
-	_ = xml.NewEncoder(w).Encode(result)
+	w.Header().Set("ETag", tag)
+	w.Header().Add("Vary", "Accept-Encoding")
+	if r.Header.Get("If-None-Match") == tag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writePublicBody(w, http.StatusOK, body, compressed)
 }
 
 func (h *ProductDetailHandler) ProductArchive(w http.ResponseWriter, r *http.Request) {
@@ -143,8 +205,12 @@ func (h *ProductDetailHandler) Robots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = fmt.Fprint(w, "User-agent: *\nAllow: /\n")
-	if link := h.seo.scoped(r.Context()).absolute("/sitemap.xml"); link != "" {
+	seo := h.seo.scoped(r.Context())
+	if link := seo.absolute("/sitemap.xml"); link != "" {
 		_, _ = fmt.Fprintln(w, "Sitemap: "+link)
+		if seo.vitrine.ID == "" {
+			_, _ = fmt.Fprintln(w, "Sitemap: "+seo.absolute("/sitemap-pages.xml"))
+		}
 	}
 }
 

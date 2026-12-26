@@ -75,7 +75,14 @@ func TestInitialHTMLIndexingUsesCanonicalProductionRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Config{Environment: "production", WebRoot: root, WebSurface: "storefront", StorefrontPublicBaseURL: schemaTestOrigin}
-	repo := backofficememory.New(listingFacetFixture(t))
+	fixture := listingFacetFixture(t)
+	if fixture.Commerce == nil {
+		fixture.Commerce = &commerce.State{}
+	}
+	fixture.Commerce.Settings.Business.About = "فروشگاه آزمایشی چریوا و راهنمای خرید کالا."
+	fixture.Commerce.Settings.Business.Privacy = "پیش‌نویس حریم خصوصی"
+	fixture.Commerce.Settings.Business.PublishedPages = map[string]bool{"about": true}
+	repo := backofficememory.New(fixture)
 	production := bootstrap.NewHTTPHandlerWithRepository(cfg, repo)
 	cfg.Environment = "test"
 	review := bootstrap.NewHTTPHandlerWithRepository(cfg, repo)
@@ -97,6 +104,11 @@ func TestInitialHTMLIndexingUsesCanonicalProductionRoutes(t *testing.T) {
 		{"/search", schemaTestOrigin, production, 200, false},
 		{"/cart", schemaTestOrigin, production, 200, false},
 		{"/login", schemaTestOrigin, production, 200, false},
+		{"/checkout/payment-result/1000", schemaTestOrigin, production, 200, false},
+		{"/account/orders/1000", schemaTestOrigin, production, 200, false},
+		{"/this-path-does-not-exist", schemaTestOrigin, production, 404, false},
+		{"/info/about", schemaTestOrigin, production, 200, true},
+		{"/info/privacy", schemaTestOrigin, production, 404, false},
 		{"/product/mobile", schemaTestOrigin, production, 200, true},
 		{"/", "https://preview.example.test", production, 200, false},
 		{"/category/mobile", "https://preview.example.test", production, 200, false},
@@ -114,11 +126,32 @@ func TestInitialHTMLIndexingUsesCanonicalProductionRoutes(t *testing.T) {
 				strings.Contains(body, "noindex") == tc.index {
 				t.Fatalf("unexpected HTTP status or robots directive: %d %s", response.Code, body)
 			}
-			if tc.index && !strings.HasPrefix(tc.path, "/product/") &&
-				!strings.Contains(body, `rel="canonical" href="`+schemaTestOrigin+tc.path+`"`) {
+			if tc.index && !strings.Contains(body, `rel="canonical" href="`+schemaTestOrigin+tc.path+`"`) {
 				t.Fatalf("absolute canonical URL missing: %s", body)
 			}
+			if tc.index || tc.status == 404 {
+				if !strings.Contains(body, `<main class="sf-initial">`) || !strings.Contains(body, "<h1>") {
+					t.Fatalf("readable initial HTML missing: %s", body)
+				}
+			}
+			if tc.index && (!strings.Contains(body, `property="og:title"`) ||
+				!strings.Contains(body, `property="og:url" content="`+schemaTestOrigin+tc.path+`"`)) {
+				t.Fatal("canonical social metadata missing")
+			}
+			if tc.index && tc.path == "/category/mobile" && !strings.Contains(body, `href="/product/mobile"`) {
+				t.Fatal("category links missing from initial HTML")
+			}
 		})
+	}
+	_, productMap := readSEOSchema(t, production, "/sitemap.xml", 200)
+	_, pageMap := readSEOSchema(t, production, "/sitemap-pages.xml", 200)
+	_, robots := readSEOSchema(t, production, "/robots.txt", 200)
+	if !strings.Contains(productMap, schemaTestOrigin+"/product/mobile") || strings.Contains(productMap, "/category/") ||
+		!strings.Contains(pageMap, "<loc>"+schemaTestOrigin+"/</loc>") ||
+		!strings.Contains(pageMap, schemaTestOrigin+"/category/mobile") || !strings.Contains(pageMap, schemaTestOrigin+"/info/about") ||
+		strings.Contains(pageMap, "/product/") || strings.Contains(pageMap, "/info/privacy") ||
+		!strings.Contains(robots, "Sitemap: "+schemaTestOrigin+"/sitemap-pages.xml") {
+		t.Fatalf("unexpected discovery routes: %s %s %s", productMap, pageMap, robots)
 	}
 }
 
