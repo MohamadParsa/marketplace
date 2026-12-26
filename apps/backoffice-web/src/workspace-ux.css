@@ -223,7 +223,20 @@
   background: var(--work-base);
 }
 .workspace-main { background: var(--work-base); }
-.workspace-main .topbar { height: 56px; padding-inline: 24px; border-color: var(--work-line); }
+:root:has(.workspace-main .topbar) {
+  scroll-padding-block-start: 64px;
+}
+.workspace-main .topbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 10;
+  height: 56px;
+  padding-inline: 24px;
+  border-color: var(--work-line);
+}
+@media print {
+  .workspace-main .topbar { position: static; }
+}
 .topbar .account-button { border: 0; cursor: pointer; color: var(--panel-accent); background: var(--panel-soft); }
 .topbar .panel-find { min-width: 240px; padding-inline: 10px; background: var(--work-base); }
 .workspace-main .content :is(.page-heading,.page-header) {
