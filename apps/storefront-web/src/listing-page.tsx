@@ -1,4 +1,6 @@
 import { useVitrine, vitrineBrand } from "./storefront-vitrine";
+import { isLocalGrowthPreviewEnabled } from "./local-growth-preview";
+import { LocalGoldStudy } from "./campaign-visuals";
 import { CardSkeleton } from "./catalog-loading";
 import { BusyRegion } from "./busy-region";
 import { ToggleSwitch } from "./toggle-switch";
@@ -425,7 +427,7 @@ export function ListingPage({ url }: { url: string }) {
                 <p className="plp-brand-line">دنیای {site.name}</p>
                 <h1>{heading}</h1>
               </div>
-              <span className="plp-title-count">
+              <span className="plp-title-count" role="status">
                 {data
                   ? new Intl.NumberFormat("fa-IR").format(data.total) + " کالا"
                   : "در حال دریافت…"}
@@ -436,6 +438,7 @@ export function ListingPage({ url }: { url: string }) {
                 </div>
               )}
             </div>
+            {data?.category?.slug === "gold" && site.kind === "main" && isLocalGrowthPreviewEnabled() && <LocalGoldStudy />}
             {!!data?.children.length && (
               <nav className="plp-children" aria-label="زیرشاخه‌های دسته">
                 {data.children.map((c) => (

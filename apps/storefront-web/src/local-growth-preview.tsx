@@ -1,18 +1,24 @@
 import { useEffect, useState } from "react";
 import { LoadingPlaceholder } from "./busy-region";
+import { OrderPaymentReceipt } from "./checkout-payment-feedback";
 import "./local-growth-preview.css";
 
+export function isLocalGrowthPreviewEnabled() {
+  return import.meta.env.VITE_CHERRIVA_LOCAL_PREVIEW === "true" &&
+    ["localhost", "127.0.0.1"].includes(location.hostname);
+}
+
 export function localGrowthPreview() {
-  if (import.meta.env.VITE_CHERRIVA_LOCAL_PREVIEW !== "true" || !["localhost", "127.0.0.1"].includes(location.hostname)) {
-    return "";
-  }
-  return new URLSearchParams(location.search).get("preview") ?? "";
+  return isLocalGrowthPreviewEnabled() ? new URLSearchParams(location.search).get("preview") ?? "" : "";
 }
 
 const variants = [
   ["logo", "حرکت نشان"],
   ["loader", "لودر چریوا"],
   ["progress", "نوار پیشرفت"],
+  ["paid", "پرداخت موفق"],
+  ["pending", "پرداخت در حال بررسی"],
+  ["failed", "پرداخت ناموفق"],
 ] as const;
 
 export function BrandMotionPreview() {
@@ -38,7 +44,10 @@ export function BrandMotionPreview() {
       {mode === "logo" ? <div className="motion-wordmark">
         <img src="/brand/open-c-main-symbol.svg" width="70" height="70" alt=""/>
         <img src="/brand/open-c-main.svg" width="204" height="50" alt="چریوا"/>
-      </div> : <LoadingPlaceholder label={mode === "loader" ? "در حال دریافت اطلاعات" : "در حال به‌روزرسانی"}>
+      </div> : mode === "paid" || mode === "pending" || mode === "failed" ? <OrderPaymentReceipt example receipt={{
+        status: mode, order_number: "1000", tracking_number: mode === "paid" ? "900012" : undefined,
+        gateway_message: mode === "failed" ? "پرداخت تکمیل نشد. (نمونهٔ محلی)" : undefined,
+      }} /> : <LoadingPlaceholder label={mode === "loader" ? "در حال دریافت اطلاعات" : "در حال به‌روزرسانی"}>
         <div className="motion-preview-body">
           {mode === "loader" && <span className="motion-symbol" aria-hidden="true"><img src="/brand/open-c-main-symbol.svg" width="32" height="32" alt=""/></span>}
           <div className="sf-skeleton-lines" aria-hidden="true"><i/><i/><i/></div>

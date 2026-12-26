@@ -86,7 +86,7 @@ export function ManagedSlideshow({ id, title, description, banners, interval_sec
         <div className="lh-slideshow-dots" ref={dots}>
           {banners.map((banner, position) => <button key={position} type="button"
             className="lh-slideshow-dot" aria-label={banner.alt || `اسلاید ${slideNumber.format(position + 1)}`}
-            aria-current={position === current ? "true" : undefined} onClick={() => setSelection({ index: position })} />)}
+            aria-current={position === current ? "true" : undefined} onClick={() => { if (position !== current) setSelection({ index: position, previous: current }); }} />)}
         </div>
       </div>}
       <div className="lh-slideshow-viewport" data-motion={previous && ready === selection ? "slide" : undefined}>

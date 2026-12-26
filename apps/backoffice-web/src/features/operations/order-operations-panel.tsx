@@ -11,7 +11,7 @@ import { label } from "../../../../../packages/commerce-client/types";
 import { PurchaseRequests, PurchaseHistory } from "./order-requests-panel";
 import { orderStageHelp } from "../../../../../packages/commerce-client/order-stage-help";
 
-const actions: Record<string,string> = {
+export const orderActionLabels: Record<string,string> = {
   start: "شروع پردازش سفارش", supply: "تأیید تأمین تمام اقلام", pack: "شروع آماده‌سازی",
   ship: "ثبت ارسال به حمل‌کننده", deliver: "تأیید دریافت مشتری",
   "configure-dispatch": "تعیین نوع شناسه ارسال", correct: "اصلاح مشخصات ارسال با دلیل",
@@ -85,13 +85,13 @@ export function OrderOperationsPanel({ id, onChanged, inOrderRecord = false }: {
           </section>}
           {!inOrderRecord && orderStageHelp[data.status] && <p className="order-stage-help">{orderStageHelp[data.status]}</p>}
       {action ? <form onSubmit={submit} className="order-operation-form">
-        {data.allowed_actions.length > 1 && <ChoiceField label="اقدام عملیاتی" value={action} disabled={busy} options={data.allowed_actions.map(id => ({ id,name:actions[id] ?? id }))} onChange={value => { setChosen(value);setAllItems(false); }} />}
+        {data.allowed_actions.length > 1 && <ChoiceField label="اقدام عملیاتی" value={action} disabled={busy} options={data.allowed_actions.map(id => ({ id,name:orderActionLabels[id] ?? id }))} onChange={value => { setChosen(value);setAllItems(false); }} />}
         {action === "configure-dispatch" && <ChoiceField label="نوع شناسه ارسال" required clearLabel="انتخاب کنید" value={policy} disabled={busy} options={[{id:"tracking",name:"کد رهگیری"},{id:"delivery",name:"کد تحویل"},{id:"none",name:"بدون کد"}]} onChange={setPolicy} />}
         {requiresCodes && <TextField label={data.dispatch_identifier === "delivery" ? "کدهای تحویل؛ هر کد در یک سطر" : "کدهای رهگیری؛ هر کد در یک سطر"} required value={identifiers} onChange={e => setCodes(e.target.value)} multiline minRows={2} disabled={busy} inputProps={{dir:"ltr",maxLength:3200}} />}
         <TextField size="small" label={requiresReason ? "دلیل ثبت / اصلاح" : "توضیح عملیات"} required={requiresReason} value={reason} onChange={e => setReason(e.target.value)} disabled={busy} multiline minRows={1} maxRows={4} inputProps={{maxLength:1000}} />
         <p className="order-operation-help">{action === "start" ? "پردازش همین مرسوله آغاز می‌شود؛ سایر فروشگاه‌ها مستقل هستند." : action === "supply" ? "تأیید کنید تمام اقلام باقی‌مانده تأمین شده‌اند؛ پس از ثبت، آماده‌سازی قابل انجام است." : action === "pack" ? "با ثبت این مرحله، آماده‌سازی اقلام آغاز می‌شود." : action === "ship" ? "پس از تحویل تمام اقلام به حمل‌کننده ثبت کنید؛ کدهای الزامی روش حمل را وارد کنید." : action === "deliver" ? "فقط پس از تأیید واقعی دریافت تمام اقلام ثبت کنید؛ کد تحویل به‌تنهایی اثبات دریافت نیست." : "مشخصات ارسال با حفظ سابقه و دلیل شما اصلاح می‌شود."}</p>
         {["ship","deliver"].includes(action) && <FormControlLabel control={<Checkbox checked={allItems} disabled={busy} onChange={e => setAllItems(e.target.checked)} />} label={action === "ship" ? "تمام اقلام باقی‌مانده این مرسوله به حمل‌کننده تحویل شده‌اند." : "دریافت تمام اقلام این مرسوله توسط مشتری تأیید شده است."} />}
-        <Button type="submit" variant="contained" disabled={busy || requiresReason && !reason.trim() || requiresCodes && !identifiers.trim() || ["ship","deliver"].includes(action) && !allItems || action === "configure-dispatch" && !policy}>{actions[action]}</Button>
+        <Button type="submit" variant="contained" disabled={busy || requiresReason && !reason.trim() || requiresCodes && !identifiers.trim() || ["ship","deliver"].includes(action) && !allItems || action === "configure-dispatch" && !policy}>{orderActionLabels[action]}</Button>
       </form> : <p>اقدام بعدی در این مرحله یا در محدوده دسترسی شما وجود ندارد.</p>}
       {error && <Alert severity="error">{error}</Alert>}
 
@@ -102,7 +102,7 @@ export function OrderOperationsPanel({ id, onChanged, inOrderRecord = false }: {
             <div><dt>سفارش</dt><dd>{label(data.order_status)}</dd></div>
             <div><dt>پرداخت</dt><dd>{label(data.payment_status)}</dd></div>
             <div><dt>روش تحویل</dt><dd>{data.shipping_name || "—"}</dd></div>
-            <div><dt>قدم بعد</dt><dd>{actions[action] || "اقدامی در این مرحله در دسترس نیست"}</dd></div>
+            <div><dt>قدم بعد</dt><dd>{orderActionLabels[action] || "اقدامی در این مرحله در دسترس نیست"}</dd></div>
           </dl>
           {!!data.identifiers?.length && <p>{data.dispatch_identifier === "delivery" ? "کد تحویل" : "کد رهگیری"} <bdi>{data.identifiers.join("، ")}</bdi></p>}
       {data.address ? <section><h3>اطلاعات لازم برای تحویل</h3><p>{data.address.recipient} · <bdi dir="ltr">{data.address.phone}</bdi></p><p>{addressText(data.address)} · کد پستی <bdi dir="ltr">{data.address.postal_code}</bdi></p></section> : surface === "seller" && <Alert severity="info">اطلاعات گیرنده پس از تأیید تأمین تمام اقلام این مرسوله نمایش داده می‌شود.</Alert>}

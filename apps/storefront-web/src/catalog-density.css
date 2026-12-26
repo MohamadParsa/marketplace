@@ -216,6 +216,15 @@
     overscroll-behavior-inline: contain;
     padding: 5px 4px;
     scrollbar-width: thin;
+    scrollbar-color: var(--vitrine-primary, #a66380) transparent;
+    border-radius: 9px;
+  }
+  .launch-home .plp-toolbar .plp-quick-filters {
+    background: var(--vitrine-surface, #f8e6ed);
+  }
+  .launch-home .plp-toolbar .choice-group--chips .choice-group-options {
+    border: 1px solid var(--vitrine-edge, #ecd7e0);
+    background: #fff;
   }
   .launch-home .plp-toolbar :is(.plp-quick-filters button, .choice-group--chips label) {
     flex: none;

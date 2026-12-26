@@ -559,8 +559,10 @@
   }
   .pdp-buy-actions .pdp-price-discount-row {
     gap: 6px;
-    margin-bottom: 2px;
+    margin-bottom: 3px;
   }
+  .pdp-buy-actions .pdp-price-discount-row del { font-size: 12px; }
+  .pdp-buy-actions .pdp-price-discount-row .pdp-discount { min-width: 29px; text-align: center; }
   .pdp-buy-actions .pdp-price strong {
     margin: 0;
     font-size: clamp(16px, 4vw, 23px);

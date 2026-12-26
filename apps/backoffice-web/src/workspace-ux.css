@@ -861,3 +861,10 @@ button.work-metric:hover, .work-metric[aria-pressed=true] { border-color: #c788a
   .settings-directory-topics .work-topic-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 .order-operations-panel .work-editor-main > h2 { font-size: 1.05rem; }
+
+.seller-queue-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; }
+.seller-queue-entry .work-queue-row-action .MuiButton-root { text-align: center; }
+@media (max-width: 660px) {
+  .seller-queue-entry .work-queue-row-status { grid-column: 2 / -1; }
+  .seller-queue-entry .work-queue-row-action { justify-self: start; }
+}
