@@ -1,0 +1,47 @@
+.sf-initial {
+  direction: rtl;
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  line-height: 1.8;
+  color: #381b2b;
+}
+.sf-initial :is(header, article, nav, section) {
+  margin-block-end: 1rem;
+}
+.sf-initial article {
+  display: flow-root;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid #e8cdda;
+  border-radius: 1rem;
+  background: #fff;
+}
+.sf-initial h1 {
+  margin-block: 0 .75rem;
+  font-size: clamp(1.4rem, 3vw, 2.25rem);
+}
+.sf-initial h2 { font-size: 1.12rem; }
+.sf-initial a { color: #89244f; text-decoration: underline; }
+.sf-initial-description { white-space: pre-line; }
+.sf-initial ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .6rem 1.5rem;
+  padding-inline-start: 1.25rem;
+}
+.sf-initial figure {
+  float: inline-start;
+  inline-size: min(45%, 30rem);
+  margin: 0 0 .75rem 1rem;
+  background: #fff;
+}
+.sf-initial figure img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+}
+@media (max-width: 600px) {
+  .sf-initial figure { float: none; inline-size: 100%; margin-inline: 0; }
+}

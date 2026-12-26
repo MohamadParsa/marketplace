@@ -313,7 +313,7 @@ function Hero({ banners, photos, title, description, hideHeading }: { banners: B
         <>
           <div className="lh-hero-copy">
             <span className="lh-eyebrow">CHERRIVA / انتخابی به سلیقه تو</span>
-            {!hideHeading && title && <h1>{title}</h1>}
+            {!hideHeading && title && <h2 className="lh-hero-title">{title}</h2>}
             {!hideHeading && description && <p>{description}</p>}
             <a href="#home-categories" className="lh-primary">
               دسته‌ها را ببین <Icon name="arrow" />
@@ -443,12 +443,16 @@ function legacyCategoryTiles(categories: HomeCategory[]) {
 }
 export function HomePage() {
   const site = useVitrine();
+  const isHome = location.pathname === "/";
   useEffect(() => {
-    document.title = site.kind === "main" ? "Cherriva | دنیایی برای انتخاب تو" : site.name;
+    if (!isHome) return;
+    document.title = site.kind === "main" ? "خرید آنلاین کالای دیجیتال و طلا | چریوا" : site.name;
     for (const [name, content] of [
       [
         "description",
-        vitrineBrand("چریوا؛ انتخاب‌های دیجیتال با اطلاعات روشن و قیمت نقدی مشخص.", site),
+        site.kind === "main"
+          ? "در چریوا کالاهای دیجیتال، لوازم جانبی و طلا را ببینید و قیمت، موجودی و شرایط فروشنده‌ها را مقایسه کنید."
+          : "دسته‌ها و کالاهای این ویترین را مرور کنید.",
       ],
       ["keywords", ""],
     ]) {
@@ -457,7 +461,7 @@ export function HomePage() {
       );
       if (m) m.content = content;
     }
-  }, [site]);
+  }, [isHome, site]);
   const [availableCategories, setAvailableCategories] = useState<
     HomeCategory[]
   >([]);
@@ -470,6 +474,7 @@ export function HomePage() {
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!isHome) return;
     const controller = new AbortController();
     setLoading(true);
     setError(false);
@@ -512,14 +517,13 @@ export function HomePage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, isHome]);
   useEffect(() => {
     if (loading || location.pathname !== "/" || !location.hash) return;
     const target = document.getElementById(location.hash.slice(1));
     target?.scrollIntoView();
   }, [loading]);
   const categories = rails.filter((r) => r.url);
-  const isHome = location.pathname === "/";
   const firstTileSection = managed?.find(section => section.kind === "category-tiles")?.id;
   const heroPhotos = rails.slice(0, 2).flatMap((r) => r.products.slice(0, 1));
   const legacyTiles = legacyCategoryTiles(availableCategories);
@@ -605,6 +609,17 @@ export function HomePage() {
           </section>
         ) : (
           <>
+            {!preview && <section className="lh-store-intro" aria-labelledby="lh-store-intro-title">
+              <div>
+                <h1 id="lh-store-intro-title">{site.kind === "main" ? "خرید آنلاین کالای دیجیتال و طلا" : site.name}</h1>
+                <p>{site.kind === "main"
+                  ? "قیمت، موجودی و شرایط فروشنده‌ها را قبل از خرید مقایسه کنید."
+                  : "دسته‌ها و کالاهای این ویترین را مرور کنید."}</p>
+              </div>
+              <a className="lh-primary" href={firstTileSection ? "#home-categories" : "/search"}>
+                مشاهدهٔ محصولات <Icon name="arrow" />
+              </a>
+            </section>}
             {loading ? (
               <HomeCatalogSkeleton />
             ) : error ? (

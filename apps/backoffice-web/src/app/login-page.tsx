@@ -8,6 +8,7 @@ import {
 } from "@mui/icons-material";
 import { api, ApiError } from "../shared/api";
 import type { Session } from "../shared/types";
+import { PanelAppearanceMenu } from "./panel-appearance";
 import type { StaffLoginSurface } from "../shared/staff-login-surface";
 import { PasswordRecovery } from "../../../../packages/identity-client/password-forms";
 const resendSeconds = 60;
@@ -177,7 +178,10 @@ export function LoginPage({ onLogin, surface="backoffice", onSurfaceChange }: { 
       </section>
       <section className="login-form">
         <div className="login-card">
-          <div className="login-guide"><PageGuide section="login" label="راهنمای ورود" seller={surface === "seller"} /></div>
+          <div className="login-guide">
+            <PanelAppearanceMenu />
+            <PageGuide section="login" label="راهنمای ورود" seller={surface === "seller"} />
+          </div>
           {stage === "recovery" ? <PasswordRecovery
             identifier={identifier}
             requestCode={(phone) => api.requestPasswordRecovery(phone, surface)}

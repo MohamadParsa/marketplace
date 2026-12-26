@@ -65,6 +65,96 @@ func readSEOSchema(t *testing.T, h http.Handler, path string, status int) (*seoT
 	return &out, body
 }
 
+func TestInitialHTMLIndexingUsesCanonicalProductionRoutes(t *testing.T) {
+	root := t.TempDir()
+	template, err := os.ReadFile(filepath.Join("..", "..", "..", "storefront-web", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "index.html"), template, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{Environment: "production", WebRoot: root, WebSurface: "storefront", StorefrontPublicBaseURL: schemaTestOrigin}
+	fixture := listingFacetFixture(t)
+	if fixture.Commerce == nil {
+		fixture.Commerce = &commerce.State{}
+	}
+	fixture.Commerce.Settings.Business.About = "فروشگاه آزمایشی چریوا و راهنمای خرید کالا."
+	fixture.Commerce.Settings.Business.Privacy = "پیش‌نویس حریم خصوصی"
+	fixture.Commerce.Settings.Business.PublishedPages = map[string]bool{"about": true}
+	repo := backofficememory.New(fixture)
+	production := bootstrap.NewHTTPHandlerWithRepository(cfg, repo)
+	cfg.Environment = "test"
+	review := bootstrap.NewHTTPHandlerWithRepository(cfg, repo)
+
+	for _, tc := range []struct {
+		path, origin string
+		handler      http.Handler
+		status       int
+		index        bool
+	}{
+		{"/", schemaTestOrigin, production, 200, true},
+		{"/category/mobile", schemaTestOrigin, production, 200, true},
+		{"/category/mobile?page=9000", schemaTestOrigin, production, 200, false},
+		{"/category/mobile?page=2&page_size=1", schemaTestOrigin, production, 200, false},
+		{"/category/mobile?in_stock=1", schemaTestOrigin, production, 200, false},
+		{"/category/mobile?sort=price-asc", schemaTestOrigin, production, 200, false},
+		{"/category/mobile/brand/apple", schemaTestOrigin, production, 200, false},
+		{"/category/not-present", schemaTestOrigin, production, 404, false},
+		{"/search", schemaTestOrigin, production, 200, false},
+		{"/cart", schemaTestOrigin, production, 200, false},
+		{"/login", schemaTestOrigin, production, 200, false},
+		{"/checkout/payment-result/1000", schemaTestOrigin, production, 200, false},
+		{"/account/orders/1000", schemaTestOrigin, production, 200, false},
+		{"/this-path-does-not-exist", schemaTestOrigin, production, 404, false},
+		{"/info/about", schemaTestOrigin, production, 200, true},
+		{"/info/privacy", schemaTestOrigin, production, 404, false},
+		{"/product/mobile", schemaTestOrigin, production, 200, true},
+		{"/", "https://preview.example.test", production, 200, false},
+		{"/category/mobile", "https://preview.example.test", production, 200, false},
+		{"/", schemaTestOrigin, review, 200, false},
+		{"/category/mobile", schemaTestOrigin, review, 200, false},
+	} {
+		t.Run(tc.origin+tc.path, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, tc.origin+tc.path, nil)
+			request.Header.Set("X-Forwarded-Host", "shop.example.test")
+			response := httptest.NewRecorder()
+			tc.handler.ServeHTTP(response, request)
+			body := response.Body.String()
+			if response.Code != tc.status || strings.Count(body, `name="robots"`) != 1 ||
+				strings.Contains(body, `content="index, follow"`) != tc.index ||
+				strings.Contains(body, "noindex") == tc.index {
+				t.Fatalf("unexpected HTTP status or robots directive: %d %s", response.Code, body)
+			}
+			if tc.index && !strings.Contains(body, `rel="canonical" href="`+schemaTestOrigin+tc.path+`"`) {
+				t.Fatalf("absolute canonical URL missing: %s", body)
+			}
+			if tc.index || tc.status == 404 {
+				if !strings.Contains(body, `<main class="sf-initial">`) || !strings.Contains(body, "<h1>") {
+					t.Fatalf("readable initial HTML missing: %s", body)
+				}
+			}
+			if tc.index && (!strings.Contains(body, `property="og:title"`) ||
+				!strings.Contains(body, `property="og:url" content="`+schemaTestOrigin+tc.path+`"`)) {
+				t.Fatal("canonical social metadata missing")
+			}
+			if tc.index && tc.path == "/category/mobile" && !strings.Contains(body, `href="/product/mobile"`) {
+				t.Fatal("category links missing from initial HTML")
+			}
+		})
+	}
+	_, productMap := readSEOSchema(t, production, "/sitemap.xml", 200)
+	_, pageMap := readSEOSchema(t, production, "/sitemap-pages.xml", 200)
+	_, robots := readSEOSchema(t, production, "/robots.txt", 200)
+	if !strings.Contains(productMap, schemaTestOrigin+"/product/mobile") || strings.Contains(productMap, "/category/") ||
+		!strings.Contains(pageMap, "<loc>"+schemaTestOrigin+"/</loc>") ||
+		!strings.Contains(pageMap, schemaTestOrigin+"/category/mobile") || !strings.Contains(pageMap, schemaTestOrigin+"/info/about") ||
+		strings.Contains(pageMap, "/product/") || strings.Contains(pageMap, "/info/privacy") ||
+		!strings.Contains(robots, "Sitemap: "+schemaTestOrigin+"/sitemap-pages.xml") {
+		t.Fatalf("unexpected discovery routes: %s %s %s", productMap, pageMap, robots)
+	}
+}
+
 func schemaType(g *seoTestGraph, kind string) map[string]any {
 	if g != nil {
 		for _, node := range g.Graph {

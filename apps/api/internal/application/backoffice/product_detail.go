@@ -105,6 +105,9 @@ func productContent(p catalog.Product) catalog.ProductContent {
 			r = r[:400]
 		}
 		c.SEO.MetaDescription = string(r)
+		if c.SEO.MetaDescription == "" {
+			c.SEO.MetaDescription = "بررسی مشخصات، قیمت و موجودی " + p.Name + " در چریوا."
+		}
 	}
 	c.FullDescription = sanitizeProductHTML(c.FullDescription)
 	return c

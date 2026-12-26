@@ -1,40 +1,48 @@
-import { RecentlyViewedPage } from "./recently-viewed-page";
+
 import { WishlistProvider } from "./wishlist";
-import { WishlistPage } from "./wishlist-page";
-import { ComparisonPage } from "./product-comparison";
-import { ProductAlertConfirm } from "./product-alerts";
+
 import { CommerceProvider } from "./commerce";
-import {
-  LoginPage,
-  CartPage,
-  CheckoutPage,
-  OrderPage,
-  OrderPaymentResultPage,
-  WalletPage,
-  AccountPage,
-  BusinessPage,
-} from "./commerce-pages";
-import { CustomerSupportPage } from "./support-page";
+
 import "./commerce.css";
-import { StrictMode, useEffect, useState } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HomePage } from "./home-page";
-import { ProductPage } from "./product-page";
+
 import "./product.css";
-import { ListingPage } from "./listing-page";
+
 import { isListingLocation } from "./listing-location";
 import { installNavigation } from "./navigation";
+import { RouteErrorBoundary } from "./route-error-boundary";
 import { setPageCanonical } from "./page-canonical";
 import { setStorefrontStructuredData } from "./structured-data";
 import { CampaignPreviewConsent } from "./campaign-preview";
 import { startLocalPerformance } from "./local-performance";
 import "./home.css";
+import "./initial-storefront.css";
 import "./listing.css";
 import "./catalog-density.css";
 import "./cherriva-catalog.css";
 import "./product-utilities.css";
 import { StorefrontVitrineProvider } from "./storefront-vitrine";
 import "./vitrine-themes.css";
+
+const ProductPage = lazy(() => import("./product-page").then(module => ({ default: module.ProductPage })));
+const ListingPage = lazy(() => import("./listing-page").then(module => ({ default: module.ListingPage })));
+const RecentlyViewedPage = lazy(() => import("./recently-viewed-page").then(module => ({ default: module.RecentlyViewedPage })));
+const WishlistPage = lazy(() => import("./wishlist-page").then(module => ({ default: module.WishlistPage })));
+const ComparisonPage = lazy(() => import("./product-comparison").then(module => ({ default: module.ComparisonPage })));
+const ProductAlertConfirm = lazy(() => import("./product-alerts").then(module => ({ default: module.ProductAlertConfirm })));
+const CustomerSupportPage = lazy(() => import("./support-page").then(module => ({ default: module.CustomerSupportPage })));
+const commercePages = () => import("./commerce-pages");
+const LoginPage = lazy(() => commercePages().then(module => ({ default: module.LoginPage })));
+const CartPage = lazy(() => commercePages().then(module => ({ default: module.CartPage })));
+const CheckoutPage = lazy(() => commercePages().then(module => ({ default: module.CheckoutPage })));
+const OrderPage = lazy(() => commercePages().then(module => ({ default: module.OrderPage })));
+const OrderPaymentResultPage = lazy(() => commercePages().then(module => ({ default: module.OrderPaymentResultPage })));
+const WalletPage = lazy(() => commercePages().then(module => ({ default: module.WalletPage })));
+const AccountPage = lazy(() => commercePages().then(module => ({ default: module.AccountPage })));
+const BusinessPage = lazy(() => commercePages().then(module => ({ default: module.BusinessPage })));
+
 function App() {
   const [url, setURL] = useState(location.pathname + location.search);
   useEffect(() => {
@@ -56,7 +64,14 @@ function App() {
       removeEventListener("cherriva:navigate", sync);
     };
   }, []);
-  return <><CampaignPreviewConsent url={url}/><StorefrontRoute url={url}/></>;
+  return <>
+    <CampaignPreviewConsent url={url} />
+    <RouteErrorBoundary resetKey={url}>
+      <Suspense fallback={<main className="sf-initial" role="status">در حال بارگیری صفحه…</main>}>
+        <StorefrontRoute url={url} />
+      </Suspense>
+    </RouteErrorBoundary>
+  </>;
 }
 
 function StorefrontRoute({ url }: { url: string }) {

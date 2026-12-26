@@ -13,6 +13,12 @@ import (
 
 const storefrontName = "فروشگاه اینترنتی چریوا"
 const storefrontSchemaID = "cherriva-structured-data"
+const storefrontIndexMeta = `<meta name="robots" content="index, follow">`
+
+func (s StorefrontSEO) isCanonicalHost(host string) bool {
+	return s.origin != nil && s.origin.Scheme == "https" &&
+		backoffice.VitrineHost(host) == backoffice.VitrineHost(s.origin.Host)
+}
 
 type schemaNode map[string]any
 

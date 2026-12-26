@@ -12,5 +12,5 @@ export function setPageCanonical(href: string) {
     el.rel = "canonical";
     document.head.append(el);
   }
-  el.setAttribute("href", href);
+  el.setAttribute("href", new URL(href, location.origin).href);
 }

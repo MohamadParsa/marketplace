@@ -188,14 +188,29 @@ func (h *ProductDetailHandler) Page(w http.ResponseWriter, r *http.Request) {
 	seo.MetaTitle = vitrineBrandText(site, seo.MetaTitle)
 	seo.MetaDescription = vitrineBrandText(site, seo.MetaDescription)
 	meta := "<title>" + html.EscapeString(seo.MetaTitle) + "</title>\n<meta name=\"description\" content=\"" + html.EscapeString(seo.MetaDescription) + "\">\n<meta name=\"keywords\" content=\"" + html.EscapeString(seo.MetaKeywords) + "\">\n<meta name=\"robots\" content=\"" + h.robots(d) + "\">"
-	if status == 200 {
-		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(d.URL) + "\">"
+	if status == http.StatusOK {
 		siteSEO := h.seo.scoped(r.Context())
+		canonical := siteSEO.absolute(d.URL)
+		if canonical == "" {
+			canonical = d.URL
+		}
+		meta += "\n<link rel=\"canonical\" href=\"" + html.EscapeString(canonical) + "\">"
+		image := ""
+		if len(d.Gallery) > 0 {
+			image = initialPath(d.Gallery[0])
+		}
+		meta += siteSEO.previewTags(d.URL, seo.MetaTitle, seo.MetaDescription, image, "product")
 		meta += structuredDataTag(siteSEO.product(r.Context(), h.service, d))
 		meta += siteSEO.iranMarketTags(d)
 	}
-	w.WriteHeader(status)
-	io.WriteString(w, body[:start]+meta+body[end+len(z):])
+	body = body[:start] + meta + body[end+len(z):]
+	view := initialContent{Title: "این محصول در دسترس نیست."}
+	if status == http.StatusOK {
+		view = initialProduct(d)
+	}
+	body = renderInitialContent(body, view)
+	w.Header().Add("Vary", "Accept-Encoding")
+	writePublicBody(w, status, []byte(body), len(body) >= 1024 && acceptsWorkspaceGzip(r.Header))
 }
 
 func (h *ProductDetailHandler) SalesPrices(w http.ResponseWriter, r *http.Request) {
