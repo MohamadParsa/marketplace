@@ -16,10 +16,11 @@ type HomeHandler struct {
 	service *backoffice.Service
 	root    string
 	seo     StorefrontSEO
+	review  bool
 }
 
-func NewHomeHandler(s *backoffice.Service, root string, seo StorefrontSEO) *HomeHandler {
-	return &HomeHandler{service: s, root: root, seo: seo}
+func NewHomeHandler(s *backoffice.Service, root string, seo StorefrontSEO, review bool) *HomeHandler {
+	return &HomeHandler{service: s, root: root, seo: seo, review: review}
 }
 
 // Like the static storefront shell, the homepage remains available during a
@@ -31,10 +32,17 @@ func (h *HomeHandler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b = vitrineHTML(r.Context(), b)
-	if data := h.seo.scoped(r.Context()).home(); data != nil {
-		meta := "\n<link rel=\"canonical\" href=\"" + html.EscapeString(h.seo.scoped(r.Context()).absolute("/")) + "\">" + structuredDataTag(data)
-		b = []byte(strings.Replace(string(b), "</head>", meta+"\n</head>", 1))
+	seo := h.seo.scoped(r.Context())
+	body := string(b)
+	if data := seo.home(); data != nil {
+		meta := "\n<link rel=\"canonical\" href=\"" + html.EscapeString(seo.absolute("/")) + "\">" + structuredDataTag(data)
+		if !h.review && h.seo.isCanonicalHost(r.Host) && r.URL.RequestURI() == "/" {
+			body = robotsMeta.ReplaceAllString(body, "")
+			meta += "\n" + storefrontIndexMeta
+		}
+		body = strings.Replace(body, "</head>", meta+"\n</head>", 1)
 	}
+	b = []byte(body)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Add("Vary", "Accept-Encoding")

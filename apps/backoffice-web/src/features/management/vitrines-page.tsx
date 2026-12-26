@@ -117,7 +117,7 @@ function VitrinePreviewDialog({ site, endpoint, token, onClose }: { site: Site; 
       </Stack>
       {query.isPending&&<p role="status">در حال بارگذاری…</p>}
       {query.isError&&<Alert severity="error">دریافت پیش‌نمایش انجام نشد.</Alert>}
-      <Box sx={{width:"100%",maxWidth:mobile?390:980,mx:"auto",border:"1px solid",borderColor:"divider",borderRadius:2,overflow:"hidden",background:palette.background,color:"#242424"}}>
+      <Box className="panel-color-preview" sx={{width:"100%",maxWidth:mobile?390:980,mx:"auto",border:"1px solid",borderColor:"divider",borderRadius:2,overflow:"hidden",background:palette.background,color:"#242424"}}>
         <Stack sx={{background:palette.secondary,color:"white",p:2}} direction="row" alignItems="center" gap={1}>
           <Media endpoint={endpoint} token={token} id={mediaID(site.logo_url)} alt="" compact />
           <strong>{site.name}</strong>
@@ -493,7 +493,7 @@ function VitrineEditor({ vitrineID }: { vitrineID: string }) {
       </section>
       <aside className="work-editor-preview" aria-label="پیش‌نمایش ویترین">
         <h2>پیش‌نمایش ویترین</h2>
-        <div className="work-vitrine-sample" style={{ backgroundColor: palette.background, color: palette.secondary }}>
+        <div className="work-vitrine-sample panel-color-preview" style={{ backgroundColor: palette.background, color: palette.secondary }}>
           <WebAssetOutlined/>
           <strong>{draft.name || "نام ویترین"}</strong>
           <small>تم {labels[draft.theme]}</small>
