@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { EditorTabs } from "../../shared/editor-tabs";
-import { Button, Checkbox, FormControlLabel } from "@mui/material";
+import { Button, Checkbox, FormControlLabel, Stack } from "@mui/material";
 import type { CatalogInput, Category, CategorySEO } from "../../shared/types";
 import { CategoryTree, categoryPath } from "./category-tree";
+import { CategoryProductSEO } from "./category-product-seo";
 
 type CategoryEditFieldsProps = {
   input: CatalogInput;
   categories: Category[];
+  category?: Category;
   isEditing: boolean;
   canPublish: boolean;
   suggestedSlug: string;
@@ -17,6 +19,7 @@ type CategoryEditFieldsProps = {
 export function CategoryEditFields({
   input,
   categories,
+  category,
   isEditing,
   canPublish,
   suggestedSlug,
@@ -118,7 +121,8 @@ export function CategoryEditFields({
           </Button>
         </div>
       }] : []),
-      {id:"seo",label:"سئو",content:<section className="category-editor-section">
+      {id:"seo",label:"سئو",content:<Stack spacing={1.5}>
+      <section className="category-editor-section">
         <h3>سئوی فهرست این دسته</h3>
         <div className="category-editor-grid editor-section-body">
           <label>
@@ -137,7 +141,13 @@ export function CategoryEditFields({
               onChange={(event) => changeSEO("meta_description", event.target.value)} />
           </label>
         </div>
-      </section>},
+      </section>
+      <CategoryProductSEO
+        category={category}
+        template={input.product_seo_template}
+        onChange={(product_seo_template) => onChange({ product_seo_template })}
+      />
+      </Stack>},
     ]}/>
   );
 }

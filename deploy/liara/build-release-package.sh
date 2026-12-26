@@ -42,6 +42,10 @@ done
 
 cp -R db/migrations "$package_dir/migrations"
 cp data/iran-geography/iran-provinces-cities.json "$package_dir/data/"
+if [[ "$surface" == backoffice ]]; then
+  docker cp "$api_container:/category-product-seo-import" "$package_dir/bin/category-product-seo-import"
+  cp data/catalog-updates/category-product-seo-templates.json "$package_dir/data/"
+fi
 cp deploy/liara/{Dockerfile.runtime,start-server.sh,"$surface.json"} "$package_dir/deploy/liara/"
 
 # Export the prepared Alpine filesystem so Liara can assemble the image offline.

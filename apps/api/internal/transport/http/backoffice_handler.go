@@ -37,6 +37,10 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
+		if r.URL.Path == "/backoffice/catalog/product-seo/preview" {
+			h.previewCategoryProductSEO(w, r, session.User)
+			return
+		}
 		if r.URL.Path == "/backoffice/catalog/availability" {
 			query := r.URL.Query()
 			page := 1
@@ -139,6 +143,30 @@ func (h *BackofficeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *BackofficeHandler) previewCategoryProductSEO(w http.ResponseWriter, r *http.Request, user identity.User) {
+	query := r.URL.Query()
+	category := query.Get("category")
+	version, versionErr := strconv.Atoi(query.Get("version"))
+	overwrite, modeErr := strconv.ParseBool(query.Get("overwrite"))
+	if category == "" || len(category) > 160 || version < 1 || versionErr != nil || modeErr != nil {
+		writeError(w, 400, "invalid_request")
+		return
+	}
+	preview, err := h.service.PreviewCategoryProductSEO(r.Context(), user, category, version, overwrite)
+	switch {
+	case errors.Is(err, backoffice.ErrForbidden):
+		writeError(w, 403, "forbidden")
+	case errors.Is(err, backoffice.ErrNotFound):
+		writeError(w, 404, "not_found")
+	case errors.Is(err, backoffice.ErrConflict):
+		writeError(w, 409, "conflict")
+	case err != nil:
+		writeError(w, 500, "internal_error")
+	default:
+		writeJSON(w, http.StatusOK, preview)
+	}
 }
 
 func writeWorkspace(w http.ResponseWriter, r *http.Request, state backoffice.Workspace) {

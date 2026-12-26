@@ -270,6 +270,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.Handle("GET /backoffice/workspace", cfg.Backoffice)
 		mux.Handle("GET /backoffice/catalog/availability", cfg.Backoffice)
 		mux.Handle("POST /backoffice/commands", cfg.Backoffice)
+		mux.Handle("GET /backoffice/catalog/product-seo/preview", cfg.Backoffice)
 		mux.Handle("GET /seller/workspace", cfg.Backoffice)
 		mux.Handle("POST /seller/commands", cfg.Backoffice)
 		mux.Handle("GET /finance/workspace", cfg.Backoffice)

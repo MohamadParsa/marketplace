@@ -291,7 +291,11 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 	ctx = s.observeContext(ctx)
 	started := time.Now()
 	defer func() { s.operationFinish(ctx, "backoffice.command", started, resultErr, false) }()
-	if command.Action != "product.content.submit" && command.Action != "product.content.approve" && command.Action != "product.content.reject" && !isCatalogRequestAction(command.Action) && !isWarrantyRequestCommand(command.Action) && !isProductAction(command.Action) && !allowsAction(actor, command.Action) {
+	permissionAction := command.Action
+	if command.Action == categoryProductSEOAction {
+		permissionAction = "catalog.product.update"
+	}
+	if command.Action != "product.content.submit" && command.Action != "product.content.approve" && command.Action != "product.content.reject" && !isCatalogRequestAction(command.Action) && !isWarrantyRequestCommand(command.Action) && !isProductAction(command.Action) && !allowsAction(actor, permissionAction) {
 		return ErrForbidden
 	}
 	if strings.TrimSpace(command.IdempotencyKey) == "" || len(command.IdempotencyKey) > 128 || len(command.Name) > 160 || len(command.Reason) > 2000 {
@@ -307,7 +311,7 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 	update := s.repository.Update
 	switch command.Action {
 	case "catalog.category.create", "catalog.category.update", "catalog.brand.create", "catalog.brand.update",
-		"catalog.product.create", "catalog.product.update", "product.media.update",
+		"catalog.product.create", "catalog.product.update", categoryProductSEOAction, "product.media.update",
 		"category.publish", "category.archive", "category.bindings.set", "category.icon.remove", "brand.icon.remove",
 		"attribute.create", "attribute.update", "attribute.delete", "attribute.groups.set",
 		"variant.create", "offer.create", "offer.update", "offer.price.update", "offer.stock.update",
@@ -327,6 +331,9 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 				return ErrForbidden
 			}
 			if strings.HasPrefix(command.Action, "home-section.") && current.Surface != identity.SurfaceBackoffice {
+				return ErrForbidden
+			}
+			if command.Action == categoryProductSEOAction && current.Surface != identity.SurfaceBackoffice {
 				return ErrForbidden
 			}
 			command, err := normalizeAttributeCommand(*state, command)
@@ -364,7 +371,7 @@ func (s *Service) ExecuteWithReauthentication(ctx context.Context, actor identit
 				}
 			} else if (command.Action == "product.content.approve" || command.Action == "product.content.reject") && (current.Surface != identity.SurfaceBackoffice || !allowsAction(current, "product.content.review")) {
 				return ErrForbidden
-			} else if command.Action != "product.content.approve" && command.Action != "product.content.reject" && !allowsAction(current, command.Action) {
+			} else if command.Action != "product.content.approve" && command.Action != "product.content.reject" && !allowsAction(current, permissionAction) {
 				return ErrForbidden
 			}
 			if command.Action == "product.publish" || command.Action == "product.reject" {
@@ -461,6 +468,8 @@ func (s *Service) apply(state *Workspace, c Command, id string, confirmed bool, 
 		return applyCatalogRequest(state, identity.User{ID: event.Actor}, c, id, s.clock.Now())
 	}
 	switch c.Action {
+	case categoryProductSEOAction:
+		return applyCategoryProductSEO(state, c, event)
 	case "store.content-policy.set":
 		return setStoreContentPolicy(state, c)
 	case "product.content.submit":

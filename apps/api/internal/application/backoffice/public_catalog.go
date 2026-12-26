@@ -33,7 +33,11 @@ func CatalogReadWorkspace(w Workspace) Workspace {
 	if w.Commerce != nil {
 		b = publicBusiness(w.Commerce.Settings.Business)
 	}
-	r := Workspace{PublicBusiness: &b, Sales: publicSalesSettings(w), Categories: w.Categories, Brands: w.Brands, Attributes: w.Attributes, DisplaySettings: w.DisplaySettings, HomeSettings: w.HomeSettings}
+	r := Workspace{PublicBusiness: &b, Sales: publicSalesSettings(w), Brands: w.Brands, Attributes: w.Attributes, DisplaySettings: w.DisplaySettings, HomeSettings: w.HomeSettings}
+	for _, category := range w.Categories {
+		category.ProductSEOTemplate = nil
+		r.Categories = append(r.Categories, category)
+	}
 	if w.Commerce != nil {
 		for _, m := range w.Commerce.Settings.Methods {
 			m.Instructions = ""

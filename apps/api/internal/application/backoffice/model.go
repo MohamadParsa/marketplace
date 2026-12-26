@@ -185,6 +185,7 @@ type PurchaseOwner struct {
 	UserID     string
 }
 type Command struct {
+	ProductSEO          *CategoryProductSEOApply     `json:"product_seo,omitempty"`
 	WarrantyAttributeID string                       `json:"warranty_attribute_id,omitempty"`
 	PolicyLevel         string                       `json:"policy_level,omitempty"`
 	SellerOfferControls *SellerOfferControls         `json:"seller_offer_controls,omitempty"`
