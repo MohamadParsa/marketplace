@@ -13,7 +13,7 @@ import { PersianDateField, PersianDatesField } from "../../../../../packages/dat
 import { tehranCapacityDate, persianCapacityDate, persianDigits, validISODate } from "../../../../../packages/date-controls/calendar";
 import { PurchaseRequests, PurchaseHistory } from "../operations/order-requests-panel";
 import { ReturnFinancePanel } from "./return-finance-panel";
-import { OrderOperationsPanel } from "../operations/order-operations-panel";
+import { OrderOperationsPanel, orderActionLabels } from "../operations/order-operations-panel";
 import { SellerOrderPrintButtons } from "../operations/order-print-button";
 import { ChoiceField, MultiChoiceField } from "../../shared/option-select";
 import {
@@ -1853,16 +1853,16 @@ export function SellerCheckoutPage({ token }: { token: string }) {
         </form>}>
         {paged.rows.map(row => {
           const open = expanded === row.id;
-          const ready = legacyStates.ready.includes(row.status);
+          const nextAction = row.allowed_actions?.find(action => Object.prototype.hasOwnProperty.call(orderActionLabels, action));
           const title = "سفارش " + (persianDigits(row.purchase_number) || "قدیمی");
           return <div key={row.id} className="seller-queue-entry">
-            <WorkQueueRow icon={ready ? <LocalShippingOutlined/> : <ScheduleOutlined/>}
+            <WorkQueueRow icon={nextAction === "ship" ? <LocalShippingOutlined/> : <ScheduleOutlined/>}
               title={<Link to={"/orders/" + encodeURIComponent(row.id)}>{title}</Link>}
               description={<>{storeOptions.find(store=>store.id===row.store_id)?.name} · {row.city} · {row.shipping_method}
                 {row.items.length>0 && <small>{row.items[0].name} × {row.items[0].quantity.toLocaleString("fa-IR")}{row.items.length>1 && " و سایر اقلام"}</small>}</>}
-              status={<><Status value={row.status} text={label(row.status)}/><small><Status value={row.payment_status} text={label(row.payment_status)}/></small></>}
-              action={<Button variant={ready?"contained":"outlined"} aria-expanded={open} onClick={()=>setExpanded(open?"":row.id)}>
-                {open?"بستن جزئیات":ready?"آماده‌سازی و ارسال":"مشاهدهٔ سفارش"}
+              status={<div className="seller-queue-status"><Status value={row.status} text={label(row.status)}/><Status value={row.payment_status} text={label(row.payment_status)}/></div>}
+              action={<Button variant={nextAction && !open ? "contained" : "outlined"} aria-expanded={open} onClick={()=>setExpanded(open?"":row.id)}>
+                {open ? "بستن جزئیات" : nextAction ? orderActionLabels[nextAction] : "مشاهدهٔ سفارش"}
               </Button>}/>
             {open && <div className="work-queue-detail">
               <dl className="work-record-facts"><div><dt>روش ارسال</dt><dd>{row.shipping_method || "—"}</dd></div>

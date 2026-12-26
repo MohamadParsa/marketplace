@@ -17,6 +17,7 @@ import { SearchBox } from "./search-box";
 import { ManagedBanners, ManagedCircles, ManagedSlideshow, type ManagedBannerItem, type ManagedBannerKind, type ManagedCircleItem } from "./home-managed-sections";
 import { itemPalette, paletteStyle, productRailPalette, type HomePalette, type HomePresentation } from "./home-appearance";
 import { BrandMotionPreview, localGrowthPreview } from "./local-growth-preview";
+import { CampaignBanners } from "./campaign-visuals";
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
 interface HomeCategory {
   id: string;
@@ -522,6 +523,11 @@ export function HomePage() {
   const firstTileSection = managed?.find(section => section.kind === "category-tiles")?.id;
   const heroPhotos = rails.slice(0, 2).flatMap((r) => r.products.slice(0, 1));
   const legacyTiles = legacyCategoryTiles(availableCategories);
+  const campaigns = site.kind === "main" ? <CampaignBanners
+    audio={availableCategories.find(category => category.url === "/category/handsfree")?.url ??
+      availableCategories.find(category => category.url === "/category/headphone")?.url}
+    watch={availableCategories.find(category => category.url === "/category/smart-watch")?.url}
+  /> : null;
   function renderManaged(section: ManagedHomeSection, index: number) {
     if ("legacy_source" in section) {
       let content;
@@ -555,7 +561,8 @@ export function HomePage() {
     return <ManagedBanners key={section.id} {...section} />;
   }
   const digitalLead = site.theme === "digital" && managed?.[0]?.kind === "slideshow" && managed[1]?.kind === "banner-pair";
-  const sections = digitalLead && managed ? <><div className="vitrine-digital-hero">{managed.slice(0, 2).map(renderManaged)}</div>{managed.slice(2).map((section, index) => renderManaged(section, index + 2))}</> : managed?.map(renderManaged);
+  const sections = digitalLead && managed ? <><div className="vitrine-digital-hero">{managed.slice(0, 2).map(renderManaged)}</div>{managed.slice(2).map((section, index) => renderManaged(section, index + 2))}</> : managed?.map((section, index) => section.id === firstTileSection ?
+    <div key={section.id} style={{ display: "contents" }}>{renderManaged(section, index)}{campaigns}</div> : renderManaged(section, index));
   const preview = localGrowthPreview();
   const featuredRails = managed?.flatMap(section => "rail" in section && section.rail.products.length ? [section.rail] : []) ?? [];
   const availableRail = [...rails, ...featuredRails].find(rail => rail.products.some(product => product.price && product.image_url));
@@ -563,7 +570,7 @@ export function HomePage() {
   const tilePreview = legacyTiles.length ? <ManagedCircles id="preview-categories" title="دسته‌بندی‌ها" description="" circles={legacyTiles}
     rectangular renderIcon={name => <Icon name={name}/>}/> : null;
   const fallback = <>{(heroPhotos.length || banners.some(b => b.config.placement === "hero")) ? <Hero banners={banners} photos={heroPhotos} title="چریوا" description="دنیایی برای انتخاب تو"/> : null}
-    {tilePreview}{rails.map((rail, index) => rail.products.length ? <ProductRail key={rail.key} rail={rail} index={index}/> : null)}</>;
+    {tilePreview}{campaigns}{rails.map((rail, index) => rail.products.length ? <ProductRail key={rail.key} rail={rail} index={index}/> : null)}</>;
   const configuredLead = managed?.find(section => section.kind === "slideshow" || ("legacy_source" in section && section.legacy_source === "hero"));
   const configuredTiles = managed?.find(section => section.kind === "category-tiles");
   const previewHome = preview === "home-config" || preview === "home-product";

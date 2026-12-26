@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { Purchase } from "../../../packages/commerce-client/types";
 import { persianDigits } from "../../../packages/date-controls/calendar";
 
@@ -142,13 +143,14 @@ function orderReceiptFeedback(receipt: OrderReceipt): Feedback {
   return { tone: "warning", title: "نتیجهٔ پرداخت هنوز قطعی نیست", description: "اگر مبلغ از حساب شما کسر شده، پیش از پرداخت مجدد وضعیت سفارش را بررسی کنید." };
 }
 
-export function OrderPaymentReceipt({ receipt }: { receipt: OrderReceipt }) {
+export function OrderPaymentReceipt({ receipt, example = false }: { receipt: OrderReceipt; example?: boolean }) {
   const feedback = orderReceiptFeedback(receipt);
-  return <section className="buy-payment-result buy-order-payment-summary" data-tone={feedback.tone} aria-labelledby="order-payment-outcome">
+  const heading = useId();
+  return <section className="buy-payment-result buy-order-payment-summary" data-tone={feedback.tone} aria-labelledby={heading}>
     <div className="buy-payment-result-main">
       <span className="buy-payment-result-icon" aria-hidden="true">{feedback.tone === "success" ? "✓" : feedback.tone === "info" ? "…" : "!"}</span>
       <div role={feedback.tone === "failure" ? "alert" : "status"}>
-        <h2 id="order-payment-outcome">{feedback.title}</h2>
+        <h2 id={heading}>{feedback.title}</h2>
         <p>{feedback.description}</p>
         {receipt.gateway_message && <p className="buy-payment-result-reason"><strong>پیام درگاه</strong> {receipt.gateway_message}</p>}
       </div>
@@ -157,6 +159,6 @@ export function OrderPaymentReceipt({ receipt }: { receipt: OrderReceipt }) {
       <div><dt>شماره سفارش</dt><dd><bdi>{persianDigits(receipt.order_number)}</bdi></dd></div>
       <div><dt>شماره پیگیری پرداخت</dt><dd>{receipt.tracking_number ? <bdi dir="ltr">{persianDigits(receipt.tracking_number)}</bdi> : "ثبت نشده"}</dd></div>
     </dl>
-    <a className="buy-link" href={"/account/orders/" + encodeURIComponent(receipt.order_number)}>مشاهده جزئیات سفارش</a>
+    {!example && <a className="buy-link" href={"/account/orders/" + encodeURIComponent(receipt.order_number)}>مشاهده جزئیات سفارش</a>}
   </section>;
 }

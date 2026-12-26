@@ -510,7 +510,7 @@ export function ProductPage({ url }: { url: string }) {
                       {offer.regular_price &&
                       offer.regular_price > offer.price ? (
                         <div className="pdp-price-discount-row">
-                          <del>{money(offer.regular_price)}</del>
+                          <del aria-label={"قیمت قبل از تخفیف " + money(offer.regular_price) + " تومان"}>{money(offer.regular_price)}</del>
                           <b className="pdp-discount">
                             {Math.floor(
                               ((offer.regular_price - offer.price) * 100) /
@@ -747,6 +747,7 @@ export function ProductPage({ url }: { url: string }) {
           className="buy-add-popup"
           onClose={() => setAdded(undefined)}
         >
+          <span className="buy-added-stamp" aria-hidden="true">✓</span>
           {addedItem && <div className="buy-added-item">
             <div className="buy-added-item-photo">
               <CatalogImage src={addedItem.image_url ? apiBase + addedItem.image_url : undefined} alt="" />

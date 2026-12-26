@@ -1,12 +1,9 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { itemPalette, paletteStyle, type HomePalette } from "./home-appearance";
 import type { ManagedCircleItem } from "./home-managed-sections";
-import { isListingLocation } from "./listing-location";
-import { navigate } from "./navigation";
 import { homeCategoryIcon } from "./home-category-icons";
 
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
-const tapMotionMs = 145;
 
 function TileIcon({ item, renderIcon }: { item: ManagedCircleItem; renderIcon: (name: string) => ReactNode }) {
   const [failed, setFailed] = useState(false);
@@ -31,11 +28,11 @@ export function HomeCategoryTiles({ title, items, itemAppearance, renderIcon }: 
   const stage = useRef<HTMLDivElement>(null);
   const orb = useRef<HTMLSpanElement>(null);
   const motion = useRef<{ tile: HTMLAnchorElement; animation: Animation }>();
-  const pendingNavigation = useRef<number>();
+  const iconMotion = useRef<Animation>();
 
   useEffect(() => () => {
-    window.clearTimeout(pendingNavigation.current);
     motion.current?.animation.cancel();
+    iconMotion.current?.cancel();
   }, []);
 
   function moveOrb(tile: HTMLAnchorElement, duration: number) {
@@ -52,51 +49,39 @@ export function HomeCategoryTiles({ title, items, itemAppearance, renderIcon }: 
     };
     const from = center(dot.hidden ? icon : dot);
     const to = center(dock);
-    const lift = Math.min(28, 8 + Math.abs(to.x - from.x) * .075);
+    const lift = Math.min(56, 32 + Math.abs(to.x - from.x) * .09);
     const transform = (x: number, y: number, scale: number) =>
       `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`;
     motion.current?.animation.cancel();
+    iconMotion.current?.cancel();
     dot.hidden = false;
     dot.style.setProperty("--category-orb-accent", getComputedStyle(icon).color);
     dot.style.transform = transform(to.x, to.y, .48);
     const animation = dot.animate([
       { transform: transform(from.x, from.y, .48) },
-      { transform: transform(from.x + (to.x - from.x) * .56, Math.max(6, (from.y + to.y) / 2 - lift), .96), offset: .43 },
+      { transform: transform(from.x + (to.x - from.x) * .56, Math.max(2, (from.y + to.y) / 2 - lift), 1.28), offset: .47 },
       { transform: transform(to.x, to.y, .48) },
     ], { duration, easing: "cubic-bezier(.2,.65,.3,1)" });
     motion.current = { tile, animation };
+    iconMotion.current = icon.animate([
+      { transform: "translateY(0) scale(1)" },
+      { transform: "translateY(-8px) scale(1.13)", offset: .53 },
+      { transform: "translateY(0) scale(1)" },
+    ], { duration, easing: "ease-out" });
     return true;
   }
 
   function preview(tile: HTMLAnchorElement) {
-    if (pendingNavigation.current !== undefined || motion.current?.tile === tile) return;
-    moveOrb(tile, 300);
+    if (motion.current?.tile === tile) return;
+    moveOrb(tile, 540);
   }
 
   function clearPreview() {
-    if (pendingNavigation.current !== undefined || !orb.current) return;
+    if (!orb.current) return;
     motion.current?.animation.cancel();
+    iconMotion.current?.cancel();
     motion.current = undefined;
     orb.current.hidden = true;
-  }
-
-  function activate(event: MouseEvent<HTMLAnchorElement>) {
-    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
-      event.shiftKey || event.altKey || prefersReducedMotion()) return;
-
-    const tile = event.currentTarget;
-    const destination = new URL(tile.href);
-    if (destination.origin !== location.origin || !isListingLocation(destination.pathname)) return;
-    if (motion.current?.tile === tile && motion.current.animation.playState === "finished" &&
-      pendingNavigation.current === undefined) return;
-    if (!moveOrb(tile, tapMotionMs)) return;
-
-    event.preventDefault();
-    window.clearTimeout(pendingNavigation.current);
-    pendingNavigation.current = window.setTimeout(() => {
-      pendingNavigation.current = undefined;
-      navigate(destination.href);
-    }, tapMotionMs);
   }
 
   return <div className="lh-category-tile-stage" ref={stage}
@@ -113,8 +98,7 @@ export function HomeCategoryTiles({ title, items, itemAppearance, renderIcon }: 
           }}
           onFocus={event => {
             if (event.currentTarget.matches(":focus-visible")) preview(event.currentTarget);
-          }}
-          onClick={activate}>
+          }}>
           <TileIcon key={item.image_url ?? ""} item={item} renderIcon={renderIcon} />
           <span className="lh-category-tile-title">{item.title}</span>
           <span className="lh-category-tile-dock" aria-hidden="true" />
