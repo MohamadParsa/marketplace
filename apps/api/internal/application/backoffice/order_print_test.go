@@ -8,6 +8,7 @@ import (
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/store"
 )
 
 func TestOrderPrintPaidPurchaseOwnershipAndSellerScope(t *testing.T) {
@@ -73,9 +74,24 @@ func TestOrderPrintPaidPurchaseOwnershipAndSellerScope(t *testing.T) {
 	if !one.SellerCopy || len(one.Sellers) != 1 || len(one.Lines) != 1 || one.Total != 2200000 || one.Lines[0].Discount != 200000 || one.Buyer.Phone != "" || strings.Contains(one.Lines[0].Seller, "دو") {
 		t.Fatalf("seller invoice scope: %+v", one)
 	}
-	labels, err := h.s.ReadOrderPrint(ctx, seller, []string{first.ID + ":store1"}, true)
+	shipmentIDs := []string{first.ID + ":store1"}
+	if _, err := h.s.ReadOrderPrint(ctx, seller, shipmentIDs, true); !errors.Is(err, backoffice.ErrSenderAddressIncomplete) {
+		t.Fatalf("label with missing sender address: %v", err)
+	}
+	if err := h.repo.Update(ctx, func(w *backoffice.Workspace) error {
+		for i := range w.Stores {
+			if w.Stores[i].ID == "store1" {
+				w.Stores[i].Profile = &store.Profile{Address: "نشانی فرستندهٔ نمونه", PostalCode: "0123456789"}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	labels, err := h.s.ReadOrderPrint(ctx, seller, shipmentIDs, true)
 	if err != nil || len(labels) != 1 || labels[0].Recipient.PostalCode == "" || labels[0].Recipient.Phone == "" ||
-		labels[0].Recipient.Address == "" || len(labels[0].Sellers) != 1 || len(labels[0].Lines) != 0 {
+		labels[0].Recipient.Address == "" || len(labels[0].Sellers) != 1 || len(labels[0].Lines) != 0 ||
+		labels[0].ShipmentNumber == "" || labels[0].Sellers[0].Address != "نشانی فرستندهٔ نمونه" {
 		t.Fatalf("postal label: %+v, %v", labels, err)
 	}
 	batch, err := h.s.ReadOrderPrint(ctx, h.admin, []string{first.Number, second.ID, first.ID}, false)

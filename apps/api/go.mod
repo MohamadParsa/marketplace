@@ -3,6 +3,7 @@ module github.com/cherriva/marketplace/apps/api
 go 1.26.12
 
 require (
+	github.com/boombuler/barcode v1.1.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/microcosm-cc/bluemonday v1.0.27

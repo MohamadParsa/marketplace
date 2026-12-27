@@ -25,7 +25,16 @@ export async function openOrderPrint(load: () => Promise<OrderPrintResponse>): P
     }
     view.document.getElementById("print-order")?.addEventListener("click", async () => {
       await Promise.all(Array.from(view.document.images, image => image.decode().catch(() => undefined)));
-      if (!view.closed) view.print();
+      if (view.closed) return;
+      const label = view.document.querySelector<HTMLElement>("[data-print-height-mm]");
+      const sizeError = view.document.getElementById("print-size-error");
+      if (label && sizeError) {
+        const heightInPixels = Number(label.dataset.printHeightMm) * 96 / 25.4;
+        if (label.getBoundingClientRect().height > heightInPixels) label.classList.add("postal-tight");
+        sizeError.hidden = label.getBoundingClientRect().height <= heightInPixels;
+        if (!sizeError.hidden) return;
+      }
+      view.print();
     });
   } catch (error) {
     if (!view.closed) view.close();

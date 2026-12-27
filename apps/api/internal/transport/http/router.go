@@ -143,12 +143,13 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /storefront/checkout/pending-payments", h.PendingGatewayPayments)
 		mux.HandleFunc("POST /storefront/checkout/purchases/{id}/gateway-payment", h.StartGatewayPayment)
 		mux.HandleFunc("GET /storefront/account/orders/{number}/payment-result/{attempt}", h.OrderPaymentResult)
-		mux.HandleFunc("GET /storefront/account/orders/{id}/invoice", h.orderPrint(identity.SurfaceCustomer, false))
+		mux.HandleFunc("GET /storefront/account/orders/{id}/invoice", h.orderPrint(identity.SurfaceCustomer, printInvoice))
 		if !cfg.StorefrontSurface {
-			mux.HandleFunc("GET /backoffice/order-workspace/{id}/invoice", h.orderPrint(identity.SurfaceBackoffice, false))
-			mux.HandleFunc("POST /backoffice/order-workspace/invoices", h.orderPrint(identity.SurfaceBackoffice, false))
-			mux.HandleFunc("GET /seller/checkout/orders/{id}/invoice", h.orderPrint(identity.SurfaceSeller, false))
-			mux.HandleFunc("GET /seller/checkout/orders/{id}/postal-label", h.orderPrint(identity.SurfaceSeller, true))
+			mux.HandleFunc("GET /backoffice/order-workspace/{id}/invoice", h.orderPrint(identity.SurfaceBackoffice, printInvoice))
+			mux.HandleFunc("POST /backoffice/order-workspace/invoices", h.orderPrint(identity.SurfaceBackoffice, printInvoice))
+			mux.HandleFunc("GET /seller/checkout/orders/{id}/invoice", h.orderPrint(identity.SurfaceSeller, printInvoice))
+			mux.HandleFunc("GET /seller/checkout/orders/{id}/postal-label", h.orderPrint(identity.SurfaceSeller, printPostalA5))
+			mux.HandleFunc("GET /seller/checkout/orders/{id}/postal-label/thermal", h.orderPrint(identity.SurfaceSeller, printPostalThermal))
 		}
 		if !cfg.StorefrontSurface {
 			mux.HandleFunc("GET /backoffice/commerce/orders/{id}/gateway-attempts/{attempt}", h.GatewayDiagnostics)
