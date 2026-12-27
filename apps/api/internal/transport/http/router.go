@@ -225,6 +225,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /storefront/products/{id}/selection", publicCatalogHandler("p", cfg.ProductDetail.Selection))
 		if cfg.StorefrontSurface {
 			mux.HandleFunc("GET /storefront/catalog/feed/{page}", cfg.ProductDetail.ProductFeed)
+			torobFeed := cfg.ProductDetail.torobFeed()
+			mux.Handle("POST "+torobFeedPath, torobFeed)
+			mux.Handle("GET "+torobFeedPath, torobFeed)
 			mux.HandleFunc("GET /product/{id}", publicCatalogHandler("p", cfg.ProductDetail.Page))
 			mux.HandleFunc("GET /sitemap.xml", cfg.ProductDetail.Sitemap)
 			mux.HandleFunc("GET /sitemap-pages.xml", cfg.ProductDetail.SitemapPages)

@@ -243,6 +243,10 @@ export function ProductPage({ url }: { url: string }) {
           canonicalSelection.searchParams.set("offer", d.selected_offer_id);
         if (current.searchParams.has("group"))
           canonicalSelection.searchParams.set("group", "1");
+        for (const key of ["utm_source", "utm_medium", "utm_campaign"]) {
+          const value = current.searchParams.get(key);
+          if (value) canonicalSelection.searchParams.set(key, value);
+        }
         canonicalSelection.hash = location.hash;
         const canonicalAddress =
           canonicalSelection.pathname +
