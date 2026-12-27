@@ -33,6 +33,12 @@ func productQuery(r *http.Request) (string, string, error) {
 		return "", "", backoffice.ErrInvalid
 	}
 	for k, v := range q {
+		if productCampaignParameter(k) {
+			if len(v) != 1 || !productCampaignValue.MatchString(v[0]) {
+				return "", "", backoffice.ErrInvalid
+			}
+			continue
+		}
 		if k == "group" && (len(v) != 1 || v[0] != "1") {
 			return "", "", backoffice.ErrInvalid
 		}

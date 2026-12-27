@@ -1046,12 +1046,13 @@ function CheckoutForm() {
   const selectPayment = (id: string, digipay = false) => {
     if (method === id) return;
     void action.run(async () => {
-      const wallet = id === "gateway:torobpay" ? "0" : input.wallet_toman;
+      const fullGatewayPayment = id === "gateway:torobpay" || id === "gateway:carbon";
+      const wallet = fullGatewayPayment ? "0" : input.wallet_toman;
       const updated = await call<Preview>("/storefront/checkout/preview", token, { ...input, payment_method_id: id, wallet_toman: wallet })
         .then(checkedPreview).catch(shippingFailure);
-      if (id === "gateway:torobpay") {
+      if (fullGatewayPayment) {
         if (!updated.methods.some(candidate => candidate.id === id && candidate.eligible)) {
-          throw new Error("ترب‌پی برای مبلغ فعلی سفارش در دسترس نیست. روش پرداخت دیگری را انتخاب کنید.");
+          throw new Error("این درگاه برای سفارش فعلی در دسترس نیست. روش پرداخت دیگری را انتخاب کنید.");
         }
         setWalletToman("0");
         setWalletDraft("0");
@@ -1328,8 +1329,8 @@ function CheckoutForm() {
                         </fieldset>
                       </form>
                     </CheckoutAdjustmentBox>
-                    {method === "gateway:torobpay" ? <p className="buy-note">
-                      با انتخاب ترب‌پی مبلغ قابل پرداخت به‌طور کامل از همان درگاه پرداخت می‌شود.
+                    {(method === "gateway:torobpay" || method === "gateway:carbon") ? <p className="buy-note">
+                      مبلغ قابل پرداخت به‌طور کامل از درگاه انتخابی پرداخت می‌شود.
                     </p> : <CheckoutAdjustmentBox
                       kind="wallet"
                       title="اعتبار کیف پول"
@@ -1395,7 +1396,9 @@ function CheckoutForm() {
                       )}
                       {preview.quote.funding_toman !== "0" && (
                         <div className="buy-payment-choices">
-                          <p className="buy-select-hint">برای انتخاب، روی کارت روش پرداخت بزنید.</p>
+                          {preview.methods.some(m => m.eligible)
+                            ? <p className="buy-select-hint">برای انتخاب، روی کارت روش پرداخت بزنید.</p>
+                            : <p className="buy-note" role="status">برای همهٔ کالاهای این سبد روش پرداخت مشترک در دسترس نیست. کالاها را در خریدهای جدا ثبت کنید یا ترکیب سبد را تغییر دهید. اگر روش ارسال دیگری دارید، آن را هم بررسی کنید.</p>}
                           {preview.methods.filter(m => !m.gateway_plan).map(m => (
                             <CheckoutChoiceCard key={m.id} title={<PaymentMethodName method={m} />}
                               selected={method === m.id} disabled={!m.eligible || action.busy}
@@ -1463,7 +1466,7 @@ function CheckoutForm() {
                   {action.notice && <p className="buy-note" role="status">{action.notice}</p>}
                   <button type="button" className="buy-primary buy-checkout-submit" onClick={placeOrder}
                     disabled={action.busy || !cartReady || purchaseAccess?.allowed === false ||
-                      (!method && shownQuote.funding_toman !== "0")}>
+                      (shownQuote.funding_toman !== "0" && !preview?.methods.some(item => item.id === method && item.eligible))}>
                     {shownQuote.payment_method?.kind === "online-gateway" && shownQuote.funding_toman !== "0"
                       ? "ثبت سفارش و ادامه پرداخت" : "ثبت سفارش"}
                   </button>

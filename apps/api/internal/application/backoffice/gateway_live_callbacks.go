@@ -26,7 +26,11 @@ func liveCallbackHostMatches(callback, host string) bool {
 }
 
 func (s *Service) RecordDigipayLiveCallback(ctx context.Context, id, host string, input DigipayLiveCallback) (GatewayReturn, error) {
-	return s.completeGatewayPayment(ctx, digipayProvider, id, "", &input, host)
+	return s.completeGatewayPayment(ctx, digipayProvider, id, "", &input, nil, host)
+}
+
+func (s *Service) RecordCarbonCallback(ctx context.Context, id, token, status, host string) (GatewayReturn, error) {
+	return s.completeGatewayPayment(ctx, carbonProvider, id, token, nil, &status, host)
 }
 
 func recordDigipayLiveCallback(g *commerce.GatewayAttempt, a *commerce.PaymentAttempt, input DigipayLiveCallback, ret *GatewayReturn, now time.Time) bool {

@@ -288,6 +288,9 @@
   .store-payment-options { grid-template-columns:minmax(0,1fr); }
 }
 .store-payment-copy { display:grid; gap:3px; min-inline-size:0; overflow-wrap:anywhere; }
+.store-gateway-products { display:grid; gap:6px; margin-block:8px; }
+.store-gateway-products .MuiAutocomplete-inputRoot { flex-wrap:wrap; }
+.store-gateway-products > .MuiButton-root { justify-self:start; }
 .store-payment-copy > strong { color:light-dark(#33252f, var(--appearance-ink)); line-height:1.55; }
 .store-payment-copy > small, .store-payment-status[data-muted="true"] { color:light-dark(#745e6d, var(--appearance-ink)); }
 .store-payment-status { font-size:11px; color:light-dark(#732446, var(--appearance-accent)); }

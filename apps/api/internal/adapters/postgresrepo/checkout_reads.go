@@ -21,8 +21,8 @@ func (r *Repository) CheckoutSnapshot(ctx context.Context, selection backoffice.
 		if err != nil || !available || len(w.Users) == 0 {
 			return err
 		}
-		if err := tx.QueryRow(ctx, "SELECT name,phone,national_id FROM review_users WHERE id=$1", selection.UserID).
-			Scan(&w.Users[0].Name, &w.Users[0].Phone, &w.Users[0].NationalID); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT name,phone,national_id,first_name,last_name FROM review_users WHERE id=$1", selection.UserID).
+			Scan(&w.Users[0].Name, &w.Users[0].Phone, &w.Users[0].NationalID, &w.Users[0].FirstName, &w.Users[0].LastName); err != nil {
 			return err
 		}
 		stores := make([]string, 0)

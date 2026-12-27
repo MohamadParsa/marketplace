@@ -17,7 +17,7 @@ RUN VITE_BACKOFFICE_REVIEW_LABELS=false npm --prefix apps/backoffice-web run bui
 RUN find apps/backoffice-web/build/assets apps/storefront-web/build/assets -type f \( -name '*.js' -o -name '*.css' \) -exec sh -c 'for f do gzip -9 -c "$f" > "$f.gz" || exit; done' sh {} +
 RUN npm --prefix apps/finance-web run build
 
-FROM golang:1.25-alpine AS api
+FROM golang:1.26.12-alpine AS api
 WORKDIR /api
 COPY apps/api/go.mod apps/api/go.sum ./
 RUN go mod download
@@ -27,7 +27,7 @@ RUN CGO_ENABLED=0 go build -trimpath -o /catalog-curate ./cmd/catalog-curate && 
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /category-product-seo-import ./cmd/category-product-seo-import
 
 FROM alpine:3.22 AS runtime-base
-RUN apk add --no-cache ca-certificates tzdata su-exec && addgroup -S app && adduser -S -G app app \
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata su-exec && addgroup -S app && adduser -S -G app app \
     && mkdir -p /var/lib/cherriva/operation-logs && chown -R app:app /var/lib/cherriva
 
 FROM runtime-base

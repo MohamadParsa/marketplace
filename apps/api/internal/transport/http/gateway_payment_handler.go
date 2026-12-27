@@ -118,6 +118,12 @@ func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request
 	case "zibal":
 		tokenKey = "trackId"
 	case "zarinpal":
+	case "carbon":
+		tokenKey = "token"
+		if len(query["status"]) != 1 || query.Get("status") == "" {
+			http.Redirect(w, r, "/cart?payment=pending", http.StatusSeeOther)
+			return
+		}
 	default:
 		http.NotFound(w, r)
 		return
@@ -129,7 +135,13 @@ func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request
 	if provider == "zibal" {
 		h.service.RecordZibalBrowserReturn(r.Context(), query.Get("attempt"), query.Get(tokenKey), query.Get("status"), query.Get("success"))
 	}
-	target, err := h.service.CompleteGatewayPayment(r.Context(), provider, query.Get("attempt"), query.Get(tokenKey))
+	var target backoffice.GatewayReturn
+	var err error
+	if provider == "carbon" {
+		target, err = h.service.RecordCarbonCallback(r.Context(), query.Get("attempt"), query.Get(tokenKey), query.Get("status"), r.Host)
+	} else {
+		target, err = h.service.CompleteGatewayPayment(r.Context(), provider, query.Get("attempt"), query.Get(tokenKey))
+	}
 	if target.OrderNumber == "" && target.WalletAttemptID == "" {
 		http.Redirect(w, r, "/cart?payment=pending", http.StatusSeeOther)
 		return
