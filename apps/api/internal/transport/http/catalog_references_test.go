@@ -57,12 +57,12 @@ func TestProductQueryAliasesAndMalformedInputs(t *testing.T) {
 	v := backoffice.PublicReference("v", strings.Repeat("v", 128))
 	o := backoffice.PublicReference("o", "offer")
 	r := httptest.NewRequest("GET", "/storefront/products/chr-1?variant="+v+"&offer="+o, nil)
-	variant, offer, err := productQuery(r)
-	if err != nil || len(variant) != 128 || offer != "offer" {
+	variant, offer, group, err := productQuery(r)
+	if err != nil || len(variant) != 128 || offer != "offer" || group {
 		t.Fatal(variant, offer, err)
 	}
 	for _, q := range []string{"variant=chr-v-!", "variant=" + o, "variant=" + v + "&variant=" + v} {
-		if _, _, err := productQuery(httptest.NewRequest("GET", "/x?"+q, nil)); err == nil {
+		if _, _, _, err := productQuery(httptest.NewRequest("GET", "/x?"+q, nil)); err == nil {
 			t.Fatal(q)
 		}
 	}

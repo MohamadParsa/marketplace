@@ -98,6 +98,9 @@ func TestTorobFeedPaginationLookupAndProductTracking(t *testing.T) {
 		if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "private, no-store" {
 			t.Fatalf("torob response %d: %s", w.Code, w.Body.String())
 		}
+		if strings.Contains(w.Body.String(), `\u0026utm_`) {
+			t.Fatal("a copied Torob URL should contain literal query separators")
+		}
 		var out backoffice.TorobFeedResult
 		if e := json.Unmarshal(w.Body.Bytes(), &out); e != nil {
 			t.Fatal(e)
@@ -145,6 +148,11 @@ func TestTorobFeedPaginationLookupAndProductTracking(t *testing.T) {
 	exact := request(fmt.Sprintf(`{"page_urls":[%q,"https://outside.example/product/chr-1000"]}`, blue.URL))
 	if len(exact.Products) != 1 || exact.Products[0].URL != blue.URL || exact.Products[0].UniqueID != blueID {
 		t.Fatal("tracked URL did not resolve back to its variant")
+	}
+	copiedURL := strings.ReplaceAll(blue.URL, "&", `\u0026`)
+	copied := request(fmt.Sprintf(`{"page_urls":[%q]}`, copiedURL))
+	if len(copied.Products) != 1 || copied.Products[0].UniqueID != blueID {
+		t.Fatal("a URL copied from older feed JSON did not resolve back to its variant")
 	}
 	missing := request(`{"page_uniques":["deleted"]}`)
 	if len(missing.Products) != 0 || *missing.Total != 0 || *missing.MaxPages != 1 {

@@ -1,7 +1,6 @@
 package httptransport
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -97,16 +96,5 @@ func (h *ProductDetailHandler) EmallsFeed(w http.ResponseWriter, r *http.Request
 		}
 		result.Products = append(result.Products, row)
 	}
-	if r.Method == http.MethodPost {
-		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusOK, result)
-		return
-	}
-
-	body, err := json.Marshal(result)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error")
-		return
-	}
-	writeCatalogJSONBody(w, r, body)
+	writeMarketplaceFeedJSON(w, r, result)
 }

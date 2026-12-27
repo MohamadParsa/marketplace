@@ -86,6 +86,9 @@ func TestEmallsFeedHTTPContract(t *testing.T) {
 		}
 		var result feed
 		if status == http.StatusOK {
+			if strings.Contains(w.Body.String(), `\u0026utm_`) {
+				t.Fatal("a copied URL should contain literal query separators")
+			}
 			decoder := json.NewDecoder(w.Body)
 			decoder.DisallowUnknownFields()
 			if err := decoder.Decode(&result); err != nil {
