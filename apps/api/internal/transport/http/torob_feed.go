@@ -204,7 +204,7 @@ func (h torobFeedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.Images[j] = seo.absolute(image)
 		}
 	}
-	writeJSON(w, http.StatusOK, data)
+	writeMarketplaceFeedJSON(w, r, data)
 }
 
 func (h torobFeedHandler) recordAuthFailure(ctx context.Context, reason string, status int) {
@@ -348,7 +348,7 @@ func torobLookupPath(raw, host string, aliases ...string) (string, bool) {
 	if !matchesHost || !strings.HasPrefix(u.Path, "/product/") {
 		return "", true
 	}
-	q, err := url.ParseQuery(u.RawQuery)
+	q, err := url.ParseQuery(normalizeProductFeedQuery(u.RawQuery))
 	if err != nil {
 		return "", false
 	}

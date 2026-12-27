@@ -3,7 +3,6 @@ package httptransport
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -277,15 +276,10 @@ func (h *ProductDetailHandler) writeProductFeed(w http.ResponseWriter, r *http.R
 			Image: seo.absolute(product.Image), Category: product.Category, Guarantee: product.Guarantee,
 		})
 	}
-	body, err := json.Marshal(struct {
+	writeMarketplaceFeedJSON(w, r, struct {
 		TotalPagesCount int              `json:"total_pages_count"`
 		Products        []productFeedRow `json:"products"`
 	}{data.TotalPages, rows})
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error")
-		return
-	}
-	writeCatalogJSONBody(w, r, body)
 }
 
 func discoveryProductID(publicCode, path string) string {

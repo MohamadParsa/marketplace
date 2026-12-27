@@ -120,12 +120,27 @@ func TestIranMarketCatalogDiscoveryAndProductMetadata(t *testing.T) {
 				if source == "torob" {
 					tracking += "&variant=" + url.QueryEscape(backoffice.PublicReference("v", w.Variants[0].ID))
 				}
-				_, detail := readSEOSchema(t, h, "/product/chr-5555"+tracking, 200)
-				if !strings.Contains(detail, `rel="canonical" href="`+schemaTestOrigin+`/product/chr-5555"`) {
-					t.Fatal("campaign parameters changed the canonical product URL")
+				for _, separator := range []string{"&", `\u0026`, "%5Cu0026"} {
+					query := strings.ReplaceAll(tracking, "&", separator)
+					page := "/product/chr-5555" + query
+					if separator != "&" {
+						redirect := httptest.NewRecorder()
+						h.ServeHTTP(redirect, httptest.NewRequest(http.MethodGet, page, nil))
+						target, err := url.Parse(redirect.Header().Get("Location"))
+						expected, _ := url.ParseQuery(strings.TrimPrefix(tracking, "?"))
+						if redirect.Code != http.StatusMovedPermanently || err != nil ||
+							target.Path != "/product/chr-5555" || target.Query().Encode() != expected.Encode() {
+							t.Fatalf("copied feed URL redirect: %d %v %v", redirect.Code, target, err)
+						}
+						page = target.RequestURI()
+					}
+					_, detail := readSEOSchema(t, h, page, 200)
+					if !strings.Contains(detail, `rel="canonical" href="`+schemaTestOrigin+`/product/chr-5555"`) {
+						t.Fatal("campaign parameters changed the canonical product URL")
+					}
+					readSEOSchema(t, h, "/storefront/products/chr-5555"+query, 200)
+					readSEOSchema(t, h, "/product/chr-5555"+query+separator+"group=1"+separator+"group=1", 400)
 				}
-				readSEOSchema(t, h, "/storefront/products/chr-5555"+tracking, 200)
-				readSEOSchema(t, h, "/product/chr-5555"+tracking+"&group=1&group=1", 400)
 			})
 		}
 	})
@@ -152,6 +167,9 @@ func TestIranMarketCatalogDiscoveryAndProductMetadata(t *testing.T) {
 			response := cacheRequest(h, path, "")
 			if response.Code != 200 || !strings.HasPrefix(response.Header().Get("Content-Type"), "application/json") {
 				t.Fatalf("page %d: %d %s", i, response.Code, response.Body.String())
+			}
+			if strings.Contains(response.Body.String(), `\u0026utm_`) {
+				t.Fatal("a copied IranMarket URL should contain literal query separators")
 			}
 			legacy := cacheRequest(h, "/storefront/catalog/feed/"+fmt.Sprint(i), "")
 			if legacy.Code != response.Code || legacy.Body.String() != response.Body.String() {

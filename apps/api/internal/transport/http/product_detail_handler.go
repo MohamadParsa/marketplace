@@ -24,39 +24,39 @@ type ProductDetailHandler struct {
 func NewProductDetailHandler(s *backoffice.Service, root string, review bool, seo StorefrontSEO) *ProductDetailHandler {
 	return &ProductDetailHandler{s, root, review, seo}
 }
-func productQuery(r *http.Request) (string, string, error) {
+func productQuery(r *http.Request) (string, string, bool, error) {
 	if len(r.URL.RawQuery) > 1024 {
-		return "", "", backoffice.ErrInvalid
+		return "", "", false, backoffice.ErrInvalid
 	}
-	q, e := url.ParseQuery(r.URL.RawQuery)
+	q, e := url.ParseQuery(normalizeProductFeedQuery(r.URL.RawQuery))
 	if e != nil {
-		return "", "", backoffice.ErrInvalid
+		return "", "", false, backoffice.ErrInvalid
 	}
 	for k, v := range q {
 		if productCampaignParameter(k) {
 			for _, value := range v {
 				if !productCampaignValue.MatchString(value) {
-					return "", "", backoffice.ErrInvalid
+					return "", "", false, backoffice.ErrInvalid
 				}
 			}
 			continue
 		}
 		if k == "group" && (len(v) != 1 || v[0] != "1") {
-			return "", "", backoffice.ErrInvalid
+			return "", "", false, backoffice.ErrInvalid
 		}
 		if (k != "variant" && k != "offer" && k != "group") || len(v) != 1 || v[0] == "" || len(v[0]) > 256 {
-			return "", "", backoffice.ErrInvalid
+			return "", "", false, backoffice.ErrInvalid
 		}
 	}
 	v, err := backoffice.ResolvePublicReference("v", q.Get("variant"))
 	if err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	o, err := backoffice.ResolvePublicReference("o", q.Get("offer"))
 	if err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
-	return v, o, nil
+	return v, o, q.Get("group") == "1", nil
 }
 func productError(w http.ResponseWriter, e error) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -71,11 +71,11 @@ func productError(w http.ResponseWriter, e error) {
 	}
 }
 func (h *ProductDetailHandler) read(r *http.Request) (backoffice.ProductDetail, error) {
-	v, o, e := productQuery(r)
+	v, o, group, e := productQuery(r)
 	if e != nil {
 		return backoffice.ProductDetail{}, e
 	}
-	return h.service.PublicProduct(r.Context(), r.PathValue("id"), v, o, r.URL.Query().Get("group") == "1")
+	return h.service.PublicProduct(r.Context(), r.PathValue("id"), v, o, group)
 }
 func (h *ProductDetailHandler) Read(w http.ResponseWriter, r *http.Request) {
 	d, e := h.read(r)
@@ -146,7 +146,7 @@ func (h *ProductDetailHandler) Page(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	d, e := h.read(r)
 	if e == nil {
-		q := r.URL.Query()
+		q, _ := url.ParseQuery(normalizeProductFeedQuery(r.URL.RawQuery))
 		if q.Has("variant") {
 			q.Set("variant", backoffice.PublicReference("v", d.SelectedVariantID))
 		}
@@ -223,7 +223,7 @@ func (h *ProductDetailHandler) Page(w http.ResponseWriter, r *http.Request) {
 
 func (h *ProductDetailHandler) SalesPrices(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	v, o, err := productQuery(r)
+	v, o, _, err := productQuery(r)
 	if err != nil {
 		productError(w, err)
 		return
