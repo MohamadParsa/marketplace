@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/cherriva/marketplace/apps/api/internal/application/operationlog"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -35,14 +37,14 @@ type torobFeedHandler struct {
 	service *backoffice.Service
 	seo     StorefrontSEO
 	loadKey func(context.Context) (ed25519.PublicKey, error)
-	logAuth func(string)
+	logAuth func(context.Context, string, int)
 }
 
 func (h *ProductDetailHandler) torobFeed() http.Handler {
 	return torobFeedHandler{
 		service: h.service, seo: h.seo,
 		loadKey: cachedTorobFeedKey(h.service.TorobFeedVerificationKey),
-		logAuth: newTorobFeedAuthLogger(),
+		logAuth: newTorobFeedAuthLogger(slog.New(slog.NewJSONHandler(os.Stderr, nil))),
 	}
 }
 
@@ -68,18 +70,30 @@ func cachedTorobFeedKey(load func(context.Context) (ed25519.PublicKey, error)) f
 	}
 }
 
-func newTorobFeedAuthLogger() func(string) {
+func newTorobFeedAuthLogger(console *slog.Logger) func(context.Context, string, int) {
 	var lock sync.Mutex
 	last := map[string]time.Time{}
-	return func(reason string) {
+	return func(ctx context.Context, reason string, status int) {
+		event := operationlog.Event{
+			EventName: "torob.feed.authentication", Type: "security", Severity: "warn", Outcome: "rejected",
+			Provider: "torob", ProviderOperation: "product-feed", ErrorCode: reason, HTTPStatus: status,
+		}
+		if status >= 500 {
+			event.Severity, event.Outcome = "error", "failed"
+		}
+		operationlog.Record(ctx, event)
+
+		// The hosting console has a separate sink from the private operation log.
 		lock.Lock()
-		defer lock.Unlock()
 		now := time.Now()
 		if now.Sub(last[reason]) < time.Minute {
+			lock.Unlock()
 			return
 		}
 		last[reason] = now
-		slog.Warn("Torob feed request rejected", "reason", reason)
+		lock.Unlock()
+		console.WarnContext(ctx, event.EventName, "error_code", event.ErrorCode,
+			"http_status", status, "request_id", operationlog.Context(ctx).RequestID)
 	}
 }
 
@@ -97,24 +111,27 @@ func (h torobFeedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	seo := h.seo.scoped(r.Context())
 	if seo.origin == nil {
+		h.recordAuthFailure(r.Context(), "feed_origin_unavailable", http.StatusServiceUnavailable)
 		torobFeedError(w, http.StatusServiceUnavailable, "product feed is unavailable")
 		return
 	}
 	token, reason := torobFeedCredentials(r, seo.origin.Host)
 	if reason != "" {
-		h.reject(w, reason)
+		h.recordAuthFailure(r.Context(), reason, http.StatusUnauthorized)
+		torobFeedError(w, http.StatusUnauthorized, "invalid Torob token")
 		return
 	}
 	key, err := h.loadKey(r.Context())
 	if err != nil || len(key) != ed25519.PublicKeySize {
-		if h.logAuth != nil {
-			h.logAuth("verification_key_unavailable")
-		}
+		h.recordAuthFailure(r.Context(), "verification_key_unavailable", http.StatusServiceUnavailable)
 		torobFeedError(w, http.StatusServiceUnavailable, "product feed is unavailable")
 		return
 	}
-	if reason := torobFeedTokenFailure(token, seo.origin.Host, key); reason != "" {
-		h.reject(w, reason)
+	// The configured storefront must own the request host. Torob's signed
+	// audience identifies the exact Host received on that request.
+	if reason := torobFeedTokenFailure(token, r.Host, key); reason != "" {
+		h.recordAuthFailure(r.Context(), reason, http.StatusUnauthorized)
+		torobFeedError(w, http.StatusUnauthorized, "invalid Torob token")
 		return
 	}
 	if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind != "application/json" || r.URL.RawQuery != "" {
@@ -144,11 +161,10 @@ func (h torobFeedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, data)
 }
 
-func (h torobFeedHandler) reject(w http.ResponseWriter, reason string) {
-	if h.logAuth != nil && reason != "token_header_missing" {
-		h.logAuth(reason)
+func (h torobFeedHandler) recordAuthFailure(ctx context.Context, reason string, status int) {
+	if h.logAuth != nil {
+		h.logAuth(ctx, reason, status)
 	}
-	torobFeedError(w, http.StatusUnauthorized, "invalid Torob token")
 }
 
 func torobFeedCredentials(r *http.Request, host string) (string, string) {
@@ -183,6 +199,14 @@ func torobFeedTokenFailure(raw, host string, key ed25519.PublicKey) string {
 	case errors.Is(err, jwt.ErrTokenSignatureInvalid):
 		return "signature_or_algorithm_invalid"
 	case errors.Is(err, jwt.ErrTokenInvalidAudience):
+		if len(claims.Audience) == 1 {
+			if apex, hasWWW := strings.CutPrefix(host, "www."); hasWWW && claims.Audience[0] == apex {
+				return "audience_apex_for_www"
+			}
+			if !strings.HasPrefix(host, "www.") && claims.Audience[0] == "www."+host {
+				return "audience_www_for_apex"
+			}
+		}
 		return "audience_mismatch"
 	case errors.Is(err, jwt.ErrTokenExpired):
 		return "token_expired"
