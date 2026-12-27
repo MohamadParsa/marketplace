@@ -316,25 +316,31 @@ func BuildProductDetail(w Workspace, id, variantID, offerID string, resolveGroup
 	result.Gallery = productGallery(w, p, selected)
 	if selected != nil {
 		result.Features = listingFeatures(w, p, *selected)
-		values := variantValues(w, p, *selected)
-		defs := definitions(w)
-		bindings := categoryBindings(w, p.CategoryID)
-		axes := make(map[string]bool)
-		for _, b := range bindings {
-			if a, ok := defs[b.AttributeID]; b.Axis && ok && values[b.AttributeID] != "" {
-				axes[NormalizeSearch(specificationName(a))] = true
-			}
-		}
-		for _, b := range bindings {
-			a, ok := defs[b.AttributeID]
-			spec, visible := publicSpecification(a, values[b.AttributeID])
-			if ok && visible && (b.Axis || a.Name == spec.Name || !axes[NormalizeSearch(spec.Name)]) {
-				result.Specifications = append(result.Specifications, spec)
-			}
-		}
+		result.Specifications = productSpecifications(w, p, *selected)
 	}
 	return result, nil
 }
+func productSpecifications(w Workspace, p catalog.Product, v catalog.Variant) []catalog.CardFeature {
+	values := variantValues(w, p, v)
+	defs := definitions(w)
+	bindings := categoryBindings(w, p.CategoryID)
+	axes := make(map[string]bool)
+	for _, b := range bindings {
+		if a, ok := defs[b.AttributeID]; b.Axis && ok && values[b.AttributeID] != "" {
+			axes[NormalizeSearch(specificationName(a))] = true
+		}
+	}
+	result := []catalog.CardFeature{}
+	for _, b := range bindings {
+		a, ok := defs[b.AttributeID]
+		spec, visible := publicSpecification(a, values[b.AttributeID])
+		if ok && visible && (b.Axis || a.Name == spec.Name || !axes[NormalizeSearch(spec.Name)]) {
+			result = append(result, spec)
+		}
+	}
+	return result
+}
+
 func (s *Service) PublicProduct(ctx context.Context, id, variant, offer string, resolveGroup ...bool) (ProductDetail, error) {
 	if id == "" || len(id) > 128 || len(variant) > 128 || len(offer) > 128 {
 		return ProductDetail{}, ErrInvalid

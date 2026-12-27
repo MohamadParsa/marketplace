@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +17,25 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/config"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 )
+
+func TestTorobFeedStorefrontRoutes(t *testing.T) {
+	cfg := config.Config{Environment: "production", WebRoot: t.TempDir(), WebSurface: "storefront", StorefrontPublicBaseURL: schemaTestOrigin}
+	h := bootstrap.NewHTTPHandlerWithRepository(cfg, backofficememory.New(listingFacetFixture(t)))
+	for _, tc := range []struct {
+		method string
+		status int
+	}{
+		{http.MethodGet, http.StatusMethodNotAllowed}, {http.MethodPost, http.StatusUnauthorized},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(tc.method, schemaTestOrigin+"/torob/feed/products", strings.NewReader(`{"page":1,"sort":"date_added_desc"}`))
+		r.Header.Set("Content-Type", "application/json")
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+			t.Fatalf("feed route returned %d for %s: %s", w.Code, tc.method, w.Body.String())
+		}
+	}
+}
 
 func TestIranMarketCatalogDiscoveryAndProductMetadata(t *testing.T) {
 	w := listingFacetFixture(t)
