@@ -111,7 +111,7 @@ publish() {
   fi
   # محیط، دیتابیس، SMS و دیسک‌ها از تنظیمات برنامه در لیارا می‌آیند.
   # image پروداکشن قبل از سرویس‌دهی migrationهای نسخه را اعمال می‌کند.
-  if [[ "$surface" == backoffice ]]; then
+  if [[ "$surface" == storefront || "$surface" == backoffice ]]; then
     build_args+=(--build-arg RUNTIME_USER=root)
   fi
   if [[ -n "$artifact" ]]; then
