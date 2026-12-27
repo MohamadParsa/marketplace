@@ -4,7 +4,7 @@ import test from 'node:test';
 import { verifyRelease } from './verify-release.mjs';
 
 const commit = 'a'.repeat(40);
-const feedPaths = ['/iranmarket/feed/1', '/storefront/catalog/feed/1'];
+const feedPaths = ['/iranmarket/feed/products', '/storefront/catalog/feed/1'];
 async function fixture(t, surface, overrides = {}) {
   const requests = [];
   const server = createServer((req, res) => {

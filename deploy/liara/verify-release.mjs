@@ -43,7 +43,7 @@ export async function verifyRelease(origin, surface, commit) {
   await get(asset, 200, 'javascript');
   if (surface === 'storefront') {
     await get('/storefront/commerce/config', 200, 'application/json');
-    for (const path of ['/iranmarket/feed/1', '/storefront/catalog/feed/1']) {
+    for (const path of ['/iranmarket/feed/products', '/storefront/catalog/feed/1']) {
       const feed = await (await get(path, 200, 'application/json', false)).json();
       if (!Number.isInteger(feed?.total_pages_count) || feed.total_pages_count < 0 || !Array.isArray(feed.products) ||
           feed.products.length > 200 || (feed.total_pages_count === 0) !== (feed.products.length === 0)) {

@@ -124,10 +124,14 @@ func TestIranMarketCatalogDiscoveryAndProductMetadata(t *testing.T) {
 			Category     string `json:"category"`
 			Guarantee    string `json:"guarantee"`
 		}
-		feedPath := "/iranmarket/feed/"
+		feedPath := "/iranmarket/feed/products"
 		products := make(map[string]row)
 		for i := 1; i <= 2; i++ {
-			response := cacheRequest(h, feedPath+fmt.Sprint(i), "")
+			path := feedPath
+			if i > 1 {
+				path += "?page=" + fmt.Sprint(i)
+			}
+			response := cacheRequest(h, path, "")
 			if response.Code != 200 || !strings.HasPrefix(response.Header().Get("Content-Type"), "application/json") {
 				t.Fatalf("page %d: %d %s", i, response.Code, response.Body.String())
 			}
@@ -176,9 +180,11 @@ func TestIranMarketCatalogDiscoveryAndProductMetadata(t *testing.T) {
 		if unavailable.Price != nil || unavailable.Availability == nil || *unavailable.Availability != 0 || unavailable.Off == nil || *unavailable.Off != 0 {
 			t.Fatalf("unavailable product advertises price, stock or discount: %+v", unavailable)
 		}
-		for path, status := range map[string]int{"0": 400, "01": 400, "invalid": 400, "1?page=2": 400, "3": 404} {
-			readSEOSchema(t, h, feedPath+path, status)
+		for query, status := range map[string]int{"page=1": 200, "page=0": 400, "page=01": 400, "page=invalid": 400,
+			"page=1&page=2": 400, "page=1&unknown=2": 400, "page=3": 404} {
+			readSEOSchema(t, h, feedPath+"?"+query, status)
 		}
+		readSEOSchema(t, h, "/storefront/catalog/feed/1?page=2", 400)
 	})
 }
 

@@ -76,7 +76,7 @@ func verifyVitrineScope(t *testing.T, repo vitrineTestRepo) {
 	if len(main.Products) <= 1 || len(scoped.Products) != 1 || scoped.Products[0].Price == nil || *scoped.Products[0].Price != 1400 {
 		t.Fatalf("catalog or price escaped site scope: %+v %+v", main.Products, scoped.Products)
 	}
-	const feedPath = "/iranmarket/feed/1"
+	const feedPath = "/iranmarket/feed/products"
 	get("shop.test", feedPath, 200)
 	feed := readJSON[struct {
 		Products []struct {
