@@ -198,7 +198,7 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
         <div className="gateway-setting-actions">
           <div className="gateway-switches">
             <FormControlLabel control={<Switch checked={item.active} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { active: event.target.checked })} inputProps={{ "aria-label": "فعال بودن درگاه " + item.name }} />} label="فعال بودن درگاه" />
-            {item.provider !== "digipay" && item.provider !== "torobpay" && <FormControlLabel control={<Switch checked={item.allow_wallet_topup} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { allow_wallet_topup: event.target.checked })} inputProps={{ "aria-label": "امکان شارژ کیف پول با " + item.name }} />} label="امکان شارژ کیف پول" />}
+            {item.provider !== "digipay" && item.provider !== "torobpay" && item.provider !== "carbon" && <FormControlLabel control={<Switch checked={item.allow_wallet_topup} disabled={!directory.can_write || loading || busy} onChange={event => void toggleSetting(item, { allow_wallet_topup: event.target.checked })} inputProps={{ "aria-label": "امکان شارژ کیف پول با " + item.name }} />} label="امکان شارژ کیف پول" />}
             {item.allow_wallet_topup && <FormControlLabel
               control={<Switch checked={item.allow_wallet_topup_withdrawal ?? false} disabled={!directory.can_write || loading || busy}
                 onChange={event => void toggleSetting(item, { allow_wallet_topup_withdrawal: event.target.checked })}
@@ -234,11 +234,12 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
     {children}
     </div>
     <Dialog open={!!draft} onClose={close} fullWidth maxWidth="md" PaperProps={{ component: "form", onSubmit: (event: FormEvent) => void save(event), noValidate: true }}>
-      <GuidedFormTitle section={draft?.provider === "torobpay" ? "torobpay-gateway" : "gateway-editor"}>{draft ? "تنظیمات درگاه «" + draft.name + "»" : "تنظیمات درگاه"}</GuidedFormTitle>
+      <GuidedFormTitle section={draft?.provider === "torobpay" ? "torobpay-gateway" : draft?.provider === "carbon" ? "carbon-gateway" : "gateway-editor"}>{draft ? "تنظیمات درگاه «" + draft.name + "»" : "تنظیمات درگاه"}</GuidedFormTitle>
       <DialogContent>{draft && provider && <>
         {error && <Alert severity="error">{error}</Alert>}
         <Alert severity="info">محیط پرداخت و اطلاعات پذیرنده را پیش از فعال‌سازی بررسی کنید.</Alert>
         {draft.values.environment === "local-live" && <Alert severity="warning">این حالت به صفحهٔ رسمی درگاه می‌رود و پرداخت می‌تواند واقعی باشد. {provider.id === "zibal" ? "اگر زیبال آدرس بازگشت یا مبدأ مرورگر را نپذیرد، تست را از دامنهٔ تأییدشدهٔ پذیرنده که به نسخهٔ لوکال متصل است انجام دهید." : provider.id === "torobpay" ? "نشانی بازگشت باید HTTPS عمومیِ متصل به نسخهٔ لوکال و مجاز در پنل پذیرنده باشد." : "در صفحهٔ دیجی‌پی فقط طرح وام را انتخاب کنید."}</Alert>}
+        {provider.id === "carbon" && <Alert severity="info">پیش از فعال‌سازی، دامنهٔ دقیق پرداخت، IP مجاز، فیلدهای الزامی و قرارداد تسویه را با کربن بررسی کنید.</Alert>}
         {provider.id === "torobpay" && <Alert severity="info">ترب‌پی در <a href="/sales-methods">روش فروش نقدی</a> محاسبه می‌شود. مشتری اقساط را در ترب‌پی انتخاب می‌کند.</Alert>}
         <div className="gateway-settings-fieldset">
           <EditorTabs contained label="بخش‌های تنظیمات درگاه" value={tab} onChange={setTab} disabled={busy} panels={[
@@ -246,17 +247,17 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
               <TextField fullWidth size="small" label="ارائه‌دهنده درگاه" value={provider.name} inputProps={{ readOnly: true }} />
               <TextField label="نام نمایشی درگاه" fullWidth size="small" required value={draft.name} error={!!fields.name} helperText={fields.name} onChange={e => patch({ name: e.target.value })} inputProps={{ maxLength: 80 }} />
               <TextField label="حداقل کل سفارش (تومان)" fullWidth size="small" value={draft.min_toman} error={!!fields.min_toman} helperText={fields.min_toman} onChange={e => patch({ min_toman: e.target.value })} inputProps={{ inputMode: "decimal" }} />
-              <TextField label="حداکثر (خالی = بدون سقف)" fullWidth size="small" value={draft.max_toman} error={!!fields.max_toman} helperText={fields.max_toman} onChange={e => patch({ max_toman: e.target.value })} inputProps={{ inputMode: "decimal" }} />
-              <TextField label="آستانه تحمل خطا سفارشات" fullWidth size="small" value={draft.retryText} error={!!fields.max_automatic_retries} helperText={fields.max_automatic_retries || "تعداد retry اضافی خودکار: صفر تا ۱۰؛ صفر = خاموش. پیگیری همان تراکنش، بدون برداشت مجدد."} onChange={e => patch({ retryText: e.target.value })} inputProps={{ inputMode: "numeric", maxLength: 2 }} />
+              <TextField label={provider.id === "carbon" ? "حداکثر مبلغ سفارش (تومان)" : "حداکثر (خالی = بدون سقف)"} fullWidth size="small" value={draft.max_toman} error={!!fields.max_toman} helperText={fields.max_toman} onChange={e => patch({ max_toman: e.target.value })} inputProps={{ inputMode: "decimal" }} />
+              <TextField label="تلاش مجدد خودکار برای تأیید" disabled={provider.id === "carbon"} fullWidth size="small" value={draft.retryText} error={!!fields.max_automatic_retries} helperText={fields.max_automatic_retries || (provider.id === "carbon" ? "برای کربن غیرفعال است." : "صفر تا ۱۰ تلاش برای بررسی همان تراکنش. صفر یعنی خاموش.")} onChange={e => patch({ retryText: e.target.value })} inputProps={{ inputMode: "numeric", maxLength: 2 }} />
               <div className="gateway-settings-wide"><div className="gateway-switches">
                 <FormControlLabel control={<Switch checked={draft.active} onChange={event => patch({ active: event.target.checked })} />} label="فعال بودن درگاه در تنظیمات" />
-                {provider.id !== "digipay" && provider.id !== "torobpay" && <FormControlLabel control={<Switch checked={draft.allow_wallet_topup} onChange={event => patch({ allow_wallet_topup: event.target.checked })} />} label="امکان شارژ کیف پول" />}
+                {provider.id !== "digipay" && provider.id !== "torobpay" && provider.id !== "carbon" && <FormControlLabel control={<Switch checked={draft.allow_wallet_topup} onChange={event => patch({ allow_wallet_topup: event.target.checked })} />} label="امکان شارژ کیف پول" />}
                 {draft.allow_wallet_topup && <FormControlLabel
                   control={<Switch checked={draft.allow_wallet_topup_withdrawal ?? false} onChange={event => patch({ allow_wallet_topup_withdrawal: event.target.checked })} />}
                   label="امکان برداشت از شارژ این درگاه"
                 />}
               </div><p className="gateway-field-help">تنظیم شارژ مستقل کیف پول جدا از پرداخت سفارش است.</p></div>
-              <PaymentLogoField token={token} fallback={provider.id} value={draft} onChange={patch} disabled={busy || !directory?.can_write} />
+              <PaymentLogoField token={token} fallback={provider.id === "carbon" ? "card-transfer" : provider.id} value={draft} onChange={patch} disabled={busy || !directory?.can_write} />
               <div className="gateway-settings-wide">
                 <MultiChoiceField label="روش‌های ارسال مجاز" value={draft.shipping_method_ids ?? []} options={shipping} disabled={busy || !directory?.can_write} onChange={shipping_method_ids => patch({shipping_method_ids})} />
                 <p className="gateway-field-help">خالی یعنی همهٔ روش‌های ارسال. این محدودیت برای شارژ مستقل کیف پول اعمال نمی‌شود.</p>

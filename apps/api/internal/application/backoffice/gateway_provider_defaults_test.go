@@ -18,7 +18,7 @@ func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(dir.Items) != len(dir.Providers) || len(dir.Items) != 4 || dir.Items[0].ID != "" || dir.Items[0].Active || dir.Items[0].ExecutionReady {
+	if len(dir.Items) != len(dir.Providers) || len(dir.Items) != 5 || dir.Items[0].ID != "" || dir.Items[0].Active || dir.Items[0].ExecutionReady {
 		t.Fatal("missing default provider settings")
 	}
 	if dir.Items[1].Provider != "zibal" || dir.Items[1].ID != "" || dir.Items[1].Active {
@@ -31,9 +31,12 @@ func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *test
 		torob.Values["payment_type"] != "ONLINE_CREDIT" || torob.Values["currency"] != "IRR" {
 		t.Fatal("missing inactive TorobPay settings")
 	}
+	if carbon := dir.Items[4]; carbon.Provider != "carbon" || carbon.Active || carbon.ExecutionReady {
+		t.Fatal("missing inactive Carbon settings")
+	}
 	for _, p := range dir.Providers {
 		for _, section := range p.Sections {
-			wantExpanded := p.ID == "torobpay" && section.ID == "payment"
+			wantExpanded := (p.ID == "torobpay" || p.ID == "carbon") && section.ID == "payment"
 			if section.Expanded != wantExpanded {
 				t.Fatalf("unexpected default section state for %s/%s", p.ID, section.ID)
 			}

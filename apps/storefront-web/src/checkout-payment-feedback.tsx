@@ -120,6 +120,7 @@ export type OrderReceipt = {
   order_number: string;
   status: string;
   tracking_number?: string;
+  internal_reference?: boolean;
   gateway_message?: string;
   verification_pending?: boolean;
 };
@@ -157,7 +158,7 @@ export function OrderPaymentReceipt({ receipt, example = false }: { receipt: Ord
     </div>
     <dl className="buy-order-payment-identifiers">
       <div><dt>شماره سفارش</dt><dd><bdi>{persianDigits(receipt.order_number)}</bdi></dd></div>
-      <div><dt>شماره پیگیری پرداخت</dt><dd>{receipt.tracking_number ? <bdi dir="ltr">{persianDigits(receipt.tracking_number)}</bdi> : "ثبت نشده"}</dd></div>
+      <div><dt>{receipt.internal_reference ? "شناسه پیگیری چریوا" : "شماره پیگیری پرداخت"}</dt><dd>{receipt.tracking_number ? <bdi dir="ltr">{persianDigits(receipt.tracking_number)}</bdi> : "ثبت نشده"}</dd></div>
     </dl>
     {!example && <a className="buy-link" href={"/account/orders/" + encodeURIComponent(receipt.order_number)}>مشاهده جزئیات سفارش</a>}
   </section>;

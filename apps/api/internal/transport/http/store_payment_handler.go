@@ -8,6 +8,20 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 )
 
+func (h *CommerceHandler) StorePaymentProducts(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	surface := identity.SurfaceBackoffice
+	if strings.HasPrefix(r.URL.Path, "/seller/") {
+		surface = identity.SurfaceSeller
+	}
+	actor, ok := h.actor(w, r, surface)
+	if !ok {
+		return
+	}
+	out, err := h.service.ReadStorePaymentProducts(r.Context(), actor, r.PathValue("id"))
+	commerceResult(w, r, out, err)
+}
+
 func (h *CommerceHandler) StorePayments(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	surface := identity.SurfaceBackoffice

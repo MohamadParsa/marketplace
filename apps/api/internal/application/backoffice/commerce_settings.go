@@ -184,7 +184,7 @@ func methodEligible(w Workspace, m commerce.PaymentMethod, lines []commerce.Line
 		return false
 	}
 	for _, l := range lines {
-		if !storePaymentAllowed(w, l.StoreID, m) {
+		if !storeProductPaymentAllowed(w, l.StoreID, l.ProductID, m) {
 			return false
 		}
 		p, e := findProduct(&w, l.ProductID)

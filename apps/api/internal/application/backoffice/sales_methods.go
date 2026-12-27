@@ -19,6 +19,9 @@ func salesSettings(w Workspace) *commerce.SalesSettings {
 	if len(gateways) == 0 {
 		return base
 	}
+	carbonAssigned := slices.ContainsFunc(base.Methods, func(sale commerce.SalesMethod) bool {
+		return slices.Contains(sale.PaymentMethodIDs, "gateway:"+carbonProvider)
+	})
 	result := *base
 	result.Methods = append([]commerce.SalesMethod{}, base.Methods...)
 	for i := range result.Methods {
@@ -28,6 +31,9 @@ func salesSettings(w Workspace) *commerce.SalesSettings {
 		m := &result.Methods[i]
 		m.PaymentMethodIDs = append([]string{}, m.PaymentMethodIDs...)
 		for _, g := range gateways {
+			if g.GatewayProvider == carbonProvider && carbonAssigned {
+				continue
+			}
 			if g.GatewayPlan == "" && !slices.Contains(m.PaymentMethodIDs, g.ID) {
 				m.PaymentMethodIDs = append(m.PaymentMethodIDs, g.ID)
 			}

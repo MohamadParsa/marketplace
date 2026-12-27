@@ -587,7 +587,7 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 			return q, ErrInvalid
 		}
 		selected = min(selected, q.Total)
-		if q.PaymentMethod.GatewayProvider == torobPayProvider && (selected != 0 || q.Total == 0) {
+		if (q.PaymentMethod.GatewayProvider == torobPayProvider || q.PaymentMethod.GatewayProvider == carbonProvider) && (selected != 0 || q.Total == 0) {
 			return q, ErrInvalidMethod
 		}
 		balance, held := walletAmounts(c, a.ID)
@@ -620,6 +620,12 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 	}
 	for _, m := range checkoutPaymentMethods(w) {
 		if m.ID == in.PaymentMethodID && (in.ContractVersion != 2 || m.Kind != "wallet") && (m.Kind != gatewayMethodKind || in.ContractVersion == 2) && checkoutMethodEligible(w, m, q) {
+			if m.GatewayProvider == carbonProvider {
+				g, _ := configuredGateway(w, carbonProvider)
+				if _, ok := carbonPayer(&w, a.ID, g.Values); !ok {
+					return q, ErrInvalidMethod
+				}
+			}
 			q.PaymentMethod = m
 			return q, nil
 		}
@@ -670,8 +676,8 @@ func (s *Service) PrepareCheckout(ctx context.Context, a identity.User) (Prepare
 			continue
 		}
 		allowed := true
-		for id := range storeIDs {
-			if !storePaymentAllowed(w, id, m) {
+		for _, line := range cart.Items {
+			if !storeProductPaymentAllowed(w, line.StoreID, line.ProductID, m) {
 				allowed = false
 				break
 			}
@@ -1091,6 +1097,11 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 		if m.Kind == "wallet" {
 			continue
 		}
+		if slices.ContainsFunc(q.Lines, func(line commerce.LineSnapshot) bool {
+			return !gatewayProductAllowed(w, line.StoreID, line.ProductID, m) || (m.GatewayProvider == carbonProvider && !storePaymentAllowed(w, line.StoreID, m))
+		}) {
+			continue
+		}
 		candidate := in
 		candidate.PaymentMethodID = m.ID
 		candidate.WalletToman = "0"
@@ -1113,6 +1124,13 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 			}
 			if slices.ContainsFunc(q.Lines, func(line commerce.LineSnapshot) bool { return !storePaymentAllowed(w, line.StoreID, m) }) {
 				reason = "یکی از فروشگاه‌های این سبد از این روش پرداخت استفاده نمی‌کند."
+			}
+			if m.GatewayProvider == carbonProvider {
+				if g, found := configuredGateway(w, carbonProvider); found {
+					if _, ok := carbonPayer(&w, a.ID, g.Values); !ok {
+						reason = "برای پرداخت با کربن، اطلاعات حساب خریدار را در پروفایل تکمیل کنید."
+					}
+				}
 			}
 		}
 		v.Methods = append(v.Methods, MethodEligibility{PaymentMethodInput: methodInput(m), Eligible: eligible, Reason: reason, TotalToman: commerce.Toman(priced.Total), SalesMethod: priced.SalesMethod})

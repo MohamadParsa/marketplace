@@ -88,6 +88,9 @@ func TestGatewayCheckoutHTTPRoutesAndCustomerOwnership(t *testing.T) {
 	for _, path := range []string{
 		"/payments/zibal/callback?attempt=wrong&trackId=1&success=1",
 		"/payments/zarinpal/callback?attempt=wrong&Authority=none&Status=OK",
+		"/payments/carbon/callback?attempt=wrong&token=fixture&status=success",
+		"/payments/carbon/callback?attempt=wrong&token=fixture&status=success&status=cancel",
+		"/storefront/payments/carbon/callback?attempt=wrong&token=fixture&status=cancel",
 		"/storefront/payments/zibal/callback?attempt=wrong&trackId=1&success=1",
 		"/storefront/payments/zarinpal/callback?attempt=wrong&Authority=none&Status=OK",
 	} {
