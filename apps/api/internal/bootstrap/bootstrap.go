@@ -116,7 +116,8 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	if cfg.WebSurface == "storefront" {
 		seoOrigin = homeWarmOrigin
 	}
-	seo := httptransport.NewStorefrontSEO(seoOrigin, testData)
+	seo := httptransport.NewStorefrontSEO(seoOrigin, testData).
+		WithTorobFeedAlias(cfg.StorefrontVitrineMainHosts)
 	review := cfg.Environment != "production"
 	router := httptransport.RouterConfig{ProductDetail: httptransport.NewProductDetailHandler(workspace, storefrontRoot, review, seo), StaticRoot: cfg.WebRoot, Listing: httptransport.NewListingHandler(workspace, storefrontRoot, seo, review), StorefrontSurface: cfg.WebSurface == "storefront", Home: httptransport.NewHomeHandler(workspace, storefrontRoot, seo, review), Auth: handler, Backoffice: httptransport.NewBackofficeHandler(workspace, service), FinanceOperations: httptransport.NewFinanceOperationsHandler(workspace, service), FinanceBook: httptransport.NewFinanceBookHandler(workspace, service), FinanceReceivables: httptransport.NewFinanceReceivablesHandler(workspace, service), FinanceStatements: httptransport.NewFinanceStatementsHandler(workspace, service), FinanceReconciliation: httptransport.NewFinanceReconciliationHandler(workspace, service), FinanceCommissions: httptransport.NewFinanceCommissionsHandler(workspace, service), FinanceInternalCommissions: httptransport.NewFinanceInternalCommissionsHandler(workspace, service), FinanceSettlements: httptransport.NewFinanceSettlementsHandler(workspace, service), FinanceReports: httptransport.NewFinanceReportsHandler(workspace, service), CatalogIcons: httptransport.NewCatalogIconHandler(workspace, service), ProductWorkspace: httptransport.NewProductWorkspaceHandler(workspace, service), Banners: httptransport.NewBannerHandler(workspace, service), CORSAllowedOrigins: cfg.CORSAllowedOrigins, StrictTransport: cfg.Environment == "production"}
 	router.Banners.ConfigureHomeWarmup(homeWarmOrigin, testData)
@@ -159,7 +160,7 @@ func newCatalogHandlerRuntime(cfg config.Config, repository backoffice.Repositor
 	})
 	var surface http.Handler = root
 	if router.StorefrontSurface {
-		surface = httptransport.VitrineMiddleware(workspace, cfg.StorefrontVitrineMainHosts, root, cfg.CORSAllowedOrigins)
+		surface = seo.RedirectTorobFeedAlias(httptransport.VitrineMiddleware(workspace, cfg.StorefrontVitrineMainHosts, root, cfg.CORSAllowedOrigins))
 	}
 	return &loggedHandler{Handler: httptransport.OperationMiddleware(logs.Recorder, surface), logs: logs}, workspace
 }

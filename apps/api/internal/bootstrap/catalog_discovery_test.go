@@ -198,3 +198,28 @@ func TestEmptyProductFeed(t *testing.T) {
 	}
 	readSEOSchema(t, h, feedPath+"2", 404)
 }
+
+func TestTorobFeedAliasIsDirectAndKeepsStorefrontCanonical(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.Config{Environment: "production", WebRoot: root, WebSurface: "storefront",
+		StorefrontPublicBaseURL: "https://www.shop.example", StorefrontVitrineMainHosts: "www.shop.example,shop.example"}
+	h := bootstrap.NewHTTPHandlerWithRepository(cfg, backofficememory.New(listingFacetFixture(t)))
+	for _, tc := range []struct {
+		method, address string
+		status          int
+		location        string
+	}{
+		{http.MethodGet, "https://shop.example/torob/feed/products", http.StatusMethodNotAllowed, ""},
+		{http.MethodPost, "https://shop.example/torob/feed/products", http.StatusUnauthorized, ""},
+		{http.MethodPost, "https://www.shop.example/torob/feed/products", http.StatusUnauthorized, ""},
+		{http.MethodGet, "https://shop.example/category/mobile?q=demo", http.StatusFound, "https://www.shop.example/category/mobile?q=demo"},
+		{http.MethodGet, "https://shop.example/iranmarket/feed/products?page=2", http.StatusFound, "https://www.shop.example/iranmarket/feed/products?page=2"},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(tc.method, tc.address, nil)
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status || w.Header().Get("Location") != tc.location {
+			t.Fatalf("%s %s => %d %q", tc.method, tc.address, w.Code, w.Header().Get("Location"))
+		}
+	}
+}
