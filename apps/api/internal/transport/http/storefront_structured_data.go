@@ -28,8 +28,9 @@ type structuredData struct {
 }
 
 type StorefrontSEO struct {
-	origin  *url.URL
-	vitrine backoffice.VitrinePublic
+	origin             *url.URL
+	vitrine            backoffice.VitrinePublic
+	torobFeedAliasHost string
 }
 
 // Never derive public metadata from Host or Forwarded headers.

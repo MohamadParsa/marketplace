@@ -30,7 +30,49 @@ const torobKeyRefreshInterval = 15 * time.Second
 var productCampaignValue = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,120}$`)
 
 func productCampaignParameter(name string) bool {
-	return name == "utm_source" || name == "utm_medium" || name == "utm_campaign"
+	switch name {
+	case "utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term":
+		return true
+	default:
+		return false
+	}
+}
+
+// WithTorobFeedAlias uses the non-www companion only when it is already
+// registered as a main storefront host.
+func (s StorefrontSEO) WithTorobFeedAlias(mainHosts string) StorefrontSEO {
+	if s.origin == nil || s.origin.Scheme != "https" || s.origin.Port() != "" {
+		return s
+	}
+	apex, hasWWW := strings.CutPrefix(strings.ToLower(s.origin.Hostname()), "www.")
+	if !hasWWW || apex == "" {
+		return s
+	}
+	for _, host := range strings.Split(mainHosts, ",") {
+		if backoffice.VitrineHost(host) == apex {
+			s.torobFeedAliasHost = apex
+			break
+		}
+	}
+	return s
+}
+
+// RedirectTorobFeedAlias keeps the public site canonical while exposing the
+// feed directly on both registered hosts.
+func (s StorefrontSEO) RedirectTorobFeedAlias(next http.Handler) http.Handler {
+	if s.torobFeedAliasHost == "" {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.EqualFold(r.Host, s.torobFeedAliasHost) || r.URL.Path == torobFeedPath {
+			next.ServeHTTP(w, r)
+			return
+		}
+		target := url.URL{Scheme: s.origin.Scheme, Host: s.origin.Host, Path: r.URL.Path,
+			RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery, ForceQuery: r.URL.ForceQuery}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, target.String(), http.StatusFound)
+	})
 }
 
 type torobFeedHandler struct {
@@ -115,7 +157,11 @@ func (h torobFeedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		torobFeedError(w, http.StatusServiceUnavailable, "product feed is unavailable")
 		return
 	}
-	token, reason := torobFeedCredentials(r, seo.origin.Host)
+	allowedHost := seo.origin.Host
+	if seo.torobFeedAliasHost != "" && strings.EqualFold(r.Host, seo.torobFeedAliasHost) {
+		allowedHost = seo.torobFeedAliasHost
+	}
+	token, reason := torobFeedCredentials(r, allowedHost)
 	if reason != "" {
 		h.recordAuthFailure(r.Context(), reason, http.StatusUnauthorized)
 		torobFeedError(w, http.StatusUnauthorized, "invalid Torob token")
@@ -139,7 +185,7 @@ func (h torobFeedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, torobFeedBodyLimit)
-	query, message := readTorobFeedQuery(r.Body, seo.origin.Host)
+	query, message := readTorobFeedQuery(r.Body, seo.origin.Host, seo.torobFeedAliasHost)
 	if message != "" {
 		torobFeedError(w, http.StatusBadRequest, message)
 		return
@@ -225,7 +271,7 @@ func torobFeedTokenFailure(raw, host string, key ed25519.PublicKey) string {
 	}
 }
 
-func readTorobFeedQuery(body io.Reader, host string) (backoffice.TorobFeedQuery, string) {
+func readTorobFeedQuery(body io.Reader, host string, aliases ...string) (backoffice.TorobFeedQuery, string) {
 	var request map[string]json.RawMessage
 	var q backoffice.TorobFeedQuery
 	dec := json.NewDecoder(body)
@@ -245,7 +291,7 @@ func readTorobFeedQuery(body io.Reader, host string) (backoffice.TorobFeedQuery,
 		}
 		q.ProductPaths = []string{}
 		for _, link := range links {
-			path, valid := torobLookupPath(link, host)
+			path, valid := torobLookupPath(link, host, aliases...)
 			if !valid {
 				return q, "page_urls must contain absolute HTTP or HTTPS URLs"
 			}
@@ -291,12 +337,15 @@ func validTorobLookup(values []string, maxLength int) bool {
 	return true
 }
 
-func torobLookupPath(raw, host string) (string, bool) {
+func torobLookupPath(raw, host string, aliases ...string) (string, bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return "", false
 	}
-	if !strings.EqualFold(u.Host, host) || !strings.HasPrefix(u.Path, "/product/") {
+	matchesHost := strings.EqualFold(u.Host, host) || slices.ContainsFunc(aliases, func(alias string) bool {
+		return alias != "" && strings.EqualFold(u.Host, alias)
+	})
+	if !matchesHost || !strings.HasPrefix(u.Path, "/product/") {
 		return "", true
 	}
 	q, err := url.ParseQuery(u.RawQuery)

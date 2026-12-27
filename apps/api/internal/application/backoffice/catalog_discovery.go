@@ -64,6 +64,8 @@ type DiscoveryFeedProduct struct {
 	RegularPrice int64
 	Image        string
 	Category     string
+	LeafCategory string
+	Color        string
 	Guarantee    string
 }
 
@@ -117,15 +119,33 @@ func discoveryFeedProduct(w Workspace, entry discoveryEntry) DiscoveryFeedProduc
 		}
 	}
 	if selected != nil {
-		axis, value := discoveryWarrantyValue(productAxes(w, p), selected.Values)
+		axes := productAxes(w, p)
+		axis, value := discoveryWarrantyValue(axes, selected.Values)
 		row.Guarantee = publicAttributeValue(axis, value)
+		row.Color = discoveryColorValue(axes, selected.Values)
 	}
 	if gallery := productGallery(w, p, selected); len(gallery) > 0 {
 		row.Image = gallery[0]
 	}
 	category := publicCategory(w, p.CategoryID)
+	row.LeafCategory = strings.TrimSpace(category.Name)
 	row.Category = discoveryCategory(productBreadcrumbs(w, category), category.Name)
 	return row
+}
+
+func discoveryColorValue(axes []catalog.AttributeDefinition, values []catalog.AttributeValue) string {
+	for _, axis := range axes {
+		axis.FilterSlug = ""
+		if key := attributeBaseKey(axis); key != "color" && key != "colour" {
+			continue
+		}
+		for _, value := range values {
+			if value.AttributeID == axis.ID {
+				return strings.TrimSpace(value.Value)
+			}
+		}
+	}
+	return ""
 }
 
 func discoveryWarrantyValue(axes []catalog.AttributeDefinition, values []catalog.AttributeValue) (catalog.AttributeDefinition, string) {

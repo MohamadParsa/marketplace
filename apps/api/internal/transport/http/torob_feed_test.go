@@ -309,3 +309,39 @@ func TestTorobFeedValidatesAudienceForRequestHost(t *testing.T) {
 		}
 	}
 }
+
+func TestTorobFeedAliasRequiresTheAudienceOfEachHost(t *testing.T) {
+	h, key := torobTestFeed(t)
+	h.seo = NewStorefrontSEO("https://www.shop.example", false).
+		WithTorobFeedAlias("www.shop.example,shop.example")
+	now := time.Now()
+	for _, tc := range []struct {
+		host, audience string
+		want           int
+	}{
+		{"www.shop.example", "www.shop.example", http.StatusOK},
+		{"shop.example", "shop.example", http.StatusOK},
+		{"www.shop.example", "shop.example", http.StatusUnauthorized},
+		{"shop.example", "www.shop.example", http.StatusUnauthorized},
+		{"other.example", "other.example", http.StatusUnauthorized},
+	} {
+		t.Run(tc.host+"/"+tc.audience, func(t *testing.T) {
+			body := `{"page_urls":["https://shop.example/product/chr-1000"]}`
+			request := httptest.NewRequest(http.MethodPost, "https://"+tc.host+torobFeedPath, strings.NewReader(body))
+			request.Header.Set("X-Torob-Token", signTorobTestToken(t, key, tc.audience, now.Add(time.Minute), now.Add(-time.Minute)))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			h.ServeHTTP(response, request)
+			if response.Code != tc.want {
+				t.Fatalf("got %d, want %d", response.Code, tc.want)
+			}
+			if tc.want == http.StatusOK {
+				var feed backoffice.TorobFeedResult
+				if err := json.Unmarshal(response.Body.Bytes(), &feed); err != nil || len(feed.Products) != 1 ||
+					!strings.HasPrefix(feed.Products[0].URL, "https://www.shop.example/product/chr-1000?") {
+					t.Fatalf("unexpected feed for the storefront alias: %s (%v)", response.Body.String(), err)
+				}
+			}
+		})
+	}
+}

@@ -34,8 +34,10 @@ func productQuery(r *http.Request) (string, string, error) {
 	}
 	for k, v := range q {
 		if productCampaignParameter(k) {
-			if len(v) != 1 || !productCampaignValue.MatchString(v[0]) {
-				return "", "", backoffice.ErrInvalid
+			for _, value := range v {
+				if !productCampaignValue.MatchString(value) {
+					return "", "", backoffice.ErrInvalid
+				}
 			}
 			continue
 		}

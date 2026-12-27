@@ -227,6 +227,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /storefront/products/{id}/selection", publicCatalogHandler("p", cfg.ProductDetail.Selection))
 		if cfg.StorefrontSurface {
 			mux.HandleFunc("GET /iranmarket/feed/products", cfg.ProductDetail.IranMarketFeed)
+			mux.HandleFunc("GET "+emallsFeedPath, cfg.ProductDetail.EmallsFeed)
+			mux.HandleFunc("POST "+emallsFeedPath, cfg.ProductDetail.EmallsFeed)
 			mux.HandleFunc("GET /storefront/catalog/feed/{page}", cfg.ProductDetail.ProductFeed)
 			torobFeed := cfg.ProductDetail.torobFeed()
 			mux.Handle("POST "+torobFeedPath, torobFeed)
