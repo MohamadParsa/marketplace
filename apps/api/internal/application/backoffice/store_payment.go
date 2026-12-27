@@ -3,6 +3,7 @@ package backoffice
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"time"
 
@@ -12,12 +13,13 @@ import (
 )
 
 type StorePaymentChoice struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Gateway bool   `json:"gateway"`
-	Active  bool   `json:"active"`
-	Granted bool   `json:"granted"`
-	Enabled bool   `json:"enabled"`
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Gateway    bool     `json:"gateway"`
+	Active     bool     `json:"active"`
+	Granted    bool     `json:"granted"`
+	Enabled    bool     `json:"enabled"`
+	ProductIDs []string `json:"product_ids,omitempty"`
 }
 
 type StorePaymentView struct {
@@ -30,10 +32,11 @@ type StorePaymentView struct {
 }
 
 type StorePaymentInput struct {
-	Version      int      `json:"version"`
-	SelectedOnly *bool    `json:"selected_only,omitempty"`
-	AllowedIDs   []string `json:"allowed_ids,omitempty"`
-	DisabledIDs  []string `json:"disabled_ids,omitempty"`
+	Version         int                 `json:"version"`
+	SelectedOnly    *bool               `json:"selected_only,omitempty"`
+	AllowedIDs      []string            `json:"allowed_ids,omitempty"`
+	DisabledIDs     []string            `json:"disabled_ids,omitempty"`
+	GatewayProducts map[string][]string `json:"gateway_products,omitempty"`
 }
 
 type StorePaymentDirectoryRow struct {
@@ -115,6 +118,9 @@ func storePaymentView(w Workspace, a identity.User, st store.Store) StorePayment
 			continue
 		}
 		choice.Enabled = choice.Granted && !slices.Contains(policy.DisabledIDs, choice.ID)
+		if choice.Gateway {
+			choice.ProductIDs = policy.GatewayProducts[choice.ID]
+		}
 		view.Choices = append(view.Choices, choice)
 	}
 	return view
@@ -188,7 +194,11 @@ func (s *Service) SaveStorePayments(ctx context.Context, a identity.User, id str
 			slices.Sort(disabled)
 			policy.DisabledIDs = disabled
 		}
-		if policy.SelectedOnly != old.SelectedOnly || !slices.Equal(policy.AllowedIDs, old.AllowedIDs) || !slices.Equal(policy.DisabledIDs, old.DisabledIDs) {
+		if err := changeGatewayProducts(*w, st.ID, view.Choices, in.GatewayProducts, &policy); err != nil {
+			return nil, err
+		}
+		if policy.SelectedOnly != old.SelectedOnly || !slices.Equal(policy.AllowedIDs, old.AllowedIDs) || !slices.Equal(policy.DisabledIDs, old.DisabledIDs) ||
+			!maps.EqualFunc(policy.GatewayProducts, old.GatewayProducts, slices.Equal[[]string]) {
 			policy.Version++
 			if w.Commerce.StorePayments == nil {
 				w.Commerce.StorePayments = map[string]commerce.StorePaymentPolicy{}

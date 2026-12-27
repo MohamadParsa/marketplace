@@ -129,6 +129,9 @@ func (s *Service) PendingGatewayPayments(ctx context.Context, actor identity.Use
 			continue
 		}
 		a := currentGatewayAttempt(c, q.ID)
+		if a != nil && a.Gateway.Provider == carbonProvider && a.Gateway.VerifiedAt != nil {
+			continue
+		}
 		if !storesAllowQuotePayment(w, *q) && (a == nil || a.Gateway.ResponseToken == "") {
 			continue
 		}
@@ -177,6 +180,9 @@ func (s *Service) newGatewayAttempt(g commerce.GatewaySettings, a commerce.Payme
 			return commerce.PaymentAttempt{}, ErrGatewayCallbackUnavailable
 		}
 	}
+	if connection.Provider == carbonProvider && (!strings.HasPrefix(callback, "https://") || sent <= 0 || sent > carbonMaxAmount) {
+		return commerce.PaymentAttempt{}, ErrInvalidMethod
+	}
 	query := url.Values{"attempt": {a.ID}}
 	// ZarinPal limits the merchant order reference to 40 characters. The full ID still correlates the callback.
 	requestToken := hashToken("gateway-attempt:" + a.ID)[:40]
@@ -205,6 +211,10 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 		}
 		if a := currentGatewayAttempt(c, p.QuoteID); a != nil && a.ID == in.AttemptID && a.Gateway.ResponseToken != "" && (a.Status == "pending" || a.Status == "gateway-error") &&
 			(a.Gateway.Provider != digipayProvider || a.Gateway.Connection.Values["environment"] != gatewayLocalLive || a.Gateway.TrackingCode != "") {
+			g := a.Gateway
+			if g.Provider == carbonProvider && !g.CarbonCallbackSucceeded && !in.VerifyOnly {
+				return s.requestGatewaySession(ctx, actor, GatewayStartResult{AttemptID: a.ID, PaymentStatus: a.Status}, purchaseID)
+			}
 			result, verifyErr := s.CompleteGatewayPayment(ctx, a.Gateway.Provider, a.ID, a.Gateway.ResponseToken)
 			if verifyErr != nil {
 				return GatewayStartResult{}, verifyErr
@@ -245,16 +255,24 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 		}
 		previous := currentGatewayAttempt(c, q.ID)
 		if previous != nil {
+			if previous.Gateway.Provider == carbonProvider && previous.Gateway.VerifiedAt != nil {
+				return GatewayStartResult{PaymentStatus: previous.Status}, nil
+			}
 			if previous.ID != in.AttemptID || gatewayBusy(previous.Gateway.StartedAt, !previous.Gateway.RequestFinished, now) ||
 				gatewayBusy(previous.Gateway.VerifyStartedAt, true, now) {
 				return nil, ErrConflict
+			}
+			prior := previous.Gateway
+			if prior.Provider == carbonProvider && prior.StartedAt != nil && prior.ResponseToken == "" &&
+				(!prior.RequestFinished || previous.FailureCode != errGatewayDeclined.Error()) {
+				return GatewayStartResult{AttemptID: previous.ID, PaymentStatus: "gateway-error", ErrorMessage: "نتیجهٔ درخواست کربن نامشخص است. وضعیت پرداخت را از پشتیبانی پیگیری کنید."}, nil
 			}
 		} else if in.AttemptID != "" {
 			return nil, ErrConflict
 		}
 		g, _ := configuredGateway(*w, q.PaymentMethod.GatewayProvider)
 		if !storesAllowQuotePayment(*w, *q) || !paymentAllowsShipping(g.ShippingMethodIDs, q.Shipments) ||
-			(q.PaymentMethod.GatewayProvider == digipayProvider && !salesPaymentStillAllowed(*w, *q)) {
+			((q.PaymentMethod.GatewayProvider == digipayProvider || q.PaymentMethod.GatewayProvider == carbonProvider) && !salesPaymentStillAllowed(*w, *q)) {
 			return nil, ErrInvalidMethod
 		}
 		description, err := GatewayTransactionDescription("order-payment", strconv.FormatInt(p.Number, 10))
@@ -279,6 +297,9 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 	}
 	if err = json.Unmarshal(result, &out); err != nil || out.AttemptID == "" {
 		return out, err
+	}
+	if out.PaymentStatus == "gateway-error" {
+		return out, nil
 	}
 	stage = "open-gateway"
 	return s.requestGatewaySession(ctx, actor, out, purchaseID)
@@ -363,6 +384,12 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 		}
 		g := a.Gateway
 		if g.ResponseToken != "" {
+			if g.Provider == carbonProvider {
+				q := findQuote(c, a.QuoteID)
+				if q == nil || !storesAllowQuotePayment(*w, *q) || !s.gatewayMethodAvailable(*w, q.PaymentMethod) || !salesPaymentStillAllowed(*w, *q) {
+					return ErrInvalidMethod
+				}
+			}
 			conn, e := s.paymentConnection(g.Connection)
 			if e != nil {
 				return e
@@ -377,9 +404,16 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 					return ErrInvalidMethod
 				}
 			}
+			copy := *g
+			if copy.Provider == carbonProvider {
+				var ok bool
+				copy.CarbonInvoice, ok = carbonInvoice(w, findQuote(c, a.QuoteID), p, &copy)
+				if !ok {
+					return ErrInvalidMethod
+				}
+			}
 			now := s.clock.Now()
 			g.StartedAt = &now
-			copy := *g
 			if copy.Provider == torobPayProvider && copy.Connection.Values["environment"] != torobPaySimulation {
 				copy.TorobOrder = torobPayOrder(w, findQuote(c, a.QuoteID), p, &copy)
 			}
@@ -479,6 +513,9 @@ func (s *Service) requestGatewaySession(ctx context.Context, actor identity.User
 					redirectURL = u.Scheme + "://" + u.Host + "/<PAYMENT_PATH>"
 				}
 			}
+			if claim.Provider == carbonProvider {
+				redirectURL = "https://" + conn.CarbonRedirectHost + "/<PAYMENT_PATH>"
+			}
 			if claim.Provider == torobPayProvider {
 				redirectURL = "/payments/torobpay/test"
 				if conn.Environment != torobPaySimulation {
@@ -506,16 +543,17 @@ type GatewayReturn struct {
 }
 
 func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, token string) (GatewayReturn, error) {
-	return s.completeGatewayPayment(ctx, provider, id, token, nil, "")
+	return s.completeGatewayPayment(ctx, provider, id, token, nil, nil, "")
 }
 
-func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, token string, dg *DigipayLiveCallback, host string) (GatewayReturn, error) {
+func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, token string, dg *DigipayLiveCallback, carbonStatus *string, host string) (GatewayReturn, error) {
 	var claim *commerce.GatewayAttempt
 	var result GatewayReturn
 	err := s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
 		c := commerceState(w)
 		a := gatewayAttempt(c, id)
 		if a == nil || a.Gateway.Provider != provider || a.Gateway.ResponseToken == "" ||
+			carbonStatus != nil && !liveCallbackHostMatches(a.Gateway.CallbackURL, host) ||
 			dg == nil && (token == "" || a.Gateway.ResponseToken != token) ||
 			dg != nil && (a.Gateway.Connection.Values["environment"] != gatewayLocalLive || !s.gatewayLocalCallback || !liveCallbackHostMatches(a.Gateway.CallbackURL, host)) {
 			return ErrNotFound
@@ -554,6 +592,33 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 				currentGatewayAttempt(c, a.QuoteID) != a || requirePurchaseAccess(*w, p.UserID) != nil {
 				result.Outcome = "verification-error"
 				return nil
+			}
+		}
+		if g.Provider == carbonProvider && g.VerifiedAt == nil {
+			if carbonStatus != nil {
+				success := *carbonStatus == "success"
+				if !g.CarbonCallbackReturned || (success && !g.CarbonCallbackSucceeded) {
+					call := gatewayCall("callback", http.MethodGet, CarbonCallbackPath, nil)
+					message := "carbon_callback_success"
+					if !success {
+						message = "carbon_callback_unsuccessful"
+						call.CustomerMessage = "بازگشت از کربن با وضعیت ناموفق انجام شد."
+					}
+					recordGatewayReply(&call, map[string]any{"success": success}, message, "")
+					appendGatewayCall(g, call)
+				}
+				g.CarbonCallbackReturned = true
+				g.CarbonCallbackSucceeded = g.CarbonCallbackSucceeded || success
+			}
+			if !g.CarbonCallbackSucceeded {
+				result.Outcome = "pending"
+				if g.CarbonCallbackReturned {
+					result.Outcome = "failed"
+				}
+				return nil
+			}
+			if gatewayBusy(g.VerifyStartedAt, true, now) {
+				result.Outcome = "pending"
 			}
 		}
 		if g.VerifiedAt != nil {
@@ -629,6 +694,8 @@ func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, toke
 			settleErr = finishTorobPayPayment(w, a, reference, now)
 		} else if g.Provider == digipayProvider {
 			settleErr = finishDigipayPayment(w, a, reference, now)
+		} else if g.Provider == carbonProvider {
+			settleErr = finishCarbonPayment(w, a, reference, now)
 		} else {
 			settleErr = finishGatewayPayment(w, a, reference, now)
 		}

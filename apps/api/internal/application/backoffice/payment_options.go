@@ -65,9 +65,24 @@ func storePaymentAllowed(w Workspace, storeID string, m commerce.PaymentMethod) 
 	return storePaymentGranted(policy, key) && !slices.Contains(policy.DisabledIDs, key)
 }
 
+func storeProductPaymentAllowed(w Workspace, storeID, productID string, m commerce.PaymentMethod) bool {
+	if !storePaymentAllowed(w, storeID, m) {
+		return false
+	}
+	return gatewayProductAllowed(w, storeID, productID, m)
+}
+
+func gatewayProductAllowed(w Workspace, storeID, productID string, m commerce.PaymentMethod) bool {
+	if m.GatewayProvider == "" {
+		return true
+	}
+	products := storePaymentPolicy(w, storeID).GatewayProducts[storePaymentKey(m)]
+	return len(products) == 0 || slices.Contains(products, productID)
+}
+
 func storesAllowQuotePayment(w Workspace, q commerce.Quote) bool {
 	for _, line := range q.Lines {
-		if !storePaymentAllowed(w, line.StoreID, q.PaymentMethod) {
+		if !storeProductPaymentAllowed(w, line.StoreID, line.ProductID, q.PaymentMethod) {
 			return false
 		}
 	}

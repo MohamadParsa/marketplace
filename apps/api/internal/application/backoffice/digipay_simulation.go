@@ -40,6 +40,9 @@ func (digipaySimulationAdapter) verify(_ context.Context, _ *http.Client, c gate
 func (digipaySimulationAdapter) redirect(_ gatewayConnection, _ string) string { return "" }
 
 func gatewayAttemptRedirect(c gatewayConnection, a *commerce.GatewayAttempt) string {
+	if c.Provider == carbonProvider {
+		return carbonRedirect(a.ProviderRedirect, c.CarbonRedirectHost)
+	}
 	if c.Provider == torobPayProvider && c.Environment != torobPaySimulation {
 		return torobPayRedirectURL(a.ProviderRedirect)
 	}
@@ -227,7 +230,7 @@ func isLocalPaymentTestPurchase(c *commerce.State, p *commerce.Purchase) bool {
 func constrainedExternalPayment(c *commerce.State, quote string) bool {
 	for _, a := range c.PaymentAttempts {
 		if a.QuoteID == quote && (a.Status == "paid" || a.Status == "paid-external-review") && a.Gateway != nil &&
-			(a.Gateway.Provider == digipayProvider || a.Gateway.Provider == torobPayProvider) {
+			(a.Gateway.Provider == digipayProvider || a.Gateway.Provider == torobPayProvider || a.Gateway.Provider == carbonProvider) {
 			return true
 		}
 	}

@@ -77,9 +77,11 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		if !cfg.StorefrontSurface {
 			mux.HandleFunc("POST /backoffice/integrations/bale-groups", h.ChangeBaleGroup)
 			mux.HandleFunc("GET /backoffice/stores/{id}/payment-methods", h.StorePayments)
+			mux.HandleFunc("GET /backoffice/stores/{id}/payment-methods/products", h.StorePaymentProducts)
 			mux.HandleFunc("POST /backoffice/stores/{id}/payment-methods", h.StorePayments)
 			mux.HandleFunc("GET /seller/stores/payment-methods", h.StorePayments)
 			mux.HandleFunc("GET /seller/stores/{id}/payment-methods", h.StorePayments)
+			mux.HandleFunc("GET /seller/stores/{id}/payment-methods/products", h.StorePaymentProducts)
 			mux.HandleFunc("POST /seller/stores/{id}/payment-methods", h.StorePayments)
 			mux.HandleFunc("GET /backoffice/stores/{id}/order-alerts", h.StoreOrderAlerts)
 			mux.HandleFunc("POST /backoffice/stores/{id}/order-alerts", h.StoreOrderAlerts)

@@ -79,7 +79,7 @@ func GatewayProviders() []GatewayProvider {
 			{Key: "environment", Label: "محیط پرداخت", Kind: "select", Section: "payment", Default: "sandbox", Options: []GatewayOption{{"sandbox", "آزمایشی (Sandbox)"}, {gatewayLocalLive, "پرداخت واقعی از لوکال"}, {"production", "واقعی (پروداکشن)"}}},
 			{Key: "base_url", Label: "آدرس پایه سرویس پرداخت", Kind: "url", Section: "payment", Default: zibalBaseURL, ReadOnly: true},
 			{Key: "currency", Label: "واحد مبلغ ارسالی به درگاه", Kind: "select", Section: "payment", Default: string(commerce.CurrencyRial), ReadOnly: true, Options: []GatewayOption{{string(commerce.CurrencyRial), "ریال (IRR)"}}},
-		}}, digipayProviderDefinition(), torobPayDefinition()}
+		}}, digipayProviderDefinition(), torobPayDefinition(), carbonDefinition()}
 }
 
 func gatewayProviderDefinition(id string) (GatewayProvider, bool) {
@@ -369,6 +369,9 @@ func validateGatewayValues(provider GatewayProvider, in GatewaySettingsInput) (m
 	if provider.ID == torobPayProvider {
 		return validateTorobPayValues(values, fields)
 	}
+	if provider.ID == carbonProvider {
+		return validateCarbonValues(values, fields)
+	}
 	if provider.ID == "zibal" {
 		if values["environment"] != "production" && values["environment"] != "sandbox" && values["environment"] != gatewayLocalLive {
 			fields["values.environment"] = "محیط درگاه معتبر نیست."
@@ -460,6 +463,12 @@ func (s *Service) SaveGatewaySettings(ctx context.Context, a identity.User, in G
 		if in.Provider == torobPayProvider && (in.AllowWalletTopup || in.AllowWalletTopupWithdrawal) {
 			fields["allow_wallet_topup"] = "ترب‌پی فقط برای پرداخت سفارش قابل استفاده است."
 		}
+		if in.Provider == carbonProvider && (in.AllowWalletTopup || in.AllowWalletTopupWithdrawal) {
+			fields["allow_wallet_topup"] = "کربن فقط برای پرداخت سفارش قابل استفاده است."
+		}
+		if in.Provider == carbonProvider && in.MaxAutomaticRetries != 0 {
+			fields["max_automatic_retries"] = "تلاش خودکار مجدد برای کربن غیرفعال است."
+		}
 		if in.MaxAutomaticRetries < 0 || in.MaxAutomaticRetries > 10 {
 			fields["max_automatic_retries"] = "تعداد تلاش مجدد باید از صفر تا ۱۰ باشد."
 		}
@@ -505,6 +514,20 @@ func (s *Service) SaveGatewaySettings(ctx context.Context, a identity.User, in G
 		}
 		for k, v := range updates {
 			credentials[k] = v
+		}
+		if in.Active && in.Provider == carbonProvider {
+			if credentials["merchant_id"] == "" {
+				fields["credentials.merchant_id"] = "کد پذیرنده را وارد کنید."
+			}
+			if values["redirect_host"] == "" {
+				fields["values.redirect_host"] = "دامنهٔ دقیق پرداخت را وارد کنید."
+			}
+			if callback, err := s.GatewayCallbackURL(carbonProvider); err != nil || !strings.HasPrefix(callback, "https://") {
+				fields["values.environment"] = "پرداخت کربن به نشانی بازگشت HTTPS نیاز دارد."
+			}
+			if len(fields) != 0 {
+				return nil, &GatewayFieldError{fields}
+			}
 		}
 		if in.Active && in.Provider == torobPayProvider {
 			switch values["environment"] {

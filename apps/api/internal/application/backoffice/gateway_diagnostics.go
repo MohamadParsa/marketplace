@@ -30,6 +30,9 @@ func addGatewayPaymentDetails(c *commerce.State, p commerce.Purchase, v *Purchas
 		provider, _ := gatewayProviderDefinition(g.Provider)
 		d := GatewayPaymentDetails{Provider: g.Provider, ProviderName: provider.Name, OrderNumber: strconv.FormatInt(p.Number, 10),
 			RequestToken: g.RequestToken, ResponseToken: g.ResponseToken, Reference: g.Reference, ClosedReason: g.ClosedReason}
+		if g.Provider == carbonProvider {
+			d.ResponseToken = ""
+		}
 		for j := len(g.Calls) - 1; j >= 0; j-- {
 			if g.Calls[j].Message != "" {
 				d.Message = g.Calls[j].Message

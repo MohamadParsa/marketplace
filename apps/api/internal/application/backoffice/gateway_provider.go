@@ -30,6 +30,7 @@ type gatewayConnection struct {
 	DigipayCredentials                       map[string]string
 	TorobCredentials                         map[string]string
 	TorobPaymentType                         string
+	CarbonRedirectHost                       string
 }
 
 type gatewayAdapter interface {
@@ -41,7 +42,7 @@ type gatewayAdapter interface {
 type zibalAdapter struct{}
 type zarinpalAdapter struct{}
 
-var gatewayAdapters = map[string]gatewayAdapter{"zibal": zibalAdapter{}, "zarinpal": zarinpalAdapter{}, digipayProvider: digipayAdapter{}, torobPayProvider: torobPayAdapter{}}
+var gatewayAdapters = map[string]gatewayAdapter{"zibal": zibalAdapter{}, "zarinpal": zarinpalAdapter{}, digipayProvider: digipayAdapter{}, torobPayProvider: torobPayAdapter{}, carbonProvider: carbonAdapter{}}
 
 var gatewayClient = &http.Client{
 	Timeout:       8 * time.Second,
@@ -73,7 +74,10 @@ func gatewayCall(stage, method, endpoint string, payload map[string]any) commerc
 }
 
 func gatewayPost(ctx context.Context, client *http.Client, stage, endpoint string, input map[string]any, out any) (commerce.GatewayCall, error) {
-	call := gatewayCall(stage, http.MethodPost, endpoint, input)
+	return gatewayPostWithTrace(ctx, client, endpoint, input, out, gatewayCall(stage, http.MethodPost, endpoint, input))
+}
+
+func gatewayPostWithTrace(ctx context.Context, client *http.Client, endpoint string, input map[string]any, out any, call commerce.GatewayCall) (commerce.GatewayCall, error) {
 	body, err := json.Marshal(input)
 	if err != nil {
 		return call, errGatewayResponse

@@ -270,7 +270,7 @@ func finalizePurchaseWithExternal(w *Workspace, a identity.User, in PurchaseAdmi
 	eligible := q.Total == 0 || q.ContractVersion == 2 && q.Credit != nil && q.Total == q.Credit.Requested && (q.PaymentMethod.ID == "" || q.PaymentMethod.Kind == gatewayMethodKind)
 	if q.PaymentMethod.Kind == gatewayMethodKind && gatewayFunds(q) > 0 {
 		provider := q.PaymentMethod.GatewayProvider
-		verified := externalPaid > 0 && (provider == digipayProvider || provider == torobPayProvider) && externalPaid == gatewayFunds(q)
+		verified := externalPaid > 0 && (provider == digipayProvider || provider == torobPayProvider || provider == carbonProvider) && externalPaid == gatewayFunds(q)
 		for _, attempt := range c.PaymentAttempts {
 			if attempt.QuoteID == q.ID && attempt.Gateway != nil && attempt.Gateway.VerifiedAt != nil && attempt.Status == "paid-credit" && attempt.Amount == gatewayFunds(q) {
 				verified = true

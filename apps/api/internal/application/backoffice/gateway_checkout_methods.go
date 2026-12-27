@@ -32,6 +32,12 @@ func gatewayPaymentMethods(w Workspace) []commerce.PaymentMethod {
 				maximum = min(maximum, 4_000_000_000)
 			}
 		}
+		if g.Provider == carbonProvider {
+			minimum = max(minimum, 1)
+			if maximum == 0 || maximum > carbonMaxAmount {
+				maximum = carbonMaxAmount
+			}
+		}
 		if g.Provider == torobPayProvider {
 			minimum = max(minimum, torobPayMin)
 			if maximum == 0 {
@@ -121,6 +127,13 @@ func (s *Service) paymentConnection(g commerce.GatewaySettings) (gatewayConnecti
 		}
 		c.TorobCredentials, c.TorobPaymentType = credentials, values["payment_type"]
 		return c, nil
+	}
+	if c.Provider == carbonProvider {
+		c.CarbonRedirectHost = values["redirect_host"]
+		c.VerifyRetries = 0
+		if c.CarbonRedirectHost == "" {
+			return c, ErrInvalidMethod
+		}
 	}
 	c.Merchant = credentials["merchant_id"]
 	if c.Merchant == "" || ((c.Environment == "production" || c.Environment == gatewayLocalLive) && strings.EqualFold(c.Merchant, "zibal")) {
