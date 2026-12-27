@@ -2,6 +2,7 @@ package backoffice
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +12,8 @@ import (
 	"github.com/cherriva/marketplace/apps/api/internal/domain/identity"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/orders"
 )
+
+var ErrSenderAddressIncomplete = errors.New("sender_address_incomplete")
 
 type PrintParty struct {
 	Name, Phone, Email, Province, City, Address, PostalCode, HouseNumber, Unit string
@@ -112,10 +115,14 @@ func (s *Service) ReadOrderPrint(ctx context.Context, actor identity.User, ids [
 			return nil, ErrNotFound
 		}
 		print := buildOrderPrint(&w, purchase, q, shipment, label, actor.Surface == identity.SurfaceCustomer)
-		if label && (print.Recipient.Name == "" || print.Recipient.Address == "" || print.Recipient.PostalCode == "" || print.Recipient.Phone == "") {
-			return nil, ErrAddressIncomplete
-		}
-		if !label && len(print.Lines) == 0 {
+		if label {
+			if print.Recipient.Name == "" || print.Recipient.Address == "" || print.Recipient.PostalCode == "" || print.Recipient.Phone == "" {
+				return nil, ErrAddressIncomplete
+			}
+			if len(print.Sellers) != 1 || strings.TrimSpace(print.Sellers[0].Address) == "" {
+				return nil, ErrSenderAddressIncomplete
+			}
+		} else if len(print.Lines) == 0 {
 			return nil, ErrNotFound
 		}
 		result = append(result, print)

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Alert, Button } from "@mui/material";
 import { openOrderPrint, type OrderPrintResponse } from "../../../../../packages/commerce-client/order-print";
-import { apiRequest } from "../../shared/api";
+import { ApiError, apiRequest } from "../../shared/api";
 import { useWorkspace } from "../../shared/workspace";
 
 export function OrderPrintButton({ label, path, ids, disabled }: {
@@ -20,7 +20,13 @@ export function OrderPrintButton({ label, path, ids, disabled }: {
     try {
       await openOrderPrint(() => apiRequest<OrderPrintResponse>(path, authToken, ids ? { ids } : undefined));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "آماده‌سازی چاپ انجام نشد.");
+      if (reason instanceof ApiError && reason.code === "sender_address_incomplete") {
+        setError("برای چاپ برچسب، ابتدا نشانی فرستنده را در مشخصات فروشگاه ثبت کنید.");
+      } else if (reason instanceof ApiError && reason.code === "address_incomplete") {
+        setError("نام، نشانی، کد پستی یا شماره تماس گیرنده کامل نیست.");
+      } else {
+        setError(reason instanceof Error ? reason.message : "آماده‌سازی چاپ انجام نشد.");
+      }
     } finally {
       setBusy(false);
     }
@@ -37,7 +43,8 @@ export function OrderPrintButton({ label, path, ids, disabled }: {
 export function SellerOrderPrintButtons({ id }: { id: string }) {
   const base = "/seller/checkout/orders/" + encodeURIComponent(id);
   return <>
-    <OrderPrintButton path={base + "/postal-label"} label="چاپ برچسب پستی" />
+    <OrderPrintButton path={base + "/postal-label/thermal"} label="چاپ لیبل پستی ۱۰×۵" />
+    <OrderPrintButton path={base + "/postal-label"} label="چاپ برچسب پستی A5" />
     <OrderPrintButton path={base + "/invoice"} label="چاپ فاکتور فروشگاه" />
   </>;
 }

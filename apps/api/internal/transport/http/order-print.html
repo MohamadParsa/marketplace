@@ -2,9 +2,9 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{if .Label}}برچسب پستی{{else}}فاکتور خرید{{end}} | چریوا</title>
+<title>{{if .Thermal}}لیبل پستی ۱۰×۵{{else if .Label}}برچسب پستی A5{{else}}فاکتور خرید{{end}} | چریوا</title>
 <style>
-@page { {{if .Label}}size: 100mm 150mm; margin: 6mm{{else}}size: A4; margin: 12mm{{end}}; }
+@page { {{if .Thermal}}size: 100mm 50mm; margin: 2mm{{else if .Label}}size: A5; margin: 8mm{{else}}size: A4; margin: 12mm{{end}}; }
 * { box-sizing: border-box }
 body { margin: 0; color: #242025; background: #f7f3f5; font: 14px/1.65 Tahoma, Arial, sans-serif }
 .toolbar { padding: .8rem; text-align: center; position: sticky; top: 0; background: #f7f3f5 }
@@ -27,29 +27,71 @@ small { display: block; color: #564851 }
 .totals { margin-inline-start: auto; width: min(100%, 85mm); break-inside: avoid }
 .totals p { display: flex; justify-content: space-between; gap: .45rem }
 .final { border-top: 1px solid #802049; padding-top: .35rem; font-weight: bold }
-.postal { width: min(100%, 100mm); padding: 6mm }
-.postal .info { border: 1.5px solid #444 }
-.postal .recipient { font-size: 17px; font-weight: bold }
+.postal { width: 132mm; padding: 0; color: #111; font-size: 11pt; line-height: 1.5 }
+.postal-heading { display: flex; justify-content: space-between; align-items: start; gap: 2mm; padding-bottom: 3mm; border-bottom: 1px solid; margin-bottom: 5mm }
+.postal-heading h1 { font-size: 16pt; color: inherit }
+.postal-barcode { width: 58mm; flex: none; text-align: center; direction: ltr; font-variant-numeric: tabular-nums }
+.postal-barcode svg { display: block; width: 100%; height: 14mm; shape-rendering: crispEdges }
+.postal-addresses { display: grid; gap: 4mm }
+.postal-address { min-width: 0; border: 1px solid; padding: 4mm; break-inside: avoid }
+.postal-address h2 { font-size: inherit; margin: 0 0 2mm }
+.postal-address p { margin: 1mm 0 0; overflow-wrap: anywhere }
+.postal-contact { display: flex; flex-wrap: wrap; column-gap: 6mm }
+.postal-contact span { white-space: nowrap }
+.postal-thermal { width: 96mm; font-size: 8.25pt; line-height: 1.2 }
+.postal-thermal.postal-tight { font-size: 7.75pt; line-height: 1.18 }
+.postal-thermal .postal-heading { padding-bottom: 1mm; margin-bottom: 1mm }
+.postal-thermal [data-print-logo] { width: 27mm; margin-bottom: .6mm }
+.postal-thermal .postal-barcode { width: 46mm }
+.postal-thermal .postal-barcode svg { height: 8mm }
+.postal-thermal .postal-heading p { margin: 0 }
+.postal-thermal .postal-addresses { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1mm }
+.postal-thermal .postal-address { padding: .8mm }
+.postal-thermal .postal-address h2 { margin-bottom: .3mm }
+.postal-thermal .postal-address p { margin-top: .35mm }
+.postal-thermal .postal-contact { column-gap: 2mm }
+#print-size-error { margin-block-start: .5rem; color: #8c153d }
 @media print {
  body { background: white }
  .toolbar { display: none }
  .paper { padding: 0; margin: 0; width: auto }
+ .postal { break-inside: avoid }
  .paper + .paper { break-before: page }
 }
 @media screen and (max-width: 650px) {
- .paper { padding: .85rem }
+ .invoice { padding: .85rem }
  .table-scroll { overflow-x: auto }
 }
 </style></head>
 <body>
-<div class="toolbar"><button type="button" id="print-order">چاپ / ذخیره به PDF</button></div>
+<div class="toolbar"><button type="button" id="print-order">چاپ / ذخیره به PDF</button>
+{{if .Thermal}}<p id="print-size-error" role="alert" hidden>نشانی‌ها در لیبل ۱۰×۵ جا نمی‌شوند. برچسب پستی A5 را برای این مرسوله چاپ کنید.</p>{{end}}
+</div>
 {{range .Documents}}
 {{if $.Label}}
-<main class="paper postal">
-<header class="heading"><div><img data-print-logo alt="چریوا" width="126" height="32"><h1>برچسب پستی</h1><p>{{.Platform.Name}}</p></div><div class="meta"><p>سفارش <bdi>{{digits .Number}}</bdi></p>{{if .ShipmentNumber}}<p>مرسوله <bdi>{{digits .ShipmentNumber}}</bdi></p>{{end}}</div></header>
-{{range .Sellers}}<section class="info"><h2>فرستنده</h2>{{template "party" .}}</section>{{end}}
-<section class="info"><h2>گیرنده</h2><p class="recipient">{{.Recipient.Name}}</p>{{template "address" .Recipient}}</section>
-{{range .Shipments}}{{if .Method}}<p>روش ارسال {{.Method}}</p>{{end}}{{end}}
+<main class="paper postal{{if $.Thermal}} postal-thermal{{end}}"{{if $.Thermal}} data-print-height-mm="46"{{end}}>
+<header class="postal-heading">
+  <div><img data-print-logo alt="چریوا" width="126" height="32">
+    {{if not $.Thermal}}<h1>برچسب پستی</h1>{{end}}
+    <p>سفارش <bdi>{{digits .Number}}</bdi></p>
+  </div>
+  {{if .ShipmentNumber}}
+  <div class="postal-barcode">
+    {{with barcode .ShipmentNumber}}
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{.Width}} 44" preserveAspectRatio="none" aria-hidden="true">
+      <rect width="{{.Width}}" height="44" fill="white"/>
+      {{range .Bars}}<rect x="{{.X}}" width="{{.Width}}" height="44" fill="black"/>{{end}}
+    </svg>
+    {{end}}
+    <span dir="rtl">مرسوله <bdi dir="ltr">{{digits .ShipmentNumber}}</bdi></span>
+  </div>
+  {{end}}
+</header>
+<div class="postal-addresses">
+  {{range .Sellers}}<section class="postal-address"><h2>فرستنده</h2>{{template "postal-party" .}}</section>{{end}}
+  <section class="postal-address"><h2>گیرنده</h2>{{template "postal-party" .Recipient}}</section>
+</div>
+{{if not $.Thermal}}{{range .Shipments}}{{if .Method}}<p>روش ارسال {{.Method}}</p>{{end}}{{end}}{{end}}
 </main>
 {{else}}
 <main class="paper invoice">
@@ -79,6 +121,12 @@ small { display: block; color: #564851 }
 {{end}}
 {{end}}
 </body></html>
+{{define "postal-party"}}
+<p><strong>{{.Name}}</strong></p>
+{{if or .Province .City}}<p>{{.Province}}{{if and .Province .City (ne .Province .City)}}، {{end}}{{if ne .City .Province}}{{.City}}{{end}}</p>{{end}}
+<p>{{.Address}}{{if .HouseNumber}}، پلاک <bdi>{{digits .HouseNumber}}</bdi>{{end}}{{if .Unit}}، واحد <bdi>{{digits .Unit}}</bdi>{{end}}</p>
+{{if or .PostalCode .Phone}}<p class="postal-contact">{{if .PostalCode}}<span>کد پستی <bdi dir="ltr">{{digits .PostalCode}}</bdi></span>{{end}}{{if .Phone}}<span>تلفن <bdi dir="ltr">{{digits .Phone}}</bdi></span>{{end}}</p>{{end}}
+{{end}}
 {{define "party"}}<p><strong>{{.Name}}</strong></p>{{template "address" .}}{{if .Email}}<p><bdi dir="ltr">{{.Email}}</bdi></p>{{end}}{{end}}
 {{define "address"}}
 {{if or .Province .City}}<p>{{.Province}}{{if and .Province .City (ne .Province .City)}}، {{end}}{{if ne .City .Province}}{{.City}}{{end}}</p>{{end}}
