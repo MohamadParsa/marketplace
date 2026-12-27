@@ -10,6 +10,7 @@ import (
 	"html"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -227,9 +228,29 @@ type productFeedRow struct {
 }
 
 func (h *ProductDetailHandler) ProductFeed(w http.ResponseWriter, r *http.Request) {
-	value := r.PathValue("page")
+	if r.URL.RawQuery != "" {
+		writeError(w, http.StatusBadRequest, "invalid_catalog_page")
+		return
+	}
+	h.writeProductFeed(w, r, r.PathValue("page"))
+}
+
+func (h *ProductDetailHandler) IranMarketFeed(w http.ResponseWriter, r *http.Request) {
+	if r.URL.RawQuery == "" {
+		h.writeProductFeed(w, r, "1")
+		return
+	}
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(query) != 1 || len(query["page"]) != 1 {
+		writeError(w, http.StatusBadRequest, "invalid_catalog_page")
+		return
+	}
+	h.writeProductFeed(w, r, query.Get("page"))
+}
+
+func (h *ProductDetailHandler) writeProductFeed(w http.ResponseWriter, r *http.Request, value string) {
 	page, err := strconv.Atoi(value)
-	if err != nil || page < 1 || strconv.Itoa(page) != value || r.URL.RawQuery != "" {
+	if err != nil || page < 1 || strconv.Itoa(page) != value {
 		writeError(w, http.StatusBadRequest, "invalid_catalog_page")
 		return
 	}
@@ -252,7 +273,7 @@ func (h *ProductDetailHandler) ProductFeed(w http.ResponseWriter, r *http.Reques
 		price, off, available := discoveryPricing(product.SalePrice, product.RegularPrice)
 		rows = append(rows, productFeedRow{
 			Title: product.Name, Price: price, ProductID: discoveryProductID(product.PublicCode, product.URL),
-			PageURL: seo.absolute(product.URL), Availability: available, Off: off,
+			PageURL: marketplaceCampaignURL(seo.absolute(product.URL), "iranmarket"), Availability: available, Off: off,
 			Image: seo.absolute(product.Image), Category: product.Category, Guarantee: product.Guarantee,
 		})
 	}

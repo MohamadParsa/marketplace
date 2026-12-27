@@ -88,3 +88,22 @@ func (h *CommerceHandler) StoreOrderAlerts(w http.ResponseWriter, r *http.Reques
 	out, err := h.service.SaveStoreOrderAlerts(r.Context(), actor, storeID, in, r.Header.Get("Idempotency-Key"))
 	commerceResult(w, r, out, err)
 }
+
+func (h *CommerceHandler) TorobFeedSettings(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	actor, ok := h.actor(w, r, identity.SurfaceBackoffice)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodGet {
+		view, err := h.service.ReadTorobFeedSettings(r.Context(), actor)
+		commerceResult(w, r, view, err)
+		return
+	}
+	var input commerce.TorobFeedSettings
+	if !commerceBody(w, r, &input) {
+		return
+	}
+	result, err := h.service.SaveTorobFeedSettings(r.Context(), actor, input, r.Header.Get("Idempotency-Key"))
+	commerceResult(w, r, result, err)
+}

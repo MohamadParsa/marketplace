@@ -75,6 +75,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /backoffice/integrations", h.IntegrationSettings)
 		mux.HandleFunc("POST /backoffice/integrations", h.IntegrationSettings)
 		if !cfg.StorefrontSurface {
+			mux.HandleFunc("GET /backoffice/integrations/torob-feed", h.TorobFeedSettings)
+			mux.HandleFunc("POST /backoffice/integrations/torob-feed", h.TorobFeedSettings)
 			mux.HandleFunc("POST /backoffice/integrations/bale-groups", h.ChangeBaleGroup)
 			mux.HandleFunc("GET /backoffice/stores/{id}/payment-methods", h.StorePayments)
 			mux.HandleFunc("GET /backoffice/stores/{id}/payment-methods/products", h.StorePaymentProducts)
@@ -224,6 +226,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("GET /storefront/catalog/compare", cfg.ProductDetail.Compare)
 		mux.HandleFunc("POST /storefront/products/{id}/selection", publicCatalogHandler("p", cfg.ProductDetail.Selection))
 		if cfg.StorefrontSurface {
+			mux.HandleFunc("GET /iranmarket/feed/products", cfg.ProductDetail.IranMarketFeed)
 			mux.HandleFunc("GET /storefront/catalog/feed/{page}", cfg.ProductDetail.ProductFeed)
 			torobFeed := cfg.ProductDetail.torobFeed()
 			mux.Handle("POST "+torobFeedPath, torobFeed)

@@ -1,6 +1,12 @@
 package commerce
 
+type TorobFeedSettings struct {
+	Version   int    `json:"version"`
+	PublicKey string `json:"public_key"`
+}
+
 type Integrations struct {
+	TorobFeed         *TorobFeedSettings                 `json:"torob_feed,omitempty"`
 	Version           int                                `json:"version"`
 	Bale              BaleSettings                       `json:"bale"`
 	BaleGroups        []BaleGroup                        `json:"bale_groups"`

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,12 +124,20 @@ func TestIranMarketCatalogDiscoveryAndProductMetadata(t *testing.T) {
 			Category     string `json:"category"`
 			Guarantee    string `json:"guarantee"`
 		}
-		feedPath := "/storefront/catalog/feed/"
+		feedPath := "/iranmarket/feed/products"
 		products := make(map[string]row)
 		for i := 1; i <= 2; i++ {
-			response := cacheRequest(h, feedPath+fmt.Sprint(i), "")
+			path := feedPath
+			if i > 1 {
+				path += "?page=" + fmt.Sprint(i)
+			}
+			response := cacheRequest(h, path, "")
 			if response.Code != 200 || !strings.HasPrefix(response.Header().Get("Content-Type"), "application/json") {
 				t.Fatalf("page %d: %d %s", i, response.Code, response.Body.String())
+			}
+			legacy := cacheRequest(h, "/storefront/catalog/feed/"+fmt.Sprint(i), "")
+			if legacy.Code != response.Code || legacy.Body.String() != response.Body.String() {
+				t.Fatalf("the previous IranMarket URL differs at page %d", i)
 			}
 			var feed struct {
 				TotalPagesCount int   `json:"total_pages_count"`
@@ -144,7 +153,17 @@ func TestIranMarketCatalogDiscoveryAndProductMetadata(t *testing.T) {
 				t.Fatalf("page %d: got %d pages and %d rows, want 2 pages and %d rows", i, feed.TotalPagesCount, len(feed.Products), wantRows)
 			}
 			for j, product := range feed.Products {
-				if product.PageURL != doc.URLs[(i-1)*200+j] {
+				link, err := url.Parse(product.PageURL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				params := link.Query()
+				if params.Get("utm_source") != "iranmarket" || params.Get("utm_medium") != "referral" ||
+					params.Get("utm_campaign") != "iranmarket_product_feed" || len(params) != 3 {
+					t.Fatalf("page %d, row %d: incorrect IranMarket tracking: %s", i, j, product.PageURL)
+				}
+				link.RawQuery = ""
+				if link.String() != doc.URLs[(i-1)*200+j] {
 					t.Fatalf("page %d, row %d: incorrect URL or order: %s", i, j, product.PageURL)
 				}
 				products[product.ProductID] = product
@@ -161,9 +180,11 @@ func TestIranMarketCatalogDiscoveryAndProductMetadata(t *testing.T) {
 		if unavailable.Price != nil || unavailable.Availability == nil || *unavailable.Availability != 0 || unavailable.Off == nil || *unavailable.Off != 0 {
 			t.Fatalf("unavailable product advertises price, stock or discount: %+v", unavailable)
 		}
-		for path, status := range map[string]int{"0": 400, "01": 400, "invalid": 400, "1?page=2": 400, "3": 404} {
-			readSEOSchema(t, h, feedPath+path, status)
+		for query, status := range map[string]int{"page=1": 200, "page=0": 400, "page=01": 400, "page=invalid": 400,
+			"page=1&page=2": 400, "page=1&unknown=2": 400, "page=3": 404} {
+			readSEOSchema(t, h, feedPath+"?"+query, status)
 		}
+		readSEOSchema(t, h, "/storefront/catalog/feed/1?page=2", 400)
 	})
 }
 

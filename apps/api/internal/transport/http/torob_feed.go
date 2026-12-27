@@ -1,15 +1,20 @@
 package httptransport
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
 	"github.com/golang-jwt/jwt/v5"
@@ -18,9 +23,7 @@ import (
 const torobFeedPath = "/torob/feed/products"
 const torobFeedBodyLimit = 256 << 10
 const torobLookupLimit = 500
-const torobFeedPublicKey = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAt6Mu4T0pBORY11W+QeM35UsmLO3vsf+6yKpFDEImFk0=
------END PUBLIC KEY-----`
+const torobKeyRefreshInterval = 15 * time.Second
 
 var productCampaignValue = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,120}$`)
 
@@ -31,13 +34,53 @@ func productCampaignParameter(name string) bool {
 type torobFeedHandler struct {
 	service *backoffice.Service
 	seo     StorefrontSEO
-	key     ed25519.PublicKey
+	loadKey func(context.Context) (ed25519.PublicKey, error)
+	logAuth func(string)
 }
 
 func (h *ProductDetailHandler) torobFeed() http.Handler {
-	parsed, _ := jwt.ParseEdPublicKeyFromPEM([]byte(torobFeedPublicKey))
-	key, _ := parsed.(ed25519.PublicKey)
-	return torobFeedHandler{service: h.service, seo: h.seo, key: key}
+	return torobFeedHandler{
+		service: h.service, seo: h.seo,
+		loadKey: cachedTorobFeedKey(h.service.TorobFeedVerificationKey),
+		logAuth: newTorobFeedAuthLogger(),
+	}
+}
+
+func cachedTorobFeedKey(load func(context.Context) (ed25519.PublicKey, error)) func(context.Context) (ed25519.PublicKey, error) {
+	var lock sync.Mutex
+	var key ed25519.PublicKey
+	var loadErr error
+	var nextRefresh time.Time
+	return func(ctx context.Context) (ed25519.PublicKey, error) {
+		lock.Lock()
+		defer lock.Unlock()
+		if time.Now().Before(nextRefresh) {
+			return key, loadErr
+		}
+		timeout, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		key, loadErr = load(timeout)
+		nextRefresh = time.Now().Add(torobKeyRefreshInterval)
+		if loadErr != nil {
+			nextRefresh = time.Now().Add(time.Second)
+		}
+		return key, loadErr
+	}
+}
+
+func newTorobFeedAuthLogger() func(string) {
+	var lock sync.Mutex
+	last := map[string]time.Time{}
+	return func(reason string) {
+		lock.Lock()
+		defer lock.Unlock()
+		now := time.Now()
+		if now.Sub(last[reason]) < time.Minute {
+			return
+		}
+		last[reason] = now
+		slog.Warn("Torob feed request rejected", "reason", reason)
+	}
 }
 
 func torobFeedError(w http.ResponseWriter, status int, message string) {
@@ -53,12 +96,25 @@ func (h torobFeedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seo := h.seo.scoped(r.Context())
-	if len(h.key) != ed25519.PublicKeySize || seo.origin == nil {
+	if seo.origin == nil {
 		torobFeedError(w, http.StatusServiceUnavailable, "product feed is unavailable")
 		return
 	}
-	if !strings.EqualFold(r.Host, seo.origin.Host) || !validTorobFeedToken(r, h.key) {
-		torobFeedError(w, http.StatusUnauthorized, "invalid Torob token")
+	token, reason := torobFeedCredentials(r, seo.origin.Host)
+	if reason != "" {
+		h.reject(w, reason)
+		return
+	}
+	key, err := h.loadKey(r.Context())
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		if h.logAuth != nil {
+			h.logAuth("verification_key_unavailable")
+		}
+		torobFeedError(w, http.StatusServiceUnavailable, "product feed is unavailable")
+		return
+	}
+	if reason := torobFeedTokenFailure(token, seo.origin.Host, key); reason != "" {
+		h.reject(w, reason)
 		return
 	}
 	if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind != "application/json" || r.URL.RawQuery != "" {
@@ -79,7 +135,7 @@ func (h torobFeedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	data.Products = slices.Clone(data.Products)
 	for i := range data.Products {
 		p := &data.Products[i]
-		p.URL = torobCampaignURL(seo.absolute(p.URL))
+		p.URL = marketplaceCampaignURL(seo.absolute(p.URL), "torob")
 		p.Images = slices.Clone(p.Images)
 		for j, image := range p.Images {
 			p.Images[j] = seo.absolute(image)
@@ -88,22 +144,61 @@ func (h torobFeedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, data)
 }
 
-func validTorobFeedToken(r *http.Request, key ed25519.PublicKey) bool {
+func (h torobFeedHandler) reject(w http.ResponseWriter, reason string) {
+	if h.logAuth != nil && reason != "token_header_missing" {
+		h.logAuth(reason)
+	}
+	torobFeedError(w, http.StatusUnauthorized, "invalid Torob token")
+}
+
+func torobFeedCredentials(r *http.Request, host string) (string, string) {
 	raw := r.Header.Values("X-Torob-Token")
-	if len(raw) != 1 || raw[0] == "" || len(raw[0]) > 4096 {
-		return false
+	if len(raw) == 0 || len(raw) == 1 && raw[0] == "" {
+		if len(r.Header.Values("X-Torob-Token-Version")) > 0 || len(r.Header.Values("C-Torob-Token-Version")) > 0 {
+			return "", "token_missing_with_version_header"
+		}
+		return "", "token_header_missing"
+	}
+	if !strings.EqualFold(r.Host, host) {
+		return "", "request_host_mismatch"
+	}
+	if len(raw) != 1 || len(raw[0]) > 4096 || strings.Count(raw[0], ".") != 2 {
+		return "", "invalid_token_header"
 	}
 	for _, name := range []string{"X-Torob-Token-Version", "C-Torob-Token-Version"} {
 		if values := r.Header.Values(name); len(values) > 0 && (len(values) != 1 || values[0] != "1") {
-			return false
+			return "", "unsupported_version_header"
 		}
 	}
+	return raw[0], ""
+}
+
+func torobFeedTokenFailure(raw, host string, key ed25519.PublicKey) string {
 	claims := &jwt.RegisteredClaims{}
-	token, err := jwt.ParseWithClaims(raw[0], claims, func(t *jwt.Token) (any, error) {
+	token, err := jwt.ParseWithClaims(raw, claims, func(_ *jwt.Token) (any, error) {
 		return key, nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}), jwt.WithAudience(r.Host),
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}), jwt.WithAudience(host),
 		jwt.WithExpirationRequired(), jwt.WithNotBeforeRequired(), jwt.WithStrictDecoding())
-	return err == nil && token.Valid && token.Header["v"] == float64(1) && len(claims.Audience) == 1
+	switch {
+	case errors.Is(err, jwt.ErrTokenSignatureInvalid):
+		return "signature_or_algorithm_invalid"
+	case errors.Is(err, jwt.ErrTokenInvalidAudience):
+		return "audience_mismatch"
+	case errors.Is(err, jwt.ErrTokenExpired):
+		return "token_expired"
+	case errors.Is(err, jwt.ErrTokenNotValidYet):
+		return "token_not_yet_valid"
+	case errors.Is(err, jwt.ErrTokenRequiredClaimMissing):
+		return "required_claim_missing"
+	case err != nil || !token.Valid:
+		return "invalid_token"
+	case token.Header["v"] != float64(1):
+		return "unsupported_token_version"
+	case len(claims.Audience) != 1:
+		return "audience_mismatch"
+	default:
+		return ""
+	}
 }
 
 func readTorobFeedQuery(body io.Reader, host string) (backoffice.TorobFeedQuery, string) {
@@ -136,12 +231,14 @@ func readTorobFeedQuery(body io.Reader, host string) (backoffice.TorobFeedQuery,
 		}
 		return q, ""
 	}
-	if json.Unmarshal(request["sort"], &q.Sort) != nil || q.Sort == "" {
+	if len(request) == 1 && request["page"] != nil {
+		q.Sort = backoffice.TorobDateAddedSort
+	} else if json.Unmarshal(request["sort"], &q.Sort) != nil || q.Sort == "" {
 		return q, "sort parameter is required for catalog pagination"
 	}
 	switch q.Sort {
 	case backoffice.TorobDateAddedSort:
-		if len(request) == 2 && json.Unmarshal(request["page"], &q.Page) == nil && q.Page > 0 {
+		if (len(request) == 1 || len(request) == 2) && json.Unmarshal(request["page"], &q.Page) == nil && q.Page > 0 {
 			return q, ""
 		}
 		return q, "page and date_added_desc must be sent together"
@@ -193,15 +290,15 @@ func torobLookupPath(raw, host string) (string, bool) {
 	return projectCatalogURL((&url.URL{Path: strings.TrimSuffix(u.Path, "/"), RawQuery: q.Encode()}).String()), true
 }
 
-func torobCampaignURL(raw string) string {
+func marketplaceCampaignURL(raw, source string) string {
 	u, err := url.Parse(raw)
 	if err != nil || !u.IsAbs() {
 		return ""
 	}
 	q := u.Query()
-	q.Set("utm_source", "torob")
+	q.Set("utm_source", source)
 	q.Set("utm_medium", "referral")
-	q.Set("utm_campaign", "torob_product_feed")
+	q.Set("utm_campaign", source+"_product_feed")
 	u.RawQuery = q.Encode()
 	return u.String()
 }
