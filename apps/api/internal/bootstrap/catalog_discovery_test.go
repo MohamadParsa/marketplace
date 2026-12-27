@@ -112,6 +112,24 @@ func TestIranMarketCatalogDiscoveryAndProductMetadata(t *testing.T) {
 		t.Fatal("indexing exclusion ignored on product page")
 	}
 
+	t.Run("marketplace redirects with appended tracking parameters", func(t *testing.T) {
+		for _, source := range []string{"iranmarket", "torob", "emalls"} {
+			t.Run(source, func(t *testing.T) {
+				tracking := "?utm_campaign=" + source + "_product_feed&utm_medium=referral&utm_source=" + source +
+					"&utm_source=" + source + "&utm_medium=product_link&utm_campaign=customer_redirect&utm_id=chr-5555"
+				if source == "torob" {
+					tracking += "&variant=" + url.QueryEscape(backoffice.PublicReference("v", w.Variants[0].ID))
+				}
+				_, detail := readSEOSchema(t, h, "/product/chr-5555"+tracking, 200)
+				if !strings.Contains(detail, `rel="canonical" href="`+schemaTestOrigin+`/product/chr-5555"`) {
+					t.Fatal("campaign parameters changed the canonical product URL")
+				}
+				readSEOSchema(t, h, "/storefront/products/chr-5555"+tracking, 200)
+				readSEOSchema(t, h, "/product/chr-5555"+tracking+"&group=1&group=1", 400)
+			})
+		}
+	})
+
 	t.Run("JSON feed", func(t *testing.T) {
 		type row struct {
 			Title        string `json:"title"`

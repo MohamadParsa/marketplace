@@ -30,7 +30,12 @@ const torobKeyRefreshInterval = 15 * time.Second
 var productCampaignValue = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,120}$`)
 
 func productCampaignParameter(name string) bool {
-	return name == "utm_source" || name == "utm_medium" || name == "utm_campaign"
+	switch name {
+	case "utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term":
+		return true
+	default:
+		return false
+	}
 }
 
 // WithTorobFeedAlias uses the non-www companion only when it is already
