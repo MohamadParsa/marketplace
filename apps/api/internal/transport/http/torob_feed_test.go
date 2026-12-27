@@ -1,11 +1,13 @@
 package httptransport
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/cherriva/marketplace/apps/api/internal/adapters/backofficememory"
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/cherriva/marketplace/apps/api/internal/application/operationlog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/store"
 	"github.com/golang-jwt/jwt/v5"
@@ -215,7 +218,7 @@ func TestTorobFeedAuthDiagnosticsAndVersionHeader(t *testing.T) {
 	h, key := torobTestFeed(t)
 	now := time.Now()
 	var reasons []string
-	h.logAuth = func(reason string) { reasons = append(reasons, reason) }
+	h.logAuth = func(_ context.Context, reason string, _ int) { reasons = append(reasons, reason) }
 	valid := signTorobTestToken(t, key, "shop.example", now.Add(time.Hour), now.Add(-time.Hour))
 	for _, tc := range []struct {
 		name, token, reason string
@@ -243,5 +246,66 @@ func TestTorobFeedAuthDiagnosticsAndVersionHeader(t *testing.T) {
 				t.Fatalf("reasons %q, want %q", reasons, tc.reason)
 			}
 		})
+	}
+}
+
+func TestTorobFeedAuthReasonPersistsWithRequestID(t *testing.T) {
+	h, key := torobTestFeed(t)
+	h.seo = NewStorefrontSEO("https://www.shop.example", false)
+	var console bytes.Buffer
+	h.logAuth = newTorobFeedAuthLogger(slog.New(slog.NewJSONHandler(&console, nil)))
+	var events []operationlog.Event
+	store := operationlog.New(operationlog.SinkFunc(func(event operationlog.Event) error {
+		events = append(events, event)
+		return nil
+	}), "api", "test", "storefront")
+	now := time.Now()
+	// A token issued for the apex is not valid on the www endpoint.
+	actual := signTorobTestToken(t, key, "shop.example", now.Add(time.Minute), now.Add(-time.Minute))
+	request := httptest.NewRequest(http.MethodPost, "https://www.shop.example"+torobFeedPath, strings.NewReader(`{"page":1}`))
+	request.Header.Set("X-Torob-Token", actual)
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	OperationMiddleware(store, h).ServeHTTP(response, request)
+	id := response.Header().Get("X-Request-ID")
+	if response.Code != http.StatusUnauthorized || id == "" || strings.Contains(response.Body.String(), "audience") {
+		t.Fatalf("unexpected public response: %d %q", response.Code, response.Body)
+	}
+	found := false
+	for _, event := range events {
+		if event.EventName == "torob.feed.authentication" {
+			found = true
+			if event.ErrorCode != "audience_apex_for_www" || event.HTTPStatus != 401 || event.RequestID != id {
+				t.Fatalf("incorrect stored authentication event: %+v", event)
+			}
+		}
+	}
+	logged := console.String()
+	if !found || !strings.Contains(logged, id) || !strings.Contains(logged, "audience_apex_for_www") ||
+		strings.Contains(logged, actual) || strings.Contains(logged, "shop.example") {
+		t.Fatal("authentication diagnostics did not safely preserve the cause and request ID")
+	}
+}
+
+func TestTorobFeedValidatesAudienceForRequestHost(t *testing.T) {
+	h, key := torobTestFeed(t)
+	now := time.Now()
+	for _, tc := range []struct {
+		host, audience string
+		want           int
+	}{
+		{"shop.example", "shop.example", http.StatusOK},
+		{"SHOP.example", "SHOP.example", http.StatusOK},
+		{"other.example", "other.example", http.StatusUnauthorized},
+		{"SHOP.example", "shop.example", http.StatusUnauthorized},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "https://"+tc.host+torobFeedPath, strings.NewReader(`{"page":1}`))
+		request.Header.Set("X-Torob-Token", signTorobTestToken(t, key, tc.audience, now.Add(time.Minute), now.Add(-time.Minute)))
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, request)
+		if response.Code != tc.want {
+			t.Fatalf("host %s audience %s returned %d, want %d", tc.host, tc.audience, response.Code, tc.want)
+		}
 	}
 }
