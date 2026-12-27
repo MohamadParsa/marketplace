@@ -1,0 +1,32 @@
+.sf-analytics-privacy {
+  position: fixed;
+  inset-inline-end: 1rem;
+  inset-block-end: max(1rem, env(safe-area-inset-bottom));
+  z-index: 20;
+  inline-size: min(25rem, calc(100vw - 2rem));
+  padding: 1rem;
+  border: 1px solid #e8cdda;
+  border-radius: .9rem;
+  background: #fff;
+  color: #381b2b;
+  box-shadow: 0 .4rem 1.8rem #381b2b22;
+}
+.sf-analytics-privacy p { margin: 0 0 .75rem; line-height: 1.8; }
+.sf-analytics-privacy div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sf-analytics-privacy button:not(.lh-primary) {
+  padding: .45rem .8rem;
+  border: 1px solid #e8cdda;
+  border-radius: .5rem;
+  background: #fff;
+  color: #681a40;
+}
+.sf-analytics-settings {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+}
+@media (max-width: 700px) {
+  .sf-analytics-privacy { inset-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }
+}

@@ -2,6 +2,8 @@
 
 GitHub Actions بستهٔ اجرایی storefront و backoffice را از کامیت همان اجرا می‌سازد و پس از آزمون به لیارا می‌فرستد. [Dockerfile اجرایی](Dockerfile.runtime) بستهٔ آماده را در image قرار می‌دهد. [تحویل عملیاتی](../../docs/delivery/initial-launch/production-handoff.md) مرجع آماده‌سازی داده است.
 
+برای تنظیم شناسهٔ سایت و مسیر گردآوری Matomo، [راهنمای راه‌اندازی Matomo](../../docs/delivery/storefront-matomo.md) را ببینید.
+
 ## علت اختلاف سایت و لوکال
 
 اسکریپت قبلی در `6950154`، storefront را با `VITE_CATALOG_ONLY=true` و `catalog-preview` منتشر می‌کرد و به overlay محلی `0d28fe0` وابسته بود که در `main` نیست. برای بک‌آفیس هم `APP_ENV=test` در image می‌گذاشت. بنابراین انتشار آخرین main با آن فرمان، نسخه کامل محصول را منتشر نمی‌کرد؛ سلامت صفحه اصلی و health برای کشف اختلاف کافی نبود.

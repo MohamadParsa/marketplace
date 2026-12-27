@@ -22,6 +22,7 @@ type RouterConfig struct {
 	Listing                    *ListingHandler
 	StaticRoot                 string
 	StorefrontSurface          bool
+	MatomoUpstreamURL          string
 	Home                       *HomeHandler
 	Auth                       *AuthHandler
 	Backoffice                 *BackofficeHandler
@@ -45,6 +46,9 @@ type RouterConfig struct {
 
 func NewRouter(cfg RouterConfig) http.Handler {
 	mux := http.NewServeMux()
+	if cfg.StorefrontSurface && cfg.MatomoUpstreamURL != "" {
+		registerMatomo(mux, cfg.MatomoUpstreamURL, cfg.StrictTransport)
+	}
 	mux.HandleFunc("GET /storefront/vitrine", storefrontVitrine)
 	if cfg.Vitrines != nil {
 		cfg.Vitrines.Register(mux, !cfg.StorefrontSurface)

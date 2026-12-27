@@ -2,6 +2,7 @@ import { useVitrine, vitrineBrand } from "./storefront-vitrine";
 import { isLocalGrowthPreviewEnabled } from "./local-growth-preview";
 import { LocalGoldStudy } from "./campaign-visuals";
 import { CardSkeleton } from "./catalog-loading";
+import { trackItemList } from "./analytics";
 import { BusyRegion } from "./busy-region";
 import { ToggleSwitch } from "./toggle-switch";
 import { PriceRangeFilter, type PriceRange } from "./price-range-filter";
@@ -179,6 +180,12 @@ export function ListingPage({ url }: { url: string }) {
   const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const viewedList = useRef("");
+  useEffect(() => {
+    if (loading || error || !data || loadedQuery !== query || viewedList.current === url) return;
+    viewedList.current = url;
+    trackItemList(data.products, Boolean(data.query));
+  }, [data, error, loadedQuery, loading, query, url]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const desktop = useDesktop();
   const filterTrigger = useRef<HTMLButtonElement>(null);

@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { Purchase } from "../../../packages/commerce-client/types";
+import type { Purchase, PurchaseAnalytics } from "../../../packages/commerce-client/types";
 import { persianDigits } from "../../../packages/date-controls/calendar";
 
 function failureDetails(raw: string | undefined) {
@@ -117,6 +117,7 @@ export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
 }
 
 export type OrderReceipt = {
+  analytics_purchase?: PurchaseAnalytics;
   order_number: string;
   status: string;
   tracking_number?: string;

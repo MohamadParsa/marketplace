@@ -19,6 +19,7 @@ import { PasswordRecovery, PasswordSettings, type RecoveryChallenge } from "../.
 import { AddressEditor } from "./address-editor";
 import { CheckoutChoiceBadge, CheckoutChoiceCard } from "./checkout-choice-card";
 import { GatewayOrderFeedback, OrderPaymentReceipt, type OrderReceipt } from "./checkout-payment-feedback";
+import { acceptsAnalytics, trackCheckout, trackLogin, trackPurchase } from "./analytics";
 import { CatalogImage } from "./catalog-image";
 import { RecommendationRail } from "./recommendations";
 import {
@@ -221,7 +222,7 @@ function LoginShell({ title, children }: { title: string; children: ReactNode })
 }
 export function LoginPage() {
   const { name: siteName } = useVitrine();
-  const [restricted,setRestricted]=useState<{token:string;user?:{PasswordChangeRequired?:boolean}}|null>(null);
+  const [restricted,setRestricted]=useState<{token:string;method:"password"|"otp"}|null>(null);
   const returnTo = useRef(safeReturn()).current;
   const { token, login } = useCommerce(),
     action = useAction();
@@ -252,7 +253,7 @@ export function LoginPage() {
       setRequest(d);
       setResend(Date.now() + 60000);
     }, "otp:" + identifier);
-  if(restricted)return <LoginShell title="تعیین رمز شخصی"><TemporaryPassword<{token:string}> token={restricted.token} surface="storefront" base={apiBase} onCancel={()=>setRestricted(null)} onComplete={r=>login(r.token).then(()=>navigate(returnTo))}/></LoginShell>;
+  if(restricted)return <LoginShell title="تعیین رمز شخصی"><TemporaryPassword<{token:string}> token={restricted.token} surface="storefront" base={apiBase} onCancel={()=>setRestricted(null)} onComplete={r=>login(r.token).then(()=>{ trackLogin(restricted.method); navigate(returnTo); })}/></LoginShell>;
   if (recover) return (
     <LoginShell title={"ورود به " + siteName}>
       <div className="buy-panel buy-auth">
@@ -322,8 +323,9 @@ export function LoginPage() {
                             code: digits(v.code),
                           },
                         );
-                        if(r.user?.PasswordChangeRequired){setRestricted(r);return}
- await login(r.token);
+                        if (r.user?.PasswordChangeRequired) { setRestricted({ token: r.token, method: "otp" }); return; }
+                        await login(r.token);
+                        trackLogin("otp");
                         navigate(returnTo);
                       },
                       "verify:" + request.request_id,
@@ -371,8 +373,9 @@ export function LoginPage() {
                     "",
                     { phone: digits(identifier), password: v.password },
                   );
-                  if (r.user?.PasswordChangeRequired) { setRestricted(r); return; }
+                  if (r.user?.PasswordChangeRequired) { setRestricted({ token: r.token, method: "password" }); return; }
                   await login(r.token);
+                  trackLogin("password");
                   navigate(returnTo);
                 });
               }}
@@ -1003,6 +1006,12 @@ function CheckoutForm() {
     return ()=>{active=false;};
   },[token,address?.id,address?.version,oldPurchase?.id,prepare?.cart.version,shippingReload]);
   const cartReady = !!prepare && (purchaseID ? !!oldPurchase : sameCart(cart, prepare.cart)) && !cartBusy && !cartError;
+  const checkoutStarted = useRef(false);
+  useEffect(() => {
+    if (checkoutStarted.current || purchaseID || !cartReady || !prepare?.cart.can_checkout || !acceptsAnalytics()) return;
+    checkoutStarted.current = true;
+    trackCheckout(prepare.cart);
+  }, [cartReady, prepare, purchaseID]);
   const shippingGroupsMatch = !!prepare && (purchaseID || JSON.stringify([...new Set(prepare.cart.items.map(i=>i.store_id))].sort()) === JSON.stringify((shippingChoices??[]).map(s=>s.store_id).sort()));
   const shippingReady = cartReady && shippingGroupsMatch && !!shippingChoices?.length && shippingChoices.every(row=>{
     const chosen=row.methods.find(m=>m.method.id===shipping[row.store_id]);
@@ -1152,6 +1161,9 @@ function CheckoutForm() {
         if (error instanceof CommerceError && [400,409].includes(error.status)) setQuote(null);
         return shippingFailure(error);
       });
+      if (result.status === "confirmed" && result.payment_status === "paid") {
+        trackPurchase(result.analytics_purchase);
+      }
       if (result.gateway_payment && result.status === "awaiting-confirmation") {
         try {
           const payment = await startGatewayPayment(token,result.id,result.gateway_attempt_id ?? "",key);
@@ -1544,15 +1556,22 @@ export function OrderPaymentResultPage({ number, attempt }: { number: string; at
   </CommerceShell>;
 }
 
+function readOrderReceipt(token: string, number: string, attempt: string) {
+  return call<OrderReceipt>("/storefront/account/orders/" + encodeURIComponent(number) + "/payment-result/" + encodeURIComponent(attempt), token);
+}
+
 function OrderPaymentReceiptLoader({ number, attempt, token }: { number: string; attempt: string; token: string }) {
   const [result, setResult] = useState<OrderReceipt>();
   const [error, setError] = useState("");
   useEffect(() => {
     if (!token || !attempt) return;
     let active = true;
-    const path = "/storefront/account/orders/" + number + "/payment-result/" + encodeURIComponent(attempt);
-    void call<OrderReceipt>(path, token).then(
-      receipt => { if (active) setResult(receipt); },
+    void readOrderReceipt(token, number, attempt).then(
+      receipt => {
+        if (!active) return;
+        setResult(receipt);
+        if (receipt.status === "paid") trackPurchase(receipt.analytics_purchase);
+      },
       () => { if (active) setError("نتیجهٔ این تلاش پرداخت در دسترس نیست."); },
     );
     return () => { active = false; };
@@ -1609,7 +1628,15 @@ function OrderContent({ id }: { id?: string }) {
         if (result.redirect_url) return;
         try { await load(); } catch { /* A read failure must not mask the payment result. */ }
         if (result.error_message) action.setError(result.error_message);
-        else if (result.payment_status === "paid") action.setNotice("پرداخت همین سفارش تأیید شد.");
+        else if (result.payment_status === "paid") {
+          action.setNotice("پرداخت همین سفارش تأیید شد.");
+          const attemptID = result.attempt_id || p.gateway_attempt_id;
+          if (attemptID && acceptsAnalytics()) {
+            void readOrderReceipt(token, p.number, attemptID).then(receipt => {
+              if (receipt.status === "paid") trackPurchase(receipt.analytics_purchase);
+            }).catch(() => undefined);
+          }
+        }
         else if (result.payment_status === "failed") action.setNotice("درگاه پرداخت قبلی را تأیید نکرد. اگر مهلت باقی است می‌توانید دوباره پرداخت کنید.");
       } catch (error) {
         try { await load(); } catch { /* Keep the original operation error. */ }

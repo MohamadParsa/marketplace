@@ -16,6 +16,7 @@ import { RouteErrorBoundary } from "./route-error-boundary";
 import { setPageCanonical } from "./page-canonical";
 import { setStorefrontStructuredData } from "./structured-data";
 import { CampaignPreviewConsent } from "./campaign-preview";
+import { AnalyticsPrivacy } from "./analytics-privacy";
 import { startLocalPerformance } from "./local-performance";
 import "./home.css";
 import "./initial-storefront.css";
@@ -66,6 +67,7 @@ function App() {
   }, []);
   return <>
     <CampaignPreviewConsent url={url} />
+    <AnalyticsPrivacy url={url} />
     <RouteErrorBoundary resetKey={url}>
       <Suspense fallback={<main className="sf-initial" role="status">در حال بارگیری صفحه…</main>}>
         <StorefrontRoute url={url} />

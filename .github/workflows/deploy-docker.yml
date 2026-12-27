@@ -24,6 +24,8 @@ jobs:
     uses: ./.github/workflows/a01-security-gate.yml
     with:
       release_commit: ${{ github.sha }}
+      matomo_site_id: ${{ vars.VITE_MATOMO_SITE_ID }}
+      matomo_mode: ${{ vars.VITE_MATOMO_MODE }}
 
   verify-and-deploy:
     needs: a01-gate

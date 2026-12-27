@@ -17,6 +17,7 @@ import { dispatchTime } from "./dispatch-time";
 import { ExpandableContent } from "./expandable-content";
 import { BusyRegion } from "./busy-region";
 import { CatalogImage } from "./catalog-image";
+import { trackItemView } from "./analytics";
 import { ProductSkeleton } from "./catalog-loading";
 import { setPageCanonical } from "./page-canonical";
 import { setStorefrontStructuredData, type StructuredData } from "./structured-data";
@@ -203,6 +204,13 @@ export function ProductPage({ url }: { url: string }) {
     summary?: RatingSummary;
   }>();
   useRecordRecentlyViewed(!loading && !status && data ? data.id : "");
+  const viewedProduct = useRef("");
+  useEffect(() => {
+    if (loading || status || !data || viewedProduct.current === data.id) return;
+    viewedProduct.current = data.id;
+    const selected = data.offers.find(offer => offer.id === data.selected_offer_id);
+    trackItemView(data.id, data.name, data.category.name, selected?.available && !selected.restricted ? selected.price ?? undefined : undefined);
+  }, [data, loading, status]);
   const initialPosition = useRef(true);
   useEffect(() => {
     const abort = new AbortController();

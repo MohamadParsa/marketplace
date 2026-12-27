@@ -8,11 +8,12 @@ import (
 )
 
 type OrderPaymentResult struct {
-	OrderNumber         string `json:"order_number"`
-	Status              string `json:"status"`
-	TrackingNumber      string `json:"tracking_number,omitempty"`
-	GatewayMessage      string `json:"gateway_message,omitempty"`
-	VerificationPending bool   `json:"verification_pending,omitempty"`
+	OrderNumber         string             `json:"order_number"`
+	Status              string             `json:"status"`
+	TrackingNumber      string             `json:"tracking_number,omitempty"`
+	GatewayMessage      string             `json:"gateway_message,omitempty"`
+	VerificationPending bool               `json:"verification_pending,omitempty"`
+	AnalyticsPurchase   *PurchaseAnalytics `json:"analytics_purchase,omitempty"`
 }
 
 // ReadOrderPaymentResult reports the selected attempt, even if the order was later paid in a different attempt.
@@ -40,6 +41,9 @@ func (s *Service) ReadOrderPaymentResult(ctx context.Context, actor identity.Use
 	result.VerificationPending = a.Status == "gateway-error" && g.ResponseToken != "" && g.VerifiedAt == nil
 	if g.VerifiedAt != nil {
 		result.TrackingNumber = g.Reference
+		if a.Status == "paid" && a.QuoteID == p.QuoteID {
+			result.AnalyticsPurchase = paidPurchaseAnalytics(w, *p, findQuote(c, p.QuoteID))
+		}
 	}
 	return result, nil
 }

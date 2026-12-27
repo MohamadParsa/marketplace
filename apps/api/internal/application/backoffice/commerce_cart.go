@@ -68,6 +68,7 @@ type CartItemView struct {
 	StoreID              string                        `json:"store_id"`
 	StoreName            string                        `json:"store_name"`
 	Name                 string                        `json:"name"`
+	CategoryName         string                        `json:"category_name,omitempty"`
 	VariantLabel         string                        `json:"variant_label"`
 	actualVariantLabel   string
 	hasWarranty          bool
@@ -158,6 +159,7 @@ func cartItem(w Workspace, l commerce.CartLine) (CartItemView, error) {
 		return CartItemView{}, ErrNotFound
 	}
 	v := CartItemView{Inactive: !p.IsActive(), Restricted: ov.Restricted, ProductURL: ProductURL(p), ProductID: p.ID, VariantID: o.VariantID, OfferID: o.ID, StoreID: o.StoreID, StoreName: ov.StoreName, Name: p.Name, Quantity: l.Quantity, Available: o.Stock-o.Reserved >= l.Quantity && ov.Available, LeadDayBasis: ov.LeadDayBasis, LeadDays: ov.LeadDays, PreviousPriceToman: commerce.Toman(l.SeenPrice), PriceChanged: l.SeenPrice != commerce.Amount(o.Price)}
+	v.CategoryName = d.Category.Name
 	v.Cancellation = offerCancellation(w, p.ID, o.VariantID)
 	for _, variant := range d.Variants {
 		if variant.ID == o.VariantID {

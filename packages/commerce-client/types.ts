@@ -13,6 +13,7 @@ export interface CartItem {
   store_id: string;
   store_name: string;
   name: string;
+  category_name?: string;
   variant_label: string;
   image_url: string;
   quantity: number;
@@ -259,7 +260,13 @@ export interface Deposit {
   created_at: string;
 }
 export type VitrineOrderOrigin = { id?: string; name: string; host?: string };
+export interface PurchaseAnalytics {
+  order_number: string;
+  shipping_rial: number;
+  items: { product_id: string; name: string; category?: string; price_rial: number; quantity: number }[];
+}
 export interface Purchase {
+  analytics_purchase?: PurchaseAnalytics;
   vitrine?: VitrineOrderOrigin;
   can_print_invoice?: boolean;
   replacement_for?: string;
