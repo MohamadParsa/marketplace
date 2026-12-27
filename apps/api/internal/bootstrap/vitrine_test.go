@@ -76,7 +76,7 @@ func verifyVitrineScope(t *testing.T, repo vitrineTestRepo) {
 	if len(main.Products) <= 1 || len(scoped.Products) != 1 || scoped.Products[0].Price == nil || *scoped.Products[0].Price != 1400 {
 		t.Fatalf("catalog or price escaped site scope: %+v %+v", main.Products, scoped.Products)
 	}
-	const feedPath = "/storefront/catalog/feed/1"
+	const feedPath = "/iranmarket/feed/1"
 	get("shop.test", feedPath, 200)
 	feed := readJSON[struct {
 		Products []struct {
@@ -84,7 +84,7 @@ func verifyVitrineScope(t *testing.T, repo vitrineTestRepo) {
 			Price   int64  `json:"price"`
 		} `json:"products"`
 	}](t, get("seller.test", feedPath, 200).Body.Bytes())
-	if len(feed.Products) != 1 || feed.Products[0].PageURL != "https://seller.test"+scoped.Products[0].URL || feed.Products[0].Price != 140 {
+	if len(feed.Products) != 1 || feed.Products[0].PageURL != "https://seller.test"+scoped.Products[0].URL+"?utm_campaign=iranmarket_product_feed&utm_medium=referral&utm_source=iranmarket" || feed.Products[0].Price != 140 {
 		t.Fatalf("feed catalog, URL or price escaped site scope: %+v", feed.Products)
 	}
 	detail := readJSON[backoffice.ProductDetail](t, get("seller.test", "/storefront/products/mobile", 200).Body.Bytes())

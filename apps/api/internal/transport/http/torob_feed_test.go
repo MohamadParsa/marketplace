@@ -1,6 +1,7 @@
 package httptransport
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -59,7 +60,7 @@ func torobTestFeed(t *testing.T) (torobFeedHandler, ed25519.PrivateKey) {
 		{ID: "reserved", ProductID: "p-000", VariantID: "white", StoreID: "shop", Price: 800000, Stock: 1, Reserved: 1},
 		{ID: "hidden-seller", ProductID: "p-000", VariantID: "blue", StoreID: "disabled", Price: 500000, Stock: 2},
 	}
-	return torobFeedHandler{service: backoffice.NewService(backofficememory.New(w), torobTestClock{}, nil), seo: NewStorefrontSEO(torobTestOrigin, false), key: public}, private
+	return torobFeedHandler{service: backoffice.NewService(backofficememory.New(w), torobTestClock{}, nil), seo: NewStorefrontSEO(torobTestOrigin, false), loadKey: func(context.Context) (ed25519.PublicKey, error) { return public, nil }}, private
 }
 
 func signTorobTestToken(t *testing.T, private ed25519.PrivateKey, audience string, expires, validAfter time.Time) string {
@@ -196,7 +197,10 @@ func TestTorobFeedAuthAndBadRequests(t *testing.T) {
 	if wrongMethod.Code != http.StatusMethodNotAllowed || wrongMethod.Header().Get("Allow") != "POST" {
 		t.Fatal("GET passed the feed endpoint")
 	}
-	for _, input := range []string{``, `{}`, `{"page":1}`, `{"page":0,"sort":"date_added_desc"}`,
+	if response := requestTorobTestFeed(h, valid, `{"page":1}`); response.Code != http.StatusOK {
+		t.Fatalf("the page-only request from Torob's token guide returned %d %s", response.Code, response.Body)
+	}
+	for _, input := range []string{``, `{}`, `{"page":0,"sort":"date_added_desc"}`,
 		`{"page":1,"sort":"product_id_desc"}`, `{"sort":"product_id_desc","cursor":""}`, `{"page_urls":["/product/chr-1000"]}`,
 		`{"page_uniques":[]}`, `{"page_urls":["https://shop.example/product/chr-1000"],"page_uniques":["id"]}`, `{"sort":"product_id_desc"}{}`} {
 		w := requestTorobTestFeed(h, valid, input)
@@ -204,5 +208,40 @@ func TestTorobFeedAuthAndBadRequests(t *testing.T) {
 		if w.Code != http.StatusBadRequest || json.Unmarshal(w.Body.Bytes(), &e) != nil || len(e) != 1 || e["error"] == "" {
 			t.Fatalf("invalid input %s produced %d %s", input, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestTorobFeedAuthDiagnosticsAndVersionHeader(t *testing.T) {
+	h, key := torobTestFeed(t)
+	now := time.Now()
+	var reasons []string
+	h.logAuth = func(reason string) { reasons = append(reasons, reason) }
+	valid := signTorobTestToken(t, key, "shop.example", now.Add(time.Hour), now.Add(-time.Hour))
+	for _, tc := range []struct {
+		name, token, reason string
+		want                int
+	}{
+		{"official-alternate-version-header", valid, "", http.StatusOK},
+		{"missing-token", "", "token_missing_with_version_header", http.StatusUnauthorized},
+		{"foreign-audience", signTorobTestToken(t, key, "another.example", now.Add(time.Hour), now.Add(-time.Hour)), "audience_mismatch", http.StatusUnauthorized},
+		{"expired-token", signTorobTestToken(t, key, "shop.example", now.Add(-time.Second), now.Add(-time.Hour)), "token_expired", http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reasons = nil
+			request := httptest.NewRequest(http.MethodPost, torobTestOrigin+torobFeedPath, strings.NewReader(`{"page":1}`))
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("C-Torob-Token-Version", "1")
+			if tc.token != "" {
+				request.Header.Set("X-Torob-Token", tc.token)
+			}
+			response := httptest.NewRecorder()
+			h.ServeHTTP(response, request)
+			if response.Code != tc.want {
+				t.Fatalf("status %d, want %d", response.Code, tc.want)
+			}
+			if tc.reason == "" && len(reasons) != 0 || tc.reason != "" && (len(reasons) != 1 || reasons[0] != tc.reason) {
+				t.Fatalf("reasons %q, want %q", reasons, tc.reason)
+			}
+		})
 	}
 }

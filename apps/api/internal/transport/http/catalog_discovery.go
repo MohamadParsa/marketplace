@@ -252,7 +252,7 @@ func (h *ProductDetailHandler) ProductFeed(w http.ResponseWriter, r *http.Reques
 		price, off, available := discoveryPricing(product.SalePrice, product.RegularPrice)
 		rows = append(rows, productFeedRow{
 			Title: product.Name, Price: price, ProductID: discoveryProductID(product.PublicCode, product.URL),
-			PageURL: seo.absolute(product.URL), Availability: available, Off: off,
+			PageURL: marketplaceCampaignURL(seo.absolute(product.URL), "iranmarket"), Availability: available, Off: off,
 			Image: seo.absolute(product.Image), Category: product.Category, Guarantee: product.Guarantee,
 		})
 	}

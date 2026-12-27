@@ -43,10 +43,19 @@ export async function verifyRelease(origin, surface, commit) {
   await get(asset, 200, 'javascript');
   if (surface === 'storefront') {
     await get('/storefront/commerce/config', 200, 'application/json');
-    const feed = await (await get('/storefront/catalog/feed/1', 200, 'application/json', false)).json();
-    if (!Number.isInteger(feed?.total_pages_count) || feed.total_pages_count < 0 || !Array.isArray(feed.products) ||
-        feed.products.length > 200 || (feed.total_pages_count === 0) !== (feed.products.length === 0)) {
-      throw new Error('/storefront/catalog/feed/1: invalid products or total_pages_count');
+    for (const path of ['/iranmarket/feed/1', '/storefront/catalog/feed/1']) {
+      const feed = await (await get(path, 200, 'application/json', false)).json();
+      if (!Number.isInteger(feed?.total_pages_count) || feed.total_pages_count < 0 || !Array.isArray(feed.products) ||
+          feed.products.length > 200 || (feed.total_pages_count === 0) !== (feed.products.length === 0)) {
+        throw new Error(`${path}: invalid products or total_pages_count`);
+      }
+      for (const product of feed.products) {
+        const link = new URL(product.page_url);
+        if (link.searchParams.get('utm_source') !== 'iranmarket' || link.searchParams.get('utm_medium') !== 'referral' ||
+            link.searchParams.get('utm_campaign') !== 'iranmarket_product_feed') {
+          throw new Error(`${path}: product URL is missing IranMarket tracking`);
+        }
+      }
     }
     for (const provider of ['zibal', 'zarinpal']) {
       const url = new URL(`/payments/${provider}/callback`, base);

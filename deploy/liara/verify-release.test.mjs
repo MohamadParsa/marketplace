@@ -4,6 +4,7 @@ import test from 'node:test';
 import { verifyRelease } from './verify-release.mjs';
 
 const commit = 'a'.repeat(40);
+const feedPaths = ['/iranmarket/feed/1', '/storefront/catalog/feed/1'];
 async function fixture(t, surface, overrides = {}) {
   const requests = [];
   const server = createServer((req, res) => {
@@ -14,7 +15,7 @@ async function fixture(t, surface, overrides = {}) {
     else if (path === '/health/ready') body = '{"status":"ready"}';
     else if (path === '/login') { type = 'text/html'; body = '<script type="module" src="/assets/index-test.js"></script>'; }
     else if (path === '/assets/index-test.js') { type = 'text/javascript'; body = '// full bundle'; }
-    else if (path === '/storefront/catalog/feed/1') {
+    else if (feedPaths.includes(path)) {
       status = req.url === path ? 200 : 400;
       body = '{"total_pages_count":0,"products":[]}';
     }
@@ -38,9 +39,9 @@ for (const surface of ['storefront', 'backoffice', 'finance']) {
     const { origin, requests } = await fixture(t, surface);
     await verifyRelease(origin, surface, commit);
     assert.ok(requests.every(([method]) => method === 'GET'));
-    const feedRequests = requests.filter(([, url]) => url.startsWith('/storefront/catalog/feed/'));
-    assert.deepEqual(feedRequests, surface === 'storefront' ? [['GET', '/storefront/catalog/feed/1']] : []);
-    assert.ok(requests.every(([, url]) => url === '/storefront/catalog/feed/1' || url.includes(`release=${commit}`)));
+    const feedRequests = requests.filter(([, url]) => feedPaths.includes(url));
+    assert.deepEqual(feedRequests, surface === 'storefront' ? feedPaths.map(path => ['GET', path]) : []);
+    assert.ok(requests.every(([, url]) => feedPaths.includes(url) || url.includes(`release=${commit}`)));
   });
 }
 test('rejects a stale release even if the service is healthy', async t => {

@@ -3,6 +3,7 @@ import { GuidedFormTitle, PageGuide } from "../../shared/section-help";
 import { PurchasePolicyPanel } from "./purchase-policy-panel";
 import { AddressMapSettingsPanel } from "./address-map-settings-panel";
 import { IntegrationSettingsPanel } from "./integration-settings-panel";
+import { TorobFeedSettingsPanel } from "./torob-feed-settings-panel";
 import { SMSSettingsPanel } from "./sms-settings-panel";
 import { SMSTemplatesPanel } from "./sms-templates-panel";
 import { EditorTabs } from "../../shared/editor-tabs";
@@ -1721,6 +1722,12 @@ function IntegrationSettingsDirectory({ token }: { token: string }) {
     ]}/>
     {params.get("sms_view") === "templates" ? <SMSTemplatesPanel token={token}/> : <SMSSettingsPanel token={token}/>}
   </>;
+  if (params.get("service") === "torob-feed" && role === "super-admin") return <>
+    <div className="work-record-tools">
+      <Button component={Link} to="?tab=integrations" variant="outlined">فهرست سرویس‌ها</Button>
+    </div>
+    <TorobFeedSettingsPanel token={token}/>
+  </>;
   if (params.get("service") === "bale") return <>
     <div className="work-record-tools">
       <Button component={Link} to="?tab=integrations" variant="outlined">فهرست سرویس‌ها</Button>
@@ -1737,6 +1744,9 @@ function IntegrationSettingsDirectory({ token }: { token: string }) {
     <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="پیامک و OTP" description="قالب‌های پیامک ورود و سفارش، و سابقهٔ اعلان‌ها"
       action={role === "super-admin" ? <Button component={Link} to="?tab=integrations&service=sms" size="small" variant="outlined">تنظیم پیامک</Button>
         : <Button component={Link} to="/notifications" size="small" variant="outlined">مشاهدهٔ اعلان‌ها</Button>}/>
+    {role === "super-admin" && <WorkQueueRow icon={<SettingsInputAntennaOutlined/>} title="فید محصولات ترب"
+      description="نشانی فید و کلید عمومی اعتبارسنجی درخواست‌های ترب"
+      action={<Button component={Link} to="?tab=integrations&service=torob-feed" size="small" variant="outlined">تنظیم فید ترب</Button>}/>}
     <WorkQueueRow icon={<MapOutlined/>} title="سرویس نقشه" description="کلید اتصال و وضعیت سرویس نشانی"
       action={<Button component={Link} to="?tab=address-map" size="small" variant="outlined">تنظیم نقشه</Button>}/>
   </WorkQueue>;
