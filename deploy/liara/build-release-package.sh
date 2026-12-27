@@ -54,8 +54,7 @@ DOCKER_BUILDKIT=1 docker build --platform linux/amd64 --target runtime-base \
 
 # Test the artifact's runtime context before preserving it for the deploy job.
 runtime_image="cherriva:release-$surface-$commit"
-runtime_user=app
-if [[ "$surface" == backoffice ]]; then runtime_user=root; fi
+runtime_user=root
 docker build --platform linux/amd64 --file "$package_dir/deploy/liara/Dockerfile.runtime" \
   --build-arg "WEB_SURFACE=$surface" --build-arg "RUNTIME_USER=$runtime_user" --tag "$runtime_image" "$package_dir"
 bash deploy/liara/smoke-image.sh "$runtime_image" "$surface" "$commit"
