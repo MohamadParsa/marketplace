@@ -78,6 +78,8 @@ type QuoteView struct {
 	ReferenceSubtotalToman   string                `json:"reference_subtotal_toman,omitempty"`
 	SalesMethod              *commerce.SalesMethod `json:"sales_method,omitempty"`
 	MarkupToman              string                `json:"markup_toman"`
+	GatewayMarkupToman       string                `json:"gateway_markup_toman,omitempty"`
+	TotalWithGatewayToman    string                `json:"total_with_gateway_toman,omitempty"`
 	CashSubtotalToman        string                `json:"cash_subtotal_toman"`
 	DirectDiscountToman      string                `json:"direct_discount_toman,omitempty"`
 	SalesDirectDiscountToman string                `json:"sales_direct_discount_toman,omitempty"`
@@ -123,6 +125,8 @@ type PurchaseView struct {
 	GatewayErrorMessage   string               `json:"gateway_error_message,omitempty"`
 	GatewayAttemptID      string               `json:"gateway_attempt_id,omitempty"`
 	GatewayCanCheck       bool                 `json:"gateway_can_check,omitempty"`
+	PaymentRefunds        []PaymentRefundView  `json:"payment_refunds,omitempty"`
+	GatewayRetired        bool                 `json:"gateway_retired,omitempty"`
 	WalletConsumedToman   string               `json:"wallet_consumed_toman"`
 	PaymentAttempts       []PaymentAttemptView `json:"payment_attempts,omitempty"`
 	PaymentStage          string               `json:"payment_stage"`
@@ -187,6 +191,11 @@ func quoteView(q commerce.Quote) QuoteView {
 	if q.Credit != nil {
 		v.WalletSelectedToman = commerce.Toman(q.Credit.Requested)
 		v.FundingToman = commerce.Toman(q.Total - q.Credit.Requested)
+	}
+	if q.GatewayMarkup > 0 {
+		v.GatewayMarkupToman = commerce.Toman(q.GatewayMarkup)
+		v.TotalWithGatewayToman = commerce.Toman(q.Total + q.GatewayMarkup)
+		v.FundingToman = commerce.Toman(gatewayFunds(&q) + q.GatewayMarkup)
 	}
 	var directTotal commerce.Amount
 	directValid := true
@@ -321,9 +330,10 @@ func purchaseView(c *commerce.State, p commerce.Purchase) PurchaseView {
 		v.Quote = quoteView(*q)
 		v.GatewayPayment = q.PaymentMethod.Kind == gatewayMethodKind && gatewayFunds(q) > 0
 		if v.GatewayPayment {
+			v.GatewayRetired = gatewayAdapters[q.PaymentMethod.GatewayProvider] == nil
 			if a := currentGatewayAttempt(c, q.ID); a != nil {
 				v.GatewayAttemptID = a.ID
-				v.GatewayCanCheck = a.Gateway.ResponseToken != "" && a.Gateway.VerifiedAt == nil &&
+				v.GatewayCanCheck = !v.GatewayRetired && a.Gateway.ResponseToken != "" && a.Gateway.VerifiedAt == nil &&
 					(a.Status == "pending" || a.Status == "gateway-error") &&
 					(a.Gateway.Provider != digipayProvider || a.Gateway.Connection.Values["environment"] != gatewayLocalLive || a.Gateway.TrackingCode != "")
 				v.GatewayErrorMessage = gatewayCustomerMessage(*a)
@@ -627,6 +637,16 @@ func buildQuote(w Workspace, a identity.User, in QuoteInput, id string, now time
 				}
 			}
 			q.PaymentMethod = m
+			if m.Kind == gatewayMethodKind {
+				gateway, _ := configuredGateway(w, m.GatewayProvider)
+				q.GatewayMarkup, e = gatewayQuoteMarkup(gateway, gatewayFunds(&q))
+				if e != nil {
+					return q, e
+				}
+				if _, e = commerce.Add(q.Total, q.GatewayMarkup); e != nil {
+					return q, ErrInvalidMethod
+				}
+			}
 			return q, nil
 		}
 	}
@@ -970,6 +990,13 @@ func (s *Service) ReadPurchases(ctx context.Context, a identity.User, id string)
 	for _, p := range c.Purchases {
 		if p.UserID == a.ID && vitrineMayReadPurchase(ctx, p.VitrineID) && (id == "" || p.ID == id || strconv.FormatInt(p.Number, 10) == id) {
 			view := customerPurchaseView(w, c, p)
+			if id != "" {
+				for _, f := range c.PaymentRefunds {
+					if f.PurchaseID == p.ID {
+						view.PaymentRefunds = append(view.PaymentRefunds, paymentRefundView(f))
+					}
+				}
+			}
 			if p.ConfirmedAt != nil {
 				view.Reason = ""
 			}
@@ -1133,7 +1160,7 @@ func (s *Service) PreviewCheckout(ctx context.Context, a identity.User, in Quote
 				}
 			}
 		}
-		v.Methods = append(v.Methods, MethodEligibility{PaymentMethodInput: methodInput(m), Eligible: eligible, Reason: reason, TotalToman: commerce.Toman(priced.Total), SalesMethod: priced.SalesMethod})
+		v.Methods = append(v.Methods, MethodEligibility{PaymentMethodInput: methodInput(m), Eligible: eligible, Reason: reason, TotalToman: commerce.Toman(priced.Total + priced.GatewayMarkup), SalesMethod: priced.SalesMethod})
 	}
 	return v, nil
 }

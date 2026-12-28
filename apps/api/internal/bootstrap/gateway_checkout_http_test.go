@@ -87,17 +87,22 @@ func TestGatewayCheckoutHTTPRoutesAndCustomerOwnership(t *testing.T) {
 	commerceHTTP(t, h, buyer, "", "GET", "/backoffice/commerce/orders/"+p.ID+"/gateway-attempts/fake", nil, "", 401)
 	for _, path := range []string{
 		"/payments/zibal/callback?attempt=wrong&trackId=1&success=1",
-		"/payments/zarinpal/callback?attempt=wrong&Authority=none&Status=OK",
 		"/payments/carbon/callback?attempt=wrong&token=fixture&status=success",
 		"/payments/carbon/callback?attempt=wrong&token=fixture&status=success&status=cancel",
 		"/storefront/payments/carbon/callback?attempt=wrong&token=fixture&status=cancel",
 		"/storefront/payments/zibal/callback?attempt=wrong&trackId=1&success=1",
-		"/storefront/payments/zarinpal/callback?attempt=wrong&Authority=none&Status=OK",
 	} {
 		r := httptest.NewRecorder()
 		h.ServeHTTP(r, httptest.NewRequest(http.MethodGet, path, nil))
 		if r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/cart?payment=pending" || r.Header().Get("Cache-Control") != "no-store" || r.Header().Get("Referrer-Policy") != "no-referrer" {
 			t.Fatal("invalid correlation should return safely without a customer session", r.Code, r.Header())
+		}
+	}
+	for _, path := range []string{"/payments/retired-provider/callback", "/storefront/payments/retired-provider/callback"} {
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("retired provider still accepts callbacks: %s (%d)", path, response.Code)
 		}
 	}
 }

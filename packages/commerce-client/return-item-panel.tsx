@@ -17,7 +17,7 @@ const conditions: Record<string, string> = {
   sellable: "پذیرفته شد، سالم", defective: "پذیرفته شد، معیوب", rejected: "رد شد",
 };
 const refundStatuses: Record<string, string> = {
-  "bank-pending": "انتقال دستی در انتظار", "bank-completed": "وجه برگشت داده شد", "wallet-returned": "به کیف پول برگشت",
+  "bank-pending": "انتقال دستی در انتظار", "bank-completed": "وجه برگشت داده شد", "wallet-returned": "به کیف پول برگشت", "online-completed": "استرداد آنلاین تأیید شد",
 };
 const payers: Record<string, string> = { cherriva: "چریوا", seller: "فروشنده", customer: "مشتری" };
 

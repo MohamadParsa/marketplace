@@ -20,7 +20,7 @@ func TestGatewayCallbackUsesEnvironmentOriginAndCodeOwnedPath(t *testing.T) {
 			if err := h.s.ConfigureGatewayCallbackBase(tc.base+"/", tc.local); err != nil {
 				t.Fatal(err)
 			}
-			for _, provider := range []string{"zarinpal", "zibal"} {
+			for _, provider := range []string{"zibal", "digipay", "torobpay", "carbon"} {
 				got, err := h.s.GatewayCallbackURL(provider)
 				if err != nil || got != tc.base+"/payments/"+provider+"/callback" {
 					t.Fatal(got, err)
@@ -29,7 +29,7 @@ func TestGatewayCallbackUsesEnvironmentOriginAndCodeOwnedPath(t *testing.T) {
 		})
 	}
 	h := newCommerceHarness(t)
-	if _, err := h.s.GatewayCallbackURL("zarinpal"); err != backoffice.ErrGatewayCallbackUnavailable {
+	if _, err := h.s.GatewayCallbackURL("zibal"); err != backoffice.ErrGatewayCallbackUnavailable {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{"http://example.test", "https://user:pass@example.test", "https://example.test?callback=elsewhere", "https://example.test/path", "//example.test", "javascript:alert(1)"} {

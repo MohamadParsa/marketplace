@@ -25,7 +25,6 @@ var errGatewayPending = errors.New("gateway_payment_pending")
 type gatewayConnection struct {
 	Provider, Environment, Merchant, BaseURL string
 	Currency                                 commerce.Currency
-	AutoVerify                               bool
 	VerifyRetries                            int
 	DigipayCredentials                       map[string]string
 	TorobCredentials                         map[string]string
@@ -40,9 +39,8 @@ type gatewayAdapter interface {
 }
 
 type zibalAdapter struct{}
-type zarinpalAdapter struct{}
 
-var gatewayAdapters = map[string]gatewayAdapter{"zibal": zibalAdapter{}, "zarinpal": zarinpalAdapter{}, digipayProvider: digipayAdapter{}, torobPayProvider: torobPayAdapter{}, carbonProvider: carbonAdapter{}}
+var gatewayAdapters = map[string]gatewayAdapter{"zibal": zibalAdapter{}, digipayProvider: digipayAdapter{}, torobPayProvider: torobPayAdapter{}, carbonProvider: carbonAdapter{}}
 
 var gatewayClient = &http.Client{
 	Timeout:       8 * time.Second,
@@ -210,81 +208,4 @@ func zibalVerifiedReference(c gatewayConnection, a *commerce.GatewayAttempt, r z
 
 func (zibalAdapter) redirect(c gatewayConnection, token string) string {
 	return c.BaseURL + "/start/" + url.PathEscape(token)
-}
-
-type zarinpalData struct {
-	Code      int         `json:"code"`
-	Authority string      `json:"authority"`
-	Reference json.Number `json:"ref_id"`
-	Message   string      `json:"message"`
-}
-
-func (d *zarinpalData) UnmarshalJSON(raw []byte) error {
-	if bytes.Equal(bytes.TrimSpace(raw), []byte("[]")) {
-		return nil
-	}
-	type data zarinpalData
-	return json.Unmarshal(raw, (*data)(d))
-}
-
-type zarinpalReply struct {
-	Data   zarinpalData    `json:"data"`
-	Errors json.RawMessage `json:"errors"`
-}
-
-func (r zarinpalReply) failure() (int, string) {
-	var failure struct {
-		Code    int
-		Message string
-	}
-	_ = json.Unmarshal(r.Errors, &failure)
-	return failure.Code, failure.Message
-}
-
-func recordZarinpalReply(call *commerce.GatewayCall, r zarinpalReply, merchant string) {
-	code, failureMessage := r.failure()
-	message := r.Data.Message
-	if message == "" {
-		message = failureMessage
-	}
-	recordGatewayReply(call, map[string]any{"code": r.Data.Code, "authority": safeProviderMessage(r.Data.Authority, merchant), "ref_id": r.Data.Reference, "error_code": code}, message, merchant)
-}
-
-func (zarinpalAdapter) request(ctx context.Context, client *http.Client, c gatewayConnection, a *commerce.GatewayAttempt) (string, commerce.GatewayCall, error) {
-	var r zarinpalReply
-	call, err := gatewayPost(ctx, client, "request", c.BaseURL+"/request.json", map[string]any{
-		"merchant_id": c.Merchant, "amount": a.ProviderAmount, "currency": string(c.Currency),
-		"callback_url": a.CallbackURL, "description": a.Description,
-		"metadata": map[string]any{"order_id": a.RequestToken, "auto_verify": c.AutoVerify},
-	}, &r)
-	if err != nil {
-		return "", call, err
-	}
-	recordZarinpalReply(&call, r, c.Merchant)
-	if call.HTTPStatus != 200 || r.Data.Code != 100 || len(r.Data.Authority) != 36 || strings.IndexFunc(r.Data.Authority, func(x rune) bool { return !(x >= '0' && x <= '9' || x >= 'a' && x <= 'z' || x >= 'A' && x <= 'Z') }) >= 0 {
-		return "", call, errGatewayResponse
-	}
-	return r.Data.Authority, call, nil
-}
-
-func (zarinpalAdapter) verify(ctx context.Context, client *http.Client, c gatewayConnection, a *commerce.GatewayAttempt) (string, commerce.GatewayCall, error) {
-	var r zarinpalReply
-	call, err := gatewayPost(ctx, client, "verify", c.BaseURL+"/verify.json", map[string]any{
-		"merchant_id": c.Merchant, "amount": a.ProviderAmount, "authority": a.ResponseToken,
-	}, &r)
-	if err != nil {
-		return "", call, err
-	}
-	recordZarinpalReply(&call, r, c.Merchant)
-	if code, _ := r.failure(); code == -51 {
-		return "", call, errGatewayDeclined
-	}
-	if call.HTTPStatus != 200 || (r.Data.Code != 100 && r.Data.Code != 101) || r.Data.Reference == "" {
-		return "", call, errGatewayResponse
-	}
-	return string(r.Data.Reference), call, nil
-}
-
-func (zarinpalAdapter) redirect(c gatewayConnection, token string) string {
-	return strings.TrimSuffix(c.BaseURL, "/pg/v4/payment") + "/pg/StartPay/" + url.PathEscape(token)
 }

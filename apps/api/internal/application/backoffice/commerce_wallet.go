@@ -34,11 +34,13 @@ type DepositView struct {
 	CreatedAt    time.Time            `json:"created_at"`
 }
 type WalletEntryView struct {
-	ID          string    `json:"id"`
-	Source      string    `json:"source"`
-	Kind        string    `json:"kind"`
-	AmountToman string    `json:"amount_toman"`
-	At          time.Time `json:"at"`
+	RefundOrigin *commerce.RefundCreditOrigin `json:"refund_origin,omitempty"`
+	Withdrawable *bool                        `json:"withdrawable,omitempty"`
+	ID           string                       `json:"id"`
+	Source       string                       `json:"source"`
+	Kind         string                       `json:"kind"`
+	AmountToman  string                       `json:"amount_toman"`
+	At           time.Time                    `json:"at"`
 }
 type RefundView struct {
 	PurchaseID   string    `json:"purchase_id,omitempty"`
@@ -83,10 +85,32 @@ func refundView(r commerce.RefundRequest) RefundView {
 func walletView(c *commerce.State, user string) WalletView {
 	balance, held := walletAmounts(c, user)
 	v := WalletView{BalanceToman: commerce.Toman(balance), HeldToman: commerce.Toman(held), AvailableToman: commerce.Toman(balance - held), Entries: []WalletEntryView{}, Deposits: []DepositView{}, Refunds: []RefundView{}, Methods: []PaymentMethodInput{}, Destination: c.Settings.Destination, Currency: "toman"}
-	for _, e := range c.Entries {
-		if e.UserID == user {
-			v.Entries = append(v.Entries, WalletEntryView{e.ID, e.Source, e.Kind, commerce.Toman(e.Amount), e.At})
+	directTopups := map[string]bool{}
+	for _, attempt := range c.PaymentAttempts {
+		if attempt.Purpose == walletGatewayTopup && attempt.Gateway != nil && attempt.Gateway.WalletOwner == user {
+			directTopups[attempt.ID+":credit"] = true
 		}
+	}
+	origins := map[string]commerce.CreditLot{}
+	for _, lot := range c.CreditLots {
+		if lot.UserID == user && lot.RefundOrigin != nil {
+			origins[lot.LedgerEntryID()] = lot
+		}
+	}
+	for _, e := range c.Entries {
+		if e.UserID != user {
+			continue
+		}
+		entry := WalletEntryView{ID: e.ID, Source: e.Source, Kind: e.Kind, AmountToman: commerce.Toman(e.Amount), At: e.At}
+		if directTopups[e.ID] {
+			entry.Kind = "wallet-gateway-topup"
+		}
+		if lot, found := origins[e.ID]; found {
+			origin := *lot.RefundOrigin
+			origin.PaymentAttemptID = ""
+			entry.RefundOrigin, entry.Withdrawable = &origin, lot.Withdrawable
+		}
+		v.Entries = append(v.Entries, entry)
 	}
 	for _, d := range c.Deposits {
 		if d.UserID == user {

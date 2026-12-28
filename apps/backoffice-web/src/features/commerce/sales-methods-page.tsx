@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { useWorkspace } from "../../shared/workspace";
 import { DataTable, PageHeader, Status } from "../../shared/components";
+import { parsePercent } from "./percent-input";
 export type Sale = {
   id: string;
   name: string;
@@ -109,16 +110,6 @@ function useDirectory() {
   return { data, error, busy, notice, load, save };
 }
 const percent = (bps: number) => String(bps / 100);
-function parsePercent(value: string) {
-  value = value
-    .trim()
-    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
-    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632))
-    .replace(/٫/g, ".");
-  if (!/^\d{1,3}(\.\d{1,2})?$/.test(value) || Number(value) > 100)
-    throw Error("درصد باید از صفر تا صد و حداکثر دو رقم اعشار باشد.");
-  return Math.round(Number(value) * 100);
-}
 export function SalesMethodsPage() {
   const dir = useDirectory();
   const [localError, setLocalError] = useState("");

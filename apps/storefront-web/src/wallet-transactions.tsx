@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { call, useCommerce } from "./commerce";
 import { label, money, type Entry, type Wallet } from "../../../packages/commerce-client/types";
 
-const groups:Record<string,string>={"deposit-credit":"funding","admin-credit":"funding","order-payment":"payment","order-cancel-credit":"return","manual-refund":"withdrawal"};
+const groups:Record<string,string>={"deposit-credit":"funding","wallet-gateway-topup":"funding","admin-credit":"funding","order-payment":"payment","order-cancel-credit":"return","order-gateway-refund-credit":"return","manual-refund":"withdrawal"};
 const amount=(value:string)=>money(value).replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
 const date=(value:string)=>new Date(value).toLocaleString("fa-IR",{timeZone:"Asia/Tehran"});
 export function WalletTransactions(){
@@ -31,11 +31,14 @@ export function WalletTransactions(){
 }
 function WalletTransaction({entry}:{entry:Entry}){
  const negative=entry.amount_toman.startsWith("-");
- const title=entry.kind==="manual-refund"?"برداشت / بازپرداخت بانکی":label(entry.kind);
- const order=entry.kind==="order-payment"&&entry.source.startsWith("order:")?entry.source.slice(6):"";
+ const origin=entry.refund_origin;
+ const names:Record<string,string>={"manual-refund":"برداشت / بازپرداخت بانکی","wallet-gateway-topup":"شارژ مستقیم کیف پول","deposit-credit":"واریز و شارژ کیف پول","admin-credit":"اعتبار اعطایی ادمین"};
+ const title=names[entry.kind]??(origin?.gateway_name?"استرداد "+origin.gateway_name+" به کیف پول":label(entry.kind));
+ const order=origin?.purchase_id??(entry.kind==="order-payment"&&entry.source.startsWith("order:")?entry.source.slice(6):"");
  return <li className="wallet-transaction" data-direction={negative?"debit":"credit"}>
-  <div><strong>{title}</strong><time dateTime={entry.at}>{date(entry.at)}</time><small>{negative?"کاهش موجودی":"افزایش موجودی"} · ثبت قطعی</small></div>
+  <div><strong>{title}</strong><time dateTime={entry.at}>{date(entry.at)}</time>
+   <small>{origin ? (entry.withdrawable ? "قابل برداشت" : "فقط خرید") : (negative?"کاهش موجودی":"افزایش موجودی")} · ثبت قطعی</small></div>
   <bdi className="wallet-transaction-amount">{amount(entry.amount_toman)}</bdi>
-  {order&&<a className="buy-secondary" href={"/account/orders/"+encodeURIComponent(order)}>مشاهده سفارش</a>}
+  {order&&<a className="buy-secondary" href={"/account/orders/"+encodeURIComponent(order)}>{origin?.order_number ? "سفارش " + origin.order_number.toLocaleString("fa-IR") : "مشاهده سفارش"}</a>}
  </li>;
 }

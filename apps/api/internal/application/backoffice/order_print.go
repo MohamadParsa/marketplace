@@ -39,6 +39,7 @@ type OrderPrint struct {
 	Shipments                                    []PrintShipment
 	Lines                                        []PrintInvoiceLine
 	Subtotal, Shipping, Packaging, Coupon, Total commerce.Amount
+	GatewayMarkup                                commerce.Amount
 	SellerCopy                                   bool
 }
 
@@ -238,7 +239,8 @@ func buildOrderPrint(w *Workspace, purchase *commerce.Purchase, q *commerce.Quot
 	}
 	v.Total = v.Subtotal + v.Shipping + v.Packaging - v.Coupon
 	if shipment == nil {
-		v.Subtotal, v.Shipping, v.Packaging, v.Total = q.Subtotal, q.ShippingTotal, q.PackagingTotal, q.Total
+		v.Subtotal, v.Shipping, v.Packaging, v.Total = q.Subtotal, q.ShippingTotal, q.PackagingTotal, q.Total+q.GatewayMarkup
+		v.GatewayMarkup = q.GatewayMarkup
 	}
 	return v
 }

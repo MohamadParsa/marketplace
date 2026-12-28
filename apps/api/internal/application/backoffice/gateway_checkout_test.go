@@ -24,7 +24,6 @@ type gatewayFixtureSession struct {
 }
 type gatewayFixture struct {
 	t           *testing.T
-	provider    string
 	sessions    []*gatewayFixtureSession
 	failRequest bool
 	requests    int
@@ -34,81 +33,49 @@ func (f *gatewayFixture) RoundTrip(req *http.Request) (*http.Response, error) {
 	t := f.t
 	t.Helper()
 	var in struct {
-		Merchant         string         `json:"merchant"`
-		MerchantID       string         `json:"merchant_id"`
-		TrackID          int64          `json:"trackId"`
-		Authority        string         `json:"authority"`
-		Amount           int64          `json:"amount"`
-		OrderID          string         `json:"orderId"`
-		ZibalCallback    string         `json:"callbackUrl"`
-		ZarinpalCallback string         `json:"callback_url"`
-		Currency         string         `json:"currency"`
-		Metadata         map[string]any `json:"metadata"`
+		Merchant string `json:"merchant"`
+		TrackID  int64  `json:"trackId"`
+		Amount   int64  `json:"amount"`
+		OrderID  string `json:"orderId"`
+		Callback string `json:"callbackUrl"`
 	}
 	if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
 		t.Fatal(err)
 	}
 	write := func(body string) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header), Request: req}, nil
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header), Request: req}, nil
 	}
-	zibal := f.provider == "zibal"
-	if zibal && (in.Merchant != "zibal" || req.URL.Host != "gateway.zibal.ir") ||
-		!zibal && (in.MerchantID != gatewayTestMerchant || req.URL.Host != "sandbox.zarinpal.com") {
+	if in.Merchant != "zibal" || req.URL.Host != "gateway.zibal.ir" {
 		t.Fatalf("wrong provider host or credentials for fixture: %s", req.URL)
 	}
 	switch req.URL.Path {
-	case "/v1/request", "/pg/v4/payment/request.json":
+	case "/v1/request":
 		f.requests++
 		if f.failRequest {
 			f.failRequest = false
 			return nil, fmt.Errorf("synthetic transport failure")
 		}
 		token := fmt.Sprintf("%d", 1000+len(f.sessions))
-		callback := in.ZibalCallback
-		order := in.OrderID
-		if !zibal {
-			token = fmt.Sprintf("S%035d", 1000+len(f.sessions))
-			callback = in.ZarinpalCallback
-			order, _ = in.Metadata["order_id"].(string)
-			if in.Currency != "IRT" {
-				t.Fatal("wrong currency", in.Currency)
-			}
+		u, err := url.Parse(in.Callback)
+		if err != nil || u.Host != "localhost:5197" || u.Path != "/payments/zibal/callback" || len(u.Query().Get("attempt")) < 40 || len(in.OrderID) != 40 {
+			t.Fatal("invalid correlation or origin", in.Callback)
 		}
-		u, err := url.Parse(callback)
-		if err != nil || u.Host != "localhost:5197" || u.Path != "/payments/"+f.provider+"/callback" || len(u.Query().Get("attempt")) < 40 || len(order) != 40 {
-			t.Fatal("invalid correlation or origin", callback)
-		}
-		f.sessions = append(f.sessions, &gatewayFixtureSession{token: token, order: order, amount: in.Amount})
-		if zibal {
-			return write(fmt.Sprintf(`{"result":100,"trackId":%s,"message":"accepted"}`, token))
-		}
-		return write(fmt.Sprintf(`{"data":{"code":100,"authority":%q,"message":"accepted"},"errors":[]}`, token))
-	case "/v1/verify", "/pg/v4/payment/verify.json":
+		f.sessions = append(f.sessions, &gatewayFixtureSession{token: token, order: in.OrderID, amount: in.Amount})
+		return write(fmt.Sprintf(`{"result":100,"trackId":%s,"message":"accepted"}`, token))
+	case "/v1/verify":
 		token := fmt.Sprint(in.TrackID)
-		if !zibal {
-			token = in.Authority
-		}
 		for i, s := range f.sessions {
 			if s.token != token {
 				continue
 			}
-			if !zibal && s.amount != in.Amount {
-				t.Fatal("verify used a different amount")
-			}
 			if !s.paid {
-				if zibal {
-					return write(`{"result":202,"status":3,"message":"cancelled"}`)
-				}
-				return write(`{"data":[],"errors":{"code":-51,"message":"cancelled"}}`)
+				return write(`{"result":202,"status":3,"message":"cancelled"}`)
 			}
-			if zibal {
-				amount := s.amount
-				if s.mismatch {
-					amount++
-				}
-				return write(fmt.Sprintf(`{"result":100,"status":1,"amount":%d,"refNumber":%d,"orderId":%q,"message":"paid","cardNumber":"sensitive-fixture"}`, amount, 40000+i, s.order))
+			amount := s.amount
+			if s.mismatch {
+				amount++
 			}
-			return write(fmt.Sprintf(`{"data":{"code":101,"ref_id":%d,"message":%q,"card_pan":"sensitive-fixture"},"errors":[]}`, 40000+i, "verified "+gatewayTestMerchant))
+			return write(fmt.Sprintf(`{"result":100,"status":1,"amount":%d,"refNumber":%d,"orderId":%q,"message":"paid","cardNumber":"sensitive-fixture"}`, amount, 40000+i, s.order))
 		}
 	}
 	t.Fatalf("unexpected provider request: %s", req.URL)
@@ -116,7 +83,7 @@ func (f *gatewayFixture) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func TestGatewayCheckoutRetryCallbackAndDiagnostics(t *testing.T) {
-	for _, provider := range []string{"zibal", "zarinpal"} {
+	for _, provider := range []string{"zibal"} {
 		t.Run(provider, func(t *testing.T) {
 			h, f, p := placeGatewayFixture(t, provider)
 			ctx := context.Background()
@@ -153,10 +120,7 @@ func TestGatewayCheckoutRetryCallbackAndDiagnostics(t *testing.T) {
 				t.Fatal("invalid/cancelled callback altered order or exposed tokens", err)
 			}
 			failed, err := h.s.ReadOrderPaymentResult(ctx, h.buyer, p.Number, first.AttemptID)
-			code := "(کد -51)"
-			if provider == "zibal" {
-				code = "(وضعیت 3)"
-			}
+			const code = "(وضعیت 3)"
 			if err != nil || failed.Status != "failed" || failed.TrackingNumber != "" || !strings.Contains(failed.GatewayMessage, code) {
 				t.Fatalf("unexpected failed receipt: %+v, %v", failed, err)
 			}
@@ -168,17 +132,15 @@ func TestGatewayCheckoutRetryCallbackAndDiagnostics(t *testing.T) {
 				t.Fatal("replacement session", next, err)
 			}
 			f.sessions[0].paid = true
-			if provider == "zibal" {
-				f.sessions[0].mismatch = true
-				if _, err = h.s.CompleteGatewayPayment(ctx, provider, first.AttemptID, f.sessions[0].token); err != nil {
-					t.Fatal(err)
-				}
-				w, _ := h.repo.Snapshot(ctx)
-				if len(w.Commerce.Entries) != 0 {
-					t.Fatal("mismatched provider amount was credited")
-				}
-				f.sessions[0].mismatch = false
+			f.sessions[0].mismatch = true
+			if _, err = h.s.CompleteGatewayPayment(ctx, provider, first.AttemptID, f.sessions[0].token); err != nil {
+				t.Fatal(err)
 			}
+			afterMismatch, _ := h.repo.Snapshot(ctx)
+			if len(afterMismatch.Commerce.Entries) != 0 {
+				t.Fatal("mismatched provider amount was credited")
+			}
+			f.sessions[0].mismatch = false
 			for range 2 {
 				if number, e := h.s.CompleteGatewayPayment(ctx, provider, first.AttemptID, f.sessions[0].token); e != nil || number.OrderNumber != p.Number {
 					t.Fatal("verified callback", number, e)
@@ -212,7 +174,7 @@ func TestGatewayCheckoutRetryCallbackAndDiagnostics(t *testing.T) {
 			trace, err := h.s.GatewayDiagnostics(ctx, h.admin, p.ID, first.AttemptID)
 			body, _ := json.Marshal(trace)
 			if err != nil || len(trace) < 4 || trace[0].Stage != "request" || trace[1].Stage != "redirect" || !strings.Contains(trace[2].Response, "cancelled") ||
-				strings.Contains(string(body), "sensitive-fixture") || strings.Contains(string(body), gatewayTestMerchant) {
+				strings.Contains(string(body), "sensitive-fixture") {
 				t.Fatal("trace missing or contains credentials", err)
 			}
 			if _, err = h.s.GatewayDiagnostics(ctx, h.ops, p.ID, first.AttemptID); err != backoffice.ErrForbidden {
@@ -257,7 +219,7 @@ func TestGatewayLateVerifiedPaymentCreditsWalletOnce(t *testing.T) {
 }
 
 func TestGatewayDuplicateSuccessfulRetryDoesNotCreditTwice(t *testing.T) {
-	for _, provider := range []string{"zibal", "zarinpal"} {
+	for _, provider := range []string{"zibal"} {
 		t.Run(provider, func(t *testing.T) {
 			h, f, p := placeGatewayFixture(t, provider)
 			ctx := context.Background()
@@ -337,7 +299,7 @@ func TestVerifiedGatewayFundsSurviveSalesSuspension(t *testing.T) {
 }
 
 func TestStandaloneGatewayWalletCharge(t *testing.T) {
-	for _, provider := range []string{"zibal", "zarinpal"} {
+	for _, provider := range []string{"zibal"} {
 		t.Run(provider, func(t *testing.T) {
 			t.Run("purchase-only", func(t *testing.T) { checkStandaloneGatewayWalletCharge(t, provider, false) })
 			t.Run("withdrawable", func(t *testing.T) { checkStandaloneGatewayWalletCharge(t, provider, true) })
@@ -353,14 +315,10 @@ func checkStandaloneGatewayWalletCharge(t *testing.T, provider string, withdrawa
 	if err := h.s.ConfigureGatewayCallbackBase("http://localhost:5197", true); err != nil {
 		t.Fatal(err)
 	}
-	f := &gatewayFixture{t: t, provider: provider}
+	f := &gatewayFixture{t: t}
 	backoffice.SetGatewayHTTPForTest(h.s, &http.Client{Transport: f})
 	draft := backoffice.GatewaySettingsInput{Provider: provider, Name: "درگاه آزمون", MinToman: "100", MaxToman: "5000", Active: true, AllCategories: true}
 	expectedAmount := int64(12000)
-	if provider == "zarinpal" {
-		draft.Credentials = map[string]string{"merchant_id": gatewayTestMerchant}
-		expectedAmount = 1200
-	}
 	raw, err := h.s.SaveGatewaySettings(ctx, h.admin, draft, h.key())
 	draft = decodeCommerce[backoffice.GatewaySettingsView](t, raw, err).GatewaySettingsInput
 	input := backoffice.WalletGatewayStartInput{MethodID: "gateway:" + provider, AmountToman: "۱۲۰۰"}
@@ -436,7 +394,7 @@ func checkStandaloneGatewayWalletCharge(t *testing.T, provider string, withdrawa
 }
 
 func TestGatewayShippingRestrictions(t *testing.T) {
-	for _, provider := range []string{"zibal", "zarinpal"} {
+	for _, provider := range []string{"zibal"} {
 		t.Run(provider, func(t *testing.T) {
 			ctx := context.Background()
 			h := newCommerceHarness(t)
@@ -536,13 +494,10 @@ func configureCheckoutGateway(t *testing.T, h *commerceHarness, provider string,
 	if err := h.s.ConfigureGatewayCallbackBase("http://localhost:5197", true); err != nil {
 		t.Fatal(err)
 	}
-	f := &gatewayFixture{t: t, provider: provider}
+	f := &gatewayFixture{t: t}
 	backoffice.SetGatewayHTTPForTest(h.s, &http.Client{Transport: f})
 	ctx := context.Background()
 	in := backoffice.GatewaySettingsInput{Provider: provider, Name: "درگاه آزمون", MinToman: "0", Active: true, AllCategories: true, ShippingMethodIDs: shippingIDs}
-	if provider == "zarinpal" {
-		in.Credentials = map[string]string{"merchant_id": gatewayTestMerchant}
-	}
 	raw, err := h.s.SaveGatewaySettings(ctx, h.admin, in, h.key())
 	saved := decodeCommerce[backoffice.GatewaySettingsView](t, raw, err)
 	if !saved.ExecutionReady {

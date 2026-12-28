@@ -22,6 +22,7 @@ type State struct {
 	Integrations         *Integrations         `json:"integrations,omitempty"`
 	Messages             []Message             `json:"messages,omitempty"`
 	GatewaySettings      []GatewaySettings     `json:"gateway_settings,omitempty"`
+	PaymentRefunds       []PaymentRefund       `json:"payment_refunds,omitempty"`
 	OrderRefunds         []OrderRefund         `json:"order_refunds,omitempty"`
 	OrderRequests        []OrderRequest        `json:"order_requests,omitempty"`
 	NextRequestNumber    int64                 `json:"next_request_number,omitempty"`
@@ -211,6 +212,9 @@ type ShipmentSnapshot struct {
 	DeliveryTo   string                        `json:"delivery_to"`
 }
 type Quote struct {
+	// GatewayMarkup is the surcharge disclosed before accepting the quote.
+	// Total remains the amount allocated to the order and its sellers.
+	GatewayMarkup      Amount             `json:"gateway_markup,omitempty"`
 	PackagingTotal     Amount             `json:"packaging_total,omitempty"`
 	VitrineID          string             `json:"vitrine_id,omitempty"`
 	SalesMethod        *SalesMethod       `json:"sales_method,omitempty"`

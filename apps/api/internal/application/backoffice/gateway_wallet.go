@@ -73,7 +73,7 @@ func (s *Service) StartWalletGatewayPayment(ctx context.Context, actor identity.
 				return nil, err
 			}
 			a, err := s.newGatewayAttempt(g, commerce.PaymentAttempt{ID: id, SourceID: id, Purpose: walletGatewayTopup, MethodName: m.Name,
-				Amount: amount, Status: "pending", CreatedAt: now, UpdatedAt: now}, in.RequestHost, description)
+				Amount: amount, Status: "pending", CreatedAt: now, UpdatedAt: now}, 0, in.RequestHost, description)
 			if err != nil {
 				return nil, err
 			}

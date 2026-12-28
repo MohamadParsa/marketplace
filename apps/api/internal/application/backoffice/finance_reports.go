@@ -324,13 +324,17 @@ func (s *Service) ReadFinanceReport(ctx context.Context, actor identity.User, qu
 		add(FinanceTraceRow{ID: "settlement:" + document.ID, Kind: document.Kind, SourceType: "settlement_document", SourceID: document.ID, StoreID: storeID, CategoryID: category, Currency: document.Currency, Amount: document.PaidAmount, GrossAmount: document.TotalAmount, NetAmount: document.RemainingAmount, Status: document.Status, OccurredAt: document.CreatedAt}, "settlements")
 	}
 	for _, refund := range orderIndex.commerce.OrderRefunds {
+		reference := ""
+		if !seller && refund.Method == "online" {
+			reference = refund.ExternalReference
+		}
 		for i, adjustment := range refund.Adjustments {
 			if adjustment.OrderID == "" || adjustment.StoreID == "" {
 				continue
 			}
 			rowID := fmt.Sprintf("refund:%s:%d", refund.ID, i)
 			add(FinanceTraceRow{ID: rowID, Kind: "refund.created", Direction: "out", SourceType: "refund_adjustment", SourceID: refund.ID, OrderID: adjustment.OrderID, ItemID: adjustment.ItemID,
-				StoreID: adjustment.StoreID, Currency: "IRR", Amount: int64(adjustment.Net), OccurredAt: refund.At}, "operations")
+				StoreID: adjustment.StoreID, PurchaseID: refund.PurchaseID, Reference: reference, Currency: "IRR", Amount: int64(adjustment.Net), OccurredAt: refund.At}, "operations")
 		}
 	}
 	addFinanceReportPayments(state, seller, allowedStores, add)

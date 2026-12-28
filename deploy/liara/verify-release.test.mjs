@@ -21,7 +21,7 @@ async function fixture(t, surface, overrides = {}) {
     }
     else if (path !== '/storefront/commerce/config') status = 401;
     const headers = {};
-    if (/^\/payments\/(zibal|zarinpal)\/callback$/.test(path)) {
+    if (/^\/payments\/zibal\/callback$/.test(path)) {
       status = 303;
       Object.assign(headers, { location: '/cart?payment=pending', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
     }

@@ -162,7 +162,7 @@ func (r *Repository) UpdateOrderGateway(ctx context.Context, purchaseID, userID 
 			return nil
 		}
 		provider := w.Commerce.Quotes[0].PaymentMethod.GatewayProvider
-		if provider != "zibal" && provider != "zarinpal" {
+		if provider != "zibal" {
 			return nil
 		}
 		handled = true

@@ -130,6 +130,7 @@ func newHTTPServer(cfg config.Config, lifecycle fx.Lifecycle, logs *OperationLog
 	}
 	if cfg.WebSurface == "storefront" {
 		registerCommerceExpiry(lifecycle, workspace)
+		registerPaymentRefundWorker(lifecycle, workspace)
 	}
 	if cache != nil && cfg.WebSurface == "storefront" {
 		warmCtx, warmCancel := context.WithCancel(context.Background())

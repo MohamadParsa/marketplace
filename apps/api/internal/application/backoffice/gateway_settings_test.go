@@ -17,7 +17,7 @@ import (
 const gatewayTestMerchant = "01234567-89ab-4cde-8fab-0123456789ab"
 
 func gatewayDraft() backoffice.GatewaySettingsInput {
-	return backoffice.GatewaySettingsInput{Provider: "zarinpal", Name: "زرین‌پال آزمایشی", MinToman: "1000", MaxToman: "1000000", AllCategories: true, MaxAutomaticRetries: 3, AllowWalletTopup: true, Credentials: map[string]string{"merchant_id": gatewayTestMerchant}}
+	return backoffice.GatewaySettingsInput{Provider: "zibal", Name: "زیبال آزمایشی", MinToman: "1000", MaxToman: "1000000", AllCategories: true, MaxAutomaticRetries: 3, AllowWalletTopup: true, Credentials: map[string]string{"merchant_id": gatewayTestMerchant}}
 }
 func configureGatewayKey(t *testing.T, h *commerceHarness) {
 	t.Helper()
@@ -70,7 +70,7 @@ func TestGatewaySettingsEncryptedPrivateVersionedAndDoNotActivatePayments(t *tes
 		t.Fatal(e)
 	}
 	pub, _ := json.Marshal(public)
-	if strings.Contains(string(pub), "zarinpal") || strings.Contains(string(pub), "gateway_settings") || strings.Contains(string(pub), gatewayTestMerchant) {
+	if strings.Contains(string(pub), "zibal") || strings.Contains(string(pub), "gateway_settings") || strings.Contains(string(pub), gatewayTestMerchant) {
 		t.Fatal("private gateway leaked")
 	}
 	wallet := h.wallet(t, h.buyer)
@@ -120,7 +120,7 @@ func TestGatewaySettingsValidationAndAuthorization(t *testing.T) {
 		{"foreign service URL", func(v *backoffice.GatewaySettingsInput) {
 			v.Values = map[string]string{"base_url": "https://foreign.invalid/"}
 		}},
-		{"wrong environment URL", func(v *backoffice.GatewaySettingsInput) { v.Values = map[string]string{"environment": "production"} }},
+		{"unknown environment", func(v *backoffice.GatewaySettingsInput) { v.Values = map[string]string{"environment": "other"} }},
 		{"unknown currency", func(v *backoffice.GatewaySettingsInput) { v.Values = map[string]string{"currency": "USD"} }},
 		{"invalid category", func(v *backoffice.GatewaySettingsInput) { v.AllowedCategories = []string{"missing"} }},
 		{"wrong max", func(v *backoffice.GatewaySettingsInput) { v.MaxToman = "1" }},

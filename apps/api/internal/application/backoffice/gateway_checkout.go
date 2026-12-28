@@ -135,7 +135,7 @@ func (s *Service) PendingGatewayPayments(ctx context.Context, actor identity.Use
 		if !storesAllowQuotePayment(w, *q) && (a == nil || a.Gateway.ResponseToken == "") {
 			continue
 		}
-		row := PendingGatewayPayment{PurchaseID: p.ID, OrderNumber: strconv.FormatInt(p.Number, 10), GatewayName: q.PaymentMethod.Name, AmountToman: commerce.Toman(gatewayFunds(q)), ExpiresAt: q.ReservedUntil}
+		row := PendingGatewayPayment{PurchaseID: p.ID, OrderNumber: strconv.FormatInt(p.Number, 10), GatewayName: q.PaymentMethod.Name, AmountToman: commerce.Toman(gatewayFunds(q) + q.GatewayMarkup), ExpiresAt: q.ReservedUntil}
 		if a != nil {
 			row.AttemptID = a.ID
 		}
@@ -158,17 +158,14 @@ func closeGatewayAttempts(c *commerce.State, purchase, except, reason string, no
 	}
 }
 
-func (s *Service) newGatewayAttempt(g commerce.GatewaySettings, a commerce.PaymentAttempt, requestHost, description string) (commerce.PaymentAttempt, error) {
+func (s *Service) newGatewayAttempt(g commerce.GatewaySettings, a commerce.PaymentAttempt, markup commerce.Amount, requestHost, description string) (commerce.PaymentAttempt, error) {
 	connection, err := s.paymentConnection(g)
 	if err != nil {
 		return commerce.PaymentAttempt{}, err
 	}
-	sent, err := commerce.GatewayAmount(a.Amount, connection.Currency)
+	sent, err := gatewayChargedAmount(connection.Provider, connection.Currency, a.Amount, markup)
 	if err != nil {
-		return commerce.PaymentAttempt{}, ErrInvalidMethod
-	}
-	if connection.Provider == "zibal" && (sent < 1000 || sent > 4_000_000_000) {
-		return commerce.PaymentAttempt{}, ErrInvalidMethod
+		return commerce.PaymentAttempt{}, err
 	}
 	callback, err := s.gatewayCallbackForRequest(g.Provider, requestHost)
 	if err != nil {
@@ -180,13 +177,13 @@ func (s *Service) newGatewayAttempt(g commerce.GatewaySettings, a commerce.Payme
 			return commerce.PaymentAttempt{}, ErrGatewayCallbackUnavailable
 		}
 	}
-	if connection.Provider == carbonProvider && (!strings.HasPrefix(callback, "https://") || sent <= 0 || sent > carbonMaxAmount) {
+	if connection.Provider == carbonProvider && !strings.HasPrefix(callback, "https://") {
 		return commerce.PaymentAttempt{}, ErrInvalidMethod
 	}
 	query := url.Values{"attempt": {a.ID}}
-	// ZarinPal limits the merchant order reference to 40 characters. The full ID still correlates the callback.
+	// Use a compact merchant order reference and keep the full ID for callback correlation.
 	requestToken := hashToken("gateway-attempt:" + a.ID)[:40]
-	a.Gateway = &commerce.GatewayAttempt{Provider: g.Provider, RequestToken: requestToken, ProviderAmount: sent,
+	a.Gateway = &commerce.GatewayAttempt{Provider: g.Provider, RequestToken: requestToken, ProviderAmount: sent, Markup: markup,
 		CallbackURL: callback + "?" + query.Encode(), Description: description, Connection: g}
 	return a, nil
 }
@@ -280,7 +277,7 @@ func (s *Service) StartGatewayPayment(ctx context.Context, actor identity.User, 
 			return nil, err
 		}
 		a, err := s.newGatewayAttempt(g, commerce.PaymentAttempt{ID: id, SourceID: id, PurchaseID: p.ID, QuoteID: q.ID, Purpose: "gateway-payment",
-			MethodName: q.PaymentMethod.Name, Amount: gatewayFunds(q), Status: "pending", CreatedAt: now, UpdatedAt: now}, in.RequestHost, description)
+			MethodName: q.PaymentMethod.Name, Amount: gatewayFunds(q), Status: "pending", CreatedAt: now, UpdatedAt: now}, q.GatewayMarkup, in.RequestHost, description)
 		if err != nil {
 			return nil, err
 		}
@@ -547,6 +544,9 @@ func (s *Service) CompleteGatewayPayment(ctx context.Context, provider, id, toke
 }
 
 func (s *Service) completeGatewayPayment(ctx context.Context, provider, id, token string, dg *DigipayLiveCallback, carbonStatus *string, host string) (GatewayReturn, error) {
+	if gatewayAdapters[provider] == nil {
+		return GatewayReturn{}, ErrNotFound
+	}
 	var claim *commerce.GatewayAttempt
 	var result GatewayReturn
 	err := s.updateWithoutBannerMedia(ctx, func(w *Workspace) error {
@@ -798,7 +798,7 @@ func finishGatewayPayment(w *Workspace, a *commerce.PaymentAttempt, reference st
 	q := gatewayPendingQuote(c, p, now)
 	if q == nil || q.ID != a.QuoteID || q.ContractVersion != 2 || q.Credit == nil || q.Credit.Status != "held" ||
 		q.Total-q.Credit.Requested-creditSum(q.Credit.Funding) != a.Amount {
-		return nil
+		return creditUnsettledGatewayMarkup(c, a, userID, source, now)
 	}
 	if err := requirePurchaseAccess(*w, p.UserID); err != nil {
 		releaseQuote(w, q, now)
@@ -808,7 +808,7 @@ func finishGatewayPayment(w *Workspace, a *commerce.PaymentAttempt, reference st
 		p.Version++
 		closeGatewayAttempts(c, p.ID, a.ID, "payment_credited", now)
 		recordPurchaseEvent(p, identity.User{}, "order.reconfirmation-required", now)
-		return nil
+		return creditUnsettledGatewayMarkup(c, a, userID, source, now)
 	}
 	q.Credit.Funding = append(q.Credit.Funding, commerce.CreditAllocation{LotID: lotID, Amount: a.Amount})
 	before := messageEventIDs(*w)
@@ -820,7 +820,24 @@ func finishGatewayPayment(w *Workspace, a *commerce.PaymentAttempt, reference st
 		closeGatewayAttempts(c, p.ID, a.ID, "order_paid", now)
 	} else {
 		closeGatewayAttempts(c, p.ID, a.ID, "payment_credited", now)
+		if err := creditUnsettledGatewayMarkup(c, a, userID, source, now); err != nil {
+			return err
+		}
 	}
 	enqueueCommerceMessages(w, before, now)
+	return nil
+}
+
+func creditUnsettledGatewayMarkup(c *commerce.State, a *commerce.PaymentAttempt, userID, source string, now time.Time) error {
+	if a.Gateway.Markup == 0 {
+		return nil
+	}
+	if err := appendWallet(c, a.ID+":markup-credit", userID, source+":markup", "gateway-credit", a.Gateway.Markup, now); err != nil {
+		return err
+	}
+	if a.Gateway.Connection.Values["environment"] == "sandbox" {
+		withdrawable := false
+		c.CreditLots[len(c.CreditLots)-1].Withdrawable = &withdrawable
+	}
 	return nil
 }

@@ -13,12 +13,15 @@ type GatewaySettings struct {
 	Name                       string            `json:"name"`
 	Min                        Amount            `json:"min"`
 	Max                        Amount            `json:"max"`
+	MarkupBPS                  int               `json:"markup_bps,omitempty"`
 	AllCategories              bool              `json:"all_categories"`
 	AllowedCategories          []string          `json:"allowed_categories"`
 	ExcludedCategories         []string          `json:"excluded_categories"`
 	Instructions               string            `json:"instructions"`
 	MaxAutomaticRetries        int               `json:"max_automatic_retries"`
 	AllowWalletTopup           bool              `json:"allow_wallet_topup"`
+	OnlineRefundEnabled        bool              `json:"online_refund_enabled,omitempty"`
+	RefundWalletWithdrawable   bool              `json:"refund_wallet_withdrawable,omitempty"`
 	AllowWalletTopupWithdrawal bool              `json:"allow_wallet_topup_withdrawal"`
 	Values                     map[string]string `json:"values"`
 	EncryptedCredentials       string            `json:"encrypted_credentials,omitempty"`

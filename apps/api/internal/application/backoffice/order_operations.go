@@ -189,7 +189,7 @@ func operationActions(w Workspace, a identity.User, o orders.Order) []string {
 	if o.Payment != "paid" || o.Status == "cancelled" {
 		return result
 	}
-	if canOrderOperate(w, a, o.StoreID) && !orderHasSupplyHold(w, o) {
+	if canOrderOperate(w, a, o.StoreID) && !orderHasSupplyHold(w, o) && !fulfillmentHasPaymentRefund(w.Commerce, o.CheckoutID, o.ID) {
 		switch o.Status {
 		case "awaiting-supply":
 			if o.OrderStatus == "processing" {
@@ -357,6 +357,9 @@ func (s *Service) TransitionOrder(ctx context.Context, a identity.User, in Order
 				}
 			}
 		case "ship":
+			if fulfillmentHasPaymentRefund(w.Commerce, p.ID, o.ID) {
+				return nil, ErrConflict
+			}
 			if !in.AllItems {
 				return nil, ErrInvalid
 			}

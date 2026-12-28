@@ -3,11 +3,13 @@ package backoffice_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/cherriva/marketplace/apps/api/internal/application/backoffice"
+	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 )
 
 func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *testing.T) {
@@ -18,20 +20,20 @@ func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(dir.Items) != len(dir.Providers) || len(dir.Items) != 5 || dir.Items[0].ID != "" || dir.Items[0].Active || dir.Items[0].ExecutionReady {
+	if len(dir.Items) != len(dir.Providers) || len(dir.Items) != 4 || dir.Items[0].ID != "" || dir.Items[0].Active || dir.Items[0].ExecutionReady {
 		t.Fatal("missing default provider settings")
 	}
-	if dir.Items[1].Provider != "zibal" || dir.Items[1].ID != "" || dir.Items[1].Active {
+	if dir.Items[0].Provider != "zibal" {
 		t.Fatal("missing inactive Zibal settings")
 	}
-	if dir.Items[2].Provider != "digipay" || dir.Items[2].Active || dir.Items[2].ExecutionReady {
+	if dir.Items[1].Provider != "digipay" || dir.Items[1].Active || dir.Items[1].ExecutionReady {
 		t.Fatal("missing inactive Digipay settings")
 	}
-	if torob := dir.Items[3]; torob.Provider != "torobpay" || torob.Active || torob.ExecutionReady ||
+	if torob := dir.Items[2]; torob.Provider != "torobpay" || torob.Active || torob.ExecutionReady ||
 		torob.Values["payment_type"] != "ONLINE_CREDIT" || torob.Values["currency"] != "IRR" {
 		t.Fatal("missing inactive TorobPay settings")
 	}
-	if carbon := dir.Items[4]; carbon.Provider != "carbon" || carbon.Active || carbon.ExecutionReady {
+	if carbon := dir.Items[3]; carbon.Provider != "carbon" || carbon.Active || carbon.ExecutionReady {
 		t.Fatal("missing inactive Carbon settings")
 	}
 	for _, p := range dir.Providers {
@@ -71,12 +73,48 @@ func TestEverySupportedGatewayAlwaysHasSettingsAndSingleSwitchableRecord(t *test
 	if len(state.Commerce.GatewaySettings) != 1 || !reflect.DeepEqual(before.Commerce.Settings.Methods, state.Commerce.Settings.Methods) || !reflect.DeepEqual(before.Commerce.Entries, state.Commerce.Entries) {
 		t.Fatal("switch changed payment availability or money")
 	}
+}
+
+func TestRetiredGatewaySettingsRemainInHistoryButCannotBeUsed(t *testing.T) {
+	h := newCommerceHarness(t)
+	ctx := context.Background()
+	const provider = "retired-provider"
+	retired := commerce.GatewaySettings{ID: "legacy", Provider: provider, Version: 1, Active: true, AllowWalletTopup: true}
+	if err := h.repo.Update(ctx, func(w *backoffice.Workspace) error {
+		w.Commerce.GatewaySettings = append(w.Commerce.GatewaySettings, retired)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	directory, err := h.s.ReadGatewaySettings(ctx, h.admin)
+	if err != nil || len(directory.Items) != len(directory.Providers) {
+		t.Fatalf("read supported gateways: %v", err)
+	}
+	for _, item := range directory.Items {
+		if item.Provider == provider {
+			t.Fatal("retired provider still editable")
+		}
+	}
+	if _, err := h.s.ReadGatewayCredentialsForAdmin(ctx, h.admin, provider); !errors.Is(err, backoffice.ErrNotFound) {
+		t.Fatalf("read retired credentials: %v", err)
+	}
+	_, err = h.s.SaveGatewaySettings(ctx, h.admin, backoffice.GatewaySettingsInput{
+		ID: retired.ID, Provider: provider, Version: retired.Version, Active: true,
+	}, h.key())
+	var fieldErr *backoffice.GatewayFieldError
+	if !errors.As(err, &fieldErr) || fieldErr.Fields["provider"] == "" {
+		t.Fatalf("edit retired provider: %v", err)
+	}
 	public, err := h.s.PublicCommerceConfig(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, _ := json.Marshal(public)
-	if strings.Contains(string(body), "zarinpal") {
-		t.Fatal("unimplemented gateway exposed")
+	body, err := json.Marshal(public)
+	if err != nil || strings.Contains(string(body), provider) {
+		t.Fatalf("retired provider exposed for payment: %v", err)
+	}
+	state, err := h.repo.Snapshot(ctx)
+	if err != nil || len(state.Commerce.GatewaySettings) != 1 || !reflect.DeepEqual(state.Commerce.GatewaySettings[0], retired) {
+		t.Fatalf("retirement changed stored history: %v", err)
 	}
 }

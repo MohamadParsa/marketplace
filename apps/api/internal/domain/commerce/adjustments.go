@@ -125,20 +125,32 @@ type DiscountUsage struct {
 }
 
 type CreditLot struct {
-	PriorityAt   *time.Time `json:"priority_at,omitempty"`
-	Withdrawable *bool      `json:"withdrawable,omitempty"` // nil means pre-policy cash, explicitly preserved
-	EntryID      string     `json:"entry_id,omitempty"`
-	OriginLotID  string     `json:"origin_lot_id,omitempty"`
-	Title        string     `json:"title,omitempty"`
-	Description  string     `json:"description,omitempty"`
-	ActorID      string     `json:"actor_id,omitempty"`
-	ID           string     `json:"id"`
-	UserID       string     `json:"user_id"`
-	Source       string     `json:"source"`
-	Amount       Amount     `json:"amount"`
-	Spent        Amount     `json:"spent"`
-	At           time.Time  `json:"at"`
+	RefundOrigin *RefundCreditOrigin `json:"refund_origin,omitempty"`
+	PriorityAt   *time.Time          `json:"priority_at,omitempty"`
+	Withdrawable *bool               `json:"withdrawable,omitempty"` // nil means pre-policy cash, explicitly preserved
+	EntryID      string              `json:"entry_id,omitempty"`
+	OriginLotID  string              `json:"origin_lot_id,omitempty"`
+	Title        string              `json:"title,omitempty"`
+	Description  string              `json:"description,omitempty"`
+	ActorID      string              `json:"actor_id,omitempty"`
+	ID           string              `json:"id"`
+	UserID       string              `json:"user_id"`
+	Source       string              `json:"source"`
+	Amount       Amount              `json:"amount"`
+	Spent        Amount              `json:"spent"`
+	At           time.Time           `json:"at"`
 }
+
+// RefundCreditOrigin links a wallet movement to the payment it refunds.
+type RefundCreditOrigin struct {
+	RefundID         string `json:"refund_id"`
+	PurchaseID       string `json:"purchase_id"`
+	OrderNumber      int64  `json:"order_number"`
+	GatewayProvider  string `json:"gateway_provider,omitempty"`
+	GatewayName      string `json:"gateway_name,omitempty"`
+	PaymentAttemptID string `json:"payment_attempt_id,omitempty"`
+}
+
 type CreditAccount struct {
 	UserID string    `json:"user_id"`
 	Anchor string    `json:"anchor"`

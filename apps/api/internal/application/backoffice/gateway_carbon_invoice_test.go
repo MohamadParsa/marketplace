@@ -37,6 +37,15 @@ func TestCarbonInvoicePreservesRialTotalAndPerUnitDiscount(t *testing.T) {
 	if _, ok := carbonInvoice(w, q, p, a); ok {
 		t.Fatal("incorrect provider amount accepted")
 	}
+	q.GatewayMarkup, a.Markup, a.ProviderAmount = 100, 100, 2115
+	data, ok = carbonInvoice(w, q, p, a)
+	if !ok {
+		t.Fatal("invoice with gateway markup was rejected")
+	}
+	lines = data["items"].([]carbonItem)
+	if len(lines) != 5 || lines[4].Reference != "gateway-markup" || lines[4].UnitPrice != "100" {
+		t.Fatalf("missing gateway markup invoice line: %+v", lines)
+	}
 }
 
 func TestGatewayProductScopeIntersectionAndLegacyDefault(t *testing.T) {

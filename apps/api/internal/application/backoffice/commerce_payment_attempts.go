@@ -72,7 +72,11 @@ func paymentAttemptViews(c *commerce.State, p commerce.Purchase) ([]PaymentAttem
 		if v.PurchaseID != p.ID {
 			continue
 		}
-		result = append(result, PaymentAttemptView{ID: v.ID, Purpose: v.Purpose, MethodName: v.MethodName, AmountToman: commerce.Toman(v.Amount), Status: v.Status, FailureCode: v.FailureCode, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt})
+		amount := v.Amount
+		if v.Gateway != nil {
+			amount += v.Gateway.Markup
+		}
+		result = append(result, PaymentAttemptView{ID: v.ID, Purpose: v.Purpose, MethodName: v.MethodName, AmountToman: commerce.Toman(amount), Status: v.Status, FailureCode: v.FailureCode, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt})
 		if v.QuoteID == p.QuoteID {
 			stage = v.Status
 			// Funding success credits the wallet; only the separate order debit is paid.

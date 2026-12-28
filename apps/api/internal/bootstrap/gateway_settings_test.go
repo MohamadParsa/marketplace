@@ -20,7 +20,7 @@ import (
 const gatewayMerchantFixture = "01234567-89ab-4cde-8fab-0123456789ab"
 
 func gatewaySettingsFixture() backoffice.GatewaySettingsInput {
-	return backoffice.GatewaySettingsInput{Provider: "zarinpal", Name: "درگاه آزمون مستقل", MinToman: "1000", MaxAutomaticRetries: 4, AllowWalletTopup: true, AllCategories: true, Credentials: map[string]string{"merchant_id": gatewayMerchantFixture}}
+	return backoffice.GatewaySettingsInput{Provider: "zibal", Name: "درگاه آزمون مستقل", MinToman: "1000", MaxAutomaticRetries: 4, AllowWalletTopup: true, AllCategories: true, Credentials: map[string]string{"merchant_id": gatewayMerchantFixture}}
 }
 func gatewaySettingsConfig() config.Config {
 	return config.Config{Environment: "test", PaymentGatewayKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{31}, 32))}
@@ -42,7 +42,7 @@ func TestGatewaySettingsHTTPPermissionsFieldErrorsAndPublicIsolation(t *testing.
 	if !strings.Contains(string(result), "max_automatic_retries") {
 		t.Fatal("missing field error", string(result))
 	}
-	commerceHTTP(t, h, admin, "", "POST", "/backoffice/commerce/gateways", map[string]any{"provider": "zarinpal", "unknown": "value"}, "unknown-field", 400)
+	commerceHTTP(t, h, admin, "", "POST", "/backoffice/commerce/gateways", map[string]any{"provider": "zibal", "unknown": "value"}, "unknown-field", 400)
 	raw := commerceHTTP(t, h, admin, "", "POST", "/backoffice/commerce/gateways", gatewaySettingsFixture(), "save-gateway", 200)
 	var saved backoffice.GatewaySettingsView
 	if err := json.Unmarshal(raw, &saved); err != nil {
@@ -60,7 +60,7 @@ func TestGatewaySettingsHTTPPermissionsFieldErrorsAndPublicIsolation(t *testing.
 			t.Fatal("admin read leaked", path)
 		}
 	}
-	const credentialsPath = "/backoffice/commerce/gateways/zarinpal/credentials"
+	const credentialsPath = "/backoffice/commerce/gateways/zibal/credentials"
 	commerceHTTP(t, h, viewer, "", "GET", credentialsPath, nil, "", 403)
 	for _, token := range []string{"", seller} {
 		commerceHTTP(t, h, token, "", "GET", credentialsPath, nil, "", 401)
@@ -76,7 +76,7 @@ func TestGatewaySettingsHTTPPermissionsFieldErrorsAndPublicIsolation(t *testing.
 		t.Fatal("administrator must receive the saved credential only on the private editor route")
 	}
 	public := commerceHTTP(t, h, "", "", "GET", "/storefront/commerce/config", nil, "", 200)
-	if strings.Contains(string(public), "zarinpal") || strings.Contains(string(public), gatewayMerchantFixture) {
+	if strings.Contains(string(public), "zibal") || strings.Contains(string(public), gatewayMerchantFixture) {
 		t.Fatal("public draft leak")
 	}
 	stale := saved.GatewaySettingsInput

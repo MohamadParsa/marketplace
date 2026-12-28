@@ -1660,7 +1660,7 @@ function OrderContent({ id }: { id?: string }) {
                   onRefresh={() => payForOrder(p, true)} />}
                 <PurchaseStatus purchase={p} showCreditSources={false} />
                 {!id ? (
-                  <strong>{money(p.quote.total_toman)}</strong>
+                  <strong>{money(p.quote.total_with_gateway_toman ?? p.quote.total_toman)}</strong>
                 ) : (
                   <div className="buy-layout">
                     <section>
@@ -1725,7 +1725,7 @@ function OrderContent({ id }: { id?: string }) {
                                 ),
                               )}{" "}
                               دقیقه
-                              {p.gateway_payment && !p.gateway_can_check && !["paid", "paid-credit", "paid-external-review"].includes(p.payment_status) && <>
+                              {p.gateway_payment && !p.gateway_retired && !p.gateway_can_check && !["paid", "paid-credit", "paid-external-review"].includes(p.payment_status) && <>
                                 {" · "}<button className="buy-primary" type="button" disabled={action.busy || purchaseAccess?.allowed !== true}
                                   onClick={() => payForOrder(p, false)}>پرداخت مجدد</button>
                               </>}

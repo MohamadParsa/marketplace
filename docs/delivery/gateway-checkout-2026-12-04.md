@@ -10,6 +10,8 @@ approved_by: []
 
 # پرداخت سفارش با زیبال و زرین‌پال
 
+این سند سابقهٔ تحویل آن نسخه است. اتصال زرین‌پال از کد جاری حذف شده است. برای وضعیت درگاه‌ها و برنامهٔ استرداد به [حوزهٔ پرداخت](../domains/payments/README.md) رجوع کنید.
+
 [تسک زیبال #239](https://github.com/MohamadParsa/marketplace/issues/239) · [اتصال زرین‌پال #160](https://github.com/MohamadParsa/marketplace/issues/160) · [ساخت آدرس بازگشت #158](https://github.com/MohamadParsa/marketplace/issues/158).
 
 ## دامنه

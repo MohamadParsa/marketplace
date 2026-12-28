@@ -12,7 +12,7 @@ import (
 )
 
 func torobPayOrder(w *Workspace, q *commerce.Quote, p *commerce.Purchase, a *commerce.GatewayAttempt) map[string]any {
-	if q == nil || p == nil || int64(q.Total) != a.ProviderAmount || len(q.Lines) == 0 {
+	if q == nil || p == nil || q.GatewayMarkup != a.Markup || int64(q.Total+a.Markup) != a.ProviderAmount || len(q.Lines) == 0 {
 		return nil
 	}
 	phone := ""
@@ -55,7 +55,11 @@ func torobPayOrder(w *Workspace, q *commerce.Quote, p *commerce.Purchase, a *com
 	if q.Subtotal+shipping-discount != q.Total {
 		return nil
 	}
-	cart := map[string]any{"cartId": q.ID, "totalAmount": int64(q.Total), "shippingAmount": int64(shipping),
+	if a.Markup > 0 {
+		items = append(items, map[string]any{"id": "gateway-markup", "name": "هزینه پرداخت درگاه", "count": 1,
+			"amount": int64(a.Markup), "category": "هزینه پرداخت"})
+	}
+	cart := map[string]any{"cartId": q.ID, "totalAmount": a.ProviderAmount, "shippingAmount": int64(shipping),
 		"isShipmentIncluded": shipping > 0, "isTaxIncluded": false, "taxAmount": 0, "cartItems": items}
 	return map[string]any{
 		"amount": a.ProviderAmount, "discountAmount": int64(discount), "transactionId": a.RequestToken,

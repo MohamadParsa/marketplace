@@ -38,7 +38,7 @@ export function checkoutSavings(q: Quote) {
 export function checkoutReviewKey(q: Quote) {
   return JSON.stringify([
     q.address, q.payment_method?.id, q.sales_method?.id, q.sales_method?.name,
-    q.subtotal_toman, q.total_toman, payable(q), checkoutSavings(q),
+    q.subtotal_toman, q.total_toman, q.gateway_markup_toman, payable(q), checkoutSavings(q),
     q.coupon_code, q.discount_toman, q.wallet_selected_toman, q.shipping_toman, q.packaging_toman,
     q.lines.map(l=>[l.offer_id,l.quantity,l.unit_price_toman,l.total_toman]),
     q.shipments.map(s=>[s.store_id,s.method_id,s.method_name,s.collection_mode,s.fee_toman,s.packaging_fee_toman,
@@ -109,9 +109,12 @@ export function CheckoutSummary({quote}: {quote: Quote}) {
           <dd>− {money(discount)}</dd>
         </div>}
         {Number(wallet) > 0 && <>
-          <div className="buy-total"><dt>جمع سفارش</dt><dd>{money(quote.total_toman)}</dd></div>
+          <div className="buy-total"><dt>{quote.gateway_markup_toman ? "جمع سفارش پیش از هزینهٔ درگاه" : "جمع سفارش"}</dt><dd>{money(quote.total_toman)}</dd></div>
           <div className="buy-total"><dt>اعتبار کیف پول</dt><dd>− {money(wallet)}</dd></div>
         </>}
+        {quote.gateway_markup_toman && <div className="buy-total">
+          <dt>هزینهٔ پرداخت با این درگاه</dt><dd>{money(quote.gateway_markup_toman)}</dd>
+        </div>}
         <div className="buy-total buy-grand">
           <dt>مبلغ قابل پرداخت</dt><dd>{money(payable(quote))}</dd>
         </div>

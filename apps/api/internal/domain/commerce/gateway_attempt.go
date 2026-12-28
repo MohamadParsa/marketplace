@@ -24,6 +24,7 @@ type GatewayAttempt struct {
 	CallbackURL             string              `json:"callback_url"`
 	Description             string              `json:"description"`
 	ProviderAmount          int64               `json:"provider_amount"`
+	Markup                  Amount              `json:"markup,omitempty"`
 	Connection              GatewaySettings     `json:"connection"`
 	Calls                   []GatewayCall       `json:"calls,omitempty"`
 	StartedAt               *time.Time          `json:"started_at,omitempty"`
