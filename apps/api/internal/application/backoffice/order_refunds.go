@@ -45,6 +45,10 @@ func findCaseRefund(c *commerce.State, id string) *commerce.OrderRefund {
 }
 func caseRefundSummary(c *commerce.State, f commerce.OrderRefund, financial bool) OrderRefundSummary {
 	v := OrderRefundSummary{PackagingToman: commerce.Toman(f.Packaging), ID: f.ID, Method: f.Method, AmountToman: commerce.Toman(f.Amount), ShippingToman: commerce.Toman(f.Shipping), Status: "wallet-returned", At: f.At}
+	if f.Method == "online" {
+		v.Status = "online-completed"
+		v.ExternalReference = f.ExternalReference
+	}
 	if f.Method == "seller-bank" {
 		v.Status = "bank-completed"
 		v.ExternalReference = f.ExternalReference
@@ -92,13 +96,17 @@ func caseRefundPlan(w *Workspace, p *commerce.Purchase, r *commerce.OrderRequest
 }
 
 func refundPlanForItems(w *Workspace, p *commerce.Purchase, r *commerce.OrderRequest, items []commerce.OrderRequestItem) (commerce.OrderRefund, error) {
+	return planRefundItems(w, p, r, items, false)
+}
+
+func planRefundItems(w *Workspace, p *commerce.Purchase, r *commerce.OrderRequest, items []commerce.OrderRequestItem, direct bool) (commerce.OrderRefund, error) {
 	c := w.Commerce
 	f := commerce.OrderRefund{PurchaseID: p.ID, RequestID: r.ID, UserID: p.UserID, Adjustments: []commerce.RefundAdjustment{}, SettlementStatus: "review-required"}
-	if p.Status != "confirmed" || p.ConfirmedAt == nil || r.Status != "approved" || len(items) == 0 {
+	if p.ConfirmedAt == nil || !direct && (p.Status != "confirmed" || paymentRefundPending(c, p.ID)) || r.Status != "approved" || len(items) == 0 {
 		return f, ErrConflict
 	}
 	q := findQuote(c, p.QuoteID)
-	if q == nil || constrainedExternalPayment(c, p.QuoteID) {
+	if q == nil || !direct && constrainedExternalPayment(c, p.QuoteID) {
 		return f, ErrConflict
 	}
 	for _, e := range c.Entries {
@@ -129,7 +137,7 @@ func refundPlanForItems(w *Workspace, p *commerce.Purchase, r *commerce.OrderReq
 		seen := map[int]bool{}
 		var commissionBase commerce.Amount
 		for _, unit := range line.UnitIndices {
-			if unit < 0 || unit >= snapshot.Quantity || seen[unit] {
+			if unit < 0 || unit >= snapshot.Quantity || seen[unit] || alreadyRefundedUnit(c, p.ID, line.OrderID, line.ItemID, unit) {
 				return f, ErrConflict
 			}
 			seen[unit] = true
@@ -154,10 +162,27 @@ func refundPlanForItems(w *Workspace, p *commerce.Purchase, r *commerce.OrderReq
 		f.Adjustments = append(f.Adjustments, adjustment)
 	}
 	allCancelled := len(p.OrderIDs) > 0
+	allUnshipped := direct && len(p.OrderIDs) > 0
 	for _, id := range p.OrderIDs {
 		o, _, e := liveOrder(w, id)
 		if e != nil || o.Status != "cancelled" || o.DispatchedAt != nil || o.DeliveredAt != nil {
 			allCancelled = false
+		}
+		if e != nil || o.DispatchedAt != nil || o.DeliveredAt != nil || o.Status == "shipped" || o.Status == "delivered" {
+			allUnshipped = false
+			continue
+		}
+		if !allUnshipped {
+			continue
+		}
+		for _, item := range o.Items {
+			for unit := range item.Quantity {
+				if !alreadyRefundedUnit(c, p.ID, o.ID, item.ID, unit) && !slices.ContainsFunc(items, func(line commerce.OrderRequestItem) bool {
+					return line.OrderID == o.ID && line.ItemID == item.ID && slices.Contains(line.UnitIndices, unit)
+				}) {
+					allUnshipped = false
+				}
+			}
 		}
 	}
 	shippingUsed := false
@@ -166,7 +191,7 @@ func refundPlanForItems(w *Workspace, p *commerce.Purchase, r *commerce.OrderReq
 			shippingUsed = true
 		}
 	}
-	if r.Kind == "cancel" && allCancelled && !shippingUsed {
+	if r.Kind == "cancel" && (allCancelled || direct && allUnshipped) && !shippingUsed {
 		f.ShippingIncluded = true
 		for _, ship := range q.Shipments {
 			var order string

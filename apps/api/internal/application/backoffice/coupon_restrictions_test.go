@@ -62,7 +62,7 @@ func couponSalesFixture(t *testing.T, h *commerceHarness) {
 		w.Sales = &commerce.SalesSettings{Version: 1, Methods: []commerce.SalesMethod{{ID: "cash", Name: "نقدی", Active: true, PaymentMethodIDs: []string{"card-transfer"}}, {ID: "installment", Name: "اقساطی آزمون", Active: true, MarkupBPS: 1000, PaymentMethodIDs: []string{"local"}}}}
 		for i := range w.Commerce.Settings.Methods {
 			if w.Commerce.Settings.Methods[i].ID == "local" {
-				w.Commerce.Settings.Methods[i].GatewayProvider = "zarinpal"
+				w.Commerce.Settings.Methods[i].GatewayProvider = "zibal"
 			}
 		}
 		return nil
@@ -82,9 +82,9 @@ func TestCouponSalesPaymentGatewayORWithinAndAcrossDimensions(t *testing.T) {
 		{"sale-mismatch", "local", []string{"cash"}, nil, backoffice.ErrCouponSale},
 		{"method-mismatch", "local", nil, []commerce.CouponPaymentTarget{{Kind: "method", ID: "card-transfer"}}, backoffice.ErrCouponPayment},
 		{"sales-or", "local", []string{"cash", "installment"}, nil, nil},
-		{"payments-or", "local", nil, []commerce.CouponPaymentTarget{{Kind: "method", ID: "card-transfer"}, {Kind: "gateway", ID: "zarinpal"}}, nil},
-		{"gateway-match", "local", []string{"installment"}, []commerce.CouponPaymentTarget{{Kind: "gateway", ID: "zarinpal"}}, nil},
-		{"gateway-mismatch", "card-transfer", nil, []commerce.CouponPaymentTarget{{Kind: "gateway", ID: "zarinpal"}}, backoffice.ErrCouponPayment},
+		{"payments-or", "local", nil, []commerce.CouponPaymentTarget{{Kind: "method", ID: "card-transfer"}, {Kind: "gateway", ID: "zibal"}}, nil},
+		{"gateway-match", "local", []string{"installment"}, []commerce.CouponPaymentTarget{{Kind: "gateway", ID: "zibal"}}, nil},
+		{"gateway-mismatch", "card-transfer", nil, []commerce.CouponPaymentTarget{{Kind: "gateway", ID: "zibal"}}, backoffice.ErrCouponPayment},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newCommerceHarness(t)
@@ -224,7 +224,7 @@ func TestCouponRestrictionsValidationPreviewAndSellerDenial(t *testing.T) {
 	}
 	rule := couponDraft()
 	rule.SaleMethodIDs = []string{"installment"}
-	rule.PaymentTargets = []commerce.CouponPaymentTarget{{Kind: "gateway", ID: "zarinpal"}}
+	rule.PaymentTargets = []commerce.CouponPaymentTarget{{Kind: "gateway", ID: "zibal"}}
 	rule.StoreIDs = []string{"store1"}
 	saved := h.coupon(t, rule)
 	preview, e := h.s.PreviewCoupon(ctx, h.admin, backoffice.CouponPreviewInput{CouponID: saved.ID, OfferID: "offer1", Quantity: 1, ShippingToman: "20000", PaymentMethodID: "local", WalletToman: "10000"})

@@ -114,7 +114,7 @@ func (s *Service) ReadDigipaySimulation(ctx context.Context, attempt, ticket str
 	}
 	return DigipaySimulationTicket{
 		Attempt: attempt, Ticket: ticket, Plan: g.Plan, PlanName: plan.Name, PurchaseType: digipayPlanType(plan), ProviderID: g.RequestToken,
-		AmountRial: strconv.FormatInt(g.ProviderAmount, 10), AmountToman: commerce.Toman(a.Amount),
+		AmountRial: strconv.FormatInt(g.ProviderAmount, 10), AmountToman: commerce.Toman(a.Amount + g.Markup),
 	}, nil
 }
 

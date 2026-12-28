@@ -20,6 +20,7 @@ import { SupplyOverduePanel } from "./supply-overdue-panel";
 import { OrderProductImage, OrderSummary } from "./order-summary";
 import { snapshotImageURL } from "../../../../../packages/commerce-client/presentation";
 import { OrderProcurement } from "./procurement";
+import { OrderRefundDialog } from "./order-refund-dialog";
 import { OrderPrintButton } from "./order-print-button";
 
 interface Row {vitrine?:VitrineOrderOrigin;id:string;number:string;customer:string;stores:string[];total_toman:string;order_status:string;payment_status:string;fulfillment_status:string;groups:number;created_at?:string;legacy:boolean;can_print_invoice?:boolean}
@@ -225,6 +226,7 @@ export function OrderWorkspaceDetail(){
  const [busy,setBusy]=useState(false),[error,setError]=useState("");const running=useRef(false),pending=useRef<{signature:string;key:string}>();
  const [cancellation,setCancellation]=useState<{ reason:string; version:number; action:"cancel"|"request" }>();
  const [notice,setNotice]=useState("");
+ const [refundOpen,setRefundOpen]=useState(false);
  const query=useQuery({queryKey:["order-workspace-detail",authToken,id],queryFn:()=>apiRequest<Detail>(`/backoffice/order-workspace/${encodeURIComponent(id)}`,authToken)});
  const p=query.data?.purchase;
  async function refresh() {
@@ -277,11 +279,13 @@ export function OrderWorkspaceDetail(){
    action={<div className="work-row-actions">
      <Button variant="outlined" component={Link} to="/orders">بازگشت به سفارش‌ها</Button>
      {p.can_print_invoice && <OrderPrintButton path={`/backoffice/order-workspace/${encodeURIComponent(p.id)}/invoice`} label="چاپ فاکتور"/>}
+     {p.confirmed_at && query.data?.permissions["commerce.refunds.resolve"] && <Button variant="outlined" onClick={()=>setRefundOpen(true)}>استرداد</Button>}
      {cancellationAction && <Button variant="outlined" color="error" disabled={busy}
        onClick={()=>{setError("");setCancellation({reason:"",version:p.version,action:cancellationAction});}}>لغو سفارش</Button>}
      <WorkMenu label="پیگیری سفارش" items={related}/>
    </div>}/>{error&&!cancellation&&<Alert severity="error">{error}</Alert>}
  {notice&&<Alert severity="success">{notice}</Alert>}
+ {refundOpen&&<OrderRefundDialog key={p.id} purchase={p.id} token={authToken} onClose={()=>setRefundOpen(false)} onChanged={refresh}/>}
  {p.status==="cancelled"&&p.reason&&<Alert severity="info">دلیل لغو سفارش: {p.reason}</Alert>}
  {cancellation&&<Dialog open fullWidth maxWidth="sm" onClose={()=>{if(!busy)setCancellation(undefined);}}>
    <form onSubmit={event=>{event.preventDefault();if(cancellation.reason.trim())void submit(true,cancellation.reason.trim());}}>

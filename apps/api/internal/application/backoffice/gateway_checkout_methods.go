@@ -60,7 +60,8 @@ func gatewayPaymentMethods(w Workspace) []commerce.PaymentMethod {
 func checkoutPaymentMethods(w Workspace) []commerce.PaymentMethod {
 	methods := append(slices.Clone(commerceState(&w).Settings.Methods), gatewayPaymentMethods(w)...)
 	return slices.DeleteFunc(methods, func(method commerce.PaymentMethod) bool {
-		return !allowsVitrineMethod(w.commerceVitrine.PaymentMethodIDs, method.ID)
+		return method.Kind == gatewayMethodKind && gatewayAdapters[method.GatewayProvider] == nil ||
+			!allowsVitrineMethod(w.commerceVitrine.PaymentMethodIDs, method.ID)
 	})
 }
 
@@ -85,7 +86,7 @@ func (s *Service) paymentConnection(g commerce.GatewaySettings) (gatewayConnecti
 		return gatewayConnection{}, ErrInvalidMethod
 	}
 	c := gatewayConnection{Provider: g.Provider, Environment: values["environment"], BaseURL: values["base_url"],
-		Currency: commerce.Currency(values["currency"]), AutoVerify: values["auto_verify"] == "true", VerifyRetries: g.MaxAutomaticRetries}
+		Currency: commerce.Currency(values["currency"]), VerifyRetries: g.MaxAutomaticRetries}
 	if (c.Environment == "sandbox" || c.Environment == gatewayLocalLive) && !s.gatewayLocalCallback {
 		return c, ErrInvalidMethod
 	}

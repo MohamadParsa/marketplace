@@ -28,7 +28,7 @@ func isUploadedPaymentLogo(id string) bool { return paymentLogoID.MatchString(id
 func paymentLogoURL(fallback, id string) string {
 	if !isUploadedPaymentLogo(id) {
 		switch fallback {
-		case "zibal", "zarinpal", digipayProvider, torobPayProvider, "wallet", "card-transfer", "local":
+		case "zibal", digipayProvider, torobPayProvider, "wallet", "card-transfer", "local":
 			id = fallback
 		default:
 			id = "card-transfer"

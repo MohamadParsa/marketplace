@@ -22,7 +22,8 @@ func TestGatewayOAuthPostgresRestartEditWithoutMerchantAndPrivateResponses(t *te
 	admin := login(t, h, "09000000001")
 	secret := "OAuth-MiXeD-fixture-" + strings.Repeat("Qz9+/_=", 70)
 	in := gatewaySettingsFixture()
-	in.Credentials = map[string]string{"client_id": "۱۲۳۴", "client_secret": secret}
+	in.Provider, in.AllowWalletTopup = "digipay", false
+	in.Credentials = map[string]string{"client_id": "1234", "client_secret": secret}
 	in.Values = map[string]string{"currency": "IRR", "exchange_rate": "۱۰.۲۵"}
 	raw := commerceHTTP(t, h, admin, "", "POST", "/backoffice/commerce/gateways", in, "oauth-only", 200)
 	var saved backoffice.GatewaySettingsView
@@ -53,20 +54,20 @@ func TestGatewayOAuthPostgresRestartEditWithoutMerchantAndPrivateResponses(t *te
 	if err := json.Unmarshal(read, &directory); err != nil {
 		t.Fatal(err)
 	}
-	var zarinpal backoffice.GatewaySettingsView
+	var digipay backoffice.GatewaySettingsView
 	for _, gateway := range directory.Items {
-		if gateway.Provider == "zarinpal" {
-			zarinpal = gateway
+		if gateway.Provider == "digipay" {
+			digipay = gateway
 			break
 		}
 	}
-	if zarinpal.ID != saved.ID || len(zarinpal.ConfiguredCredentials) != 2 || strings.Contains(string(read), secret) {
+	if digipay.ID != saved.ID || len(digipay.ConfiguredCredentials) != 2 || strings.Contains(string(read), secret) {
 		t.Fatal("restart lost or exposed OAuth settings")
 	}
-	if zarinpal.Values["currency"] != "IRR" || zarinpal.Values["exchange_rate"] != "" {
+	if digipay.Values["currency"] != "IRR" || digipay.Values["exchange_rate"] != "" {
 		t.Fatal("restart lost currency or exposed retired rate")
 	}
-	edit := zarinpal.GatewaySettingsInput
+	edit := digipay.GatewaySettingsInput
 	edit.Name = "اصلاح زنده تنظیمات بدون build"
 	edit.Credentials = map[string]string{"client_secret": ""}
 	commerceHTTP(t, h2, a2, "", "POST", "/backoffice/commerce/gateways", edit, "oauth-preserve", 200)

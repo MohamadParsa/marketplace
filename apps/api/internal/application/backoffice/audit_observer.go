@@ -355,6 +355,8 @@ func projectAudit(w Workspace, id, action string) map[string]string {
 				version(g.Version)
 				value["active"] = strconv.FormatBool(g.Active)
 				value["allow_wallet_topup"] = strconv.FormatBool(g.AllowWalletTopup)
+				value["online_refund_enabled"] = strconv.FormatBool(g.OnlineRefundEnabled)
+				value["refund_wallet_withdrawable"] = strconv.FormatBool(g.RefundWalletWithdrawable)
 				value["allow_wallet_topup_withdrawal"] = strconv.FormatBool(g.AllowWalletTopupWithdrawal)
 				value["credential_count"] = strconv.Itoa(len(g.CredentialNames))
 				return value

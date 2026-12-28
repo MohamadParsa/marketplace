@@ -50,7 +50,8 @@ func TestGatewayOAuthCredentialsWithoutMerchantPreserveOpaqueSecretAndIndependen
 	ctx := context.Background()
 	secret := "  MiXeD-OAuth-" + strings.Repeat("Az9+/_=", 80) + "  "
 	in := gatewayDraft()
-	in.Credentials = map[string]string{"client_id": "۱۲۳۴", "client_secret": secret, "username": "merchant-fixture@example.test"}
+	in.Provider, in.AllowWalletTopup = "digipay", false
+	in.Credentials = map[string]string{"client_id": "1234", "client_secret": secret, "username": "merchant-fixture@example.test"}
 	raw, err := h.s.SaveGatewaySettings(ctx, h.admin, in, h.key())
 	saved := decodeCommerce[backoffice.GatewaySettingsView](t, raw, err)
 	if len(saved.ConfiguredCredentials) != 3 || strings.Contains(string(raw), secret) || strings.Contains(string(raw), "merchant-fixture@example.test") {
@@ -66,9 +67,6 @@ func TestGatewayOAuthCredentialsWithoutMerchantPreserveOpaqueSecretAndIndependen
 	}
 	for _, p := range backoffice.GatewayProviders() {
 		for _, f := range p.Fields {
-			if p.ID == "zarinpal" && f.Key == "merchant_id" && f.RequiredForActivation {
-				t.Fatal("merchant ID still universally required")
-			}
 			if f.Key == "password" || f.Key == "description" || f.Key == "callback_url" {
 				t.Fatal("operation-specific field exposed as a setting", f.Key)
 			}
@@ -125,19 +123,19 @@ func TestGatewayLegacyDraftKeepsCredentialAndDropsStaticDescriptionFromViewsAndE
 	if _, exists := view.Values["description"]; exists {
 		t.Fatal("legacy static description exposed")
 	}
-	if view.Values["api_base_url"] != "https://next.zarinpal.com/api" || view.Values["channel"] != "ussd" {
+	if view.Values["base_url"] != "https://gateway.zibal.ir" || view.Values["currency"] != "IRR" {
 		t.Fatal("new defaults missing on existing draft")
 	}
 	edit := view.GatewaySettingsInput
 	edit.Values["description"] = "ارسال از فرم قدیمی"
-	edit.Credentials = map[string]string{"client_id": "71", "client_secret": "New-Case-Sensitive-Value"}
+	edit.Credentials = map[string]string{"api_token": "New-Case-Sensitive-Value"}
 	if _, err = h.s.SaveGatewaySettings(ctx, h.admin, edit, h.key()); err != nil {
 		t.Fatal(err)
 	}
 	state, _ := h.repo.Snapshot(ctx)
 	g := state.Commerce.GatewaySettings[0]
 	values := decryptGatewayFixture(t, g)
-	if g.ID != saved.ID || g.Version != 2 || values["merchant_id"] != gatewayTestMerchant || values["client_secret"] != "New-Case-Sensitive-Value" {
+	if g.ID != saved.ID || g.Version != 2 || values["merchant_id"] != gatewayTestMerchant || values["api_token"] != "New-Case-Sensitive-Value" {
 		t.Fatal("legacy data lost")
 	}
 	if _, exists := g.Values["description"]; exists {

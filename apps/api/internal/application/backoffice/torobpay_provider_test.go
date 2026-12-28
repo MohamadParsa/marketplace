@@ -9,12 +9,37 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cherriva/marketplace/apps/api/internal/domain/catalog"
 	"github.com/cherriva/marketplace/apps/api/internal/domain/commerce"
 )
 
 type torobPayTransport func(*http.Request) (*http.Response, error)
 
 func (fn torobPayTransport) RoundTrip(req *http.Request) (*http.Response, error) { return fn(req) }
+
+func TestTorobPayCartIncludesGatewayMarkup(t *testing.T) {
+	w := &Workspace{
+		Products:   []catalog.Product{{ID: "product", CategoryID: "category"}},
+		Categories: []catalog.Category{{ID: "category", Name: "کالای آزمایشی"}},
+		Users:      []User{{ID: "buyer", Phone: "09000000111"}},
+	}
+	q := &commerce.Quote{
+		ID: "quote", Subtotal: 1_000_000, ShippingTotal: 200_000, Total: 1_180_000, GatewayMarkup: 23_600,
+		Discount: &commerce.DiscountUsage{Amount: 20_000},
+		Lines:    []commerce.LineSnapshot{{ProductID: "product", OfferID: "offer", Name: "نمونه", Quantity: 1, UnitPrice: 1_000_000}},
+		Address:  commerce.Address{Recipient: "خریدار نمونه", Street: "خیابان نمونه", City: "تهران", Province: "تهران", PostalCode: "1234567890"},
+	}
+	attempt := &commerce.GatewayAttempt{ProviderAmount: 1_203_600, Markup: 23_600}
+	payload := torobPayOrder(w, q, &commerce.Purchase{UserID: "buyer"}, attempt)
+	if payload == nil || payload["amount"] != attempt.ProviderAmount {
+		t.Fatal("Torob Pay rejected the marked-up cart")
+	}
+	cart := payload["cartList"].([]map[string]any)[0]
+	items := cart["cartItems"].([]map[string]any)
+	if cart["totalAmount"] != attempt.ProviderAmount || len(items) != 2 || items[1]["amount"] != int64(attempt.Markup) {
+		t.Fatalf("cart total and markup line do not match the amount: %+v", cart)
+	}
+}
 
 func TestTorobPayProviderAuthenticatesChecksEligibilityAndSettlesMatchingPayment(t *testing.T) {
 	c := gatewayConnection{BaseURL: torobPayBaseURL, Environment: "production", TorobPaymentType: "ONLINE_CREDIT",

@@ -39,7 +39,7 @@ const sellerLabels: Record<string, string> = {
 const keywords: Record<string, string> = {
   "/shipping":"پست تیپاکس پیک اسنپ کرایه پس‌کرایه هزینه ارسال تحویل حضوری",
   "/store-preparation":"وقفه ظرفیت تقویم تعطیلی مهلت زمان آماده‌سازی",
-  "/commerce-settings":"زیبال دیجی‌پی درگاه زرین‌پال پیامک otp بله جغرافیا کنترل فروش فوتر نقشه",
+  "/commerce-settings":"زیبال دیجی‌پی ترب‌پی کربن درگاه پیامک otp بله جغرافیا کنترل فروش فوتر نقشه",
   "/orders":"خرید مشتری فروشنده پرداخت فاکتور مهلت تأمین",
   "/shipments":"کد رهگیری برچسب پستی ارسال بسته",
   "/products":"محصول عرضه قیمت موجودی کالا",
@@ -232,7 +232,7 @@ export function PanelFind({ groups, current, pinned, onPin }: {
   const destinations = groups.flatMap(group => group.items.map(item => ({ ...item, group: group.heading })));
   const settings = destinations.find(item => item.path === "/commerce-settings");
   const topics = settings ? [
-    { ...settings, path: "/commerce-settings?tab=payment", label: "درگاه و مقصد وجه · زیبال، زرین‌پال، دیجی‌پی" },
+    { ...settings, path: "/commerce-settings?tab=payment", label: "درگاه و مقصد وجه · زیبال، دیجی‌پی، ترب‌پی و کربن" },
     { ...settings, path: "/commerce-settings?tab=integrations", label: "سرویس‌ها · بله و پیامک" },
     { ...settings, path: "/commerce-settings?tab=sales-control", label: "کنترل فروش · ثبت سفارش" },
     { ...settings, path: "/commerce-settings?tab=geography", label: "استان‌ها و شهرها · جغرافیا" },

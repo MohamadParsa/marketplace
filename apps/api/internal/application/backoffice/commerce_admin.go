@@ -441,7 +441,7 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 			commerceAudit(w, op, a, "purchase.admin-cancel-request", p.ID, reason, now)
 			return purchaseView(c, *p), nil
 		}
-		if hasLiveOrderRequest(c, p.ID) {
+		if hasLiveOrderRequest(c, p.ID) || paymentRefundExists(c, p.ID) {
 			return nil, ErrConflict
 		}
 		q := findQuote(c, p.QuoteID)
@@ -517,7 +517,7 @@ func (s *Service) AdminCancelPurchase(ctx context.Context, a identity.User, in P
 }
 
 func adminCancellationNeedsCase(w Workspace, p commerce.Purchase) bool {
-	if hasLiveOrderRequest(w.Commerce, p.ID) || constrainedExternalPayment(w.Commerce, p.QuoteID) {
+	if hasLiveOrderRequest(w.Commerce, p.ID) || paymentRefundExists(w.Commerce, p.ID) || constrainedExternalPayment(w.Commerce, p.QuoteID) {
 		return true
 	}
 	for _, order := range w.Orders {

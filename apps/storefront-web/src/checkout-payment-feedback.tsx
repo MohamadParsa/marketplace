@@ -29,7 +29,7 @@ export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
   if (!order.gateway_payment) return null;
   const status = order.payment_status;
   const reserveEnded = Date.parse(order.quote.reserved_until) <= now;
-  const canRetry = order.status === "awaiting-confirmation" && !reserveEnded;
+  const canRetry = order.status === "awaiting-confirmation" && !reserveEnded && !order.gateway_retired;
   const supportLink = "/account/support?order=" + encodeURIComponent(order.number);
   const reviewLink = "/checkout?purchase=" + encodeURIComponent(order.id);
   const retryOrReview = canRetry ? undefined : order.status === "cancelled" ? undefined : "review";
@@ -46,6 +46,13 @@ export function GatewayOrderFeedback({ order, outcome, now, busy, onRefresh }: {
     feedback = { tone: "warning", title: "پرداخت تأیید شد، سفارش نیاز به بررسی دارد", description: "برای این سفارش دوباره پرداخت نکنید. وضعیت را با پشتیبانی پیگیری کنید.", next: "support" };
   } else if (order.status === "cancelled") {
     return null;
+  } else if (order.gateway_retired) {
+    const needsReview = !!order.gateway_attempt_id && status !== "failed";
+    feedback = {
+      tone: "info", title: "درگاه این سفارش دیگر در دسترس نیست",
+      description: needsReview ? "نتیجهٔ تلاش قبلی را با پشتیبانی پیگیری کنید." : "برای ادامهٔ خرید، درگاه دیگری انتخاب کنید.",
+      next: needsReview ? "support" : "review",
+    };
   } else if (status === "failed" || (outcome === "failed" && !order.gateway_can_check && status !== "gateway-error")) {
     showReason = true;
     feedback = {

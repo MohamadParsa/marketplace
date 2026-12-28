@@ -57,7 +57,7 @@ export async function verifyRelease(origin, surface, commit) {
         }
       }
     }
-    for (const provider of ['zibal', 'zarinpal']) {
+    for (const provider of ['zibal']) {
       const url = new URL(`/payments/${provider}/callback`, base);
       url.searchParams.set('release', commit);
       const response = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'manual' });

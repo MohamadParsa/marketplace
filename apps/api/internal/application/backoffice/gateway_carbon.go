@@ -136,7 +136,7 @@ func validCarbonName(value string) bool {
 }
 
 func carbonInvoice(w *Workspace, q *commerce.Quote, p *commerce.Purchase, a *commerce.GatewayAttempt) (map[string]any, bool) {
-	if q == nil || p == nil || int64(q.Total) != a.ProviderAmount {
+	if q == nil || p == nil || q.GatewayMarkup != a.Markup || int64(q.Total+a.Markup) != a.ProviderAmount {
 		return nil, false
 	}
 	invoice, ok := carbonPayer(w, p.UserID, a.Connection.Values)
@@ -187,6 +187,9 @@ func carbonInvoice(w *Workspace, q *commerce.Quote, p *commerce.Purchase, a *com
 	}
 	if q.PackagingTotal > 0 {
 		appendItem("packaging", "بسته‌بندی و عملیات", 1, q.PackagingTotal, 0)
+	}
+	if a.Markup > 0 {
+		appendItem("gateway-markup", "هزینه پرداخت درگاه", 1, a.Markup, 0)
 	}
 	if len(items) == 0 || int64(total) != a.ProviderAmount {
 		return nil, false

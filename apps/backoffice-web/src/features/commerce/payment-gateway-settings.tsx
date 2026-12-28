@@ -5,6 +5,7 @@ import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, FormCont
 import { EditorTabs } from "../../shared/editor-tabs";
 import { MultiChoiceField } from "../../shared/option-select";
 import { PaymentLogoField } from "./payment-logo-field";
+import { parsePercent } from "./percent-input";
 import { money } from "../../../../../packages/commerce-client/types";
 
 type ProviderField = { key: string; label: string; kind: string; section?: string; format?: string; max_length?: number; default: string; required_for_activation: boolean; read_only: boolean; helper: string; options?: { value: string; label: string }[] };
@@ -14,11 +15,13 @@ type Gateway = {
   id: string; version: number; provider: string; name: string; active: boolean;
   logo_id?: string; logo_url?: string; shipping_method_ids?: string[];
   min_toman: string; max_toman: string; all_categories: boolean; allowed_categories: string[]; excluded_categories: string[];
+  markup_bps?: number;
   instructions: string; max_automatic_retries: number; allow_wallet_topup: boolean; allow_wallet_topup_withdrawal: boolean;
+  online_refund_enabled?: boolean; refund_wallet_withdrawable?: boolean; supports_online_refund?: boolean;
   values: Record<string, string>; configured_credentials: string[]; execution_ready: boolean;
 };
 type Directory = { providers: Provider[]; items: Gateway[]; can_write: boolean; credentials_writable: boolean; can_read_credentials: boolean; can_test_digipay: boolean; can_test_torobpay: boolean };
-type Draft = Gateway & { credentials: Record<string, string>; clear_credentials: string[]; retryText: string };
+type Draft = Gateway & { credentials: Record<string, string>; clear_credentials: string[]; retryText: string; markupText: string };
 const base = import.meta.env.VITE_API_BASE_URL ?? "";
 const digits = (v: string) => v.replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632));
 const isCredential = (field: ProviderField) => field.kind === "secret" || field.kind === "credential";
@@ -80,7 +83,7 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
     const selected = directory?.providers.find(p => p.id === item?.provider) ?? directory?.providers[0];
     if (!selected) return;
     const values = Object.fromEntries(selected.fields.filter(f => !isCredential(f)).map(f => [f.key, f.default]));
-    setDraft({ id: "", version: 0, provider: selected.id, name: selected.name, active: false, min_toman: "0", max_toman: "", all_categories: true, allowed_categories: [], excluded_categories: [], instructions: "", max_automatic_retries: 0, allow_wallet_topup: false, allow_wallet_topup_withdrawal: false, values, configured_credentials: [], execution_ready: false, ...item, credentials: {}, clear_credentials: [], retryText: String(item?.max_automatic_retries ?? 0) });
+    setDraft({ id: "", version: 0, provider: selected.id, name: selected.name, active: false, min_toman: "0", max_toman: "", all_categories: true, allowed_categories: [], excluded_categories: [], instructions: "", max_automatic_retries: 0, allow_wallet_topup: false, allow_wallet_topup_withdrawal: false, values, configured_credentials: [], execution_ready: false, ...item, credentials: {}, clear_credentials: [], retryText: String(item?.max_automatic_retries ?? 0), markupText: String((item?.markup_bps ?? 0) / 100) });
     setFields({}); setConnectionCheck(null);
     setStoredCredentials({}); setCredentialError("");
     setOpenSections(Object.fromEntries(selected.fields.filter(isCredential).map(field => [field.section ?? "", true])));
@@ -95,7 +98,14 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
     event.preventDefault(); if (!draft || saving.current) return;
     const retry = digits(draft.retryText).trim();
     if (!/^\d+$/.test(retry) || Number(retry) > 10) { setFields({ max_automatic_retries: "تعداد تلاش مجدد باید از صفر تا ۱۰ باشد." }); setTab("general"); return; }
-    const { configured_credentials: _configured, execution_ready: _ready, retryText: _retryText, ...input } = draft;
+    const { configured_credentials: _configured, execution_ready: _ready, supports_online_refund: _refundSupported, retryText: _retryText, markupText, ...input } = draft;
+    try {
+      input.markup_bps = parsePercent(markupText.trim() || "0");
+    } catch (reason) {
+      setFields({ markup_bps: reason instanceof Error ? reason.message : "درصد مارکاپ معتبر نیست." });
+      setTab("general");
+      return;
+    }
     input.credentials = Object.fromEntries(Object.entries(input.credentials).filter(([key, value]) => value !== (storedCredentials[key] ?? "")));
     input.max_automatic_retries = Number(retry); input.min_toman = digits(input.min_toman); input.max_toman = digits(input.max_toman);
     const fingerprint = JSON.stringify(input);
@@ -121,7 +131,7 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
   }
   async function toggleSetting(item: Gateway, changes: Partial<Pick<Gateway, "active" | "allow_wallet_topup" | "allow_wallet_topup_withdrawal" | "values">>) {
     if (saving.current || !directory?.can_write) return;
-    const { configured_credentials: _configured, execution_ready: _ready, ...input } = item;
+    const { configured_credentials: _configured, execution_ready: _ready, supports_online_refund: _refundSupported, ...input } = item;
     Object.assign(input, changes);
     const fingerprint = JSON.stringify(input);
     if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, key: crypto.randomUUID() };
@@ -162,10 +172,9 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
     const value = credential ? draft.credentials[field.key] ?? storedCredentials[field.key] ?? "" : draft.values[field.key] ?? field.default;
     const credentialDisabled = !directory?.credentials_writable || credentialLoading || !!credentialError;
     return <div key={field.key} className={field.kind === "url" ? "gateway-settings-wide" : undefined}>
-      <TextField label={field.label} select={field.kind === "select"} type="text" fullWidth size="small" value={value} error={!!fields[path]} disabled={credential && credentialDisabled} autoComplete="off" helperText={fields[path] || (credential && configured ? (canReadCredentials ? "مقدار ذخیره‌شده. برای حذف از دکمهٔ پاک‌کردن استفاده کنید." : "مقدار ذخیره شده است و فقط مدیر کل می‌تواند آن را ببیند.") : field.helper)} inputProps={{ readOnly: field.read_only, spellCheck: credential ? false : undefined, dir: credential || field.kind === "url" || field.kind === "decimal" ? "ltr" : undefined, inputMode: field.kind === "decimal" ? "decimal" : field.format === "positive-integer" ? "numeric" : undefined, maxLength: field.max_length || 2048 }} onChange={e => {
+      <TextField label={field.label} select={field.kind === "select"} type="text" fullWidth size="small" value={value} error={!!fields[path]} disabled={credential && credentialDisabled} autoComplete="off" helperText={fields[path] || (credential && configured ? (canReadCredentials ? "مقدار ذخیره‌شده. برای حذف از دکمهٔ پاک‌کردن استفاده کنید." : "مقدار ذخیره شده است و فقط مدیر کل می‌تواند آن را ببیند.") : field.helper)} inputProps={{ readOnly: field.read_only, spellCheck: credential ? false : undefined, dir: credential || field.kind === "url" || field.kind === "decimal" ? "ltr" : undefined, inputMode: field.kind === "decimal" ? "decimal" : undefined, maxLength: field.max_length || 2048 }} onChange={e => {
         if (credential) { patch({ credentials: { ...draft.credentials, [field.key]: e.target.value }, clear_credentials: draft.clear_credentials.filter(k => k !== field.key) }); return; }
         const values = { ...draft.values, [field.key]: e.target.value };
-        if (field.key === "environment" && provider?.id === "zarinpal") values.base_url = e.target.value === "production" ? "https://payment.zarinpal.com/pg/v4/payment" : "https://sandbox.zarinpal.com/pg/v4/payment";
         if (field.kind === "decimal") values[field.key] = digits(e.target.value).replace(/٫/g, ".");
         patch({ values });
       }}>{field.options?.map(option => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}</TextField>
@@ -248,6 +257,9 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
               <TextField label="نام نمایشی درگاه" fullWidth size="small" required value={draft.name} error={!!fields.name} helperText={fields.name} onChange={e => patch({ name: e.target.value })} inputProps={{ maxLength: 80 }} />
               <TextField label="حداقل کل سفارش (تومان)" fullWidth size="small" value={draft.min_toman} error={!!fields.min_toman} helperText={fields.min_toman} onChange={e => patch({ min_toman: e.target.value })} inputProps={{ inputMode: "decimal" }} />
               <TextField label={provider.id === "carbon" ? "حداکثر مبلغ سفارش (تومان)" : "حداکثر (خالی = بدون سقف)"} fullWidth size="small" value={draft.max_toman} error={!!fields.max_toman} helperText={fields.max_toman} onChange={e => patch({ max_toman: e.target.value })} inputProps={{ inputMode: "decimal" }} />
+              <TextField label="درصد مارکاپ درگاه" fullWidth size="small" value={draft.markupText} error={!!fields.markup_bps}
+                helperText={fields.markup_bps || "روی مبلغ قابل پرداخت آنلاین، پس از مارکاپ روش فروش، تخفیف و اعتبار کیف پول. صفر یعنی بدون هزینهٔ اضافه."}
+                onChange={e => patch({ markupText: e.target.value })} inputProps={{ inputMode: "decimal", maxLength: 6 }} />
               <TextField label="تلاش مجدد خودکار برای تأیید" disabled={provider.id === "carbon"} fullWidth size="small" value={draft.retryText} error={!!fields.max_automatic_retries} helperText={fields.max_automatic_retries || (provider.id === "carbon" ? "برای کربن غیرفعال است." : "صفر تا ۱۰ تلاش برای بررسی همان تراکنش. صفر یعنی خاموش.")} onChange={e => patch({ retryText: e.target.value })} inputProps={{ inputMode: "numeric", maxLength: 2 }} />
               <div className="gateway-settings-wide"><div className="gateway-switches">
                 <FormControlLabel control={<Switch checked={draft.active} onChange={event => patch({ active: event.target.checked })} />} label="فعال بودن درگاه در تنظیمات" />
@@ -257,6 +269,10 @@ export function PaymentGatewaySettings({ token, categories, shipping, children }
                   label="امکان برداشت از شارژ این درگاه"
                 />}
               </div><p className="gateway-field-help">تنظیم شارژ مستقل کیف پول جدا از پرداخت سفارش است.</p></div>
+              <div className="gateway-settings-wide"><div className="gateway-switches">
+                {draft.supports_online_refund && <FormControlLabel control={<Switch checked={draft.online_refund_enabled ?? false} onChange={event => patch({ online_refund_enabled: event.target.checked })} />} label="فعال‌سازی استرداد آنلاین سفارش" />}
+                <FormControlLabel control={<Switch checked={draft.refund_wallet_withdrawable ?? false} onChange={event => patch({ refund_wallet_withdrawable: event.target.checked })} />} label="وجه استرداد سفارش در کیف پول قابل برداشت باشد" />
+              </div><p className="gateway-field-help">{draft.supports_online_refund ? "استرداد آنلاین فقط برای پرداخت واجد شرایطِ همین درگاه ارائه می‌شود." : "استرداد آنلاین برای این درگاه در دسترس نیست."} قابلیت برداشت این اعتبار از شارژ مستقیم کیف پول مستقل است.</p></div>
               <PaymentLogoField token={token} fallback={provider.id === "carbon" ? "card-transfer" : provider.id} value={draft} onChange={patch} disabled={busy || !directory?.can_write} />
               <div className="gateway-settings-wide">
                 <MultiChoiceField label="روش‌های ارسال مجاز" value={draft.shipping_method_ids ?? []} options={shipping} disabled={busy || !directory?.can_write} onChange={shipping_method_ids => patch({shipping_method_ids})} />

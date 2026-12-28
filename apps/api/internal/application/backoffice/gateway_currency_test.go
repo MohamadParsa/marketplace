@@ -18,11 +18,11 @@ func TestGatewayCurrencyDefaultsAndRetiredRateCompatibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dir.Items[0].Values["currency"] != "IRT" || dir.Items[0].Values["exchange_rate"] != "" {
+	if dir.Items[0].Values["currency"] != "IRR" || dir.Items[0].Values["exchange_rate"] != "" {
 		t.Fatal("new defaults", dir.Items[0].Values)
 	}
 	if err := h.repo.Update(ctx, func(w *backoffice.Workspace) error {
-		w.Commerce.GatewaySettings = []commerce.GatewaySettings{{ID: "legacy", Version: 1, Provider: "zarinpal", Name: "قدیمی", AllCategories: true, Values: map[string]string{"currency": "IRR", "exchange_rate": "10.25"}}}
+		w.Commerce.GatewaySettings = []commerce.GatewaySettings{{ID: "legacy", Version: 1, Provider: "zibal", Name: "قدیمی", AllCategories: true, Values: map[string]string{"currency": "IRR", "exchange_rate": "10.25"}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -45,10 +45,10 @@ func TestGatewayCurrencyDefaultsAndRetiredRateCompatibility(t *testing.T) {
 		t.Fatal("retired rate exposed or switches not saved")
 	}
 	edit := saved.GatewaySettingsInput
-	edit.Values = map[string]string{"currency": "IRT"} // currency is the only conversion setting
+	edit.Values = map[string]string{"currency": "IRR"} // currency is the only conversion setting
 	raw, err = h.s.SaveGatewaySettings(ctx, h.admin, edit, h.key())
 	updated := decodeCommerce[backoffice.GatewaySettingsView](t, raw, err)
-	if updated.Values["currency"] != "IRT" || updated.Values["exchange_rate"] != "" {
+	if updated.Values["currency"] != "IRR" || updated.Values["exchange_rate"] != "" {
 		t.Fatal("unexpected conversion setting")
 	}
 	after, _ := h.repo.Snapshot(ctx)
@@ -65,7 +65,7 @@ func TestInvalidGatewayCurrencyDoesNotMutateState(t *testing.T) {
 	configureGatewayKey(t, h)
 	ctx := context.Background()
 	for _, tc := range []struct{ field, value string }{
-		{"currency", "USD"}, {"currency", ""},
+		{"currency", "USD"}, {"currency", "IRT"}, {"currency", ""},
 	} {
 		in := gatewayDraft()
 		in.Values = map[string]string{tc.field: tc.value}

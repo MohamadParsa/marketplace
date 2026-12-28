@@ -37,6 +37,9 @@ func returnReplacementOffers(w Workspace, original orders.Order, item orders.Ite
 // A replacement is an independent fulfillment purchase with no payable goods or shipping.
 // The source order, settlement and wallet histories are not rewritten.
 func createReturnReplacement(w *Workspace, parent *commerce.Purchase, r *commerce.OrderRequest, line *commerce.OrderRequestItem, original orders.Order, item orders.Item, in ReturnItemInput, now time.Time, op string) error {
+	if paymentRefundPending(w.Commerce, parent.ID) {
+		return ErrConflict
+	}
 	units, err := returnUnitSelection(line.Return, in.Quantity, returnUnitAvailable)
 	if err != nil {
 		return err

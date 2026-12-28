@@ -423,6 +423,12 @@ func orderCustomerDescription(action string) string {
 		return "فروشنده ارسال جایگزین را ثبت کرد."
 	case "return.seller-refund":
 		return "فروشنده نتیجهٔ بازپرداخت مستقیم را ثبت کرد."
+	case "refund.online-pending":
+		return "درخواست استرداد آنلاین ثبت شد و در انتظار نتیجه است."
+	case "refund.online-failed":
+		return "استرداد آنلاین ناموفق بود."
+	case "refund.online":
+		return "استرداد آنلاین سفارش انجام شد."
 	case "refund.wallet":
 		return "مبلغ تأییدشده به کیف پول بازگردانده شد؛ محدودیت منابع اولیه اعتبار حفظ می‌شود."
 	case "refund.bank":

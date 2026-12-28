@@ -17,6 +17,7 @@ type RefundAdjustment struct {
 	ReturnShippingPayer string  `json:"return_shipping_payer,omitempty"`
 }
 type OrderRefund struct {
+	GatewayMarkup     Amount             `json:"gateway_markup,omitempty"`
 	Packaging         Amount             `json:"packaging,omitempty"`
 	ExternalReference string             `json:"external_reference,omitempty"`
 	ExternalPaidAt    time.Time          `json:"external_paid_at,omitempty"`

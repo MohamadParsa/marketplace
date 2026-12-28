@@ -1,6 +1,6 @@
 # نقشه مستندات
 
-[پرداخت نقدی زیبال و زرین‌پال، تلاش مجدد سفارش و جزئیات مالی](delivery/gateway-checkout-2026-12-04.md)
+[درگاه‌ها، تلاش مجدد و استرداد](domains/payments/README.md) · [سابقهٔ تحویل پرداخت آنلاین](delivery/gateway-checkout-2026-12-04.md)
 
 [صف پیام‌ها، بله، توقف فروش و تنظیمات نقشه — #208 تا #211](delivery/operations-messaging-2026-12-01/README.md)
 
@@ -16,7 +16,7 @@
 
 [ساخت image انتشار از ریشه مخزن و کنترل container-build](../deploy/liara/README.md#ساخت-و-انتشار)
 
-[استرداد کل سفارش #164 در صف؛ اجرای چیدمان خلاصه/گیرنده بالای اقلام بک‌آفیس #165](delivery/order-experience-followup-2026-11-28/README.md)
+[استرداد کل سفارش #164 و چیدمان جزئیات سفارش #165](delivery/order-experience-followup-2026-11-28/README.md) · [استرداد آنلاین کامل و جزئی #350](https://github.com/MohamadParsa/marketplace/issues/350)
 
 [اجرای لاگ محلی، گزارش ادمین و تسک‌های معوق درگاه](delivery/logging-gateway-plan-2026-11-28/README.md)
 

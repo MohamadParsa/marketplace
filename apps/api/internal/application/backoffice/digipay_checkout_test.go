@@ -67,9 +67,16 @@ func TestDigipayPlansIndependentMarkupAndCheckoutSimulation(t *testing.T) {
 		t.Fatal("disabled plan can be selected", e)
 	}
 	in.PaymentMethodID = "gateway:digipay:bnpl_6"
+	markup := 200
+	settings.MarkupBPS = &markup
+	raw, e := h.s.SaveGatewaySettings(ctx, h.admin, settings, h.key())
+	settings = decodeCommerce[backoffice.GatewaySettingsView](t, raw, e).GatewaySettingsInput
 	q := h.v2Quote(t, h.buyer, in)
 	if q.SalesMethod == nil || q.SalesMethod.ID != "credit-six" || q.MarkupToman != "5000" {
 		t.Fatal("selected plan was not frozen in quote")
+	}
+	if q.TotalToman != "125000" || q.GatewayMarkupToman != "2500" || q.FundingToman != "127500" {
+		t.Fatal("gateway markup was not applied after sales markup and shipping")
 	}
 	p := h.v2Accept(t, h.buyer, q)
 	start, e := h.s.StartGatewayPayment(ctx, h.buyer, p.ID, backoffice.GatewayStartInput{RequestHost: "127.0.0.1:5197"}, h.key())
@@ -83,7 +90,7 @@ func TestDigipayPlansIndependentMarkupAndCheckoutSimulation(t *testing.T) {
 			t.Fatal("not a loopback simulator URL")
 		}
 		ticket, err := h.s.ReadDigipaySimulation(ctx, a.AttemptID, u.Query().Get("ticket"))
-		if err != nil || ticket.PurchaseType != "13" || ticket.AmountRial != "1250000" || ticket.Plan != "bnpl_6" {
+		if err != nil || ticket.PurchaseType != "13" || ticket.AmountRial != "1275000" || ticket.AmountToman != "127500" || ticket.Plan != "bnpl_6" {
 			t.Fatal("wrong persisted plan or amount", err)
 		}
 		return ticket

@@ -194,6 +194,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		}
 		mux.HandleFunc("POST /backoffice/order-requests/{request}/review", h.OrderRequestReview)
 		mux.HandleFunc("POST /backoffice/order-requests/{request}/refund", h.OrderRequestRefund)
+		mux.HandleFunc("GET /backoffice/purchases/{id}/payment-refunds", h.PaymentRefund)
+		mux.HandleFunc("POST /backoffice/purchases/{id}/payment-refunds", h.PaymentRefund)
+		mux.HandleFunc("POST /backoffice/purchases/{id}/payment-refunds/{refund}/check", h.CheckPaymentRefund)
 		mux.HandleFunc("GET /backoffice/commerce/return-finance", h.ReturnFinance)
 		mux.HandleFunc("POST /backoffice/order-requests/{request}/return-items", h.ReturnOrderItem)
 		mux.HandleFunc("POST /seller/order-requests/{request}/return-items", h.ReturnOrderItem)

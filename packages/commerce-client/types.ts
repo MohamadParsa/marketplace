@@ -202,6 +202,8 @@ export interface Shipment {
   delivery_to: string;
 }
 export interface Quote {
+  gateway_markup_toman?: string;
+  total_with_gateway_toman?: string;
   packaging_toman?: string;
   cart_id?: string;
   cart_version?: number;
@@ -260,6 +262,7 @@ export interface Deposit {
 }
 export type VitrineOrderOrigin = { id?: string; name: string; host?: string };
 export interface Purchase {
+  payment_refunds?: PaymentRefund[];
   vitrine?: VitrineOrderOrigin;
   can_print_invoice?: boolean;
   replacement_for?: string;
@@ -269,6 +272,7 @@ export interface Purchase {
   gateway_payment?: boolean;
   gateway_attempt_id?: string;
   gateway_can_check?: boolean;
+  gateway_retired?: boolean;
   gateway_error_message?: string;
   fulfillment_status?: string;
   discount_funding?: {
@@ -316,7 +320,19 @@ export interface Refund {
   reason?: string;
   created_at: string;
 }
+export interface PaymentRefund {
+  id: string;
+  method: "wallet" | "online";
+  status: "pending" | "completed" | "failed";
+  provider?: string;
+  provider_reference?: string;
+  wallet_toman: string;
+  online_toman: string;
+  at: string;
+}
 export interface Entry {
+  refund_origin?: { refund_id: string; purchase_id: string; order_number: number; gateway_provider?: string; gateway_name?: string };
+  withdrawable?: boolean;
   id: string;
   source: string;
   kind: string;
@@ -454,6 +470,7 @@ export const statuses: Record<string, string> = {
   "gateway-credit": "واریز درگاه پرداخت",
   "order-payment": "پرداخت سفارش",
   "order-cancel-credit": "بازگشت وجه سفارش",
+  "order-gateway-refund-credit": "بازگشت وجه درگاه به کیف پول",
   "manual-refund": "بازپرداخت دستی",
   "order.accepted": "ثبت سفارش و رزرو",
   "order.paid": "پرداخت و تأیید نهایی",

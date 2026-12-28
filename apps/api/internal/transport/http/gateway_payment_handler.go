@@ -110,14 +110,13 @@ func (h *CommerceHandler) GatewayCallback(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	query := r.URL.Query()
 	provider := r.PathValue("provider")
-	tokenKey := "Authority"
+	var tokenKey string
 	switch provider {
 	case "digipay":
 		h.DigipayCallback(w, r)
 		return
 	case "zibal":
 		tokenKey = "trackId"
-	case "zarinpal":
 	case "carbon":
 		tokenKey = "token"
 		if len(query["status"]) != 1 || query.Get("status") == "" {
