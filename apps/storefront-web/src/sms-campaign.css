@@ -1,0 +1,41 @@
+.sms-campaign-consent {
+  position: fixed;
+  inset-inline: max(0.75rem, calc((100% - 36rem) / 2));
+  inset-block-end: 0.75rem;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem;
+  border: 1px solid var(--cv-berry, #822044);
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #28151d;
+  box-shadow: 0 0.4rem 1.25rem #28151d24;
+}
+
+.sms-campaign-consent p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.sms-campaign-consent button {
+  padding: 0.3rem 0.65rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--cv-berry, #822044);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.sms-campaign-consent[data-choice] {
+  inset-inline-start: auto;
+  inset-inline-end: 0.75rem;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
