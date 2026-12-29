@@ -57,6 +57,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /storefront/account/address-map/reverse", h.Handle)
 	}
 	if h := cfg.Commerce; h != nil {
+		if cfg.StorefrontSurface {
+			mux.HandleFunc("POST /storefront/activity/sms-campaign-entry", h.SMSCampaignEntry)
+		}
 		mux.HandleFunc("GET /backoffice/messages", h.MessageDelivery)
 		mux.HandleFunc("GET /storefront/account/support-tickets", h.CustomerTickets)
 		mux.HandleFunc("POST /storefront/account/support-tickets", h.CustomerTickets)

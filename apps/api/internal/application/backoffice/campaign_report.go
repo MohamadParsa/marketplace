@@ -17,6 +17,7 @@ type CampaignReportRow struct {
 	Source       string          `json:"source"`
 	Medium       string          `json:"medium"`
 	Campaign     string          `json:"campaign"`
+	Content      string          `json:"content,omitempty"`
 	Visits       int             `json:"visits"`
 	Paid         int             `json:"paid"`
 	NewCustomers int             `json:"new_customers"`

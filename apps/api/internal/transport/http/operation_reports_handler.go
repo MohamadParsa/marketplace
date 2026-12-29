@@ -31,6 +31,11 @@ func (h *CommerceHandler) OperationReports(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if r.URL.Path == "/backoffice/observability/campaign/query" {
+		if in.Model == "sms" {
+			out, err := h.service.ReadSMSCampaignReport(r.Context(), a, in.Query)
+			commerceResult(w, r, out, err)
+			return
+		}
 		out, err := h.service.ReadCampaignReport(r.Context(), a, in.Query, in.Model)
 		commerceResult(w, r, out, err)
 		return
