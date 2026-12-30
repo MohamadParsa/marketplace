@@ -50,7 +50,9 @@ export function SellerOfferReviewPanel({
     product?.seller_offer_controls ??
     state.seller_offer_controls ??
     emptyControls;
-  const revisions = product?.offer_revisions ?? state.offer_revisions ?? [];
+  const revisions = product
+    ? (product.offer_revisions ?? []).filter(row => row.product_id === product.product.id)
+    : state.offer_revisions ?? [];
   const [editing, setEditing] = useState<SellerOfferControls>();
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
