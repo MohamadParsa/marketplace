@@ -456,7 +456,7 @@ export interface Session {
     Permissions?: string[];
   };
 }
-export type HomeSectionKind = "banner-single" | "banner-pair" | "banner-four-row" | "banner-four-grid" | "products" | "circles" | "slideshow" | "category-tiles" | "special-offers";
+export type HomeSectionKind = "banner-single" | "banner-pair" | "banner-four-row" | "banner-four-grid" | "products" | "circles" | "slideshow" | "category-tiles" | "brand-logos" | "special-offers";
 export type HomePalette = {
   tone?: "cherry"; background?: string; background_end?: string;
   text?: string; accent?: string; radius?: number;

@@ -1,0 +1,342 @@
+.cherriva-home .lh-carousel-track {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  scroll-behavior: auto;
+}
+.cherriva-home .lh-carousel-track::-webkit-scrollbar,
+.cherriva-home .lh-slideshow-dots::-webkit-scrollbar { display: none; }
+@media (pointer: fine) {
+  .lh-carousel-track[tabindex="0"],
+  .lh-carousel-track[tabindex="0"] a,
+  .lh-slide-gesture a, a.lh-slide-gesture { cursor: grab; }
+  .lh-carousel-track[data-dragging="true"],
+  .lh-carousel-track[data-dragging="true"] a,
+  .lh-slide-gesture[data-dragging="true"] a,
+  a.lh-slide-gesture[data-dragging="true"] { cursor: grabbing; }
+}
+.cherriva-home .lh-carousel-track[data-dragging="true"] {
+  user-select: none;
+}
+.lh-carousel-track img, .lh-slide-gesture img { -webkit-user-drag: none; }
+.lh-slide-gesture { touch-action: pan-y pinch-zoom; }
+.lh-slide-gesture[data-dragging="true"] { user-select: none; }
+
+.lh-carousel-buttons { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.cherriva-home .lh-carousel-buttons .lh-carousel-arrow {
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  padding: 0;
+  border: 1px solid var(--home-section-accent, var(--vitrine-edge, #e1c2d1));
+  border-radius: 50%;
+  color: var(--vitrine-primary-deep, #66213d);
+  background: #fff;
+  cursor: pointer;
+}
+.lh-carousel-arrow svg { inline-size: 17px; block-size: 17px; }
+.lh-carousel-arrow:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.lh-carousel-arrow:disabled { opacity: .46; cursor: default !important; }
+.cherriva-home .lh-carousel-buttons .lh-carousel-arrow:hover:not(:disabled) {
+  background: var(--vitrine-surface, #fff1f7);
+}
+.cherriva-home .lh-rail .lh-rail-tools > .lh-carousel-buttons {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.lh-category-rail-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lh-category-rail-heading > .lh-carousel-buttons:only-child { margin-inline-start: auto; }
+.lh-legacy-hero-arrows { position: absolute; z-index: 2; inset-inline-end: 14px; inset-block-end: 12px; }
+
+.cherriva-home .lh-home-product-rail { padding: clamp(9px, 1.55vw, 22px); border-radius: 21px; }
+.cherriva-home .lh-home-product-rail:not([data-decorated="true"], .lh-rail-featured, .lh-special) {
+  border-color: var(--vitrine-edge, #e8cdd9);
+  background: var(--vitrine-card, linear-gradient(112deg, #f9eff4, #f2dfe9 72%, #eed7e3));
+}
+.cherriva-home .lh-home-product-rail > .lh-section-heading {
+  padding: 0 1px 11px;
+  gap: 6px;
+  min-block-size: 0;
+}
+.cherriva-home .lh-home-product-rail > .lh-section-heading > div:first-child:not(.lh-rail-tools) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-inline-size: 0;
+}
+.lh-home-rail-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  block-size: 36px;
+  border: 1px solid var(--home-section-accent, var(--vitrine-edge, #e9cbd9));
+  border-radius: 10px;
+  color: var(--vitrine-primary-deep, #782143);
+  background: #fff7fb;
+}
+.lh-home-rail-icon svg { width: 19px; height: 19px; }
+.cherriva-home .lh-home-product-rail .lh-rail-tools { gap: 8px; flex-shrink: 0; }
+.cherriva-home .lh-products.lh-home-card-track {
+  --home-columns: 5;
+  --home-gap: 13px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - (var(--home-columns) - 1) * var(--home-gap)) / var(--home-columns));
+  gap: var(--home-gap);
+  padding: 2px 2px 6px;
+  scroll-padding-inline: 2px;
+}
+.lh-home-card {
+  --home-card-accent: var(--home-item-accent, var(--home-section-accent, var(--vitrine-primary, #ac275b)));
+  --home-card-ink: color-mix(in srgb, var(--home-item-text, var(--home-card-accent)) 28%, #241721);
+  --home-card-action: color-mix(in srgb, var(--home-card-accent) 36%, #351326);
+  --home-card-line: color-mix(in srgb, var(--home-card-accent) 28%, white);
+  --home-card-surface: var(--home-item-surface, var(--home-card-accent));
+  --home-card-surface-end: var(--home-item-surface-end, var(--home-card-accent));
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-inline-size: 0;
+  border: 1px solid var(--home-card-line);
+  border-radius: var(--home-item-radius, 16px);
+  background: #fff;
+  color: var(--home-card-ink);
+  overflow: hidden;
+  box-shadow: 0 3px 8px #2c152517;
+}
+.lh-home-card:is(:hover, :focus-visible) {
+  border-color: var(--home-card-accent);
+  box-shadow: 0 5px 13px #32122233;
+}
+.lh-home-card-photo {
+  position: relative;
+  min-inline-size: 0;
+  aspect-ratio: 1.035;
+  background: #fff;
+  overflow: hidden;
+}
+.lh-home-card-photo > .sf-catalog-image {
+  position: absolute;
+  inset: 20px 10px 12px;
+  inline-size: auto;
+  block-size: auto;
+}
+.lh-home-card-photo picture,
+.lh-home-card-photo img { display: block; inline-size: 100%; block-size: 100%; }
+.lh-home-card-photo img { object-fit: contain; }
+.lh-home-card-discount {
+  position: absolute;
+  z-index: 1;
+  inset: 9px 9px auto auto;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: var(--home-card-action);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.lh-home-card-body {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--home-card-line);
+  background: color-mix(in srgb, var(--home-card-surface) 10%, white);
+  color: var(--home-card-ink);
+}
+.lh-home-card-category {
+  justify-self: start;
+  margin: 8px 10px 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--home-card-accent) 17%, white);
+  color: var(--home-card-action);
+  font-size: 10px;
+  font-weight: 750;
+}
+.cherriva-home .lh-home-card .lh-home-card-title {
+  display: -webkit-box;
+  min-block-size: 2lh;
+  max-block-size: 2lh;
+  margin: 4px 10px 8px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--home-card-ink);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.55;
+}
+.lh-home-card-price {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 3px;
+  border-block-start: 1px solid var(--home-card-line);
+  padding: 5px 10px 8px;
+  background: linear-gradient(115deg,
+    color-mix(in srgb, var(--home-card-surface) 13%, white),
+    color-mix(in srgb, var(--home-card-surface-end) 24%, white));
+  color: var(--home-card-action);
+}
+.lh-home-card-previous { min-block-size: 15px; font-size: 10px; color: var(--home-card-ink); }
+.lh-home-card-price .lh-price { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.lh-home-card-price .lh-price strong { font-size: clamp(16px, 1.6vw, 22px); font-weight: 860; line-height: 1.2; }
+.lh-home-card-price .lh-price small { font-size: 10px; }
+.lh-home-card-details {
+  display: grid;
+  place-items: center;
+  flex: 0 0 25px;
+  block-size: 25px;
+  border: 1px solid var(--home-card-line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--home-card-action);
+}
+.lh-home-card-details svg { inline-size: 13px; block-size: 13px; }
+.lh-home-card:is(:hover, :focus-visible) .lh-home-card-details { background: var(--home-card-action); color: #fff; }
+.lh-home-rail-position { display: flex; justify-content: center; gap: 5px; margin-block-start: 6px; }
+.lh-home-rail-position span { width: 15px; height: 4px; background: var(--vitrine-edge, #dbc0ce); border-radius: 10px; }
+.lh-home-rail-position span[data-active="true"] { width: 25px; background: var(--home-section-accent, var(--vitrine-primary, #a34770)); }
+
+.cherriva-home .lh-slideshow-controls .lh-carousel-arrow {
+  flex: none;
+  border-color: #ffffff52;
+  color: #fff;
+  background: #ffffff1f;
+}
+.cherriva-home .lh-slideshow-controls .lh-carousel-arrow:hover { background: #ffffff39; }
+.lh-slideshow-controls .lh-carousel-buttons { gap: 3px; }
+
+.cherriva-home .lh-brand-showcase {
+  gap: 1px;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--vitrine-edge, #eadce4);
+  border-radius: 22px;
+  background: var(--vitrine-edge, #eadce4);
+  box-shadow: 0 7px 25px #5424400a;
+}
+.cherriva-home .lh-brand-showcase-link {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+  padding: 10px clamp(8px, 1.6vw, 24px) 12px;
+  border-radius: 0;
+  background: #fff;
+  color: var(--vitrine-primary-deep, #542440);
+}
+.lh-brand-showcase-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: min(100%, 152px);
+  aspect-ratio: 1.33;
+  margin-inline: auto;
+  overflow: hidden;
+}
+.lh-brand-showcase-photo picture,
+.lh-brand-showcase-photo picture img { height: 100%; object-fit: contain; }
+.lh-brand-showcase-photo[data-original] > img {
+  position: absolute;
+  inset: -9% -2% auto;
+  width: 104%;
+  height: auto;
+}
+.lh-brand-showcase-label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 58px;
+  padding-inline: 34px;
+  border-block-start: 1px solid var(--vitrine-edge, #f3e7ed);
+}
+.cherriva-home .lh-brand-showcase-logo {
+  width: min(100%, 115px);
+  height: 36px;
+  object-fit: contain;
+}
+.cherriva-home .lh-brand-showcase-logo[data-brand="xiaomi"] { height: 42px; }
+.cherriva-home .lh-brand-showcase-logo[data-brand="samsung"] { height: 42px; }
+.lh-brand-showcase-arrow {
+  position: absolute;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  background: var(--vitrine-selected, #faedf4);
+  color: var(--vitrine-primary-deep, #542440);
+}
+.lh-brand-showcase-arrow svg { width: 15px; height: 15px; }
+.lh-brand-showcase-link:is(:hover, :focus-visible) .lh-brand-showcase-arrow {
+  background: var(--vitrine-primary-deep, #751d48);
+  color: #fff;
+}
+
+.lh-brand-logo-section { padding-inline: 2px; }
+.lh-brand-logo-section .lh-category-rail-heading { margin-block-end: 10px; }
+.lh-brand-logo-track {
+  --logo-gap: 9px;
+  --logo-columns: 8;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - (var(--logo-columns) - 1) * var(--logo-gap)) / var(--logo-columns));
+  justify-content: safe center;
+  gap: var(--logo-gap);
+  list-style: none;
+  margin: 0;
+  padding: 3px;
+}
+.lh-brand-logo-track a {
+  display: grid;
+  place-items: center;
+  min-block-size: 80px;
+  padding: 12px;
+  border: 1px solid var(--vitrine-edge, #e8d9e3);
+  border-radius: 13px;
+  background: #fff;
+}
+.lh-brand-logo-track a img { display: block; inline-size: min(100%, 112px); block-size: 41px; object-fit: contain; }
+.lh-brand-logo-track a:is(:hover, :focus-visible) { border-color: var(--vitrine-primary, #98375d); }
+.cherriva-home .lh-brand-showcase-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+@media (max-width: 1250px) {
+  .cherriva-home .lh-products.lh-home-card-track { --home-columns: 4; }
+}
+@media (max-width: 880px) {
+  .cherriva-home .lh-products.lh-home-card-track { --home-columns: 3; }
+  .lh-brand-logo-track { --logo-columns: 6; }
+}
+@media (max-width: 600px) {
+  .cherriva-home .lh-products.lh-home-card-track { --home-columns: 2; --home-gap: 8px; }
+  .lh-home-card-photo { aspect-ratio: .96; }
+  .lh-home-card-photo > .sf-catalog-image { inset: 15px 7px 10px; }
+  .lh-home-card-category, .cherriva-home .lh-home-card .lh-home-card-title { margin-inline: 8px; }
+  .cherriva-home .lh-home-card .lh-home-card-title { font-size: 13px; }
+  .lh-home-card-price { padding-inline: 8px; }
+  .lh-home-rail-icon { display: none; }
+  .cherriva-home .lh-home-product-rail .lh-rail-tools { gap: 4px; }
+  .cherriva-home .lh-carousel-buttons .lh-carousel-arrow { inline-size: 32px; block-size: 32px; }
+  .cherriva-home .lh-slideshow-controls .lh-carousel-arrow { inline-size: 29px; block-size: 29px; }
+  .cherriva-home .lh-brand-showcase { --banner-columns: 2; border-radius: 16px; }
+  .cherriva-home .lh-brand-showcase-link { padding: 6px 9px; }
+  .lh-brand-showcase-photo { inline-size: min(100%, 120px); }
+  .lh-brand-showcase-label { min-height: 49px; padding-inline: 25px; }
+  .cherriva-home .lh-brand-showcase-logo { max-width: 98px; height: 32px; }
+  .cherriva-home .lh-brand-showcase-logo:is([data-brand="samsung"], [data-brand="xiaomi"]) { height: 37px; }
+  .lh-brand-showcase-arrow { width: 24px; height: 24px; }
+  .lh-brand-showcase-arrow svg { width: 13px; height: 13px; }
+  .lh-brand-logo-track { --logo-columns: 4; --logo-gap: 7px; }
+  .lh-brand-logo-track[data-two-rows="true"] { grid-template-rows: repeat(2, 1fr); }
+  .lh-brand-logo-track a { min-block-size: 62px; padding: 7px; }
+  .lh-brand-logo-track a img { block-size: 35px; }
+  [data-home-section^="photo-campaign-"] .lh-banner-pair { --banner-columns: 1; }
+  [data-home-section^="photo-campaign-"] .lh-banner-four-row { --banner-columns: 2; }
+}

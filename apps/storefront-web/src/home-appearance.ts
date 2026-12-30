@@ -33,6 +33,10 @@ export function paletteStyle(palette?: HomePalette, scope = "section") {
   const { background, background_end, text, accent, radius } = palette;
   return {
     ...((background || background_end) && { background: background_end ? `linear-gradient(125deg, ${background ?? "#ffffff"}, ${background_end})` : background }),
+    ...(scope === "item" && (background || background_end) && {
+      "--home-item-surface": background || background_end,
+      "--home-item-surface-end": background_end || background,
+    }),
     ...(text && { color: text, [`--home-${scope}-text`]: text }),
     ...(accent && { borderColor: accent, borderStyle: "solid", borderWidth: 1, [`--home-${scope}-accent`]: accent }),
     ...(radius !== undefined && { borderRadius: radius, [`--home-${scope}-radius`]: radius + "px" }),

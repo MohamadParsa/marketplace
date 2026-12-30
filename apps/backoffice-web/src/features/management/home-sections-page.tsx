@@ -30,6 +30,7 @@ export const sectionKinds: Record<HomeSectionKind, string> = {
   products: "کروسل محصولات",
   circles: "کروسل دایره‌ای",
   "category-tiles": "کروسل مستطیلی دسته‌بندی‌ها",
+  "brand-logos": "لوگوهای برندها",
   "special-offers": "تخفیف ویژه",
 };
 
@@ -41,7 +42,7 @@ function sectionDraft(kind: HomeSectionKind, title = "", description = ""): Home
     ...(kind === "slideshow" ? { banners: [{ desktop_id: "", mobile_id: "", link: "" }], interval_seconds: 6 } : {}),
     ...(kind === "products" ? { products: { mode: "category", limit: 10, more_url: "" } as const } : {}),
     ...(kind === "special-offers" ? { products: { mode: "special", limit: 10, more_url: "/offers" } as const } : {}),
-    ...(kind === "circles" || kind === "category-tiles" ? { circles: [] } : {}),
+    ...(kind === "circles" || kind === "category-tiles" || kind === "brand-logos" ? { circles: [] } : {}),
   };
 }
 
@@ -431,7 +432,7 @@ function HomeSectionFields({ draft, change, upload, saved }: { draft: HomeSectio
     />
     {draft.products.mode === "manual" && <CampaignFields draft={draft} change={change}/>}
   </>;
-  return <CircleFields items={draft.circles ?? []} saved={saved?.circles} upload={canUpload} tiles={draft.kind === "category-tiles"}
+  return <CircleFields items={draft.circles ?? []} saved={saved?.circles} upload={canUpload} tiles={draft.kind === "category-tiles"} logos={draft.kind === "brand-logos"}
     onChange={circles => change({ ...draft, circles })} />;
 }
 
@@ -460,7 +461,7 @@ function CampaignFields({ draft, change }: { draft: HomeSectionConfig; change: (
   </section>;
 }
 
-function CircleFields({ items, saved, upload, onChange, tiles }: { items: CircleItem[]; saved?: CircleItem[]; upload?: UploadMedia; onChange: (items: CircleItem[]) => void; tiles?: boolean }) {
+function CircleFields({ items, saved, upload, onChange, tiles, logos }: { items: CircleItem[]; saved?: CircleItem[]; upload?: UploadMedia; onChange: (items: CircleItem[]) => void; tiles?: boolean; logos?: boolean }) {
   const canUpload = Boolean(upload) && items.length === (saved?.length ?? 0) && items.every((item, index) => {
     const previous = saved?.[index];
     return previous?.title === item.title && previous.link === item.link && previous.asset_id === item.asset_id;
@@ -477,7 +478,7 @@ function CircleFields({ items, saved, upload, onChange, tiles }: { items: Circle
     {upload && !canUpload && <p>قبل از بارگذاری تصویر، تغییرات آیتم‌ها را ذخیره و دوباره ویرایش کنید.</p>}
     {items.map((item, index) => <Stack key={index} component="fieldset" spacing={2}>
       <legend>آیتم {index + 1}</legend>
-      <TextField label={`عنوان آیتم ${index + 1}`} value={item.title} onChange={e => update(index, { title: e.target.value })} />
+      <TextField label={logos ? `نام برند ${index + 1}` : `عنوان آیتم ${index + 1}`} value={item.title} onChange={e => update(index, { title: e.target.value })} />
       <TextField label={`لینک آیتم ${index + 1}`} dir="ltr" value={item.link} onChange={e => update(index, { link: e.target.value })} />
       {tiles && <TextField select label={`آیکن آیتم ${index + 1}`} value={item.icon ?? ""}
         onChange={e => update(index, { icon: e.target.value || undefined })}>
@@ -485,7 +486,7 @@ function CircleFields({ items, saved, upload, onChange, tiles }: { items: Circle
           smartwatch:"ساعت هوشمند", storage:"حافظه", jewelry:"طلا و جواهر", bag:"خرید", search:"جست‌وجو" }).map(([id,label]) =>
           <MenuItem key={id} value={id}>{label}</MenuItem>)}
       </TextField>}
-      <SectionMediaField title="تصویر یا آیکن" id={item.asset_id} slot={`circle-${index}`} upload={canUpload ? upload : undefined} />
+      <SectionMediaField title={logos ? "تصویر لوگو" : "تصویر یا آیکن"} id={item.asset_id} slot={`circle-${index}`} upload={canUpload ? upload : undefined} />
       {tiles && item.asset_id && <Button onClick={() => update(index, { asset_id: "" })}>حذف تصویر بارگذاری‌شده</Button>}
       <PaletteFields title="ظاهر این آیتم" value={item.appearance} onChange={appearance => update(index, { appearance })} />
       <Stack direction="row">

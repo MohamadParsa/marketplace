@@ -22,6 +22,7 @@ const (
 	HomeProducts      HomeSectionKind = "products"
 	HomeCircles       HomeSectionKind = "circles"
 	HomeCategoryTiles HomeSectionKind = "category-tiles"
+	HomeBrandLogos    HomeSectionKind = "brand-logos"
 	HomeSpecialOffers HomeSectionKind = "special-offers"
 )
 
@@ -356,7 +357,7 @@ func normalizeHomeSection(in HomeSectionConfig) (HomeSectionConfig, error) {
 				return in, ErrInvalid
 			}
 		}
-	case in.Kind == HomeCircles || in.Kind == HomeCategoryTiles:
+	case in.Kind == HomeCircles || in.Kind == HomeCategoryTiles || in.Kind == HomeBrandLogos:
 		if len(in.Banners) != 0 || in.Products != nil {
 			return in, ErrInvalid
 		}
@@ -393,12 +394,13 @@ func validateHomeSectionPublication(w Workspace, row HomeSectionRecord) error {
 		if in.Products.MoreURL == "" {
 			return ErrInvalid
 		}
-	case HomeCircles, HomeCategoryTiles:
+	case HomeCircles, HomeCategoryTiles, HomeBrandLogos:
 		if len(in.Circles) == 0 {
 			return ErrInvalid
 		}
 		for _, item := range in.Circles {
 			if strings.TrimSpace(item.Title) == "" || item.Link == "" ||
+				(in.Kind == HomeBrandLogos && item.AssetID == "") ||
 				(item.AssetID == "" && !validHomeIcon(item.Icon)) ||
 				(item.AssetID != "" && !sectionAssetExists(w, row, item.AssetID)) {
 				return ErrInvalid

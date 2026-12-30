@@ -428,7 +428,6 @@ body {
 .lh-products {
   display: flex;
   overflow: auto;
-  scroll-snap-type: x proximity;
   padding: 10px;
   scrollbar-width: thin;
   scrollbar-color: #e8cad6 transparent;
@@ -438,7 +437,6 @@ body {
   flex: 0 0 20%;
   min-width: 220px;
   padding: 15px 18px;
-  scroll-snap-align: start;
   border-inline-end: 1px solid #f2e9ed;
   transition: background 0.2s;
 }
@@ -615,9 +613,35 @@ body {
 }
 .lh-footer-trust-badges {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: 12px;
+}
+.lh-footer-emalls {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 7px;
+  min-block-size: 112px;
+  inline-size: 98px;
+  padding: 8px;
+  border: 1px solid #e8dbe2;
+  border-radius: 12px;
+  background: #fff;
+  color: #705564;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.lh-footer-emalls img {
+  display: block;
+  max-inline-size: 100%;
+  object-fit: contain;
+}
+.lh-footer-emalls:is(:hover, :focus-visible) {
+  border-color: var(--cherry);
+  color: var(--cherry);
 }
 .lh-footer-trust-badges #zibal img {
   display: block;
