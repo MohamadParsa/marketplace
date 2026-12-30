@@ -102,7 +102,17 @@ func syncCatalogURLs(ctx context.Context, tx pgx.Tx, w *backoffice.Workspace) (b
 // Backfill metadata only. Identity, commerce projections, media and import markers are never replayed.
 func (r *Repository) ensureCatalogURLs(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		w, _, e := loadWorkspace(ctx, tx, true, true, r.splitWorkspace)
+		var w backoffice.Workspace
+		var e error
+		if r.splitWorkspace {
+			if _, e = readCommerceStorage(ctx, tx); e != nil {
+				return e
+			}
+			e = tx.QueryRow(ctx, `SELECT section_products, section_categories
+				FROM review_workspace_storage WHERE singleton FOR UPDATE`).Scan(&w.Products, &w.Categories)
+		} else {
+			w, _, e = loadWorkspace(ctx, tx, true, true, false)
+		}
 		if e != nil {
 			return e
 		}
@@ -122,7 +132,11 @@ func (r *Repository) ensureCatalogURLs(ctx context.Context) error {
 			`, w.Products, w.Categories); e != nil {
 				return e
 			}
-			return savePublicCatalog(ctx, tx, w, true, true)
+			w, _, e = loadWorkspace(ctx, tx, true, false, true)
+			if e != nil {
+				return e
+			}
+			return savePublicCatalog(ctx, tx, w, true, false)
 		}
 		var payload []byte
 		if e = tx.QueryRow(ctx, "SELECT payload FROM review_workspace WHERE singleton").Scan(&payload); e != nil {
