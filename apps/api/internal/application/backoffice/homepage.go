@@ -674,7 +674,7 @@ func buildManagedHome(w Workspace, specials []HomeCard, buyableCategories map[st
 			}
 			item.Rail = &HomeSection{Key: id, Title: config.Title, Description: config.Description,
 				URL: config.Products.MoreURL, Products: specials[:min(config.Products.Limit, len(specials))]}
-		case HomeCircles, HomeCategoryTiles:
+		case HomeCircles, HomeCategoryTiles, HomeBrandLogos:
 			item.Circles = publicHomeCircles(config.Circles)
 		case HomeSlideshow:
 			item.Banners = homePromotionalBanners(w, config.Banners, buyableCategories)

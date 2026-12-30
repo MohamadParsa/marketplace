@@ -11,13 +11,15 @@ import { CardColorSwatches } from "./card-color-swatches";
 import { HomeCatalogSkeleton } from "./catalog-loading";
 import "./header-actions.css";
 import { CategoryMenu } from "./category-menu";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useCommerce } from "./commerce";
 import { SearchBox } from "./search-box";
-import { ManagedBanners, ManagedCircles, ManagedSlideshow, type ManagedBannerItem, type ManagedBannerKind, type ManagedCircleItem } from "./home-managed-sections";
+import { ManagedBanners, ManagedBrandLogos, ManagedCircles, ManagedSlideshow, type ManagedBannerItem, type ManagedBannerKind, type ManagedCircleItem } from "./home-managed-sections";
 import { itemPalette, paletteStyle, productRailPalette, type HomePalette, type HomePresentation } from "./home-appearance";
 import { BrandMotionPreview, localGrowthPreview } from "./local-growth-preview";
 import { CampaignBanners } from "./campaign-visuals";
+import { HomeCarouselButtons, useHomeCarousel, useHomeDrag } from "./home-carousel";
+import "./home-carousel.css";
 const api = import.meta.env.VITE_API_BASE_URL ?? "";
 interface HomeCategory {
   id: string;
@@ -66,7 +68,7 @@ type ManagedHomeSection = { id: string; title: string; description: string } & H
   { legacy_source: string; kind: ManagedBannerKind | "circles" | "products" } |
   { kind: ManagedBannerKind; banners: ManagedBannerItem[] } |
   { kind: "slideshow"; banners: ManagedBannerItem[]; interval_seconds: number } |
-  { kind: "circles" | "category-tiles"; circles: ManagedCircleItem[] } |
+  { kind: "circles" | "category-tiles" | "brand-logos"; circles: ManagedCircleItem[] } |
   { kind: "products" | "special-offers"; rail: Rail }
 );
 const keys = ["mobile", "earbuds", "power-bank", "smartwatch"];
@@ -126,6 +128,7 @@ const paths: Record<string, React.ReactNode> = {
   ),
   arrow: <path d="m20 6-10 10 10 10" />,
   chevron: <path d="m8 12 8 8 8-8" />,
+  sparkle: <path d="m16 4 2.4 7.6L26 14l-7.6 2.4L16 24l-2.4-7.6L6 14l7.6-2.4L16 4ZM6 20v8m-4-4h8m15-3v6m-3-3h6" />,
 };
 export function Icon({ name }: { name: string }) {
   return (
@@ -209,27 +212,59 @@ export function ProductCard({ card, defaults }: { card: Card; defaults?: HomePal
     </a>
   );
 }
+const homePriceFormat = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });
+
+function HomeProductCard({ card, defaults }: { card: Card; defaults?: HomePalette }) {
+  const available = card.price !== null && card.available !== false;
+  const previous = available && card.regular_price && card.regular_price > (card.price ?? 0) ? card.regular_price : undefined;
+  const availability = card.inactive ? "غیرقابل خرید" : "ناموجود";
+  const discount = previous && card.discount_percent ? homePriceFormat.format(card.discount_percent) + "٪" : undefined;
+  return <a className="lh-home-card" href={card.url} data-product-id={card.id}
+    style={paletteStyle(itemPalette(defaults, card.appearance), "item")}>
+    <div className="lh-home-card-photo">
+      <CatalogImage src={card.image_url ? api + card.image_url + (card.image_url.startsWith("/catalog/icons/") ? "?thumb=480" : "") : undefined}
+        alt="" loading="lazy" />
+      {available ? <><CardColorSwatches colors={card.available_colors} />
+        {discount && <span className="lh-home-card-discount" aria-label={`تخفیف ${discount}`}>{discount}</span>}
+      </> : <span className="lh-stock-badge" aria-hidden="true">{availability}</span>}
+    </div>
+    <div className="lh-home-card-body">
+      <span className="lh-home-card-category">{card.category_name}</span>
+      <h3 className="lh-home-card-title">{card.name}</h3>
+      <div className="lh-home-card-price">
+        <div>
+          <div className="lh-home-card-previous">{previous !== undefined && <del>{homePriceFormat.format(previous / 10)}</del>}</div>
+          {available && card.price !== null
+            ? <Price value={card.price} />
+            : <strong>{availability}</strong>}
+        </div>
+        <span className="lh-home-card-details" aria-hidden="true"><Icon name="arrow" /></span>
+      </div>
+    </div>
+  </a>;
+}
+
 function ProductRail({
   rail,
-  index,
   special = false,
   presentation,
   sectionId,
 }: {
   rail: Rail;
-  index: number;
   special?: boolean;
   presentation?: HomePresentation;
   sectionId?: string;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const carousel = useHomeCarousel<HTMLDivElement>(rail.products.length);
+  const trackId = useId();
   const palette = productRailPalette(sectionId, presentation?.appearance);
   if (!rail.products.length) return null;
   const heading = !presentation?.hide_heading && rail.title;
   const sectionName = rail.title || (special ? "تخفیف‌های ویژه" : "محصولات");
+  const scrollable = carousel.previous || carousel.next;
   return (
     <section
-      className={`lh-rail ${special && !sectionId ? "lh-special" : ""} ${palette?.tone === "cherry" ? "lh-rail-featured" : ""}`}
+      className={`lh-rail lh-home-product-rail ${special && !sectionId ? "lh-special" : ""} ${palette?.tone === "cherry" ? "lh-rail-featured" : ""}`}
       aria-labelledby={heading ? `rail-${rail.key}` : undefined}
       aria-label={heading ? undefined : sectionName}
       data-rail={rail.key}
@@ -240,48 +275,43 @@ function ProductRail({
     >
       <div className="lh-section-heading">
         {heading && <div>
-          {!rail.description && <span className="lh-section-index">
-            {special ? "٪" : `۰${index + 1}`}
-          </span>}
+          <span className="lh-home-rail-icon" aria-hidden="true"><Icon name="sparkle" /></span>
           <h2 id={`rail-${rail.key}`}>{rail.title}</h2>
         </div>}
         <div className="lh-rail-tools">
           {rail.url && (
             <a href={rail.url}>
-              {special ? "مشاهده همه تخفیف‌ها" : rail.description ? "مشاهدهٔ بیشتر" : "مشاهده همه"}{" "}
-              <Icon name="arrow" />
+              {special ? "همهٔ تخفیف‌ها" : "مشاهدهٔ بیشتر"} <Icon name="arrow" />
             </a>
           )}
-          <button
-            aria-label={`پیمایش ${sectionName}`}
-            onClick={() =>
-              ref.current?.scrollBy({
-                left: -280,
-                behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-                  ? "auto"
-                  : "smooth",
-              })
-            }
-          >
-            <Icon name="arrow" />
-          </button>
+          {scrollable && <HomeCarouselButtons id={trackId} label={sectionName} previous={carousel.previous} next={carousel.next} move={carousel.move} />}
         </div>
       </div>
       {!presentation?.hide_heading && rail.description && <p className="lh-section-description">{rail.description}</p>}
-      <div className="lh-products" ref={ref} tabIndex={0} aria-label={sectionName}>
-        {rail.products.map((p) => (
-          <ProductCard key={p.id} card={p} defaults={presentation?.item_appearance} />
-        ))}
+      <div id={trackId} className="lh-products lh-carousel-track lh-home-card-track" ref={carousel.ref}
+        tabIndex={scrollable ? 0 : undefined} aria-label={sectionName} {...carousel.props}>
+        {rail.products.map((p) => <HomeProductCard key={p.id} card={p} defaults={presentation?.item_appearance} />)}
       </div>
+      {scrollable && <div className="lh-home-rail-position" aria-hidden="true">
+        {[0, 1, 2].map(position => <span key={position} data-active={position === carousel.position} />)}
+      </div>}
     </section>
   );
 }
 function Hero({ banners, photos, title, description, hideHeading }: { banners: Banner[]; photos: Card[]; title: string; description: string; hideHeading?: boolean }) {
   const [index, setIndex] = useState(0);
   const [broken, setBroken] = useState<string[]>([]);
+  const trackId = useId();
   const valid = banners.filter(
     (b) => b.config.placement !== "promo" && !broken.includes(b.id),
   );
+  const multiple = valid.length > 1;
+  const { handlers: gesture } = useHomeDrag<HTMLElement>("slides", multiple, move);
+  const mediaClass = `lh-hero-media${multiple ? " lh-slide-gesture" : ""}`;
+
+  function move(step: -1 | 1) {
+    if (multiple) setIndex((value) => (value + step + valid.length) % valid.length);
+  }
   const b = valid[index % Math.max(1, valid.length)];
   const visual = b ? (
     <CatalogImage
@@ -303,11 +333,11 @@ function Hero({ banners, photos, title, description, hideHeading }: { banners: B
     >
       {b ? (
         b.config.link ? (
-          <a className="lh-hero-media" href={b.config.link}>
+          <a id={trackId} className={mediaClass} href={b.config.link} {...gesture}>
             {visual}
           </a>
         ) : (
-          <div className="lh-hero-media">{visual}</div>
+          <div id={trackId} className={mediaClass} {...gesture}>{visual}</div>
         )
       ) : (
         <>
@@ -344,11 +374,15 @@ function Hero({ banners, photos, title, description, hideHeading }: { banners: B
           </div>
         </>
       )}
-      {valid.length > 1 && (
+      {multiple && (
+        <div className="lh-legacy-hero-arrows"><HomeCarouselButtons id={trackId} label={title || "بنرها"} move={move} /></div>
+      )}
+      {multiple && (
         <div className="lh-hero-dots">
           {valid.map((x, i) => (
             <button
               key={x.id}
+              type="button"
               aria-label={`بنر ${i + 1}`}
               aria-pressed={index % valid.length === i}
               onClick={() => setIndex(i)}
@@ -547,18 +581,19 @@ export function HomePage() {
           break;
         case "special":
           if (!special.length) return null;
-          content = <ProductRail special presentation={section} rail={{ key: "special", title: section.title, description: section.description, category_id: "", url: specialUrl, products: special }} index={0} />;
+          content = <ProductRail special presentation={section} rail={{ key: "special", title: section.title, description: section.description, category_id: "", url: specialUrl, products: special }} />;
           break;
         case "promos": content = <PromoBanners banners={banners} rails={rails} />; break;
         default: {
           const position = rails.findIndex(rail => rail.key === section.legacy_source);
           if (position < 0 || !rails[position].products.length) return null;
-          content = <ProductRail rail={{ ...rails[position], title: section.title, description: section.description }} presentation={section} index={position} />;
+          content = <ProductRail rail={{ ...rails[position], title: section.title, description: section.description }} presentation={section} />;
         }
       }
       return <div key={section.id} data-home-section={section.id} style={{ display: "contents" }}>{content}</div>;
     }
-    if ("rail" in section) return <ProductRail key={section.id} rail={section.rail} index={index} sectionId={section.id} presentation={section} special={section.kind === "special-offers"} />;
+    if ("rail" in section) return <ProductRail key={section.id} rail={section.rail} sectionId={section.id} presentation={section} special={section.kind === "special-offers"} />;
+    if (section.kind === "brand-logos" && "circles" in section) return <ManagedBrandLogos key={section.id} {...section} />;
     if ("circles" in section) return <ManagedCircles key={section.id} {...section} rectangular={section.kind === "category-tiles"}
       anchorId={section.id === firstTileSection ? "home-categories" : undefined} renderIcon={name => <Icon name={name} />} />;
     if (section.kind === "slideshow") return <ManagedSlideshow key={section.id} {...section} eager={index === 0} />;
@@ -574,7 +609,7 @@ export function HomePage() {
   const tilePreview = legacyTiles.length ? <ManagedCircles id="preview-categories" title="دسته‌بندی‌ها" description="" circles={legacyTiles}
     rectangular renderIcon={name => <Icon name={name}/>}/> : null;
   const fallback = <>{(heroPhotos.length || banners.some(b => b.config.placement === "hero")) ? <Hero banners={banners} photos={heroPhotos} title="چریوا" description="دنیایی برای انتخاب تو"/> : null}
-    {tilePreview}{campaigns}{rails.map((rail, index) => rail.products.length ? <ProductRail key={rail.key} rail={rail} index={index}/> : null)}</>;
+    {tilePreview}{campaigns}{rails.map(rail => rail.products.length ? <ProductRail key={rail.key} rail={rail}/> : null)}</>;
   const configuredLead = managed?.find(section => section.kind === "slideshow" || ("legacy_source" in section && section.legacy_source === "hero"));
   const configuredTiles = managed?.find(section => section.kind === "category-tiles");
   const previewHome = preview === "home-config" || preview === "home-product";
@@ -588,7 +623,7 @@ export function HomePage() {
       <CatalogImage src={api + spotlight.image_url} alt={spotlight.name}/>
     </section>}
     {configuredTiles ? renderManaged(configuredTiles, 1) : tilePreview}
-    {availableRail && <ProductRail rail={availableRail} index={0}/>}
+    {availableRail && <ProductRail rail={availableRail}/>}
     {managed?.filter(section => section.id !== configuredLead?.id && section.kind !== "category-tiles" &&
       !("rail" in section && section.rail.key === availableRail?.key) &&
       !("legacy_source" in section && section.legacy_source === "categories")).map(renderManaged)}
@@ -860,6 +895,10 @@ export function SiteFooter({ categories }: { categories: HeaderCategory[] }) {
             <div className="lh-footer-trust-badges">
               <EnamadSeal />
               <ZibalSeal />
+              <a className="lh-footer-emalls" href="https://emalls.ir/Shop/105723" target="_blank" rel="noopener noreferrer">
+                <img src="/images/emalls-wordmark.svg" width={80} height={23} loading="lazy" decoding="async" alt="" />
+                <span>چریوا در ایمالز</span>
+              </a>
             </div>
             <SupportPhoneLink phone={business?.support_phone} />
           </div>
