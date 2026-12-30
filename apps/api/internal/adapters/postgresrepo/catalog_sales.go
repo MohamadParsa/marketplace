@@ -19,7 +19,15 @@ func saveCatalogSales(ctx context.Context, tx pgx.Tx, w backoffice.Workspace) er
 }
 func (r *Repository) ensureCatalogSales(ctx context.Context) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		w, e := load(ctx, tx, true)
+		var w backoffice.Workspace
+		var e error
+		if r.splitWorkspace {
+			// This projection depends on order and settlement data only.
+			e = tx.QueryRow(ctx, `SELECT COALESCE(payload->'display_settings','{}'::jsonb), payload->'transfers', section_commerce, section_orders
+				FROM review_workspace_storage WHERE singleton FOR UPDATE`).Scan(&w.DisplaySettings, &w.Transfers, &w.Commerce, &w.Orders)
+		} else {
+			w, _, e = loadWorkspace(ctx, tx, true, false, false)
+		}
 		if e != nil {
 			return e
 		}

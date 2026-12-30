@@ -1,5 +1,7 @@
 import { GuidedFormTitle } from "../../shared/section-help";
-import { useState, type DragEvent } from "react";
+import { useState } from "react";
+import DragIndicatorRounded from "@mui/icons-material/DragIndicatorRounded";
+import { previewSortRows, useSmoothSort } from "../../shared/smooth-sort";
 import {
   Alert,
   Button,
@@ -54,11 +56,10 @@ export function CategoryBindingsDialog({
   const [pending, setPending] = useState(false);
   const [conversion, setConversion] = useState(false);
   const [key, setKey] = useState(crypto.randomUUID());
-  const [dragged, setDragged] = useState<{ id: string; source?: Role }>();
-  const [activeZone, setActiveZone] = useState<Role>();
   const editable =
     can("category.bindings.set", "management") && !original.archived;
   const attributes = state.attributes ?? [];
+  const attributesByID = new Map(attributes.map(attribute => [attribute.id, attribute]));
   const latest = state.categories?.find((c) => c.id === original.id);
   const stale = !!latest && latest.version !== original.version;
   const products = (state.products ?? []).filter(
@@ -86,7 +87,7 @@ export function CategoryBindingsDialog({
   }
   function insert(id: string, role: Role, before?: string) {
     if (!editable || pending) return;
-    const attribute = attributes.find((a) => a.id === id);
+    const attribute = attributesByID.get(id);
     if (!attribute) return;
     if (role === "axis" && attribute.kind !== "enum") {
       setError("محور تنوع باید از نوع انتخابی باشد.");
@@ -128,16 +129,6 @@ export function CategoryBindingsDialog({
       ),
     );
   }
-  function drop(event: DragEvent, role: Role, before?: string) {
-    event.preventDefault();
-    event.stopPropagation();
-    const id =
-      event.dataTransfer.getData("application/x-cherriva-attribute") ||
-      dragged?.id;
-    if (id && before !== id) insert(id, role, before);
-    setDragged(undefined);
-    setActiveZone(undefined);
-  }
   function move(id: string, role: Role, direction: number) {
     const ids = members(role).map((b) => b.attribute_id),
       index = ids.indexOf(id),
@@ -152,11 +143,22 @@ export function CategoryBindingsDialog({
       ),
     );
   }
-  const drag = (event: DragEvent, id: string, source?: Role) => {
-    event.dataTransfer.setData("application/x-cherriva-attribute", id);
-    event.dataTransfer.effectAllowed = "copyMove";
-    setDragged({ id, source });
-  };
+  const sort = useSmoothSort<Role>({
+    canDrop: ({ id }, zone): zone is Role => {
+      const attribute = attributesByID.get(id);
+      return editable && !pending && !!attribute &&
+        (zone === "card" || zone === "filter" || (zone === "axis" && attribute.kind === "enum")) &&
+        (bindings.length < 100 || bindings.some(binding => binding.attribute_id === id));
+    },
+    onDrop: ({ id }, target) => insert(id, target.zone, target.before),
+  });
+  const grip = (id: string, zone: string, title: string) => editable && !pending && (
+    <span className="home-layout-grip" title={`کشیدن ${title}`}
+      onPointerDown={event => sort.start(event, { id, zone })} aria-hidden="true">
+      <DragIndicatorRounded fontSize="small" />
+    </span>
+  );
+
   if (conversion)
     return (
       <AxisConversionDialog
@@ -169,10 +171,10 @@ export function CategoryBindingsDialog({
   return (
     <Dialog open fullWidth maxWidth="xl" onClose={() => !pending && close()}>
       <GuidedFormTitle section="category-bindings">خصوصیات دسته · {original.name}</GuidedFormTitle>
-      <DialogContent className="category-zone-editor">
+      <DialogContent ref={sort.root} {...sort.pointerEvents} className="category-zone-editor">
         <p className="muted">
-          خصوصیت را از کتابخانه به هر بخش بکشید؛ یک خصوصیت می‌تواند در چند بخش
-          باشد. داخل هر بخش، ترتیب مستقل است. دکمه‌های افزودن و بالا/پایین برای
+          دستگیرهٔ خصوصیت را بگیرید. کارت‌ها هنگام حرکت جا باز می‌کنند و می‌توانید
+          یک خصوصیت را در چند بخش داشته باشید. دکمه‌های افزودن و بالا/پایین برای
           کار با صفحه‌کلید هم در دسترس‌اند.
         </p>
         {!editable && <Alert severity="info">این دسته فقط خواندنی است.</Alert>}
@@ -212,12 +214,13 @@ export function CategoryBindingsDialog({
                 <article
                   key={a.id}
                   className="attribute-zone-item"
-                  draggable={editable && !pending}
-                  onDragStart={(e) => drag(e, a.id)}
-                  onDragEnd={() => setDragged(undefined)}
                   data-attribute-id={a.id}
+                  data-sort-item={a.id}
                 >
-                  <b>{a.name}</b>
+                  <div className="attribute-zone-item-heading">
+                    {grip(a.id, "library", a.name)}
+                    <b>{a.name}</b>
+                  </div>
                   <small>
                     {a.kind === "enum"
                       ? "انتخابی"
@@ -253,55 +256,34 @@ export function CategoryBindingsDialog({
             <PaginationControls {...available.controls} />
           </section>
           <div className="attribute-zone-groups">
-          {roles.map((role) => (
-            <section
+          {roles.map((role) => {
+            const ids = members(role.id).map(binding => binding.attribute_id);
+            const staged = previewSortRows(ids, role.id, sort.preview, false);
+            return <section
               key={role.id}
               aria-label={role.title}
               data-zone={role.id}
-              className={
-                "attribute-zone" +
-                (activeZone === role.id ? " drop-active" : "")
-              }
-              onDragOver={(e) => {
-                if (editable && !pending) {
-                  e.preventDefault();
-                  setActiveZone(role.id);
-                }
-              }}
-              onDrop={(e) => drop(e, role.id)}
+              data-sort-zone={role.id}
+              className="attribute-zone"
+              data-drop-active={sort.preview?.target?.zone === role.id || undefined}
             >
               <h3>
                 {role.title}{" "}
                 <small>
-                  ({members(role.id).length.toLocaleString("fa-IR")})
+                  ({ids.length.toLocaleString("fa-IR")})
                 </small>
               </h3>
               <p className="muted">{role.note}</p>
-              <div className="attribute-zone-items">
-                {members(role.id).map((binding, position, rows) => {
-                  const attribute = attributes.find(
-                    (a) => a.id === binding.attribute_id,
-                  );
+              <div className="attribute-zone-items" data-sort-list>
+                {staged.map((id, position) => {
+                  if (!id) return <div key="placeholder" aria-hidden="true" data-sort-placeholder
+                    style={{ height: Math.min(sort.preview?.height ?? 64, 86) }} />;
+                  const attribute = attributesByID.get(id);
                   return (
-                    <article
-                      key={binding.attribute_id}
-                      data-attribute-id={binding.attribute_id}
-                      className="attribute-zone-item"
-                      draggable={editable && !pending}
-                      onDragStart={(e) =>
-                        drag(e, binding.attribute_id, role.id)
-                      }
-                      onDragEnd={() => {
-                        setDragged(undefined);
-                        setActiveZone(undefined);
-                      }}
-                      onDragOver={(e) =>
-                        editable && !pending && e.preventDefault()
-                      }
-                      onDrop={(e) => drop(e, role.id, binding.attribute_id)}
-                    >
+                    <article key={id} data-attribute-id={id} data-sort-item={id}
+                      className="attribute-zone-item">
                       <div className="attribute-zone-item-heading">
-                        <span aria-hidden="true">⠿</span>
+                        {grip(id, role.id, attribute?.name ?? "خصوصیت")}
                         <b>{attribute?.name ?? "خصوصیت حذف‌شده"}</b>
                         <small>{(position + 1).toLocaleString("fa-IR")}</small>
                       </div>
@@ -311,7 +293,7 @@ export function CategoryBindingsDialog({
                           disabled={!editable || pending || position === 0}
                           aria-label={`بالا بردن ${attribute?.name} در ${role.title}`}
                           onClick={() =>
-                            move(binding.attribute_id, role.id, -1)
+                            move(id, role.id, -1)
                           }
                         >
                           ↑
@@ -319,10 +301,10 @@ export function CategoryBindingsDialog({
                         <Button
                           size="small"
                           disabled={
-                            !editable || pending || position === rows.length - 1
+                            !editable || pending || position === staged.length - 1
                           }
                           aria-label={`پایین بردن ${attribute?.name} در ${role.title}`}
-                          onClick={() => move(binding.attribute_id, role.id, 1)}
+                          onClick={() => move(id, role.id, 1)}
                         >
                           ↓
                         </Button>
@@ -334,7 +316,7 @@ export function CategoryBindingsDialog({
                           onClick={() =>
                             change(
                               bindings.map((b) =>
-                                b.attribute_id === binding.attribute_id
+                                b.attribute_id === id
                                   ? { ...b, [role.id]: false }
                                   : b,
                               ),
@@ -347,14 +329,14 @@ export function CategoryBindingsDialog({
                     </article>
                   );
                 })}
-                {!members(role.id).length && (
+                {!staged.length && (
                   <div className="attribute-zone-empty">
                     خصوصیت را اینجا رها کنید
                   </div>
                 )}
               </div>
-            </section>
-          ))}
+            </section>;
+          })}
           </div>
         </div>
       </DialogContent>
